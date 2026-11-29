@@ -1469,7 +1469,9 @@ namespace aether::app::web
 		EM_ASM({ aetherRuntime.tileSprites = $0; }, packet.render2D.sprites.size() - beforeTiles);
 		auto* particles = static_cast<ParticleSystem*>(world.FindSystem("ParticleSystem"));
 		particles->SetBillboardTarget(&packet.render2D.billboards);
-		particles->Extract(world, packet.render2D);
+		const Entity renderRoot = ecs::CameraRenderRoot(world, ecs::GetMainCameraEntity(world));
+		particles->Extract(world, packet.render2D, renderRoot);
+		if (renderRoot.IsValid()) { packet.debugVertices.clear(); packet.physicsDebugShapes.clear(); }
 		particles->SetBillboardTarget(nullptr);
 		packet.renderSceneGeneration = m_scene_generation;
 		// Display-space particles still need opaque depth and the final composite target.

@@ -12,6 +12,7 @@
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
 #include "scene/World.hpp"
+#include "scene/Hierarchy.hpp"
 
 namespace aether
 {
@@ -68,6 +69,8 @@ namespace aether
 
 		// in sync (0 = not created yet). Never serialized - it is re-established on
 		std::uint32_t backingCamera = 0;
+		// Runtime view isolation only; never serialized or used to change entity visibility.
+		Entity renderRoot{};
 	};
 
 	struct OrbitCameraComponent
@@ -86,6 +89,28 @@ namespace aether
 
 	namespace ecs
 	{
+		inline Entity CameraRenderRoot(const World& world, Entity camera)
+		{
+			const auto* component = world.TryGet<CameraComponent>(camera);
+			const Entity root = component ? component->renderRoot : Entity{};
+			return root;
+		}
+
+		inline Entity CameraRenderRootForBacking(const World& world, std::uint32_t backing)
+		{
+			if (backing == 0) { return {}; }
+			for (const auto& [raw, camera]: world.GetRegistry().view<const CameraComponent>().each())
+			{
+				if (camera.backingCamera == backing) { return CameraRenderRoot(world, World::FromEntt(raw)); }
+			}
+			return {};
+		}
+
+		inline bool CameraIncludesEntity(const World& world, Entity root, Entity entity, bool sky = false)
+		{
+			return sky || !root.IsValid() || IsAncestor(world, entity, root);
+		}
+
 		inline glm::mat4 CameraAimMatrix(const glm::vec3& position, const glm::vec3& direction)
 		{
 			const glm::vec3 dir = glm::normalize(direction);

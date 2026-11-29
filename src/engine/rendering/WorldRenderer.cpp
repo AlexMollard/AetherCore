@@ -21,6 +21,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include "scene/Entity.hpp"
 #include "scene/Hierarchy.hpp"
+#include "scene/CameraComponents.hpp"
 #include "scene/LightComponents.hpp"
 #include "scene/World.hpp"
 #include "utils/Profiler.hpp"
@@ -36,13 +37,14 @@ namespace aether
 
 	} // namespace
 
-	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass)
+	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot)
 	{
 		AE_PROFILE_ZONE();
 		auto view = world.GetRegistry().view<const PipelineComponent, const MeshComponent, const TransformComponent>();
 		for (auto enttEntity: view)
 		{
 			const auto& pipelineComp = view.get<const PipelineComponent>(enttEntity);
+			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky)) { continue; }
 			const auto& meshComp = view.get<const MeshComponent>(enttEntity);
 			const auto& transformComp = view.get<const TransformComponent>(enttEntity);
 
@@ -179,6 +181,7 @@ namespace aether
 		auto grassView = world.GetRegistry().view<const GrassComponent, const GrassRuntimeComponent, const TransformComponent>();
 		for (const auto entity: grassView)
 		{
+			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(entity))) { continue; }
 			const auto& grass = grassView.get<const GrassComponent>(entity);
 			const auto& runtime = grassView.get<const GrassRuntimeComponent>(entity);
 			const auto* pipeline = runtime.pipeline;
@@ -215,7 +218,7 @@ namespace aether
 		}
 	}
 
-	std::size_t WorldRenderer::GatherBlobShadows(const World& world, const MaterialRegistry& materials, const glm::vec3 eyeWorldPos, std::vector<glm::vec4>& out)
+	std::size_t WorldRenderer::GatherBlobShadows(const World& world, const MaterialRegistry& materials, const glm::vec3 eyeWorldPos, std::vector<glm::vec4>& out, Entity renderRoot)
 	{
 		AE_PROFILE_ZONE();
 		out.clear();
@@ -234,6 +237,7 @@ namespace aether
 				continue;
 			}
 			const Entity entity = World::FromEntt(enttEntity);
+			if (!ecs::CameraIncludesEntity(world, renderRoot, entity)) { continue; }
 			if (ecs::HasDisabledAncestor(world, entity) || ecs::IsHiddenInEditor(world, entity))
 			{
 				continue;

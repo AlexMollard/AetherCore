@@ -41,6 +41,11 @@ public static class Camera
     /// <summary>The scene's current main-camera entity (invalid if none).</summary>
     public static Entity Main => new(Native.aether_camera_get_main());
 
+    /// <summary>Limit this camera's 3D view to a root and its descendants. Default clears isolation; entity visibility and simulation are unchanged.</summary>
+    public static void SetRenderRoot(Entity camera, Entity root = default) => Native.aether_camera_set_render_root(camera.Id, root.Id);
+
+    public static Entity GetRenderRoot(Entity camera) => new(Native.aether_camera_get_render_root(camera.Id));
+
     public static void SetMode(Entity camera, CameraMode mode) => Native.aether_camera_set_mode(camera.Id, (int)mode);
 
     public static void SetPerspective(Entity camera, float fovDegrees) => Native.aether_camera_set_perspective(camera.Id, fovDegrees);

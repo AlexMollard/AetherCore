@@ -61,6 +61,23 @@ AE_SCRIPT_API void aether_camera_set_main(std::uint32_t id)
 	});
 }
 
+AE_SCRIPT_API void aether_camera_set_render_root(std::uint32_t id, std::uint32_t root)
+{
+	SafeExport([&] -> void
+	{
+		auto& world = ActiveWorld();
+		if (auto* camera = world.TryGet<aether::CameraComponent>(aether::Entity{id}))
+		{
+			if (root == 0 || world.GetRegistry().valid(aether::World::ToEntt(aether::Entity{root}))) { camera->renderRoot = aether::Entity{root}; }
+		}
+	});
+}
+
+AE_SCRIPT_API std::uint32_t aether_camera_get_render_root(std::uint32_t id)
+{
+	return SafeExport([&] -> std::uint32_t { return aether::ecs::CameraRenderRoot(ActiveWorld(), aether::Entity{id}).id; });
+}
+
 AE_SCRIPT_API std::uint32_t aether_camera_get_main()
 { return SafeExport([&] -> std::uint32_t { return aether::ecs::GetMainCameraEntity(ActiveWorld()).id; }); }
 

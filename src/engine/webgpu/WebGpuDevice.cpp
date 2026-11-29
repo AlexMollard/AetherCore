@@ -1284,6 +1284,11 @@ namespace aether::webgpu
 		}
 	}
 
+	bool WebGpuDevice::CanDraw() const
+	{
+		return m_impl->lifecycle.CanSubmit(3) && m_impl->width && m_impl->height;
+	}
+
 	bool WebGpuDevice::Draw(const RenderFramePacket& packet, bool capture)
 	{
 		auto& self = *m_impl;
@@ -1299,7 +1304,7 @@ namespace aether::webgpu
 			return false;
 		}
 #endif
-		if (State() != gpu::RenderState::Ready || !self.width || !self.height || self.pendingFrames >= 3)
+		if (!CanDraw())
 		{
 			return false;
 		}

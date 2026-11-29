@@ -61,6 +61,8 @@ public sealed class TestEngineBackend : IEngineBackend
     /// <summary>What <see cref="Camera.WorldToScreen"/> returns. Default is the
     /// behind-camera sentinel's opposite: a plain identity-ish projection.</summary>
     public Func<Vector3, Vector2> Project = w => new Vector2(w.X, w.Y);
+    public int ProjectionCalls;
+    public int ActiveCalls;
 
     /// <summary>Whether <see cref="Net.Spawn"/> succeeds. False returns an invalid
     /// entity, the way the engine does for a missing prefab or a non-host caller.</summary>
@@ -351,7 +353,11 @@ public sealed class TestEngineBackend : IEngineBackend
     }
 
     /// <inheritdoc/>
-    public void EntitySetActive(Entity entity, bool active) => ActiveState[entity.Id] = active;
+    public void EntitySetActive(Entity entity, bool active)
+    {
+        ActiveCalls++;
+        ActiveState[entity.Id] = active;
+    }
 
     /// <inheritdoc/>
     public void EntityDestroy(Entity entity) => Destroyed.Add(entity);
@@ -400,5 +406,9 @@ public sealed class TestEngineBackend : IEngineBackend
     public bool InputIsKeyPressed(Key key) => PressedKeys.Contains(key);
 
     /// <inheritdoc/>
-    public Vector2 CameraWorldToScreen(Vector3 worldPosition) => Project(worldPosition);
+    public Vector2 CameraWorldToScreen(Vector3 worldPosition)
+    {
+        ProjectionCalls++;
+        return Project(worldPosition);
+    }
 }

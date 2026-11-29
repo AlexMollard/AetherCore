@@ -235,4 +235,100 @@ public sealed class WorldLabelTests : SdkTestBase
 
         Assert.Equal(callsBefore, Engine.UiCalls.Count);
     }
+    [Fact]
+    public void EmptyLabelsStartHiddenAndDoNotCrossTheBackendAgain()
+    {
+        WorldLabel label = new();
+        foreach (Entity element in Engine.UiElements)
+        {
+            Assert.False(Engine.ActiveState[element.Id]);
+        }
+        int uiCalls = Engine.UiCalls.Count, activeCalls = Engine.ActiveCalls;
+        for (int i = 0; i < 1000; i++)
+        {
+            label.Track(new Vector3(i, 2, 3), string.Empty);
+        }
+        Assert.Equal(0, Engine.ProjectionCalls);
+        Assert.Equal(uiCalls, Engine.UiCalls.Count);
+        Assert.Equal(activeCalls, Engine.ActiveCalls);
+    }
+
+    [Fact]
+    public void UnchangedVisibleTextAndPointOnlyReproject()
+    {
+        Engine.Project = _ => new Vector2(200, 100);
+        WorldLabel label = new();
+        label.Track(Vector3.Zero, "Alice");
+        int uiCalls = Engine.UiCalls.Count, activeCalls = Engine.ActiveCalls;
+        for (int i = 0; i < 100; i++)
+        {
+            label.Track(Vector3.Zero, "Alice");
+        }
+        Assert.Equal(101, Engine.ProjectionCalls);
+        Assert.Equal(uiCalls, Engine.UiCalls.Count);
+        Assert.Equal(activeCalls, Engine.ActiveCalls);
+        Engine.Project = _ => new Vector2(205, 110);
+        label.Track(Vector3.Zero, "Alice");
+        Assert.Equal(uiCalls + 5, Engine.UiCalls.Count);
+        Assert.Equal(new Vector2(205, 110), new Vector2(Engine.LastCall(label.Element, "SetRect").A, Engine.LastCall(label.Element, "SetRect").B));
+    }
+
+    [Fact]
+    public void EmptyThenBehindThenVisibleRestoresEveryCopyAndRetainsStyling()
+    {
+        Engine.Project = _ => new Vector2(200, 100);
+        WorldLabel label = new();
+        label.Track(Vector3.Zero, "Alice");
+        label.Track(Vector3.Zero, string.Empty);
+        int uiCalls = Engine.UiCalls.Count, activeCalls = Engine.ActiveCalls, projections = Engine.ProjectionCalls;
+        for (int i = 0; i < 100; i++)
+        {
+            label.Track(Vector3.Zero, string.Empty);
+        }
+        Assert.Equal(projections, Engine.ProjectionCalls);
+        Assert.Equal(uiCalls, Engine.UiCalls.Count);
+        Assert.Equal(activeCalls, Engine.ActiveCalls);
+        label.SetFont("Roboto");
+        label.SetFontSize(18);
+        label.SetColor(new Vector4(1, 0, 0, 1));
+        Engine.Project = _ => BehindCamera;
+        label.Track(Vector3.Zero, "Bob");
+        uiCalls = Engine.UiCalls.Count;
+        activeCalls = Engine.ActiveCalls;
+        label.Track(Vector3.Zero, "Bob");
+        Assert.Equal(uiCalls, Engine.UiCalls.Count);
+        Assert.Equal(activeCalls, Engine.ActiveCalls);
+        Engine.Project = _ => new Vector2(50, 60);
+        label.Track(Vector3.Zero, "Bob");
+        foreach (Entity element in Engine.UiElements)
+        {
+            Assert.True(Engine.ActiveState[element.Id]);
+            Assert.Equal("Bob", Engine.LastCall(element, "SetText").Text);
+            Assert.Equal("Roboto", Engine.LastCall(element, "SetFont").Text);
+            Assert.Equal(18, Engine.LastCall(element, "SetFontSize").A);
+        }
+        Assert.Equal(new Vector2(50, 60), new Vector2(Engine.LastCall(label.Element, "SetRect").A, Engine.LastCall(label.Element, "SetRect").B));
+        Assert.Equal(1, Engine.LastCall(label.Element, "SetTextColor").A);
+        Assert.Equal(0, Engine.LastCall(label.Element, "SetTextColor").B);
+    }
+
+    [Fact]
+    public void EveryCachedOperationAndStyleAfterDestroyIsInert()
+    {
+        WorldLabel label = new();
+        label.Track(Vector3.Zero, "Alice");
+        label.Destroy();
+        int uiCalls = Engine.UiCalls.Count, activeCalls = Engine.ActiveCalls, projections = Engine.ProjectionCalls;
+        label.Track(Vector3.Zero, string.Empty);
+        label.Track(Vector3.Zero, "Alice");
+        label.SetFont("Roboto");
+        label.SetFontSize(12);
+        label.SetColor(Vector4.One);
+        label.Destroy();
+        Assert.Equal(uiCalls, Engine.UiCalls.Count);
+        Assert.Equal(activeCalls, Engine.ActiveCalls);
+        Assert.Equal(projections, Engine.ProjectionCalls);
+        Assert.Equal(5, Engine.Destroyed.Count);
+    }
+
 }

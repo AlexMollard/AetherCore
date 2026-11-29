@@ -13,6 +13,7 @@
 #include "rendering/RenderGraph.hpp"
 #include "rendering/RenderQueue.hpp"
 #include "rendering/RenderFramePacket.hpp"
+#include "scene/Entity.hpp"
 
 namespace aether
 {
@@ -49,7 +50,7 @@ namespace aether
 		// Returns true when this frame submitted at least one shadow-casting draw. That
 		// is the signal the cascade targets are gated on - the geometry that would land
 		// in them, not any scene flag.
-		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world);
+		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world, Entity renderRoot = {});
 		void SetAnimationDatabase(const AnimationDatabase* animationDb);
 
 		[[nodiscard]] RenderQueue& GetShadowQueue()

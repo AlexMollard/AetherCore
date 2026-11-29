@@ -70,10 +70,12 @@ namespace aether::ecs
 		return EditorSceneVisibilityRespected() && HasAncestorWith<HiddenTag>(world, entity);
 	}
 
-	inline bool IsAncestor(World& world, Entity entity, Entity possibleAncestor)
+	inline bool IsAncestor(const World& world, Entity entity, Entity possibleAncestor)
 	{
 		Entity cur = entity;
-		while (cur.IsValid())
+		Entity slow = entity;
+		bool advanceSlow = false;
+		while (cur.IsValid() && world.GetRegistry().valid(World::ToEntt(cur)))
 		{
 			if (cur == possibleAncestor)
 			{
@@ -85,6 +87,13 @@ namespace aether::ecs
 				break;
 			}
 			cur = h->parent;
+			advanceSlow = !advanceSlow;
+			if (!advanceSlow)
+			{
+				const auto* parent = world.TryGet<HierarchyComponent>(slow);
+				slow = parent ? parent->parent : Entity{};
+			}
+			if (cur.IsValid() && cur == slow) { return false; }
 		}
 		return false;
 	}

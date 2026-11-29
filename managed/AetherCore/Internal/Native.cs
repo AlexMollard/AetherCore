@@ -590,6 +590,12 @@ internal static unsafe partial class Native
     internal static partial uint aether_camera_get_main();
 
     [LibraryImport(Lib)]
+    internal static partial void aether_camera_set_render_root(uint id, uint root);
+
+    [LibraryImport(Lib)]
+    internal static partial uint aether_camera_get_render_root(uint id);
+
+    [LibraryImport(Lib)]
     internal static partial void aether_camera_set_mode(uint id, int mode);
 
     [LibraryImport(Lib)]

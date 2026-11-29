@@ -52,7 +52,7 @@ namespace aether
 
 		// Append every live particle as a textured quad instance. Safe to call
 		// from frame extraction; reads only ECS + the texture registry.
-		void Extract(World& world, Render2DFrameData& output);
+		void Extract(World& world, Render2DFrameData& output, Entity renderRoot = {});
 
 		void Shutdown();
 

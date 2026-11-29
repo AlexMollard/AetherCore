@@ -4,6 +4,7 @@
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include "scene/Entity.hpp"
 
 namespace aether
 {
@@ -18,13 +19,13 @@ namespace aether
 		// know about cameras - it sorts on a key it is handed - so the caller, which is the
 		// only thing that knows which view it is rendering, supplies it. A shadow pass may
 		// pass anything: depth-only rendering does not blend, so the order cannot matter.
-		void Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass = false);
+		void Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass = false, Entity renderRoot = {});
 
 		// Contact blob shadows: one per object-lit actor (its visible object-lit primitives
 		// merged under their shared parent), nearest the eye first, capped at kMaxBlobShadows.
 		// Each is xyz = (centre x, bounds bottom y, centre z), w = blob radius. Returns how many
 		// of them (placed first) belong to character actors (a kCharacter material).
-		std::size_t GatherBlobShadows(const World& world, const MaterialRegistry& materials, glm::vec3 eyeWorldPos, std::vector<glm::vec4>& out);
+		std::size_t GatherBlobShadows(const World& world, const MaterialRegistry& materials, glm::vec3 eyeWorldPos, std::vector<glm::vec4>& out, Entity renderRoot = {});
 
 		// DarknessVolumeComponents as FrameConstants::darknessVolumes packs them: two vec4 per
 		// volume, (centre, fade depth) then (half extents, yaw radians), nearest the eye first

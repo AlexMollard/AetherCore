@@ -4,6 +4,7 @@
 
 #include "scene/Components.hpp"
 #include "scene/Hierarchy.hpp"
+#include "scene/CameraComponents.hpp"
 #include "scene/World.hpp"
 
 using namespace aether;
@@ -29,6 +30,47 @@ namespace
     {
         return World{};
     }
+}
+
+TEST_CASE("Camera render roots isolate nested meshes without mutating world visibility")
+{
+	World world;
+	const Entity camera = world.Create(), root = world.Create(), child = world.Create(), grandchild = world.Create(), sibling = world.Create();
+	REQUIRE(ecs::SetParent(world, child, root));
+	REQUIRE(ecs::SetParent(world, grandchild, child));
+	world.Emplace<CameraComponent>(camera).backingCamera = 17;
+	world.Emplace<MeshRendererComponent>(sibling).visible = false;
+	CHECK_FALSE(ecs::CameraRenderRoot(world, camera).IsValid());
+	CHECK(ecs::CameraIncludesEntity(world, {}, sibling));
+	world.Get<CameraComponent>(camera).renderRoot = root;
+	CHECK(ecs::CameraRenderRootForBacking(world, 17) == root);
+	CHECK_FALSE(ecs::CameraRenderRootForBacking(world, 18).IsValid());
+	CHECK(ecs::CameraIncludesEntity(world, root, root));
+	CHECK(ecs::CameraIncludesEntity(world, root, grandchild));
+	CHECK_FALSE(ecs::CameraIncludesEntity(world, root, sibling));
+	CHECK(ecs::CameraIncludesEntity(world, root, sibling, true));
+	CHECK_FALSE(world.Get<MeshRendererComponent>(sibling).visible);
+	world.Get<CameraComponent>(camera).renderRoot = {};
+	CHECK(ecs::CameraIncludesEntity(world, ecs::CameraRenderRoot(world, camera), sibling));
+	CHECK_FALSE(world.Get<MeshRendererComponent>(sibling).visible);
+	const Entity destroyed = world.Create();
+	world.Get<CameraComponent>(camera).renderRoot = destroyed;
+	world.Destroy(destroyed);
+	CHECK(ecs::CameraRenderRoot(world, camera) == destroyed);
+	CHECK_FALSE(ecs::CameraIncludesEntity(world, destroyed, sibling));
+}
+
+TEST_CASE("Camera render-root ancestry rejects corrupt cycles and invalid entity handles")
+{
+	World world;
+	const Entity a = world.Create(), b = world.Create(), other = world.Create();
+	world.Emplace<HierarchyComponent>(a).parent = b;
+	world.Emplace<HierarchyComponent>(b).parent = a;
+	CHECK(ecs::CameraIncludesEntity(world, a, b));
+	CHECK_FALSE(ecs::CameraIncludesEntity(world, other, a));
+	CHECK_FALSE(ecs::CameraIncludesEntity(world, other, {}));
+	world.Get<HierarchyComponent>(a).parent = {};
+	world.Get<HierarchyComponent>(b).parent = {};
 }
 
 TEST_CASE("SetParent links both sides and emplaces components on demand") {

@@ -16,6 +16,7 @@
 #include "rendering/RenderFramePacket.hpp"
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
+#include "scene/CameraComponents.hpp"
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
 #include "utils/Profiler.hpp"
@@ -401,7 +402,7 @@ namespace aether
 		return handle;
 	}
 
-	void ParticleSystem::Extract(World& world, Render2DFrameData& output)
+	void ParticleSystem::Extract(World& world, Render2DFrameData& output, Entity renderRoot)
 	{
 		AE_PROFILE_ZONE();
 		for (auto&& [raw, emitter, transform]: world.GetRegistry().view<ParticleEmitterComponent, TransformComponent>().each())
@@ -413,6 +414,7 @@ namespace aether
 			}
 			if (emitter.space == ParticleSpace::Billboard3D)
 			{
+				if (!ecs::CameraIncludesEntity(world, renderRoot, entity)) { continue; }
 				ExtractBillboards(emitter, entity);
 				continue;
 			}

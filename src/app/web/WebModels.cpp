@@ -14,6 +14,7 @@
 #include "scene/SceneSerializerDetail.hpp"
 #include "scene/WorldStreaming.hpp"
 #include "scene/Hierarchy.hpp"
+#include "scene/CameraComponents.hpp"
 #include "gpu/WebMaterialShader.hpp"
 #include "rendering/SceneEffectExtraction.hpp"
 #include "scene/GrassBenderExtraction.hpp"
@@ -553,6 +554,7 @@ namespace aether::app::web
 			}
 		}
 		std::vector<BlobShadowSource> blobs;
+		const Entity renderRoot = ecs::CameraRenderRoot(world, ecs::GetMainCameraEntity(world));
 		for (const auto& binding: m_bindings)
 		{
 			if (!binding.grass && std::any_of(m_pending_uploads.begin(), m_pending_uploads.end(), [&binding](const auto& pending) { return pending.slot == binding.slot; }))
@@ -560,6 +562,8 @@ namespace aether::app::web
 				continue;
 			}
 			const auto entity = binding.entity;
+			const bool sky = renderRoot.IsValid() && !binding.grass && world.Get<MaterialInstanceComponent>(entity).asset.sky;
+			if (!ecs::CameraIncludesEntity(world, renderRoot, entity, sky)) { continue; }
 			if (binding.grass && !world.Get<GrassComponent>(entity).enabled)
 			{
 				continue;

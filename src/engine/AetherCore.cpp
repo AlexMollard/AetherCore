@@ -1374,12 +1374,13 @@ namespace aether
 		const bool collisionOnly = IsCollisionOnlyViewEnabled();
 
 		renderQueue.SetWriteSlot(drawSlot);
+		const Entity renderRoot = ecs::CameraRenderRootForBacking(world, cameras.GetMainCamera().id);
 		if (!collisionOnly)
 		{
 			// The eye transparent geometry is ordered against. No main camera means nothing is
 			// being viewed from anywhere in particular, and the ordering is moot.
 			const Camera* const mainCam = cameras.TryGetMainCamera();
-			WorldRenderer::Flush(world, renderQueue, mainCam ? mainCam->GetPosition() : glm::vec3(0.0f));
+			WorldRenderer::Flush(world, renderQueue, mainCam ? mainCam->GetPosition() : glm::vec3(0.0f), false, renderRoot);
 		}
 
 		rttService.PrepareQueues(drawSlot, world);
@@ -1390,8 +1391,8 @@ namespace aether
 		// What the world actually submitted this frame, measured after the flush. This is
 		// what the shadow, AO and preview targets are allocated against - never a scene
 		// feature flag, which every scene carries whether or not it has the content.
-		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world);
-		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world);
+		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot);
+		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot);
 		m_rendering->GetCameraPreview().PrepareQueue(drawSlot, world);
 		m_rendering->GetModelPreview().PrepareQueue(drawSlot);
 		m_rendering->GetMaterialThumbnailBaker().PrepareQueue(drawSlot);
@@ -1486,7 +1487,7 @@ namespace aether
 			if (auto* particles = static_cast<ParticleSystem*>(world.FindSystem("ParticleSystem")))
 			{
 				particles->SetBillboardTarget(&packet.render2D.billboards);
-				particles->Extract(world, packet.render2D);
+				particles->Extract(world, packet.render2D, renderRoot);
 				particles->SetBillboardTarget(nullptr);
 			}
 		}
@@ -1526,7 +1527,7 @@ namespace aether
 		if (!collisionOnly)
 		{
 			const Camera* const blobEye = cameras.TryGetMainCamera();
-			packet.blobCharacterCount = static_cast<std::uint32_t>(WorldRenderer::GatherBlobShadows(world, assetsSub.GetMaterialRegistry(), blobEye ? blobEye->GetPosition() : glm::vec3(0.0f), packet.blobShadows));
+			packet.blobCharacterCount = static_cast<std::uint32_t>(WorldRenderer::GatherBlobShadows(world, assetsSub.GetMaterialRegistry(), blobEye ? blobEye->GetPosition() : glm::vec3(0.0f), packet.blobShadows, renderRoot));
 			WorldRenderer::GatherDarknessVolumes(world, blobEye ? blobEye->GetPosition() : glm::vec3(0.0f), packet.darknessVolumes);
 			packet.grassBenders = ExtractGrassBenders(world, blobEye ? blobEye->GetPosition() : glm::vec3(0.0f));
 			rttService.ExtractGrassFrames(world, packet.targetGrassBenders);
@@ -1607,6 +1608,7 @@ namespace aether
 		{
 			ExtractPhysics2DDebugLines(world, packet.debugVertices);
 		}
+		if (renderRoot.IsValid()) { packet.debugVertices.clear(); packet.physicsDebugShapes.clear(); }
 
 		packet.hasSceneDraws = !renderQueue.IsEmpty(drawSlot);
 

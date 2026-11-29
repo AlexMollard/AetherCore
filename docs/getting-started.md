@@ -345,6 +345,25 @@ C# and Rust do not promise identical surfaces. Check [Rust limitations](rust-gam
 [Web exports](web-export.md) and [C# browser limitations](csharp-web.md) for the target
 before borrowing a desktop example.
 
+### Character and object previews
+
+The C# [Camera API](../managed/AetherCore/Camera.cs) can isolate a 3D view to an
+entity and its descendants without changing their simulation or visibility state:
+
+```csharp
+Entity previousRoot = Camera.GetRenderRoot(camera);
+Camera.SetRenderRoot(camera, avatar);
+// When the preview closes, including cancellation, disconnect and teardown:
+Camera.SetRenderRoot(camera, World.IsValid(previousRoot) ? previousRoot : default);
+```
+
+Here `camera` and `avatar` are existing entities. The restriction covers meshes,
+grass, 3D billboard particles and their shadow casters; sky and 2D presentation
+remain available. A default root clears the restriction. Invalid non-default
+roots are rejected, and a root destroyed after assignment no longer includes
+unrelated world geometry. This runtime setting is not saved into scenes. Restore
+the previous root on every exit path, clearing it if that entity has disappeared.
+
 ### Working examples and agent loop
 
 - **Small C# behaviour:** [EntityFollowerExample.cs](../projects/TestingProject/scripts/EntityFollowerExample.cs).

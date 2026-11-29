@@ -257,6 +257,30 @@ foreach ($case in @(@{name='duplicate';arguments="-Profiles @('Full','Full')"},@
 $pwsh = (Get-Command pwsh).Source.Replace('\','/')
 $fixture = Join-Path $scratch 'fixture.ps1'
 $nativeFixturePath=(Join-Path $scratch 'EngineTests-Debug.doctest.xml').Replace('\','/')
+
+# A Windows agent need not inherit the optional OS environment variable.
+# Doctest may omit .exe, but the absolute executable identity must stay strict.
+if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) {
+    $originalOs=[Environment]::GetEnvironmentVariable('OS','Process')
+    $unsetOsReport=Join-Path $scratch 'native-unset-os.xml'
+    try {
+        [Environment]::SetEnvironmentVariable('OS',$null,'Process')
+        $reportedBinary=$pwsh
+        if ($reportedBinary.EndsWith('.exe',[StringComparison]::OrdinalIgnoreCase)) { $reportedBinary=$reportedBinary.Substring(0,$reportedBinary.Length-4) }
+        $reportedBinary=$reportedBinary.ToUpperInvariant()
+        $escapedBinary=[Security.SecurityElement]::Escape($reportedBinary)
+        Set-Content -LiteralPath $unsetOsReport -Value "<doctest binary='$escapedBinary'><OverallResultsTestCases successes='3' failures='0'/><OverallResultsAsserts successes='9' failures='0'/></doctest>"
+        $unsetOsResult=Read-NativeTestReport $unsetOsReport ([datetime]::UtcNow.AddSeconds(-1)) $pwsh
+        Check ($unsetOsResult.testCases -eq 3 -and $unsetOsResult.assertions -eq 9) 'Windows native identity normalization depends on the optional OS environment variable'
+        $differentExecutable=Join-Path $scratch 'different-directory/pwsh.exe'
+        Must-Throw { Read-NativeTestReport $unsetOsReport ([datetime]::UtcNow.AddSeconds(-1)) $differentExecutable } 'Unset OS allowed a different absolute native executable'
+        Must-Throw { Read-NativeTestReport $unsetOsReport ([datetime]::UtcNow.AddSeconds(-1)) 'pwsh.exe' } 'Unset OS allowed a relative CTest executable identity'
+        Set-Content -LiteralPath $unsetOsReport -Value "<doctest binary='pwsh'><OverallResultsTestCases successes='3' failures='0'/><OverallResultsAsserts successes='9' failures='0'/></doctest>"
+        Must-Throw { Read-NativeTestReport $unsetOsReport ([datetime]::UtcNow.AddSeconds(-1)) $pwsh } 'Unset OS allowed a basename-only native report identity'
+    } finally {
+        [Environment]::SetEnvironmentVariable('OS',$originalOs,'Process')
+    }
+}
 function Set-NativeFixture([int]$Passed=3,[int]$Failed=0,[string]$Mode='valid') {
     $binary=$pwsh
     if ($env:OS -eq 'Windows_NT' -and $binary.EndsWith('.exe',[StringComparison]::OrdinalIgnoreCase)) { $binary=$binary.Substring(0,$binary.Length-4) }

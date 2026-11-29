@@ -1337,10 +1337,19 @@ namespace aether::app::web
 			packet.temporalFrameIndex = m_ticks > 0 ? m_ticks - 1 : 0;
 		}
 #endif
-		AE_TRY_VOID(m_scene->Extract(packet, width, height, m_ticks / 60.0f));
-		packet.renderCustom = m_custom_passes.frame;
 		const bool readbackRequested = capture;
-		const bool accepted = m_scene->RenderReady() && m_graphics.Draw(packet, capture);
+		bool accepted = false;
+		// Startup extraction finishes uploads; a resident scene waits for a free frame slot.
+		if (!m_scene->RenderReady() || m_graphics.CanDraw())
+		{
+			AE_TRY_VOID(m_scene->Extract(packet, width, height, m_ticks / 60.0f));
+			packet.renderCustom = m_custom_passes.frame;
+			accepted = m_scene->RenderReady() && m_graphics.Draw(packet, capture);
+		}
+		else
+		{
+			m_scene->DiscardDebugVertices();
+		}
 		if (accepted)
 		{
 			++m_frames;

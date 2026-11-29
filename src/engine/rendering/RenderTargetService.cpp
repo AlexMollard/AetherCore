@@ -13,6 +13,7 @@
 #include "material/EffectParamBuffer.hpp"
 #include "rendering/Renderer.hpp"
 #include "rendering/WorldRenderer.hpp"
+#include "scene/CameraComponents.hpp"
 #include "utils/Assert.hpp"
 #include "utils/Expected.hpp"
 #include "vulkan/GpuEnumConversions.hpp"
@@ -150,7 +151,7 @@ namespace aether
 			// Each target has its own camera, and transparent geometry has to be ordered
 			// against the eye that will actually see it rather than the main view's.
 			const Camera* const cam = (m_cameraManager != nullptr) ? m_cameraManager->TryGet(CameraHandle{rt.cameraHandleRaw}) : nullptr;
-			WorldRenderer::Flush(world, *rt.renderQueue, cam ? cam->GetPosition() : glm::vec3(0.0f));
+			WorldRenderer::Flush(world, *rt.renderQueue, cam ? cam->GetPosition() : glm::vec3(0.0f), false, ecs::CameraRenderRootForBacking(world, rt.cameraHandleRaw));
 		}
 	}
 

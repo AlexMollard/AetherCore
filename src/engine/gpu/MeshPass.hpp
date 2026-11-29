@@ -8,6 +8,7 @@
 #include <expected>
 #include <string>
 #include <vector>
+#include <map>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
@@ -54,6 +55,70 @@ namespace aether::gpu
 	static_assert(offsetof(MeshGpuInstance, color) == 112);
 	static_assert(offsetof(MeshGpuInstance, metadata) == 176);
 	inline constexpr std::uint32_t kMeshMirrored = 1u << 31;
+
+	struct MeshVisibilityBounds
+	{
+		glm::vec3 center, extent;
+	};
+
+	[[nodiscard]] inline MeshVisibilityBounds MeshWorldVisibilityBounds(const MeshRenderInstance& instance, glm::vec3 minimum, glm::vec3 maximum)
+	{
+		const auto center = glm::vec3(instance.world * glm::vec4((minimum + maximum) * 0.5f, 1.0f));
+		const auto half = (maximum - minimum) * 0.5f;
+		const auto inflation = instance.material.grass ? 1.25f * (maximum.y - minimum.y) * glm::length(glm::vec3(instance.world[1])) + 0.05f : 0.1f;
+		const auto extent = glm::abs(glm::vec3(instance.world[0])) * half.x + glm::abs(glm::vec3(instance.world[1])) * half.y + glm::abs(glm::vec3(instance.world[2])) * half.z + glm::vec3(inflation);
+		return {center, extent};
+	}
+
+	// Rows of a transposed zero-to-one view-projection, matching FrameConstants.
+	[[nodiscard]] inline std::array<glm::vec4, 6> MeshClipPlanes(const glm::mat4& clip)
+	{
+		return {clip[3] + clip[0], clip[3] - clip[0], clip[3] + clip[1], clip[3] - clip[1], clip[2], clip[3] - clip[2]};
+	}
+
+	[[nodiscard]] inline bool MeshBoundsIntersectPlanes(const MeshVisibilityBounds& bounds, const std::array<glm::vec4, 6>& planes)
+	{
+		for (const auto& plane: planes)
+		{
+			if (glm::dot(glm::vec3(plane), bounds.center) + plane.w + glm::dot(glm::abs(glm::vec3(plane)), bounds.extent) < 0.0f)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	[[nodiscard]] inline bool MeshIntersectsShadowPlanes(const MeshRenderInstance& instance, glm::vec3 minimum, glm::vec3 maximum, const std::array<glm::vec4, 6>& planes)
+	{
+		// Authored static bounds cannot conservatively contain these deformations.
+		if (!instance.skinMatrices.empty() || instance.customShaderSlot != UINT32_MAX || instance.proceduralKind != 0 || instance.material.sky)
+		{
+			return true;
+		}
+		return MeshBoundsIntersectPlanes(MeshWorldVisibilityBounds(instance, minimum, maximum), planes);
+	}
+
+	struct MeshMaterialBindingPlan
+	{
+		std::vector<std::array<std::uint32_t, 5>> textures;
+		std::vector<std::uint32_t> bindings;
+	};
+
+	// Material groups bind only these five textures and a frame-wide sampler.
+	// Colours, roughness and other per-draw factors remain in MeshGpuInstance.
+	[[nodiscard]] inline MeshMaterialBindingPlan PlanMeshMaterialBindings(const Render3DFrameData& frame)
+	{
+		MeshMaterialBindingPlan plan;
+		plan.bindings.reserve(frame.meshes.size());
+		std::map<std::array<std::uint32_t, 5>, std::uint32_t> unique;
+		for (const auto& mesh: frame.meshes)
+		{
+			const auto [entry, added] = unique.try_emplace(mesh.textures, static_cast<std::uint32_t>(plan.textures.size()));
+			if (added) { plan.textures.push_back(mesh.textures); }
+			plan.bindings.push_back(entry->second);
+		}
+		return plan;
+	}
 
 	[[nodiscard]] inline bool ValidMeshSkinInfluences(const glm::uvec4& joints, const glm::vec4& weights, std::uint32_t jointCount, bool requireSkin = true)
 	{

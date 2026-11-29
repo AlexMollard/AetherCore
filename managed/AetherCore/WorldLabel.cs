@@ -61,6 +61,10 @@ public sealed class WorldLabel
     private readonly float _outlineWidth;
     private readonly Entity[] _outline;
     private Entity _element;
+    private string _text = string.Empty;
+    private bool _visible;
+    private bool _hasScreenPosition;
+    private Vector2 _screenPosition;
 
     /// <summary>
     /// Create the label. Passing no canvas attaches it to the first canvas in the scene,
@@ -96,6 +100,7 @@ public sealed class WorldLabel
         _element = Api.UiCreateText(canvas);
         StyleAsLabel(_element, width, height);
         Api.UiSetTextColor(_element, new Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+        ForEachElement(e => Api.EntitySetActive(e, false));
     }
 
     /// <summary>The underlying UI text entity, for styling it further (font size,
@@ -129,7 +134,9 @@ public sealed class WorldLabel
     }
 
     /// <summary>Show <paramref name="text"/> at <paramref name="worldPosition"/>, hiding
-    /// the label entirely when that point is behind the camera. Call every frame.</summary>
+    /// the label entirely when text is empty or that point is behind the camera.
+    /// Track owns text, visibility and position; Element remains available for styling.
+    /// Call every frame for nonempty text so camera motion is reflected.</summary>
     public void Track(Vector3 worldPosition, string text)
     {
         if (!_element.IsValid)
@@ -137,27 +144,67 @@ public sealed class WorldLabel
             return;
         }
 
-        Vector2 screenPos = Api.CameraWorldToScreen(worldPosition);
-        bool behindCamera = screenPos == BehindCameraSentinel;
+        if (_text != text)
+        {
+            Api.UiSetText(_element, text);
+            foreach (Entity outline in _outline)
+            {
+                if (outline.IsValid)
+                {
+                    Api.UiSetText(outline, text);
+                }
+            }
+            _text = text;
+        }
+        if (string.IsNullOrEmpty(text))
+        {
+            SetTrackedVisibility(false);
+            return;
+        }
 
-        Api.UiSetText(_element, text);
-        Api.EntitySetActive(_element, !behindCamera);
-        if (!behindCamera)
+        Vector2 screenPos = Api.CameraWorldToScreen(worldPosition);
+        if (screenPos == BehindCameraSentinel)
+        {
+            SetTrackedVisibility(false);
+            return;
+        }
+
+        if (!_hasScreenPosition || screenPos != _screenPosition)
         {
             Api.UiSetRect(_element, screenPos.X, screenPos.Y, _width, _height);
-        }
-
-        for (int i = 0; i < _outline.Length; i++)
-        {
-            Api.UiSetText(_outline[i], text);
-            Api.EntitySetActive(_outline[i], !behindCamera);
-            if (behindCamera)
+            for (int i = 0; i < _outline.Length; i++)
             {
-                continue;
+                if (!_outline[i].IsValid)
+                {
+                    continue;
+                }
+                Vector2 offset = OutlineOffsets[i] * _outlineWidth;
+                Api.UiSetRect(_outline[i], screenPos.X + offset.X, screenPos.Y + offset.Y, _width, _height);
             }
-            Vector2 offset = OutlineOffsets[i] * _outlineWidth;
-            Api.UiSetRect(_outline[i], screenPos.X + offset.X, screenPos.Y + offset.Y, _width, _height);
+            _screenPosition = screenPos;
+            _hasScreenPosition = true;
         }
+        SetTrackedVisibility(true);
+    }
+
+    private void SetTrackedVisibility(bool visible)
+    {
+        if (_visible == visible)
+        {
+            return;
+        }
+        foreach (Entity outline in _outline)
+        {
+            if (outline.IsValid)
+            {
+                Api.EntitySetActive(outline, visible);
+            }
+        }
+        if (_element.IsValid)
+        {
+            Api.EntitySetActive(_element, visible);
+        }
+        _visible = visible;
     }
 
     /// <summary>Destroy the elements. Safe to call twice.</summary>

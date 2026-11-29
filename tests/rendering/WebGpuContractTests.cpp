@@ -119,6 +119,40 @@ TEST_CASE("WebGPU sprite bounds ordering and asynchronous retirement")
 	CHECK(lost.State() == gpu::RenderState::DeviceLost);
 }
 
+TEST_CASE("WebGPU frame capacity opens only when an in-flight submission finishes")
+{
+	using namespace aether::gpu;
+	AsyncRenderLifecycle life;
+	CHECK_FALSE(life.CanSubmit(3));
+	REQUIRE(life.Ready());
+	CHECK_FALSE(life.CanSubmit(0));
+	for (unsigned i = 0; i < 3; ++i)
+	{
+		CHECK(life.CanSubmit(3));
+		REQUIRE(life.Submit());
+	}
+	CHECK_FALSE(life.CanSubmit(3));
+	CHECK(life.State() == RenderState::Ready);
+	life.Complete();
+	CHECK(life.CanSubmit(3));
+	REQUIRE(life.Submit());
+	CHECK_FALSE(life.CanSubmit(3));
+	life.Stop();
+	life.Complete();
+	CHECK_FALSE(life.CanSubmit(3));
+	life.Complete();
+	life.Complete();
+	CHECK(life.State() == RenderState::Stopped);
+	CHECK_FALSE(life.CanSubmit(3));
+	AsyncRenderLifecycle lost;
+	REQUIRE(lost.Ready());
+	REQUIRE(lost.Submit());
+	lost.Fail(true);
+	lost.Complete();
+	CHECK_FALSE(lost.CanSubmit(3));
+	CHECK(lost.State() == RenderState::DeviceLost);
+}
+
 TEST_CASE("Portable sprite batches isolate display space UI from HDR scene draws")
 {
 	using namespace aether;
@@ -243,4 +277,134 @@ TEST_CASE("Portable transparent mesh sorting is stable and preserves authored op
 	CHECK(order == std::vector<std::uint32_t>{0, 2, 4, 3, 5, 1});
 	frame.meshes[5].world = frame.meshes[3].world;
 	CHECK(gpu::MeshDrawOrder(frame, glm::mat4(1)) == std::vector<std::uint32_t>{0, 2, 4, 3, 5, 1});
+}
+
+TEST_CASE("WebGPU repeated material textures share frame bindings without merging instance factors")
+{
+	using namespace aether;
+	Render3DFrameData frame;
+	for (std::uint32_t index = 0; index < 2500; ++index)
+	{
+		MeshRenderInstance mesh;
+		mesh.mesh = index;
+		mesh.textures = {index % 8, 11, 12, 13, 14};
+		mesh.color = glm::vec4(static_cast<float>(index) / 2500.0f, 0.5f, 0.25f, 1.0f);
+		mesh.material.roughnessFactor = static_cast<float>(index % 10) / 10.0f;
+		frame.meshes.push_back(mesh);
+	}
+	const auto plan = gpu::PlanMeshMaterialBindings(frame);
+	REQUIRE(plan.bindings.size() == frame.meshes.size());
+	CHECK(plan.textures.size() == 8);
+	for (std::size_t index = 0; index < frame.meshes.size(); ++index)
+	{
+		REQUIRE(plan.bindings[index] < plan.textures.size());
+		CHECK(plan.textures[plan.bindings[index]] == frame.meshes[index].textures);
+	}
+	CHECK(plan.bindings[0] == plan.bindings[8]);
+	const auto instances = gpu::PlanMeshPass(frame);
+	REQUIRE(instances.has_value());
+	CHECK(instances->at(0).color != instances->at(8).color);
+	CHECK(instances->at(0).emissiveRoughness.w != instances->at(8).emissiveRoughness.w);
+}
+
+TEST_CASE("WebGPU material binding identity includes every texture and is local to each frame")
+{
+	using namespace aether;
+	Render3DFrameData frame;
+	frame.meshes.emplace_back(); // All five bindings use the white fallback.
+	frame.meshes.emplace_back();
+	for (std::size_t channel = 0; channel < 5; ++channel)
+	{
+		MeshRenderInstance changed;
+		changed.textures[channel] = 37;
+		frame.meshes.push_back(changed);
+	}
+	const auto plan = gpu::PlanMeshMaterialBindings(frame);
+	REQUIRE(plan.textures.size() == 6);
+	CHECK(plan.bindings[0] == plan.bindings[1]);
+	for (std::size_t channel = 0; channel < 5; ++channel)
+	{
+		CHECK(plan.bindings[channel + 2] != plan.bindings[0]);
+		for (std::size_t other = channel + 1; other < 5; ++other)
+		{
+			CHECK(plan.bindings[channel + 2] != plan.bindings[other + 2]);
+		}
+	}
+	Render3DFrameData next;
+	next.meshes.push_back(frame.meshes.back());
+	const auto nextPlan = gpu::PlanMeshMaterialBindings(next);
+	CHECK(nextPlan.textures.size() == 1);
+	CHECK(nextPlan.bindings == std::vector<std::uint32_t>{0});
+	CHECK(gpu::PlanMeshMaterialBindings(Render3DFrameData{}).bindings.empty());
+}
+
+TEST_CASE("Shadow mesh clipping retains off-camera casters inside the light")
+{
+	using namespace aether;
+	using namespace aether::gpu;
+	const auto light = MeshClipPlanes(glm::mat4(1.0f));
+	const auto camera = MeshClipPlanes(glm::transpose(glm::translate(glm::mat4(1.0f), glm::vec3(-10, 0, 0))));
+	MeshRenderInstance instance;
+	instance.world = glm::translate(glm::mat4(1.0f), glm::vec3(0, 0, 0.5f));
+	const auto bounds = MeshWorldVisibilityBounds(instance, glm::vec3(-0.1f), glm::vec3(0.1f));
+	CHECK_FALSE(MeshBoundsIntersectPlanes(bounds, camera));
+	CHECK(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
+	instance.world[3].x = 4.0f;
+	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
+	instance.world[3] = glm::vec4(0, 0, -2, 1);
+	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
+	instance.world[3].z = 3;
+	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
+	// An overlapping bound is retained even though its centre is outside the light.
+	instance.world[3] = glm::vec4(1.15f, 0, 0.5f, 1);
+	CHECK(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
+}
+
+TEST_CASE("Mesh clipping bounds contain rotated nonuniform mirrored transforms")
+{
+	using namespace aether;
+	using namespace aether::gpu;
+	MeshRenderInstance instance;
+	instance.world = glm::translate(glm::mat4(1.0f), glm::vec3(2, -1, 0.5f))
+		* glm::rotate(glm::mat4(1.0f), 0.73f, glm::normalize(glm::vec3(1, 2, 3)))
+		* glm::scale(glm::mat4(1.0f), glm::vec3(-2, 0.5f, 3));
+	const glm::vec3 minimum(-1, -2, -0.4f), maximum(0.7f, 1, 2);
+	const auto bounds = MeshWorldVisibilityBounds(instance, minimum, maximum);
+	glm::vec3 actualMin(std::numeric_limits<float>::max()), actualMax(std::numeric_limits<float>::lowest());
+	for (unsigned corner = 0; corner < 8; ++corner)
+	{
+		const glm::vec3 local(corner & 1 ? maximum.x : minimum.x, corner & 2 ? maximum.y : minimum.y, corner & 4 ? maximum.z : minimum.z);
+		const auto point = glm::vec3(instance.world * glm::vec4(local, 1));
+		actualMin = glm::min(actualMin, point);
+		actualMax = glm::max(actualMax, point);
+	}
+	for (unsigned axis = 0; axis < 3; ++axis)
+	{
+		CHECK(bounds.center[axis] - bounds.extent[axis] == doctest::Approx(actualMin[axis] - 0.1f));
+		CHECK(bounds.center[axis] + bounds.extent[axis] == doctest::Approx(actualMax[axis] + 0.1f));
+	}
+}
+
+TEST_CASE("Shadow bounds retain wind and unknown vertex deformations")
+{
+	using namespace aether;
+	using namespace aether::gpu;
+	const auto planes = MeshClipPlanes(glm::mat4(1.0f));
+	MeshRenderInstance instance;
+	instance.world = glm::translate(glm::mat4(1.0f), glm::vec3(2, 0, 0.5f));
+	const glm::vec3 minimum(-0.1f, 0, -0.1f), maximum(0.1f, 1, 0.1f);
+	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
+	instance.material.grass = true;
+	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
+	instance.material.grass = false;
+	instance.skinMatrices.emplace_back(1.0f);
+	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
+	instance.skinMatrices.clear();
+	instance.customShaderSlot = 0;
+	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
+	instance.customShaderSlot = UINT32_MAX;
+	instance.proceduralKind = 1;
+	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
+	instance.proceduralKind = 0;
+	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
 }

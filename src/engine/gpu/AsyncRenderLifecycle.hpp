@@ -33,6 +33,11 @@ namespace aether::gpu
 			return true;
 		}
 
+		[[nodiscard]] bool CanSubmit(std::uint32_t maxPending) const
+		{
+			return m_state == RenderState::Ready && m_pending < maxPending;
+		}
+
 		bool Submit()
 		{
 			if (m_state != RenderState::Ready)

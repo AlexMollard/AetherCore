@@ -57,7 +57,8 @@ namespace aether::webgpu
 		unsigned tilesX = 0, tilesY = 0;
 		bool tilesEncoded = false;
 		WGPUBindGroup bindings = nullptr;
-		std::vector<WGPUBindGroup> materials;
+		std::vector<WGPUBindGroup> materials; // Per-draw references, owned by materialBindings.
+		std::vector<WGPUBindGroup> materialBindings;
 		WGPUTexture depth = nullptr;
 		WGPUTextureView depthView = nullptr;
 		std::shared_ptr<WebShadowTargets> shadowTargets;

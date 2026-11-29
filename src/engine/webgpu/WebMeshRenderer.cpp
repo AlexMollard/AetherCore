@@ -140,7 +140,7 @@ namespace aether::webgpu
 			Destroy(buffer);
 		}
 
-		for (auto material: materials)
+		for (auto material: materialBindings)
 		{
 			if (material) { wgpuBindGroupRelease(material); }
 		}
@@ -932,7 +932,7 @@ namespace aether::webgpu
 		frame->tilesY = static_cast<unsigned>(tilesY);
 		// Use the same zero-to-one clip planes as the native FrameConstants.
 		// Animated and custom/procedural vertices can leave their authored bounds.
-		const std::array<glm::vec4, 6> planes{clip[3] + clip[0], clip[3] - clip[0], clip[3] + clip[1], clip[3] - clip[1], clip[2], clip[3] - clip[2]};
+		const auto planes = gpu::MeshClipPlanes(clip);
 		auto& visible = frame->prepared->cameraVisible;
 		visible.reserve(packet.render3D.meshes.size());
 		auto& distanceVisible = frame->prepared->distanceVisible;
@@ -947,23 +947,14 @@ namespace aether::webgpu
 				continue;
 			}
 			const auto& mesh = m_meshes[instance.mesh];
-			const auto center = glm::vec3(instance.world * glm::vec4((mesh.boundsMin + mesh.boundsMax) * 0.5f, 1.0f));
-			const auto half = (mesh.boundsMax - mesh.boundsMin) * 0.5f;
-			const auto inflation = instance.material.grass ? 1.25f * (mesh.boundsMax.y - mesh.boundsMin.y) * glm::length(glm::vec3(instance.world[1])) + 0.05f : 0.1f;
-			const auto extent = glm::abs(glm::vec3(instance.world[0])) * half.x + glm::abs(glm::vec3(instance.world[1])) * half.y + glm::abs(glm::vec3(instance.world[2])) * half.z + glm::vec3(inflation);
+			const auto bounds = gpu::MeshWorldVisibilityBounds(instance, mesh.boundsMin, mesh.boundsMax);
+			const auto& center = bounds.center;
+			const auto& extent = bounds.extent;
 			const auto fade = instance.material.distanceFade;
 			const auto delta = glm::max(glm::abs(center - glm::vec3(packet.cameraWorldPos)) - extent, glm::vec3(0.0f));
 			const bool inRange = fade.x < 0.0f || fade.y <= fade.x || glm::dot(delta, delta) <= fade.y * fade.y;
 			distanceVisible.push_back(inRange);
-			bool inside = true;
-			for (const auto& plane: planes)
-			{
-				if (glm::dot(glm::vec3(plane), center) + plane.w + glm::dot(glm::abs(glm::vec3(plane)), extent) < 0.0f)
-				{
-					inside = false;
-					break;
-				}
-			}
+			const bool inside = gpu::MeshBoundsIntersectPlanes(bounds, planes);
 			if (!inRange) { ++frame->distanceCulledCount; }
 			else if (!inside) { ++frame->frustumCulledCount; }
 			else { ++frame->cameraVisibleCount; }
@@ -1242,6 +1233,8 @@ namespace aether::webgpu
 		bindings.entries = entries.data();
 		bindings.entryCount = entries.size();
 		frame->bindings = wgpuDeviceCreateBindGroup(device, &bindings);
+		const auto materialPlan = gpu::PlanMeshMaterialBindings(packet.render3D);
+		frame->materialBindings.resize(materialPlan.textures.size(), nullptr);
 		for (std::size_t meshIndex = 0; meshIndex < packet.render3D.meshes.size(); ++meshIndex)
 		{
 			const auto& instance = packet.render3D.meshes[meshIndex];
@@ -1249,6 +1242,12 @@ namespace aether::webgpu
 			if (!frame->prepared->cameraVisible[meshIndex] && !shadowDraw)
 			{
 				frame->materials.push_back(nullptr);
+				continue;
+			}
+			const auto bindingIndex = materialPlan.bindings[meshIndex];
+			if (const auto shared = frame->materialBindings[bindingIndex])
+			{
+				frame->materials.push_back(shared);
 				continue;
 			}
 			std::array<WGPUBindGroupEntry, 6> materialEntries{};
@@ -1269,6 +1268,7 @@ namespace aether::webgpu
 			material.entries = materialEntries.data();
 			material.entryCount = materialEntries.size();
 			const auto group = wgpuDeviceCreateBindGroup(device, &material);
+			frame->materialBindings[bindingIndex] = group;
 			frame->materials.push_back(group);
 			for (auto view: views)
 			{
@@ -1401,6 +1401,7 @@ namespace aether::webgpu
 			auto shadowConstants = constants;
 			const auto& data = shadows[layer];
 			const auto matrix = glm::transpose(glm::mat4(data.c0, data.c1, data.c2, data.c3));
+			const auto shadowPlanes = gpu::MeshClipPlanes(matrix);
 			shadowConstants.camera = data.lightPosRange;
 			shadowConstants.clip0 = matrix[0];
 			shadowConstants.clip1 = matrix[1];
@@ -1446,6 +1447,7 @@ namespace aether::webgpu
 					continue;
 				}
 				const auto& mesh = m_meshes[instance.mesh];
+				if (!gpu::MeshIntersectsShadowPlanes(instance, mesh.boundsMin, mesh.boundsMax, shadowPlanes)) { continue; }
 				wgpuRenderPassEncoderSetBindGroup(shadowPass, 1, frame->materials[i], 0, nullptr);
 				wgpuRenderPassEncoderSetVertexBuffer(shadowPass, 0, mesh.vertices, 0, WGPU_WHOLE_SIZE);
 				wgpuRenderPassEncoderSetIndexBuffer(shadowPass, mesh.indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);

@@ -10,9 +10,40 @@
 #include "rendering/RenderFramePacket.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
+#include "scene/Hierarchy.hpp"
 #include "../material/FakeTextureSink.hpp"
 
 using namespace aether;
+
+TEST_CASE("Camera render roots isolate 3D billboards while retaining 2D particle presentation")
+{
+	FakeTextureSink sink;
+	TextureRegistry textures(sink);
+	textures.InitializeDefault("fallback.png");
+	ParticleSystem particles(textures);
+	World world;
+	const Entity root = world.Create(), local = world.Create(), other = world.Create(), flat = world.Create();
+	REQUIRE(ecs::SetParent(world, local, root));
+	for (const Entity entity: {local, other, flat})
+	{
+		world.Emplace<TransformComponent>(entity);
+		auto& emitter = world.Emplace<ParticleEmitterComponent>(entity);
+		emitter.space = entity == flat ? ParticleSpace::Plane2D : ParticleSpace::Billboard3D;
+		emitter.particles.push_back(Particle{});
+	}
+	Render2DFrameData frame;
+	particles.SetBillboardTarget(&frame.billboards);
+	particles.Extract(world, frame, root);
+	REQUIRE(frame.billboards.size() == 1);
+	CHECK(frame.billboards.front().entityId == local.id);
+	REQUIRE(frame.sprites.size() == 1);
+	CHECK(frame.sprites.front().entityId == flat.id);
+	frame = {};
+	particles.Extract(world, frame);
+	particles.SetBillboardTarget(nullptr);
+	CHECK(frame.billboards.size() == 2);
+	CHECK(frame.sprites.size() == 1);
+}
 
 TEST_CASE("Explicit particle seed reproduces simulation across different entity identities")
 {

@@ -175,6 +175,7 @@ namespace aether::app::web
 		Expected<void> ValidateEffects();
 		std::vector<Entity> TakeRetiredParticles();
 		Expected<void> Extract(RenderFramePacket& packet, unsigned width, unsigned height, float elapsed);
+		void DiscardDebugVertices() { m_debug_vertices.clear(); }
 		[[nodiscard]] bool RenderReady() const { return m_models.RenderReady(); }
 		[[nodiscard]] bool StreamingPending() const { return m_models.StreamingPending(); }
 		[[nodiscard]] bool StreamingBudgetBlocked() const { return m_models.StreamingBudgetBlocked() || m_font_budget_blocked; }

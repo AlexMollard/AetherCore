@@ -116,7 +116,7 @@ function Read-NativeTestReport([string]$Path, [datetime]$StartedUtc, [string]$Ex
     $reportedExecutable=[IO.Path]::GetFullPath($reportedExecutable).Replace('\','/')
     $expected=[IO.Path]::GetFullPath($ExpectedExecutable).Replace('\','/')
     $comparison=[StringComparison]::Ordinal
-    if ($env:OS -eq 'Windows_NT') {
+    if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) {
         $comparison=[StringComparison]::OrdinalIgnoreCase
         if ($expected.EndsWith('.exe',$comparison)) { $expected=$expected.Substring(0,$expected.Length-4) }
         if ($reportedExecutable.EndsWith('.exe',$comparison)) { $reportedExecutable=$reportedExecutable.Substring(0,$reportedExecutable.Length-4) }
