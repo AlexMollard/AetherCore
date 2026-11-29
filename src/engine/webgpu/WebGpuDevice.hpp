@@ -42,7 +42,8 @@ namespace aether::webgpu
 		void PumpStreamingUploads();
 		[[nodiscard]] bool StreamingUploadBlocked() const;
 		void CollectRetiredTextures(std::vector<std::uint32_t>& slots);
-		[[nodiscard]] bool UploadMesh(std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices, std::shared_ptr<streaming::BudgetLedger> budget = {});
+		[[nodiscard]] bool SetMeshBudget(std::shared_ptr<streaming::BudgetLedger> budget);
+		[[nodiscard]] bool UploadMesh(std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices, std::shared_ptr<streaming::BudgetLedger> budget = {}, bool sliced = true);
 		// Retire slots after all previously submitted queue work has completed.
 		void RetireMeshes(std::vector<std::uint32_t> slots);
 		[[nodiscard]] bool MeshRetirementPending() const;

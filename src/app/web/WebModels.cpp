@@ -200,19 +200,30 @@ namespace aether::app::web
 				if (prepared.empty() && !aether::web::FindWebAsset(meshPath).empty())
 					AE_UNEXPECTED(AetherError::Asset("Browser streaming model was not prepared by the worker: " + meshPath));
 				if (prepared.size() > UINT64_MAX / 8) AE_UNEXPECTED(AetherError::Asset("Browser streaming model size overflow"));
-				const std::uint64_t charge = prepared.empty() ? 0 : static_cast<std::uint64_t>(prepared.size()) * 8;
-				if (charge && (!m_budget || charge / 8 != prepared.size() || !m_budget->TryReserve(streaming::MemoryClass::CpuPending, charge)))
-					AE_UNEXPECTED(AetherError::Asset("Browser streaming model exceeds CPU budget: " + meshPath));
 				struct Reservation
 				{
 					std::shared_ptr<streaming::BudgetLedger> ledger;
 					std::uint64_t bytes;
 					streaming::MemoryClass category = streaming::MemoryClass::CpuPending;
 					~Reservation() { if (ledger && bytes) ledger->Release(category, bytes); }
-				} reservation{m_budget, charge};
-				AE_TRY(data, prepared.empty() ? assets::GltfAsset::LoadFromVfsPath(path) : assets::GltfAsset::FromPrepared(prepared, meshPath));
-				AE_TRY(pose, assets::EvaluateModelPose(*data));
-				Model model{std::move(*data), {}, {}, charge};
+				} reservation{m_budget, 0};
+				auto reserveDecode = [&](std::size_t bytes)
+				{
+					if (!m_budget || bytes > UINT64_MAX - reservation.bytes || !m_budget->TryReserve(streaming::MemoryClass::CpuPending, bytes)) { return false; }
+					reservation.bytes += bytes;
+					return true;
+				};
+				AE_TRY(data, prepared.empty() ? assets::GltfAsset::LoadFromVfsPath(path, reserveDecode) : assets::GltfAsset::FromPrepared(prepared, meshPath, reserveDecode));
+				{ AE_TRY(pose, assets::EvaluateModelPose(*data)); }
+				Model model{std::move(*data), {}, {}, 0};
+				if (model.data.primitives.size() > SIZE_MAX / sizeof(std::uint32_t) || model.data.animations.size() > SIZE_MAX / sizeof(float) ||
+				    model.data.primitives.size() * sizeof(std::uint32_t) > SIZE_MAX - model.data.animations.size() * sizeof(float) ||
+				    !reserveDecode(model.data.primitives.size() * sizeof(std::uint32_t) + model.data.animations.size() * sizeof(float)))
+				{
+					AE_UNEXPECTED(AetherError::Asset("Browser model metadata exceeds CPU budget: " + meshPath));
+				}
+				model.slots.reserve(model.data.primitives.size());
+				model.clipDurations.reserve(model.data.animations.size());
 				for (const auto& animation: model.data.animations)
 				{
 					float duration = 0.0f;
@@ -225,6 +236,25 @@ namespace aether::app::web
 					}
 					model.clipDurations.push_back(duration);
 				}
+				AE_TRY(retained, model.data.ResidentBytes());
+				std::uint64_t charge = *retained;
+				auto addRetained = [&](std::size_t count, std::size_t element)
+				{
+					if (element && count > (UINT64_MAX - charge) / element) { return false; }
+					charge += count * element;
+					return true;
+				};
+				if (!addRetained(1, sizeof(Model) - sizeof(assets::GltfAsset)) ||
+				    !addRetained(model.slots.capacity(), sizeof(std::uint32_t)) ||
+				    !addRetained(model.clipDurations.capacity(), sizeof(float)))
+					AE_UNEXPECTED(AetherError::Asset("Browser model resident capacity overflow"));
+				// All decode-local arrays have been destroyed by the loader. Transfer
+				// only retained owned capacities, never the cumulative parse allowance.
+				if (charge > reservation.bytes && ((charge - reservation.bytes) > SIZE_MAX || !reserveDecode(static_cast<std::size_t>(charge - reservation.bytes))))
+					AE_UNEXPECTED(AetherError::Asset("Browser model exceeds CPU resident budget: " + meshPath));
+				if (reservation.bytes > charge) { m_budget->Release(streaming::MemoryClass::CpuPending, reservation.bytes - charge); }
+				reservation.bytes = charge;
+				model.cpuCharge = charge;
 				for (std::size_t i = 0; i < model.data.primitives.size(); ++i)
 				{
 					const auto slot = TakeSlot();
@@ -363,7 +393,9 @@ namespace aether::app::web
 				pendingBytes += mesh->vertices.size() * sizeof(MeshVertex) + mesh->indices.size() * sizeof(std::uint32_t);
 			}
 		}
-		if (!m_graphics.MeshRetirementPending())
+		const bool resourcesRetiring = m_graphics.MeshRetirementPending() ||
+			(m_budget && m_budget->Bytes(streaming::MemoryClass::GpuRetiring) > 0);
+		if (!resourcesRetiring)
 		{
 			const auto neededSlots = virtualCount > m_free_grass_slots.size() ? virtualCount - m_free_grass_slots.size() : 0;
 			const auto available = m_graphics.AvailableMeshUploadBytes();
@@ -382,7 +414,7 @@ namespace aether::app::web
 				if (slots.size() >= neededSlots && freedBytes >= neededBytes) { break; }
 			}
 			if (slots.size() < neededSlots) { AE_UNEXPECTED(AetherError::Asset("Browser model mesh slot capacity exceeded")); }
-			if (freedBytes < neededBytes) { AE_UNEXPECTED(AetherError::Asset("Browser model meshes exceed the 64 MiB upload budget")); }
+			if (freedBytes < neededBytes) { AE_UNEXPECTED(AetherError::Asset("Browser model meshes exceed the configured GPU resource budget")); }
 			RetireGrass(std::move(slots));
 		}
 		AE_TRY_VOID(FlushUploads());
@@ -474,7 +506,7 @@ namespace aether::app::web
 					if (!m_graphics.HasMeshUploadCapacity(bytes))
 					{
 						if (m_graphics.MeshRetirementPending()) { break; }
-						AE_UNEXPECTED(AetherError::Asset("Browser grass desired residency exceeds the 64 MiB mesh upload budget"));
+						AE_UNEXPECTED(AetherError::Asset("Browser grass desired residency exceeds the configured GPU resource budget"));
 					}
 					if (m_free_grass_slots.empty() && m_next_slot >= 1024)
 					{
@@ -482,7 +514,7 @@ namespace aether::app::web
 						AE_UNEXPECTED(AetherError::Asset("Browser grass desired residency exceeds the 1024 mesh slot limit"));
 					}
 					const auto slot = TakeSlot();
-					if (!m_graphics.UploadMesh(slot, chunk->mesh.vertices, chunk->mesh.indices, resident.streamed ? m_budget : nullptr))
+					if (!m_graphics.UploadMesh(slot, chunk->mesh.vertices, chunk->mesh.indices, m_budget, resident.streamed))
 					{
 						m_free_grass_slots.push_back(slot);
 						if (resident.streamed && (m_graphics.MeshUploadError() == "Streaming GPU budget exceeded" || m_graphics.MeshUploadError() == "Streaming CPU budget exceeded"))
@@ -781,7 +813,7 @@ namespace aether::app::web
 			{
 				const auto& model = m_models.at(pending.source);
 				const auto& primitive = model.data.primitives[pending.primitive];
-				if (!m_graphics.UploadMesh(pending.slot, primitive.vertices, primitive.indices, pending.streamed ? m_budget : nullptr))
+				if (!m_graphics.UploadMesh(pending.slot, primitive.vertices, primitive.indices, m_budget, pending.streamed))
 				{
 					if (m_graphics.MeshUploadError() == "Streaming GPU budget exceeded" || m_graphics.MeshUploadError() == "Streaming CPU budget exceeded")
 					{
@@ -795,7 +827,7 @@ namespace aether::app::web
 			else
 			{
 				const auto mesh = GeneratePrimitiveMesh(*scene::detail::PrimitiveFromName(pending.source));
-				if (!mesh || !m_graphics.UploadMesh(pending.slot, mesh->vertices, mesh->indices, pending.streamed ? m_budget : nullptr))
+				if (!mesh || !m_graphics.UploadMesh(pending.slot, mesh->vertices, mesh->indices, m_budget, pending.streamed))
 				{
 					if (mesh && pending.streamed && (m_graphics.MeshUploadError() == "Streaming GPU budget exceeded" || m_graphics.MeshUploadError() == "Streaming CPU budget exceeded"))
 					{

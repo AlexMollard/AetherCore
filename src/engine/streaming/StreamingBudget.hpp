@@ -29,6 +29,7 @@ namespace aether::streaming
 		[[nodiscard]] bool Transfer(MemoryClass from, MemoryClass to, std::uint64_t bytes);
 		[[nodiscard]] std::uint64_t Bytes(MemoryClass memoryClass) const;
 		[[nodiscard]] Budgets Limits() const;
+		[[nodiscard]] std::uint64_t Available(MemoryClass memoryClass) const;
 
 	private:
 		bool Fits(const std::array<std::uint64_t, 7>& amounts, MemoryClass target) const;

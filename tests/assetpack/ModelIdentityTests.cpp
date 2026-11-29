@@ -95,6 +95,127 @@ namespace
 	};
 }
 
+namespace
+{
+	std::vector<std::byte> DecodeAccountingMesh(std::uint32_t vertexCount, std::uint32_t indexCount, std::uint32_t subMeshes)
+	{
+		MeshHeaderDisk header;
+		header.version = 3; // No logical-key strings are needed for this decoder fixture.
+		header.vertexCount = vertexCount; header.indexCount = indexCount; header.indexType = 1; header.subMeshCount = subMeshes;
+		std::vector<DiskMeshVertex> vertices(vertexCount);
+		for (std::uint32_t i = 0; i < vertexCount; ++i)
+		{
+			vertices[i].position[0] = static_cast<float>(i);
+			vertices[i].normal[1] = 1; vertices[i].tangent[0] = vertices[i].tangent[3] = 1;
+			vertices[i].color = 0xffffffffu; vertices[i].jointWeights[0] = 1;
+		}
+		std::vector<std::uint32_t> indices(indexCount);
+		for (std::uint32_t i = 0; i < indexCount; ++i) { indices[i] = i % 3 == 0 ? 0 : i % 3 == 1 ? vertexCount / 2 : vertexCount - 1; }
+		std::vector<std::byte> bytes(sizeof(header) + vertices.size() * sizeof(DiskMeshVertex) + indices.size() * sizeof(std::uint32_t) + subMeshes * sizeof(SubMeshHeaderDisk));
+		std::size_t offset = 0;
+		auto append = [&](const void* value, std::size_t size) { std::memcpy(bytes.data() + offset, value, size); offset += size; };
+		append(&header, sizeof(header)); append(vertices.data(), vertices.size() * sizeof(DiskMeshVertex)); append(indices.data(), indices.size() * sizeof(std::uint32_t));
+		for (std::uint32_t i = 0; i < subMeshes; ++i)
+		{
+			const SubMeshHeaderDisk sub{0, indexCount, 0}; append(&sub, sizeof(sub));
+		}
+		return bytes;
+	}
+}
+
+TEST_CASE("Prepared geometry admission excludes binary streams from JSON expansion")
+{
+	using namespace aether;
+	const std::string metadata = R"({"materials":[],"skins":[],"animations":[],"nodes":[{"name":"Root","parentIndex":-1,"meshIndex":0,"skinIndex":-1,"translation":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"hasMatrix":false,"children":[]}],"primitives":[{"materialIndex":-1,"skinIndex":-1,"primitiveKey":"Root/0","vertexCount":4096,"indexCount":4096}],"bounds":[0,0,0,1,1,1,0,0,0,1]})";
+	constexpr std::uint32_t count = 4096;
+	const std::uint32_t streams = count * (sizeof(MeshVertex) + sizeof(std::uint32_t));
+	const std::uint32_t metadataSize = static_cast<std::uint32_t>(metadata.size());
+	std::vector<std::byte> bytes(16 + metadata.size() + streams);
+	std::memcpy(bytes.data(), "AEP3", 4);
+	std::memcpy(bytes.data() + 4, &metadataSize, 4);
+	std::memcpy(bytes.data() + 8, &streams, 4);
+	std::memcpy(bytes.data() + 16, metadata.data(), metadata.size());
+	for (std::uint32_t i = 0; i < count; ++i)
+	{
+		MeshVertex vertex{};
+		vertex.position.x = static_cast<float>(i);
+		std::memcpy(bytes.data() + 16 + metadata.size() + i * sizeof(MeshVertex), &vertex, sizeof(vertex));
+		std::memcpy(bytes.data() + 16 + metadata.size() + count * sizeof(MeshVertex) + i * 4, &i, 4);
+	}
+	std::size_t admitted = 0;
+	auto decoded = assets::GltfAsset::FromPrepared(bytes, "fixture.mesh", [&](std::size_t size)
+	{
+		if (size > bytes.size() * 3 - admitted) { return false; }
+		admitted += size; return true;
+	});
+	REQUIRE(decoded);
+	CHECK(decoded->primitives.front().vertices.size() == count);
+	auto retained = decoded->ResidentBytes();
+	REQUIRE(retained);
+	CHECK(*retained < admitted);
+	bool rejectedGeometry = false;
+	CHECK_FALSE(assets::GltfAsset::FromPrepared(bytes, "fixture.mesh", [&](std::size_t size)
+	{
+		if (size == count * sizeof(MeshVertex)) { rejectedGeometry = true; return false; }
+		return true;
+	}));
+	CHECK(rejectedGeometry);
+}
+
+TEST_CASE("Binary mesh admission charges indexed geometry without a 32-fold vertex penalty")
+{
+	const auto bytes = DecodeAccountingMesh(32768, 90000, 1);
+	std::size_t admitted = 0;
+	const auto model = aether::assets::GltfAsset::LoadFromMemory(bytes, "", [&](std::size_t request)
+	{
+		const std::size_t limit = bytes.size() * 3;
+		if (request > limit - admitted) { return false; }
+		admitted += request; return true;
+	});
+	REQUIRE(model); REQUIRE(model->primitives.size() == 1);
+	CHECK(model->primitives[0].vertices.size() == 3);
+	CHECK(model->primitives[0].indices.size() == 90000);
+	CHECK(admitted < bytes.size() * 3);
+	const auto resident = model->ResidentBytes(); REQUIRE(resident);
+	CHECK(*resident < admitted);
+	CHECK(*resident < 1024 * 1024);
+}
+
+TEST_CASE("Sparse remaps and overlapping submeshes still require allocation admission")
+{
+	const auto sparse = DecodeAccountingMesh(32768, 90000, 1);
+	bool sawRemap = false;
+	const auto rejected = aether::assets::GltfAsset::LoadFromMemory(sparse, "", [&](std::size_t request)
+	{
+		if (request == 32768 * sizeof(std::uint32_t)) { sawRemap = true; return false; }
+		return true;
+	});
+	CHECK_FALSE(rejected); CHECK(sawRemap);
+	const auto overlapping = DecodeAccountingMesh(3, 3, 64);
+	std::size_t primitiveVertexCharges = 0;
+	CHECK_FALSE(aether::assets::GltfAsset::LoadFromMemory(overlapping, "", [&](std::size_t request)
+	{
+		if (request == 3 * sizeof(aether::MeshVertex)) { return ++primitiveVertexCharges <= 4; }
+		return true;
+	}));
+	CHECK(primitiveVertexCharges == 5);
+	auto corrupt = sparse; MeshHeaderDisk header; std::memcpy(&header, corrupt.data(), sizeof(header)); header.indexType = 7; std::memcpy(corrupt.data(), &header, sizeof(header));
+	CHECK_FALSE(aether::assets::GltfAsset::LoadFromMemory(corrupt, ""));
+}
+
+TEST_CASE("Model resident accounting follows retained capacities instead of decode working memory")
+{
+	aether::assets::GltfAsset model; model.primitives.resize(1);
+	auto baseline = model.ResidentBytes(); REQUIRE(baseline);
+	model.primitives[0].vertices.reserve(10); model.primitives[0].indices.reserve(12);
+	auto geometry = model.ResidentBytes(); REQUIRE(geometry);
+	CHECK(*geometry - *baseline == model.primitives[0].vertices.capacity() * sizeof(aether::MeshVertex) + model.primitives[0].indices.capacity() * sizeof(std::uint32_t));
+	model.primitives[0].vertices.clear(); model.primitives[0].indices.clear();
+	auto cleared = model.ResidentBytes(); REQUIRE(cleared); CHECK(*cleared == *geometry); // clear retains the allocations.
+	std::vector<aether::MeshVertex>().swap(model.primitives[0].vertices); std::vector<std::uint32_t>().swap(model.primitives[0].indices);
+	auto released = model.ResidentBytes(); REQUIRE(released); CHECK(*released == *baseline);
+}
+
 TEST_CASE("Model bake cache repairs every missing companion and header-valid mesh truncation")
 {
 	using namespace aether;

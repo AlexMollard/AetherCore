@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <cstring>
@@ -57,6 +58,47 @@ TEST_CASE("Web package validates target UTF8 compression versions and hashes")
 	corrupt = bytes;
 	corrupt[64] ^= std::byte{1};
 	CHECK_FALSE(aether::io::MemoryPak::Open(corrupt, "webgpu-2d-v1").has_value());
+	std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("Large reserved browser assets use the caller budget instead of the fallback cap")
+{
+	bool encoded = false;
+	SUBCASE("Raw asset") {}
+	SUBCASE("Compressed asset") { encoded = true; }
+	const auto directory = std::filesystem::temp_directory_path() / ("aether-large-web-pak-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	std::filesystem::create_directories(directory / "source");
+	const auto expected = aether::io::MemoryPak::kMaxAssetBytes + 1;
+	{
+		std::ofstream file(directory / "source/large.mesh", std::ios::binary);
+		std::string block(65536, 'm');
+		std::uint32_t random = 1;
+		for (std::size_t written = 0; written < expected;)
+		{
+			const auto size = std::min(block.size(), expected - written);
+			if (encoded)
+			{
+				for (std::size_t index = 0; index < block.size() / 2; ++index) { random = random * 1664525u + 1013904223u; block[index] = static_cast<char>(random >> 24); }
+				std::copy_n(block.begin(), block.size() / 2, block.begin() + block.size() / 2);
+			}
+			file.write(block.data(), static_cast<std::streamsize>(size));
+			written += size;
+		}
+	}
+	REQUIRE(aether::assetpipeline::PackDirectory(directory / "source", directory / "game.pak", {.compressionLevel = 3, .target = "webgpu-3d-v1"}).ok);
+	std::ifstream input(directory / "game.pak", std::ios::binary);
+	std::vector<char> raw(std::istreambuf_iterator<char>(input), {});input.close();
+	std::vector<std::byte> bytes(raw.size());std::memcpy(bytes.data(), raw.data(), raw.size());
+	PakEntry largeEntry; std::memcpy(&largeEntry, bytes.data() + sizeof(PakHeader) + sizeof(PakEntry), sizeof(largeEntry));
+	CHECK(((largeEntry.flags & PAK_FLAG_ZSTD) != 0) == encoded);
+	auto package = aether::io::MemoryPak::Open(bytes, "webgpu-3d-v1");REQUIRE(package);
+	CHECK_FALSE(package->Read("large.mesh"));
+	std::size_t requested = 0;
+	CHECK_FALSE(package->Read("large.mesh", [&](std::size_t size) { requested = size;return false; }));
+	CHECK(requested == expected);
+	auto admitted = package->Read("large.mesh", [&](std::size_t size) { return size == expected; });
+	REQUIRE(admitted);CHECK(admitted->size() == expected);
+	if (!encoded) { CHECK(admitted->front() == std::byte{'m'}); CHECK(admitted->back() == std::byte{'m'}); }
 	std::filesystem::remove_all(directory);
 }
 

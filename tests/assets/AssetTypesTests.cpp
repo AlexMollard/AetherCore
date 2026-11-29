@@ -58,9 +58,10 @@ namespace
 		};
 		append(&hdr, sizeof(hdr));
 
-		const DiskMeshVertex vert{};
 		for (std::uint32_t v = 0; v < vertexCount; ++v)
 		{
+			DiskMeshVertex vert{};
+			vert.position[0] = static_cast<float>(v);
 			append(&vert, sizeof(vert));
 		}
 		for (const std::uint32_t idx: indices)

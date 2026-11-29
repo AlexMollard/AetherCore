@@ -31,5 +31,5 @@ namespace aether::app::web
 		std::function<bool()> retirementPending;
 	};
 
-	Expected<std::unique_ptr<scene::IWorldStreamingBackend>> CreateWebStreamingBackend(std::string_view manifestUrl, WebStreamingCallbacks callbacks);
+	Expected<std::unique_ptr<scene::IWorldStreamingBackend>> CreateWebStreamingBackend(std::string_view manifestUrl, WebStreamingCallbacks callbacks, std::shared_ptr<streaming::BudgetLedger> budget);
 } // namespace aether::app::web

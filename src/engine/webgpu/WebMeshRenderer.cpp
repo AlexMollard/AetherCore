@@ -245,6 +245,7 @@ namespace aether::webgpu
 		WGPULimits limits = WGPU_LIMITS_INIT;
 		wgpuDeviceGetLimits(device, &limits);
 		m_max_texture_dimension = limits.maxTextureDimension2D;
+		m_max_buffer_size = limits.maxBufferSize;
 		m_max_storage_binding_size = std::min<std::uint64_t>(limits.maxStorageBufferBindingSize, limits.maxBufferSize);
 		m_max_compute_workgroups = limits.maxComputeWorkgroupsPerDimension;
 		std::ifstream cullInput("/assets/tiled_light_cull.wgsl");
@@ -630,16 +631,17 @@ namespace aether::webgpu
 	bool WebMeshRenderer::Allocate(WGPUDevice device, WGPUQueue queue, std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices)
 	{
 		error.clear();
-		constexpr std::size_t kBudget = 64 * 1024 * 1024;
-		if (slot >= 1024 || vertices.empty() || indices.empty() || indices.size() % 3 || vertices.size() > 262144 || indices.size() > 786432)
+		if (slot >= 1024 || vertices.empty() || indices.empty() || indices.size() % 3 ||
+		    vertices.size_bytes() > m_max_buffer_size || indices.size_bytes() > m_max_buffer_size ||
+		    indices.size() > UINT32_MAX || vertices.size_bytes() > SIZE_MAX - indices.size_bytes())
 		{
 			error = "Invalid mesh slot, topology or upload limits";
 			return false;
 		}
 		const auto bytes = vertices.size_bytes() + indices.size_bytes();
-		if (bytes > kBudget - m_bytes || (slot < m_meshes.size() && m_meshes[slot].vertices))
+		if (bytes > SIZE_MAX - m_bytes || (slot < m_meshes.size() && m_meshes[slot].vertices))
 		{
-			error = "Mesh upload budget exceeded or immutable slot already populated";
+			error = "Mesh allocation size overflow or immutable slot already populated";
 			return false;
 		}
 		for (const auto index: indices)

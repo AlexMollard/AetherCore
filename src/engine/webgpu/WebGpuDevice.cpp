@@ -96,6 +96,7 @@ namespace aether::webgpu
 			streaming::MemoryClass category = streaming::MemoryClass::GpuPending;
 		};
 		std::unordered_map<std::uint32_t, StreamingCharge> meshCharges, textureCharges, fontCharges;
+		std::shared_ptr<streaming::BudgetLedger> meshBudget = std::make_shared<streaming::BudgetLedger>();
 		struct UploadJob
 		{
 			struct Level { std::size_t offset; std::uint32_t width, height; };
@@ -567,17 +568,28 @@ namespace aether::webgpu
 		wgpuInstanceRequestAdapter(self.instance, &options, callback);
 	}
 
-	bool WebGpuDevice::UploadMesh(std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices, std::shared_ptr<streaming::BudgetLedger> budget)
+	bool WebGpuDevice::SetMeshBudget(std::shared_ptr<streaming::BudgetLedger> budget)
+	{
+		auto& self = *m_impl;
+		if (!budget || (!self.meshCharges.empty() && budget != self.meshBudget)) { return false; }
+		self.meshBudget = std::move(budget);
+		return true;
+	}
+
+	bool WebGpuDevice::UploadMesh(std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices, std::shared_ptr<streaming::BudgetLedger> budget, bool sliced)
 	{
 		auto& self = *m_impl;
 		if (State() != gpu::RenderState::Ready) { self.meshes.error = "Mesh upload requires a ready WebGPU device"; return false; }
+		if (vertices.size_bytes() > SIZE_MAX - indices.size_bytes()) { self.meshes.error = "Mesh upload size overflow"; return false; }
+		if (!budget) { budget = self.meshBudget; sliced = false; }
+		if (budget != self.meshBudget) { self.meshes.error = "Mesh uploads must share the configured resource ledger"; return false; }
 		const auto bytes = vertices.size_bytes() + indices.size_bytes();
 		if (budget && !budget->TryReserve(streaming::MemoryClass::GpuPending, bytes))
 		{
 			self.meshes.error = "Streaming GPU budget exceeded";
 			return false;
 		}
-		if (budget)
+		if (budget && sliced)
 		{
 			if (!budget->TryReserve(streaming::MemoryClass::CpuPending, bytes))
 			{
@@ -863,12 +875,12 @@ namespace aether::webgpu
 
 	bool WebGpuDevice::HasMeshUploadCapacity(std::size_t bytes) const
 	{
-		return m_impl->meshes.HasUploadCapacity(bytes);
+		return bytes <= m_impl->meshBudget->Available(streaming::MemoryClass::GpuPending);
 	}
 
 	std::size_t WebGpuDevice::AvailableMeshUploadBytes() const
 	{
-		return m_impl->meshes.AvailableUploadBytes();
+		return static_cast<std::size_t>(std::min<std::uint64_t>(SIZE_MAX, m_impl->meshBudget->Available(streaming::MemoryClass::GpuPending)));
 	}
 
 	const std::string& WebGpuDevice::MeshUploadError() const

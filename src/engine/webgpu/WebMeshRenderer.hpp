@@ -82,8 +82,6 @@ namespace aether::webgpu
 		bool Allocate(WGPUDevice device, WGPUQueue queue, std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices);
 		void WriteSlice(WGPUQueue queue, std::uint32_t slot, bool indices, std::size_t offset, const void* data, std::size_t bytes);
 		void Release(std::uint32_t slot);
-		[[nodiscard]] bool HasUploadCapacity(std::size_t bytes) const { return bytes <= 64 * 1024 * 1024 - m_bytes; }
-		[[nodiscard]] std::size_t AvailableUploadBytes() const { return 64 * 1024 * 1024 - m_bytes; }
 		[[nodiscard]] std::expected<std::vector<gpu::MeshGpuInstance>, std::string> Prepare(const RenderFramePacket& packet, std::span<const WGPUTexture> textures) const;
 		void EncodeAuxiliary(WGPUDevice device,
 		        WGPUQueue queue,
@@ -141,6 +139,7 @@ namespace aether::webgpu
 		std::size_t m_bytes = 0;
 		unsigned m_max_texture_dimension = 0;
 		std::uint64_t m_max_storage_binding_size = 0;
+		std::uint64_t m_max_buffer_size = 0;
 		unsigned m_max_compute_workgroups = 0;
 		std::size_t m_dropped_shadow_casters = 0;
 		std::shared_ptr<WebShadowTargets> m_shadow_targets;

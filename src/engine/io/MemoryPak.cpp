@@ -3,6 +3,7 @@
 #include <bit>
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <zstd.h>
 
 #define XXH_INLINE_ALL
@@ -70,7 +71,7 @@ namespace aether::io
 			PakEntry entry;
 			std::memcpy(&entry, bytes.data() + sizeof(PakHeader) + i * sizeof(PakEntry), sizeof(entry));
 			if (entry.pathOffset > header.pathDataSize || entry.pathLen > header.pathDataSize - entry.pathOffset || entry.dataOffset > header.assetDataSize || entry.dataSize > header.assetDataSize - entry.dataOffset
-			        || (entry.flags & ~PAK_FLAG_ZSTD) != 0 || entry._pad != 0 || entry.dataSize > kMaxAssetBytes)
+			        || (entry.flags & ~PAK_FLAG_ZSTD) != 0 || entry._pad != 0)
 			{
 				AE_UNEXPECTED(AetherError::FileSystem("Corrupt package entry bounds or flags"));
 			}
@@ -111,7 +112,8 @@ namespace aether::io
 		if ((entry.flags & PAK_FLAG_ZSTD) != 0)
 		{
 			const auto size = ZSTD_getFrameContentSize(data.data(), data.size());
-			if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > kMaxAssetBytes)
+			if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN ||
+			    size > kPakMaxDecompressedBytes || size > std::numeric_limits<std::size_t>::max() || (!reserve && size > kMaxAssetBytes))
 			{
 				AE_UNEXPECTED(AetherError::FileSystem("Invalid or oversized compressed asset: " + std::string(path)));
 			}
@@ -128,6 +130,10 @@ namespace aether::io
 		}
 		else
 		{
+			if (!reserve && data.size() > kMaxAssetBytes)
+			{
+				AE_UNEXPECTED(AetherError::FileSystem("Unreserved asset exceeds the browser fallback limit: " + std::string(path)));
+			}
 			if (reserve && !reserve(data.size()))
 			{
 				AE_UNEXPECTED(AetherError::FileSystem("Asset allocation reservation rejected: " + std::string(path)));

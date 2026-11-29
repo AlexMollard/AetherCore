@@ -571,7 +571,7 @@ namespace aether::assets
 			// Hard ceilings plus a byte-accounting check: the vertex and index blobs the
 			// loader consumes must fit in what is left of the file, so a corrupt or truncated
 			// header can neither drive a huge allocation nor walk past the buffer.
-			if (hdr.vertexCount > kMaxMeshVertices || hdr.indexCount > kMaxMeshIndices || hdr.subMeshCount > kMaxSubMeshes || hdr.materialCount > kMaxMaterials || hdr.skinRefPathLen > kMaxSkinRefPathLen)
+			if (hdr.vertexCount > kMaxMeshVertices || hdr.indexCount > kMaxMeshIndices || hdr.subMeshCount > kMaxSubMeshes || hdr.materialCount > kMaxMaterials || hdr.skinRefPathLen > kMaxSkinRefPathLen || hdr.indexType > 1)
 			{
 				AE_WARN(LogCategory::Engine, "Mesh header counts out of range: {} verts, {} indices, {} submeshes, {} materials, skinRefLen={} for '{}'", hdr.vertexCount, hdr.indexCount, hdr.subMeshCount, hdr.materialCount, hdr.skinRefPathLen, meshVfsPath);
 				AE_UNEXPECTED(AetherError::Asset("mesh header counts out of range: " + std::string(meshVfsPath)));
@@ -583,9 +583,27 @@ namespace aether::assets
 				AE_WARN(LogCategory::Engine, "Truncated mesh '{}': needs {} vertex+index bytes, has {}", meshVfsPath, vertexBytes + indexBytes, reader.Remaining());
 				AE_UNEXPECTED(AetherError::Asset("truncated mesh data: " + std::string(meshVfsPath)));
 			}
-			if (!budget.Add(data.size(), 32) ||
+			// Geometry is fixed-width binary data, not an arbitrary string graph.
+			// Charge its real working arrays; retain the conservative expansion
+			// allowance only for metadata and external companions.
+			const auto metadataBytes = static_cast<std::size_t>(reader.Remaining() - vertexBytes - indexBytes);
+			const std::uint64_t minimumMetadata = static_cast<std::uint64_t>(hdr.subMeshCount) * (sizeof(SubMeshHeaderDisk) + (hdr.version >= 4 ? sizeof(std::uint16_t) : 0)) +
+			        hdr.skinRefPathLen + static_cast<std::uint64_t>(hdr.materialCount) * sizeof(std::uint16_t);
+			if (metadataBytes < minimumMetadata)
+			{
+				AE_UNEXPECTED(AetherError::Asset("truncated mesh metadata: " + std::string(meshVfsPath)));
+			}
+			if (!budget.Add(static_cast<std::size_t>(vertexBytes)) ||
+			    !budget.Add(hdr.indexCount, sizeof(std::uint32_t)) ||
+			    !budget.Add(hdr.indexType == 0 ? hdr.indexCount : 0, sizeof(std::uint16_t)) ||
+			    !budget.Add(metadataBytes, 32) ||
+			    !budget.Add(hdr.subMeshCount, sizeof(SubMeshHeaderDisk) + sizeof(std::string)) ||
+			    !budget.Add(hdr.materialCount, sizeof(std::string) + sizeof(GltfMaterial) * 2) ||
+			    !budget.Add(sizeof(GltfAsset) + sizeof(GltfNode) * 2) ||
 			    !budget.Add(meshVfsPath.size(), static_cast<std::size_t>(hdr.materialCount) * 16 + 16))
+			{
 				AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
+			}
 
 			AE_VERBOSE(LogCategory::Engine, "Loading mesh '{}': {} verts, {} indices, {} materials, skin={}", meshVfsPath, hdr.vertexCount, hdr.indexCount, hdr.materialCount, hdr.skinRefPathLen > 0 ? "yes" : "no");
 			AE_VERBOSE(LogCategory::Engine, "  AABB: [{}, {}, {}] -> [{}, {}, {}]", hdr.aabbMin[0], hdr.aabbMin[1], hdr.aabbMin[2], hdr.aabbMax[0], hdr.aabbMax[1], hdr.aabbMax[2]);
@@ -711,7 +729,7 @@ namespace aether::assets
 						AE_UNEXPECTED(AetherError::Asset("empty mesh submesh: " + std::string(meshVfsPath)));
 					const std::size_t range = static_cast<std::size_t>(maxVert) - minVert + 1;
 					if (!budget.Add(range, sizeof(uint32_t)) ||
-					    !budget.Add(smHdr.indexCount, sizeof(uint32_t) + sizeof(MeshVertex)) ||
+					    !budget.Add(smHdr.indexCount, sizeof(uint32_t)) ||
 					    !budget.Add(sizeof(GltfPrimitive) * 2))
 						AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
 
@@ -730,6 +748,8 @@ namespace aether::assets
 						prim.indices[k] = remap[off];
 					}
 
+					if (!budget.Add(localVerts, sizeof(MeshVertex)))
+						AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
 					prim.vertices.resize(localVerts);
 					for (uint32_t v = minVert; v <= maxVert; ++v)
 					{
@@ -756,6 +776,8 @@ namespace aether::assets
 				prim.nodeIndex = 0;
 				prim.materialIndex = hdr.materialCount > 0 ? 0 : -1;
 				prim.skinIndex = skinIndex;
+				if (!budget.Add(hdr.vertexCount, sizeof(MeshVertex)) || !budget.Add(sizeof(GltfPrimitive) * 2))
+					AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
 				prim.vertices.resize(hdr.vertexCount);
 				prim.indices = std::move(indices);
 
@@ -939,9 +961,44 @@ namespace aether::assets
 
 			AE_VERBOSE(LogCategory::Engine, "Mesh loaded: {} nodes, {} skins, {} materials, {} animations", asset.nodes.size(), asset.skins.size(), asset.materials.size(), asset.animations.size());
 
+			if (auto optimized = asset.OptimizeVertexStorage([&](std::size_t bytes) { return budget.Add(bytes); }); !optimized)
+			{
+				return std::unexpected(optimized.error());
+			}
 			return asset;
 		}
 	} // namespace
+
+	Expected<std::uint64_t> GltfAsset::ResidentBytes() const
+	{
+		std::uint64_t total = sizeof(GltfAsset);
+		bool valid = true;
+		auto add = [&](std::uint64_t count, std::uint64_t element = 1)
+		{
+			if (!valid || (element && count > (UINT64_MAX - total) / element)) { valid = false; return; }
+			total += count * element;
+		};
+		auto payload = [&]<class T>(const std::vector<T>& values) { add(values.capacity(), sizeof(T)); };
+		auto text = [&](const std::string& value) { add(value.capacity()); add(1); };
+		payload(images); payload(textures); payload(materials); payload(nodes); payload(skins); payload(primitives); payload(animations);
+		for (const auto& image: images) { text(image.name); text(image.uri); }
+		for (const auto& texture: textures) { text(texture.name); }
+		for (const auto& material: materials)
+		{
+			text(material.name); text(material.albedoPath); text(material.normalPath); text(material.metallicRoughnessPath);
+			text(material.occlusionPath); text(material.emissivePath); text(material.shaderVfsPath);
+		}
+		for (const auto& node: nodes) { text(node.name); payload(node.children); }
+		for (const auto& skin: skins) { text(skin.name); payload(skin.joints); payload(skin.inverseBindMatrices); }
+		for (const auto& primitive: primitives) { text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices); }
+		for (const auto& animation: animations)
+		{
+			text(animation.name); payload(animation.channels);
+			for (const auto& channel: animation.channels) { text(channel.boneName); payload(channel.times); payload(channel.values); }
+		}
+		if (!valid) { AE_UNEXPECTED(AetherError::Asset("Model resident capacity overflow")); }
+		return total;
+	}
 
 	std::string GltfAsset::PrimitiveKey(const GltfPrimitive& primitive)
 	{
@@ -952,6 +1009,7 @@ namespace aether::assets
 
 	std::string GltfAsset::GeometryPrimitiveKey(const GltfPrimitive& primitive)
 	{
+		if (!primitive.legacyGeometryKey.empty()) { return primitive.legacyGeometryKey; }
 		std::uint64_t a = 14695981039346656037ull;
 		std::uint64_t b = 7809847782465536322ull;
 		auto add = [&](const void* data, std::size_t size)
@@ -979,7 +1037,75 @@ namespace aether::assets
 		return key;
 	}
 
+	Expected<void> GltfAsset::OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve)
+	{
+		for (auto& primitive : primitives)
+		{
+			for (const auto index : primitive.indices)
+			{
+				if (index >= primitive.vertices.size()) { return std::unexpected(AetherError::Asset("Model vertex index outside primitive")); }
+			}
+			if (primitive.legacyGeometryKey.empty())
+			{
+				if (reserve && !reserve(64)) { return std::unexpected(AetherError::Asset("Streaming decode reservation rejected")); }
+				primitive.legacyGeometryKey = GeometryPrimitiveKey(primitive);
+			}
+			if (primitive.indices.empty()) { continue; }
+			const std::size_t originalCount = primitive.vertices.size();
+			if (originalCount > std::numeric_limits<std::uint32_t>::max()) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
+			const std::size_t maximumUnique = std::min(originalCount, primitive.indices.size());
+			std::size_t capacity = 1;
+			while (capacity < maximumUnique)
+			{
+				if (capacity > std::numeric_limits<std::size_t>::max() / 2) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
+				capacity *= 2;
+			}
+			if (capacity > std::numeric_limits<std::size_t>::max() / 2) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
+			capacity *= 2;
+			if (originalCount > std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t) || capacity > (std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t)) - originalCount) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
+			if (reserve && !reserve((capacity + originalCount) * sizeof(std::uint32_t))) { return std::unexpected(AetherError::Asset("Streaming decode reservation rejected")); }
+			std::uint32_t count = 0;
+			{
+				constexpr auto unused = std::numeric_limits<std::uint32_t>::max();
+				std::vector<std::uint32_t> table(capacity, unused), remap(originalCount, unused);
+				for (auto& index : primitive.indices)
+				{
+					const auto& vertex = primitive.vertices[index];
+					// MeshVertex's offset/size assertions cover every byte: there is no
+					// padding. Both decoders initialize every attribute, including opacity.
+					const auto bytes = std::string_view(reinterpret_cast<const char*>(&vertex), sizeof(MeshVertex));
+					std::size_t slot = std::hash<std::string_view>{}(bytes) & (capacity - 1);
+					while (table[slot] != unused && std::memcmp(&primitive.vertices[table[slot]], &vertex, sizeof(MeshVertex)) != 0) { slot = (slot + 1) & (capacity - 1); }
+					if (table[slot] == unused) { table[slot] = index; }
+					index = table[slot]; remap[index] = 0;
+				}
+				for (std::size_t index = 0; index < originalCount; ++index)
+				{
+					if (remap[index] == unused) { continue; }
+					remap[index] = count;
+					if (index != count) { primitive.vertices[count] = primitive.vertices[index]; }
+					++count;
+				}
+				for (auto& index : primitive.indices) { index = remap[index]; }
+			}
+			// Free the indexing workspace before allocating exact-sized retained storage.
+			// resize alone would retain the old CPU capacity even though GPU bytes fell.
+			if (count < originalCount)
+			{
+				if (count > std::numeric_limits<std::size_t>::max() / sizeof(MeshVertex) || (reserve && !reserve(static_cast<std::size_t>(count) * sizeof(MeshVertex)))) { return std::unexpected(AetherError::Asset("Streaming decode reservation rejected")); }
+				std::vector<MeshVertex> compact(primitive.vertices.begin(), primitive.vertices.begin() + count);
+				primitive.vertices.swap(compact);
+			}
+		}
+		return {};
+	}
+
 	Expected<GltfAsset> GltfAsset::LoadFromVfsPath(std::string_view path)
+	{
+		return LoadFromVfsPath(path, {});
+	}
+
+	Expected<GltfAsset> GltfAsset::LoadFromVfsPath(std::string_view path, const std::function<bool(std::size_t)>& reserve)
 	{
 		AE_PROFILE_ZONE();
 		AE_PROFILE_SET_ZONE_NAME(path.data());
@@ -1029,10 +1155,10 @@ namespace aether::assets
 		std::vector<std::byte> meshData;
 		{
 			AE_PROFILE_ZONE();
-			AE_TRY(data, io::FileSystem::ReadFile(meshPath));
+			AE_TRY(data, reserve ? io::FileSystem::ReadFileReserved(meshPath, reserve) : io::FileSystem::ReadFile(meshPath));
 			meshData = std::move(*data);
 		}
-		ParseBudget budget;
+		ParseBudget budget{.reserve = reserve ? &reserve : nullptr};
 		return LoadFromMesh(meshData, meshPath, budget);
 	}
 

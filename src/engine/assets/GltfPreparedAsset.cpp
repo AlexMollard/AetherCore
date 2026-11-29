@@ -100,6 +100,11 @@ namespace aether::assets
 
 	Expected<GltfAsset> GltfAsset::FromPrepared(std::span<const std::byte> data, std::string_view meshPath)
 	{
+		return FromPrepared(data, meshPath, {});
+	}
+
+	Expected<GltfAsset> GltfAsset::FromPrepared(std::span<const std::byte> data, std::string_view meshPath, const std::function<bool(std::size_t)>& reserve)
+	{
 		auto fail = [&]() -> Expected<GltfAsset>
 		{
 			return std::unexpected(AetherError::Asset("Invalid prepared browser model: " + std::string(meshPath)));
@@ -120,6 +125,17 @@ namespace aether::assets
 		{
 			return fail();
 		}
+		// JSON expands into a temporary object graph; binary streams do not.
+		// Admit each output stream separately so repeated/overlapping descriptions
+		// cannot obtain uncharged geometry allocations.
+		auto admit = [&](std::size_t count, std::size_t element = 1)
+		{
+			return (!element || count <= SIZE_MAX / element) && (!reserve || reserve(count * element));
+		};
+		if (!admit(metadata, 32) || !admit(sizeof(GltfAsset)))
+		{
+			return fail();
+		}
 		auto doc = json::parse(reinterpret_cast<const char*>(data.data() + 16), reinterpret_cast<const char*>(data.data() + 16 + metadata), nullptr, false);
 		if (doc.is_discarded() || !doc.is_object() || !Array(doc, "materials") || !Array(doc, "nodes") || !Array(doc, "skins") || !Array(doc, "animations") || !Array(doc, "primitives") || !Array(doc, "bounds"))
 		{
@@ -135,6 +151,17 @@ namespace aether::assets
 			return fail();
 		}
 		GltfAsset result;
+		if (!admit(doc["materials"].size(), sizeof(GltfMaterial)) || !admit(doc["nodes"].size(), sizeof(GltfNode)) ||
+		    !admit(doc["skins"].size(), sizeof(GltfSkin)) || !admit(doc["animations"].size(), sizeof(GltfAnimation)) ||
+		    !admit(doc["primitives"].size(), sizeof(GltfPrimitive)))
+		{
+			return fail();
+		}
+		result.materials.reserve(doc["materials"].size());
+		result.nodes.reserve(doc["nodes"].size());
+		result.skins.reserve(doc["skins"].size());
+		result.animations.reserve(doc["animations"].size());
+		result.primitives.reserve(doc["primitives"].size());
 		for (const auto& j: doc["materials"])
 		{
 			if (!j.is_object())
@@ -187,6 +214,8 @@ namespace aether::assets
 				return fail();
 			}
 			n.rotation = glm::quat(rotation[3], rotation[0], rotation[1], rotation[2]);
+			if (!admit(j["children"].size(), sizeof(std::uint32_t))) { return fail(); }
+			n.children.reserve(j["children"].size());
 			for (const auto& v: j["children"])
 			{
 				if (!v.is_number_unsigned())
@@ -213,6 +242,9 @@ namespace aether::assets
 			{
 				return fail();
 			}
+			if (!admit(j["joints"].size(), sizeof(std::uint32_t) + sizeof(glm::mat4))) { return fail(); }
+			s.joints.reserve(j["joints"].size());
+			s.inverseBindMatrices.reserve(j["joints"].size());
 			for (std::size_t i = 0; i < j["joints"].size(); ++i)
 			{
 				if (!j["joints"][i].is_number_unsigned())
@@ -245,6 +277,8 @@ namespace aether::assets
 			{
 				return fail();
 			}
+			if (!admit(j["channels"].size(), sizeof(GltfAnimationChannel))) { return fail(); }
+			a.channels.reserve(j["channels"].size());
 			for (const auto& c: j["channels"])
 			{
 				if (!c.is_object())
@@ -261,6 +295,9 @@ namespace aether::assets
 				channel.nodeIndex = static_cast<std::uint32_t>(node);
 				channel.path = static_cast<GltfAnimationPath>(path);
 				channel.interpolation = static_cast<GltfInterpolation>(interpolation);
+				if (!admit(c["times"].size(), sizeof(float)) || !admit(c["values"].size(), sizeof(glm::vec4))) { return fail(); }
+				channel.times.reserve(c["times"].size());
+				channel.values.reserve(c["values"].size());
 				for (const auto& t: c["times"])
 				{
 					if (!t.is_number())
@@ -306,6 +343,11 @@ namespace aether::assets
 			{
 				return fail();
 			}
+			if (!admit(static_cast<std::size_t>(vertexCount), sizeof(MeshVertex)) ||
+			    !admit(static_cast<std::size_t>(indexCount), sizeof(std::uint32_t)))
+			{
+				return fail();
+			}
 			primitive.vertices.resize(vertexCount);
 			primitive.indices.resize(indexCount);
 			for (std::size_t i = 0; i < primitive.vertices.size(); ++i)
@@ -329,6 +371,7 @@ namespace aether::assets
 		{
 			return fail();
 		}
+		AE_TRY_VOID(result.OptimizeVertexStorage(reserve));
 		return result;
 	}
 } // namespace aether::assets

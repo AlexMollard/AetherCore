@@ -389,6 +389,20 @@ namespace aether::app::web
 #endif
 		m_world.RegisterSystem(std::make_unique<net::NetworkReceiveSystem>(*m_network));
 		m_scene = std::make_unique<WebScene>(m_world, m_graphics);
+		// Bootstrap and streamed regions must use one resource ledger for their lifetime.
+		EngineSettings::Streaming resourceConfig;
+		resourceConfig.cpuBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.cpuBudgetMiB ?? $0; }, resourceConfig.cpuBudgetMiB);
+		resourceConfig.gpuBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.gpuBudgetMiB ?? $0; }, resourceConfig.gpuBudgetMiB);
+		resourceConfig.stagingBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.stagingBudgetMiB ?? $0; }, resourceConfig.stagingBudgetMiB);
+		resourceConfig.uploadBudgetKiBPerFrame = EM_ASM_INT({ return aetherProject.streaming?.uploadBudgetKiBPerFrame ?? $0; }, resourceConfig.uploadBudgetKiBPerFrame);
+		resourceConfig.maxPendingRequests = EM_ASM_INT({ return aetherProject.streaming?.maxPendingRequests ?? $0; }, resourceConfig.maxPendingRequests);
+		resourceConfig.activationEntitiesPerFrame = EM_ASM_INT({ return aetherProject.streaming?.activationEntitiesPerFrame ?? $0; }, resourceConfig.activationEntitiesPerFrame);
+		const auto resourceBudgets = StreamingBudgetsFromSettings(resourceConfig);
+		if (!resourceBudgets) { AE_UNEXPECTED(AetherError::Asset("Invalid browser resource budgets")); }
+		m_streaming_budget = std::make_shared<streaming::BudgetLedger>();
+		AE_TRY_VOID(m_streaming_budget->Configure(*resourceBudgets));
+		if (!m_graphics.SetMeshBudget(m_streaming_budget)) { AE_UNEXPECTED(AetherError::Asset("Cannot replace a live browser mesh ledger")); }
+		m_scene->SetStreamingBudget(m_streaming_budget);
 		if (EM_ASM_INT({ return !!globalThis.aetherProject?.streamingManifest; }))
 		{
 			WebStreamingCallbacks callbacks;
@@ -467,7 +481,7 @@ namespace aether::app::web
 			callbacks.persistentAssets = [this](Entity root) { return m_scene->CapturePersistentAssets(root); };
 			callbacks.measurePersistentAssets = [this](Entity root) { return m_scene->MeasurePersistentAssets(root); };
 			callbacks.retirementPending = [this] { return m_graphics.MeshRetirementPending() || m_graphics.TextureRetirementPending(); };
-			AE_TRY(backend, CreateWebStreamingBackend("streaming-manifest.json", std::move(callbacks)));
+			AE_TRY(backend, CreateWebStreamingBackend("streaming-manifest.json", std::move(callbacks), m_streaming_budget));
 			m_streaming = std::make_unique<scene::WorldStreaming>(std::move(*backend));
 #if defined(AE_WEB_MANAGED)
 			ManagedBrowserSceneContext().streaming = m_streaming.get();

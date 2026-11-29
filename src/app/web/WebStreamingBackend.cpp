@@ -159,8 +159,8 @@ namespace aether::app::web
 	class WebStreamingBackend final : public scene::IWorldStreamingBackend
 	{
 	public:
-		WebStreamingBackend(WebStreamingCallbacks callbacks)
-		      : m_callbacks(std::move(callbacks))
+		WebStreamingBackend(WebStreamingCallbacks callbacks, std::shared_ptr<streaming::BudgetLedger> budget)
+		      : m_callbacks(std::move(callbacks)), m_budget(std::move(budget))
 		{
 		}
 
@@ -935,13 +935,14 @@ namespace aether::app::web
 		std::vector<PromotedLease> m_promoted;
 		std::map<std::string, Item> m_regions;
 		WebStreamingCallbacks m_callbacks;
-		std::shared_ptr<streaming::BudgetLedger> m_budget = std::make_shared<streaming::BudgetLedger>();
+		std::shared_ptr<streaming::BudgetLedger> m_budget;
 		aether::web::WebStreamingTransport m_transport;
 	};
 
-	Expected<std::unique_ptr<scene::IWorldStreamingBackend>> CreateWebStreamingBackend(std::string_view url, WebStreamingCallbacks callbacks)
+	Expected<std::unique_ptr<scene::IWorldStreamingBackend>> CreateWebStreamingBackend(std::string_view url, WebStreamingCallbacks callbacks, std::shared_ptr<streaming::BudgetLedger> budget)
 	{
-		auto backend = std::make_unique<WebStreamingBackend>(std::move(callbacks));
+		if (!budget) { AE_UNEXPECTED(AetherError::Asset("Browser streaming requires the shared resource budget")); }
+		auto backend = std::make_unique<WebStreamingBackend>(std::move(callbacks), std::move(budget));
 		AE_TRY_VOID(backend->Initialize(url));
 		return std::unique_ptr<scene::IWorldStreamingBackend>(std::move(backend));
 	}

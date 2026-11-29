@@ -1,6 +1,7 @@
 #include "streaming/StreamingBudget.hpp"
 
 #include <cassert>
+#include <algorithm>
 #include <limits>
 
 namespace aether::streaming
@@ -82,5 +83,23 @@ namespace aether::streaming
 	{
 		std::lock_guard lock(m_mutex);
 		return m_limits;
+	}
+
+	std::uint64_t BudgetLedger::Available(MemoryClass memoryClass) const
+	{
+		std::lock_guard lock(m_mutex);
+		std::uint64_t remaining = Cpu(memoryClass) ? m_limits.cpuBytes : m_limits.gpuBytes;
+		for (std::size_t i = 0; i < m_bytes.size(); ++i)
+		{
+			if (Cpu(static_cast<MemoryClass>(i)) != Cpu(memoryClass)) { continue; }
+			if (m_bytes[i] >= remaining) { return 0; }
+			remaining -= m_bytes[i];
+		}
+		if (memoryClass == MemoryClass::Staging)
+		{
+			const auto staging = m_bytes[Index(MemoryClass::Staging)];
+			return std::min(remaining, staging >= m_limits.stagingBytes ? 0 : m_limits.stagingBytes - staging);
+		}
+		return remaining;
 	}
 }

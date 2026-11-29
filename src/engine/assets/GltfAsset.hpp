@@ -93,6 +93,7 @@ namespace aether::assets
 		std::int32_t materialIndex = -1;
 		std::int32_t skinIndex = -1;
 		std::string primitiveKey;
+		std::string legacyGeometryKey;
 		std::vector<MeshVertex> vertices;
 		std::vector<std::uint32_t> indices;
 
@@ -144,16 +145,26 @@ namespace aether::assets
 		std::vector<GltfPrimitive> primitives;
 		std::vector<GltfAnimation> animations;
 
+		// Retained owned capacities, excluding allocator overhead. String payloads
+		// are conservative for implementations that store short strings inline.
+		[[nodiscard]] Expected<std::uint64_t> ResidentBytes() const;
+
 		[[nodiscard]] static Expected<GltfAsset> LoadFromVfsPath(std::string_view path);
+		[[nodiscard]] static Expected<GltfAsset> LoadFromVfsPath(std::string_view path, const std::function<bool(std::size_t)>& reserve);
 
 		[[nodiscard]] static Expected<GltfAsset> LoadFromMemory(const std::vector<std::byte>& meshData, std::string_view debugPath);
 		[[nodiscard]] static Expected<GltfAsset> LoadFromMemory(const std::vector<std::byte>& meshData, std::string_view debugPath, const std::function<bool(std::size_t)>& reserve);
 		[[nodiscard]] static Expected<GltfAsset> FromPrepared(std::span<const std::byte> data, std::string_view meshPath);
+		[[nodiscard]] static Expected<GltfAsset> FromPrepared(std::span<const std::byte> data, std::string_view meshPath, const std::function<bool(std::size_t)>& reserve);
 
 		[[nodiscard]] static std::string ResolveMeshPath(std::string_view vfsPath);
 
 		// Logical identity when available; legacy meshes use a geometry fingerprint.
 		[[nodiscard]] static std::string PrimitiveKey(const GltfPrimitive& primitive);
 		[[nodiscard]] static std::string GeometryPrimitiveKey(const GltfPrimitive& primitive);
+
+		// Preserve source identities before reducing duplicate CPU/GPU vertex storage.
+		// The callback admits indexing workspace and replacement allocations before use.
+		[[nodiscard]] Expected<void> OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve = {});
 	};
 } // namespace aether::assets
