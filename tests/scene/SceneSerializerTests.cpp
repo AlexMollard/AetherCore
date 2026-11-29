@@ -298,6 +298,31 @@ TEST_CASE("Gem, sheen, water and character material flags round-trip through cap
     CHECK_FALSE(p.material->asset.character);
 }
 
+TEST_CASE("LOD levels round-trip through reflected capture, TOML and apply")
+{
+	FakeSlotSink sink(8);
+	FakeTextureSink tsink;
+	TextureRegistry treg(tsink);
+	MaterialRegistry mreg(sink, treg);
+	World source;
+	const auto root = source.Create();
+	source.Emplace<NameComponent>(root, NameComponent{.name = "Distant oak"});
+	source.Emplace<TransformComponent>(root);
+	source.Emplace<LodLevelComponent>(root, LodLevelComponent{24.0f, 72.0f, {1.0f, 2.0f, 3.0f}});
+	const auto text = WriteToml(CaptureScene(source, mreg, treg));
+	CHECK(text.find("lod_level") != std::string::npos);
+	const auto parsed = ParseToml(text);
+	REQUIRE(parsed.has_value());
+	CHECK(HasGeneric(RecordOf(*parsed, "Distant oak"), "LOD Level"));
+	World fresh;
+	const auto created = ApplyScene(*parsed, fresh, ApplySceneDeps{});
+	const auto* level = fresh.TryGet<LodLevelComponent>(AppliedOf(*parsed, created, "Distant oak"));
+	REQUIRE(level != nullptr);
+	CHECK(level->minDistance == 24.0f);
+	CHECK(level->maxDistance == 72.0f);
+	CHECK(level->centerOffset == glm::vec3(1.0f, 2.0f, 3.0f));
+}
+
 TEST_CASE("Behavior components round-trip through capture, TOML and apply") {
     FakeSlotSink sink(8);
     FakeTextureSink tsink;

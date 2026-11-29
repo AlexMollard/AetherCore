@@ -72,7 +72,7 @@ namespace aether
 
 		// Returns true when this frame submitted at least one shadow-casting draw - the
 		// geometry half of the gate the atlas is allocated on.
-		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world, Entity renderRoot = {});
+		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world, Entity renderRoot = {}, glm::vec3 eyeWorldPos = {});
 
 		[[nodiscard]] ShadowAtlasManager& GetAtlasManager()
 		{

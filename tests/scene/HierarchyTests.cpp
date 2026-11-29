@@ -32,6 +32,63 @@ namespace
     }
 }
 
+TEST_CASE("LOD levels select exclusive bands independently for each viewing camera")
+{
+	World world;
+	const auto nearRoot = world.Create(), farRoot = world.Create(), mesh = world.Create();
+	world.Emplace<TransformComponent>(nearRoot).localToWorld[3] = glm::vec4(10, 0, 0, 1);
+	world.Emplace<TransformComponent>(farRoot).localToWorld[3] = glm::vec4(10, 0, 0, 1);
+	world.Emplace<LodLevelComponent>(nearRoot) = {0, 20, {0, 0, 0}};
+	world.Emplace<LodLevelComponent>(farRoot) = {20, 0, {0, 0, 0}};
+	REQUIRE(ecs::SetParent(world, mesh, nearRoot));
+	for (const float distance: {0.0f, 19.999f, 20.0f, 20.001f, 100.0f})
+	{
+		const glm::vec3 eye(10 + distance, 0, 0);
+		const bool near = ecs::LodIncludesEntity(world, mesh, eye);
+		const bool far = ecs::LodIncludesEntity(world, farRoot, eye);
+		CHECK(near != far);
+		CHECK(near == (distance < 20));
+	}
+	CHECK(ecs::LodIncludesEntity(world, mesh, {10, 0, 0}));
+	CHECK_FALSE(ecs::LodIncludesEntity(world, mesh, {40, 0, 0}));
+	CHECK(ecs::LodIncludesEntity(world, mesh, {10, 0, 0}));
+	CHECK_FALSE(world.Has<DisabledComponent>(nearRoot));
+}
+
+TEST_CASE("LOD anchors transform once and invalid ranges never submit a representation")
+{
+	World world;
+	const auto entity = world.Create();
+	auto& transform = world.Emplace<TransformComponent>(entity).localToWorld;
+	transform[0].x = 2;
+	transform[3] = glm::vec4(100, 0, 0, 1);
+	auto& lod = world.Emplace<LodLevelComponent>(entity);
+	lod = {10, 20, {5, 0, 0}};
+	CHECK(ecs::LodIncludesEntity(world, entity, {120, 0, 0}));
+	CHECK_FALSE(ecs::LodIncludesEntity(world, entity, {119, 0, 0}));
+	CHECK_FALSE(ecs::LodIncludesEntity(world, entity, {130, 0, 0}));
+	lod.maxDistance = 5;
+	CHECK_FALSE(ecs::LodIncludesEntity(world, entity, {120, 0, 0}));
+	lod = {};
+	CHECK(ecs::LodIncludesEntity(world, entity, {10000, 0, 0}));
+}
+
+TEST_CASE("LOD nested levels and corrupt parent cycles remain bounded")
+{
+	World world;
+	const auto root = world.Create(), child = world.Create();
+	world.Emplace<TransformComponent>(root);
+	world.Emplace<LodLevelComponent>(root, LodLevelComponent{0, 40});
+	world.Emplace<TransformComponent>(child);
+	world.Emplace<LodLevelComponent>(child, LodLevelComponent{10, 30});
+	REQUIRE(ecs::SetParent(world, child, root));
+	CHECK_FALSE(ecs::LodIncludesEntity(world, child, {5, 0, 0}));
+	CHECK(ecs::LodIncludesEntity(world, child, {20, 0, 0}));
+	CHECK_FALSE(ecs::LodIncludesEntity(world, child, {35, 0, 0}));
+	world.Get<HierarchyComponent>(root).parent = child;
+	CHECK_FALSE(ecs::LodIncludesEntity(world, child, {20, 0, 0}));
+}
+
 TEST_CASE("Camera render roots isolate nested meshes without mutating world visibility")
 {
 	World world;

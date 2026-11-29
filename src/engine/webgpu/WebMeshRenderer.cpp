@@ -939,14 +939,16 @@ namespace aether::webgpu
 		distanceVisible.reserve(packet.render3D.meshes.size());
 		for (const auto& instance: packet.render3D.meshes)
 		{
+			const auto& mesh = m_meshes[instance.mesh];
+			frame->submittedTriangles += mesh.indexCount / 3;
 			if (!instance.skinMatrices.empty() || instance.customShaderSlot != UINT32_MAX || instance.proceduralKind != 0 || instance.material.sky)
 			{
 				visible.push_back(true);
 				++frame->cameraVisibleCount;
+				frame->cameraVisibleTriangles += mesh.indexCount / 3;
 				distanceVisible.push_back(true);
 				continue;
 			}
-			const auto& mesh = m_meshes[instance.mesh];
 			const auto bounds = gpu::MeshWorldVisibilityBounds(instance, mesh.boundsMin, mesh.boundsMax);
 			const auto& center = bounds.center;
 			const auto& extent = bounds.extent;
@@ -957,7 +959,7 @@ namespace aether::webgpu
 			const bool inside = gpu::MeshBoundsIntersectPlanes(bounds, planes);
 			if (!inRange) { ++frame->distanceCulledCount; }
 			else if (!inside) { ++frame->frustumCulledCount; }
-			else { ++frame->cameraVisibleCount; }
+			else { ++frame->cameraVisibleCount; frame->cameraVisibleTriangles += mesh.indexCount / 3; }
 			visible.push_back(inside && inRange);
 		}
 

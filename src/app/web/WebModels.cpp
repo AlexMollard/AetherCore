@@ -564,6 +564,7 @@ namespace aether::app::web
 			const auto entity = binding.entity;
 			const bool sky = renderRoot.IsValid() && !binding.grass && world.Get<MaterialInstanceComponent>(entity).asset.sky;
 			if (!ecs::CameraIncludesEntity(world, renderRoot, entity, sky)) { continue; }
+			if (!world.Get<MaterialInstanceComponent>(entity).asset.sky && !ecs::LodIncludesEntity(world, entity, glm::vec3(packet.cameraWorldPos))) { continue; }
 			if (binding.grass && !world.Get<GrassComponent>(entity).enabled)
 			{
 				continue;

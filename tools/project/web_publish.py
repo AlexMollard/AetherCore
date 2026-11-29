@@ -238,7 +238,7 @@ def preflight(project, startup_override=None):
         # SceneSerializerToml::ComponentTomlKey lowercases display names and replaces
         # spaces with underscores; Particle Emitter has its explicit legacy key.
         reflected = ('Rigid Body 2D', 'Collider 2D', 'Tile Map', 'Character Controller',
-            'Darkness Volume', 'Grass', 'Grass Bender', 'Point Light', 'Spot Light', 'Sky', 'Light 2D Settings',
+            'Darkness Volume', 'Grass', 'Grass Bender', 'LOD Level', 'Point Light', 'Spot Light', 'Sky', 'Light 2D Settings',
             'UI Canvas', 'UI Rect', 'UI Text', 'UI Image', 'UI Selectable', 'UI Slider',
             'UI Toggle', 'UI Button', 'UI Progress Bar')
         allowed_entity_tables = {name.lower().replace(' ', '_') for name in reflected}

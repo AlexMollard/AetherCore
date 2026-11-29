@@ -1375,12 +1375,13 @@ namespace aether
 
 		renderQueue.SetWriteSlot(drawSlot);
 		const Entity renderRoot = ecs::CameraRenderRootForBacking(world, cameras.GetMainCamera().id);
+		const Camera* const mainCam = cameras.TryGetMainCamera();
+		const glm::vec3 eyeWorldPos = mainCam ? mainCam->GetPosition() : glm::vec3(0.0f);
 		if (!collisionOnly)
 		{
 			// The eye transparent geometry is ordered against. No main camera means nothing is
 			// being viewed from anywhere in particular, and the ordering is moot.
-			const Camera* const mainCam = cameras.TryGetMainCamera();
-			WorldRenderer::Flush(world, renderQueue, mainCam ? mainCam->GetPosition() : glm::vec3(0.0f), false, renderRoot);
+			WorldRenderer::Flush(world, renderQueue, eyeWorldPos, false, renderRoot);
 		}
 
 		rttService.PrepareQueues(drawSlot, world);
@@ -1391,8 +1392,8 @@ namespace aether
 		// What the world actually submitted this frame, measured after the flush. This is
 		// what the shadow, AO and preview targets are allocated against - never a scene
 		// feature flag, which every scene carries whether or not it has the content.
-		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot);
-		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot);
+		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
+		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
 		m_rendering->GetCameraPreview().PrepareQueue(drawSlot, world);
 		m_rendering->GetModelPreview().PrepareQueue(drawSlot);
 		m_rendering->GetMaterialThumbnailBaker().PrepareQueue(drawSlot);

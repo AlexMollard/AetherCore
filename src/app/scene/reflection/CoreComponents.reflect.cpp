@@ -77,6 +77,14 @@ namespace
 	}
 } // namespace
 
+AE_COMPONENT(LodLevelComponent, "LOD Level", "Rendering", ICON_FA_CUBE)
+AE_FIELD_NT("min_distance", minDistance, Float, "Inclusive distance in world metres from this representation's anchor.")
+AE_FIELD_NT("max_distance", maxDistance, Float, "Exclusive distance in world metres; zero means unbounded. Adjacent levels share the same threshold.")
+AE_FIELD_NT("center_offset", centerOffset, Vec3, "Anchor in local coordinates, transformed once by this entity's world matrix. Descendant meshes use this same anchor.")
+b.RequiresFeature(SceneFeatureFlags::Meshes3D);
+AE_GENERIC_SERIALIZE()
+AE_COMPONENT_END()
+
 AE_COMPONENT(GrassComponent, "Grass", "Rendering", ICON_FA_LEAF)
 AE_FIELD_N("surface_mesh", surfaceMesh, String)
 AE_FIELD_N("exclusion_mesh", exclusionMesh, String)

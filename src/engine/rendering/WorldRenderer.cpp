@@ -45,6 +45,7 @@ namespace aether
 		{
 			const auto& pipelineComp = view.get<const PipelineComponent>(enttEntity);
 			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky)) { continue; }
+			if (!pipelineComp.sky && !ecs::LodIncludesEntity(world, World::FromEntt(enttEntity), eyeWorldPos)) { continue; }
 			const auto& meshComp = view.get<const MeshComponent>(enttEntity);
 			const auto& transformComp = view.get<const TransformComponent>(enttEntity);
 
@@ -182,6 +183,7 @@ namespace aether
 		for (const auto entity: grassView)
 		{
 			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(entity))) { continue; }
+			if (!ecs::LodIncludesEntity(world, World::FromEntt(entity), eyeWorldPos)) { continue; }
 			const auto& grass = grassView.get<const GrassComponent>(entity);
 			const auto& runtime = grassView.get<const GrassRuntimeComponent>(entity);
 			const auto* pipeline = runtime.pipeline;
@@ -238,6 +240,7 @@ namespace aether
 			}
 			const Entity entity = World::FromEntt(enttEntity);
 			if (!ecs::CameraIncludesEntity(world, renderRoot, entity)) { continue; }
+			if (!ecs::LodIncludesEntity(world, entity, eyeWorldPos)) { continue; }
 			if (ecs::HasDisabledAncestor(world, entity) || ecs::IsHiddenInEditor(world, entity))
 			{
 				continue;

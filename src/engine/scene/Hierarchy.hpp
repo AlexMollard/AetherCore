@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <vector>
+#include <cmath>
 
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
@@ -9,6 +10,44 @@
 
 namespace aether::ecs
 {
+	// Evaluate per camera during game-thread extraction. Never toggle simulation
+	// visibility: another camera can select a different representation this frame.
+	inline bool LodIncludesEntity(const World& world, Entity entity, glm::vec3 eyeWorldPos)
+	{
+		Entity current = entity, slow = entity;
+		bool advanceSlow = false;
+		while (current.IsValid() && world.GetRegistry().valid(World::ToEntt(current)))
+		{
+			if (const auto* level = world.TryGet<LodLevelComponent>(current))
+			{
+				if (!std::isfinite(level->minDistance) || !std::isfinite(level->maxDistance) || level->minDistance < 0.0f
+				        || (level->maxDistance != 0.0f && level->maxDistance <= level->minDistance))
+				{
+					return false;
+				}
+				const auto* transform = world.TryGet<TransformComponent>(current);
+				const auto center = transform ? glm::vec3(transform->localToWorld * glm::vec4(level->centerOffset, 1.0f)) : level->centerOffset;
+				const glm::dvec3 delta = glm::dvec3(center) - glm::dvec3(eyeWorldPos);
+				const double distanceSquared = glm::dot(delta, delta);
+				if (!std::isfinite(distanceSquared) || distanceSquared < double(level->minDistance) * level->minDistance
+				        || (level->maxDistance > 0.0f && distanceSquared >= double(level->maxDistance) * level->maxDistance))
+				{
+					return false;
+				}
+			}
+			const auto* parent = world.TryGet<HierarchyComponent>(current);
+			current = parent ? parent->parent : Entity{};
+			advanceSlow = !advanceSlow;
+			if (!advanceSlow)
+			{
+				const auto* slowParent = world.TryGet<HierarchyComponent>(slow);
+				slow = slowParent ? slowParent->parent : Entity{};
+			}
+			if (current.IsValid() && current == slow) { return false; }
+		}
+		return true;
+	}
+
 	// True when the entity or any ancestor carries component T (walks parent links).
 	template <typename T>
 	bool HasAncestorWith(const World& world, Entity entity)

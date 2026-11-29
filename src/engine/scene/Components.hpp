@@ -136,6 +136,15 @@ namespace aether
 		bool castShadows = true;
 	};
 
+	// One visual representation, including descendant meshes. Distances are world
+	// metres from the transformed local anchor; zero maximum means no upper bound.
+	struct LodLevelComponent
+	{
+		float minDistance = 0.0f;
+		float maxDistance = 0.0f;
+		glm::vec3 centerOffset{0.0f};
+	};
+
 	enum class SpriteBlendMode : std::uint8_t
 	{
 		Alpha = 0,

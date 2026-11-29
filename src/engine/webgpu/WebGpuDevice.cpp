@@ -1509,12 +1509,16 @@ namespace aether::webgpu
 			        aetherRuntime.meshDistanceCulled = $2;
 			        aetherRuntime.renderWidth = $3;
 			        aetherRuntime.renderHeight = $4;
+			        aetherRuntime.meshSubmittedTriangles = $5;
+			        aetherRuntime.meshCameraVisibleTriangles = $6;
 		        },
 		        frame->meshes ? frame->meshes->cameraVisibleCount : 0,
 		        frame->meshes ? frame->meshes->frustumCulledCount : 0,
 		        frame->meshes ? frame->meshes->distanceCulledCount : 0,
 		        frame->renderWidth,
-		        frame->renderHeight);
+		        frame->renderHeight,
+		        frame->meshes ? frame->meshes->submittedTriangles : 0,
+		        frame->meshes ? frame->meshes->cameraVisibleTriangles : 0);
 		if (frame->post)
 		{
 			self.post.EncodeScene(self.device, self.queue, encoder, sceneView, packet, *frame->post,

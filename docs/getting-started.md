@@ -310,6 +310,26 @@ was merely out of date.
 | Driving the editor from a script or agent | [tools/mcp/README.md](../tools/mcp/README.md) |
 | Conventions, if you are changing the engine itself | [CONVENTIONS.md](CONVENTIONS.md) |
 
+## Mesh LOD
+
+Use the **LOD Level** component on each visual representation root. Its meshes
+and descendants render inside `[min_distance, max_distance)` in world metres;
+`max_distance = 0` has no upper limit. Adjacent representations use the same
+threshold and anchor so exactly one is selected at the boundary. Invalid or
+non-finite ranges are excluded.
+
+For example, give a full-detail root `min_distance = 0, max_distance = 48` and
+its reduced-detail sibling `min_distance = 48, max_distance = 0`. Place both at
+the same world transform. `center_offset` is a local anchor transformed by that
+root, so all its mesh children transition together. In scene TOML these fields
+live under `[entities.lod_level]`.
+
+Selection runs independently for each camera during native and WebGPU frame
+extraction. Main-view shadows and blob shadows follow the same representation;
+render targets use their own camera distance. This affects rendering only: keep
+collisions, scripts and interaction identities on the shared gameplay object.
+Existing Grass chunk LOD remains independent.
+
 ## Script APIs and examples
 
 Start with the project's configured language and target. Use the existing CLI

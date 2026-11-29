@@ -17,6 +17,11 @@ class WebPreflightTests(unittest.TestCase):
  def expect(self,code):
   with self.assertRaises(self.api.PreflightError) as error:self.api.preflight(self.root)
   self.assertEqual(error.exception.code,code)
+ def test_3d_lod_levels_are_supported_scene_components(self):
+  (self.root/'ProjectSettings.toml').write_text(self.settings+'[publish.web]\nprofile="webgpu-3d-v1"\n',encoding='utf-8')
+  (self.root/'scenes/Start.scene.toml').write_text('[scene]\nversion=16\nkind="3d"\n[[entities]]\nname="Far tree"\n[entities.lod_level]\nmin_distance=48\nmax_distance=0\ncenter_offset=[0,0,0]\n',encoding='utf-8')
+  result=self.api.preflight(self.root)
+  self.assertEqual(result['profile'],'webgpu-3d-v1')
  def test_default_scene_and_target_profile(self):
   result=self.api.preflight(self.root);self.assertEqual(result['profile'],'webgpu-2d-v1');self.assertIn('Start',result['scenes'])
  def test_distribution_notices_copy_exact_bytes_and_reject_missing_input(self):

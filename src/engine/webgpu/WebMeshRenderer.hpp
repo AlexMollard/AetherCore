@@ -70,6 +70,7 @@ namespace aether::webgpu
 		WGPUTextureView opaqueDepthAttachment = nullptr;
 		WebShadowInputs directional;
 		std::uint32_t cameraVisibleCount = 0, frustumCulledCount = 0, distanceCulledCount = 0;
+		std::uint32_t submittedTriangles = 0, cameraVisibleTriangles = 0;
 		~WebMeshFrame();
 	};
 
