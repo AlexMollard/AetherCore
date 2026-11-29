@@ -69,6 +69,20 @@ AE_SCRIPT_API std::int32_t aether_ui_get_text(std::uint32_t id, char* buf, std::
 AE_SCRIPT_API std::uint32_t aether_ui_create_canvas()
 { return SafeExport([&] -> std::uint32_t { return aether::ui::CreateCanvasEntity(ActiveWorld()).id; }); }
 
+AE_SCRIPT_API std::int32_t aether_ui_set_canvas_sort_bias(std::uint32_t id, std::int32_t sortBias)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		auto* canvas = ActiveWorld().TryGet<aether::ui::UICanvas>(aether::Entity{id});
+		if (canvas == nullptr)
+		{
+			return 0;
+		}
+		canvas->sortBias = sortBias;
+		return 1;
+	});
+}
+
 AE_SCRIPT_API std::uint32_t aether_ui_create_image(std::uint32_t canvas)
 {
 	return SafeExport([&] -> std::uint32_t

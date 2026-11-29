@@ -26,6 +26,11 @@ public static class Ui
     /// <summary>Create a full-screen UI canvas entity.</summary>
     public static Entity CreateCanvas() => new(Native.aether_ui_create_canvas());
 
+    /// <summary>Set this canvas's draw order. Higher values draw over lower values;
+    /// equal values use entity ID order. Returns false if the entity has no canvas.</summary>
+    public static bool SetCanvasSortBias(Entity canvas, int sortBias)
+        => Native.aether_ui_set_canvas_sort_bias(canvas.Id, sortBias) != 0;
+
     /// <summary>Create an image (panel) under <paramref name="canvas"/>. Pass an
     /// invalid entity to attach to the first canvas (creating one if none exists).</summary>
     public static Entity CreateImage(Entity canvas = default) => new(Native.aether_ui_create_image(canvas.Id));

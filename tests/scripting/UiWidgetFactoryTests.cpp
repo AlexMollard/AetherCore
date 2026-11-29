@@ -11,8 +11,10 @@
 #include "scripting/SceneContext.hpp"
 #include "scripting/interop/InteropCommon.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiDrawBuilder.hpp"
 
 extern "C" std::uint32_t aether_ui_create_canvas();
+extern "C" std::int32_t aether_ui_set_canvas_sort_bias(std::uint32_t id, std::int32_t sortBias);
 extern "C" std::uint32_t aether_ui_create_image(std::uint32_t canvasId);
 extern "C" void aether_ui_set_clip(std::uint32_t id, std::int32_t enabled, float padding);
 extern "C" std::uint32_t aether_ui_create_slider(std::uint32_t canvasId);
@@ -41,6 +43,46 @@ namespace
 		}
 	};
 } // namespace
+
+TEST_CASE("Ui.SetCanvasSortBias orders existing canvases independently of creation order")
+{
+	UiFactoryFixture fx;
+	const std::uint32_t appearance = aether_ui_create_canvas();
+	const std::uint32_t hud = aether_ui_create_canvas();
+	const std::uint32_t tooltip = aether_ui_create_canvas();
+	const auto image = [&](std::uint32_t canvas, float marker)
+	{
+		const aether::Entity entity{aether_ui_create_image(canvas)};
+		fx.world.Get<aether::ui::UIRect>(entity).resolvedRect = {marker, 0.f, 10.f, 10.f};
+		return entity;
+	};
+	image(appearance, 20.f);
+	image(hud, 0.f);
+	const aether::Entity tooltipImage = image(tooltip, 10.f);
+	REQUIRE(aether_ui_set_canvas_sort_bias(appearance, 20) == 1);
+	REQUIRE(aether_ui_set_canvas_sort_bias(hud, 0) == 1);
+	REQUIRE(aether_ui_set_canvas_sort_bias(tooltip, 10) == 1);
+
+	std::vector<aether::ui::UiDrawCommand> commands;
+	aether::ui::BuildDrawCommands(fx.world, commands);
+	REQUIRE(commands.size() == 3);
+	CHECK(commands[0].data0.x == 0.f);
+	CHECK(commands[1].data0.x == 10.f);
+	CHECK(commands[2].data0.x == 20.f);
+
+	// A live change reorders the same entities, without rebuilding their widgets.
+	REQUIRE(aether_ui_set_canvas_sort_bias(hud, 30) == 1);
+	aether::ui::BuildDrawCommands(fx.world, commands);
+	REQUIRE(commands.size() == 3);
+	CHECK(commands[0].data0.x == 10.f);
+	CHECK(commands[1].data0.x == 20.f);
+	CHECK(commands[2].data0.x == 0.f);
+
+	CHECK(aether_ui_set_canvas_sort_bias(0, 100) == 0);
+	CHECK(aether_ui_set_canvas_sort_bias(tooltipImage.id, 100) == 0);
+	CHECK_FALSE(fx.world.Has<aether::ui::UICanvas>(tooltipImage));
+	CHECK(fx.world.Get<aether::ui::UICanvas>(aether::Entity{tooltip}).sortBias == 10);
+}
 
 TEST_CASE("Ui.CreateSlider spawns an entity carrying UISlider, usable through the existing value/range accessors")
 {

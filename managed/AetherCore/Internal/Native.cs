@@ -195,6 +195,9 @@ internal static unsafe partial class Native
     internal static partial uint aether_ui_create_canvas();
 
     [LibraryImport(Lib)]
+    internal static partial int aether_ui_set_canvas_sort_bias(uint id, int sortBias);
+
+    [LibraryImport(Lib)]
     internal static partial uint aether_ui_create_image(uint canvas);
 
     [LibraryImport(Lib)]
