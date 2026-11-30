@@ -4,12 +4,125 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import sys
 import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def aot_enabled(environment):
+    value = environment.get('AETHER_WEB_MANAGED_AOT', '0')
+    if value not in ('0', '1'):
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: AETHER_WEB_MANAGED_AOT must be 0 or 1')
+    return value == '1'
+
+
+def _installed_manifest(dotnet_root, name):
+    paths = sorted((dotnet_root / 'sdk-manifests').glob('*/microsoft.net.workload.' + name + '.current/10.0.109/WorkloadManifest.json'))
+    if not paths:
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: installed manifest 10.0.109 is missing: ' + name)
+    documents = [json.loads(path.read_text(encoding='utf-8-sig')) for path in paths]
+    if any(document != documents[0] for document in documents[1:]):
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: ambiguous installed manifest 10.0.109: ' + name)
+    return documents[0]
+
+
+def resolve_aot_toolchain(dotnet_root, host=None):
+    if host is None:
+        executable = dotnet_root / ('dotnet.exe' if os.name == 'nt' else 'dotnet')
+        result = subprocess.run([str(executable), '--info'], capture_output=True, text=True, timeout=10)
+        matches = re.findall(r'^\s*RID:\s*(\S+)\s*$', result.stdout, re.MULTILINE)
+        if result.returncode or len(set(matches)) != 1:
+            raise RuntimeError('WEB_MANAGED_TOOLCHAIN: cannot resolve actual dotnet host RID')
+        host = matches[0]
+    emscripten = _installed_manifest(dotnet_root, 'emscripten')
+    mono = _installed_manifest(dotnet_root, 'mono.toolchain')
+
+    def pack(manifest, name):
+        item = manifest.get('packs', {}).get(name, {})
+        alias = item.get('alias-to', {}).get(host)
+        if not alias or item.get('version') != '10.0.9' or '/' in alias or '\\' in alias or '..' in alias:
+            raise RuntimeError('WEB_MANAGED_TOOLCHAIN: no pinned 10.0.9 pack for host ' + host + ': ' + name)
+        return dotnet_root / 'packs' / alias / '10.0.9'
+
+    tools = pack(emscripten, 'Microsoft.NET.Runtime.Emscripten.Sdk.net10') / 'tools'
+    cache = pack(emscripten, 'Microsoft.NET.Runtime.Emscripten.Cache.net10') / 'tools/emscripten/cache'
+    suffix = '.exe' if host.startswith('win-') else ''
+    node = pack(emscripten, 'Microsoft.NET.Runtime.Emscripten.Node.net10') / ('tools/bin/node' + suffix)
+    mono_aot = pack(mono, 'Microsoft.NETCore.App.Runtime.AOT.Cross.net10.browser-wasm') / ('tools/mono-aot-cross' + suffix)
+    required = [tools / ('bin/clang' + suffix), node, mono_aot,
+                tools / 'emscripten/.emscripten', tools / ('emscripten/emcc.bat' if suffix else 'emscripten/emcc')]
+    for path in required:
+        if not path.is_file():
+            raise RuntimeError('WEB_MANAGED_TOOLCHAIN: install the pinned matching host tool explicitly: ' + str(path))
+    version_file = tools / 'emscripten/emscripten-version.txt'
+    if not version_file.is_file() or version_file.read_text().strip().strip('"') != '3.1.56':
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: split AOT requires installed Emscripten 3.1.56')
+    if not (cache / 'sysroot').is_dir():
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: install the matching frozen Emscripten 3.1.56 cache pack explicitly')
+    return dict(host=host, emscripten='3.1.56', tools=tools.as_posix(), cache=cache.as_posix(),
+                node=node.as_posix(), monoAot=mono_aot.as_posix())
+
+
+def validate_aot_receipt(receipt, required_assemblies=()):
+    if not receipt.is_file() or receipt.read_text(encoding='utf-8-sig').splitlines() != ['producer', 'bitcode', 'restored', 'link']:
+        raise RuntimeError('WEB_MANAGED_BUILD: missing or incomplete split AOT stage receipt')
+    object_list = Path(str(receipt) + '.objects')
+    link_list = Path(str(receipt) + '.link')
+    if not object_list.is_file() or not link_list.is_file():
+        raise RuntimeError('WEB_MANAGED_BUILD: missing split AOT object/link inventory')
+    objects = [Path(line).resolve() for line in object_list.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    linked = {Path(line).resolve() for line in link_list.read_text(encoding='utf-8-sig').splitlines() if line.strip()}
+    if not objects or len(objects) != len(set(objects)) or not set(objects).issubset(linked):
+        raise RuntimeError('WEB_MANAGED_BUILD: split AOT objects are empty, duplicated or absent from engine link')
+    evidence = {}
+    for path in objects:
+        if not path.is_file() or path.read_bytes()[:4] != b'\0asm':
+            raise RuntimeError('WEB_MANAGED_BUILD: split AOT output is not a Wasm object: ' + str(path))
+        evidence[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if any(name not in evidence for name in required_assemblies):
+        raise RuntimeError('WEB_MANAGED_BUILD: host, SDK or gameplay assembly was not AOT compiled')
+    return dict(objectCount=len(objects), objects=evidence, receiptSha256=hashlib.sha256(receipt.read_bytes()).hexdigest())
+
+
+def managed_report(native_module, imports, aot_toolchain, aot_evidence=None):
+    if aot_toolchain and not aot_evidence:
+        raise RuntimeError('WEB_MANAGED_BUILD: AOT reporting requires a validated stage receipt')
+    report = dict(schemaVersion=1, status='passed', language='csharp', mode='split-aot-candidate' if aot_toolchain else 'trimmed-interpreter',
+                  sdk='10.0.303', runtime='10.0.9', manifest='10.0.109', emscripten='6.0.12',
+                  nativeModule=native_module, imports=imports, sharedMemory=False)
+    if aot_toolchain:
+        report['aotToolchain'] = aot_toolchain
+        report['aotEvidence'] = aot_evidence
+    return report
+
+
+def aot_arguments(toolchain, receipt=None):
+    return ['-p:AetherWebAot=true', '-p:RunAOTCompilation=true',
+            '-p:AetherAotToolsPath=' + toolchain['tools'] + '/',
+            '-p:AetherAotCachePath=' + toolchain['cache'], '-p:AetherAotNodePath=' + toolchain['node']] + (['-p:AetherAotReceipt=' + str(receipt)] if receipt else [])
+
+
+def validate_aot_tools(toolchain):
+    suffix = '.exe' if toolchain['host'].startswith('win-') else ''
+    commands = {'clang': Path(toolchain['tools']) / ('bin/clang' + suffix),
+                'mono': Path(toolchain['monoAot']), 'node': Path(toolchain['node'])}
+    versions = {}
+    for name, path in commands.items():
+        try:
+            result = subprocess.run([str(path), '--version'], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError('WEB_MANAGED_TOOLCHAIN: installed tool cannot run on host ' + toolchain['host'] + ': ' + str(path)) from error
+        if result.returncode != 0 or not result.stdout.strip():
+            raise RuntimeError('WEB_MANAGED_TOOLCHAIN: installed tool version check failed: ' + str(path))
+        versions[name] = result.stdout.splitlines()[0]
+    if not re.search(r'clang version 19\.', versions['clang']) or '10.0.9' not in versions['mono']:
+        raise RuntimeError('WEB_MANAGED_TOOLCHAIN: split AOT requires matching Mono 10.0.9 and workload Clang 19')
+    return versions
 
 
 def installed_environment(dotnet_root, scratch):
@@ -44,9 +157,16 @@ def publish(project, build):
     if not dotnet:
         raise RuntimeError('WEB_MANAGED_TOOLCHAIN: dotnet is missing')
     sdk = Path(os.environ.get('EMSDK', ROOT / '.temp/toolchains/emsdk-main')).resolve()
+    use_aot = aot_enabled(os.environ)
     scratch = build / 'managed'
+    if use_aot:
+        scratch = scratch / 'split-aot-candidate'
     scratch.mkdir(parents=True, exist_ok=True)
-    os.environ.update(installed_environment(Path(dotnet).resolve().parent, scratch))
+    dotnet_root = Path(dotnet).resolve().parent
+    aot_toolchain = resolve_aot_toolchain(dotnet_root) if use_aot else None
+    if aot_toolchain:
+        aot_toolchain['versions'] = validate_aot_tools(aot_toolchain)
+    os.environ.update(installed_environment(dotnet_root, scratch))
     os.environ.update(EMSDK=str(sdk), EM_CONFIG=str(sdk / '.emscripten'))
     output = scratch / ('publish-' + uuid.uuid4().hex)
     compat = ROOT / 'tools/experiments/csharp-webgpu/emscripten6-compat.js'
@@ -54,6 +174,9 @@ def publish(project, build):
                '-c', 'Release', '-o', output, '-p:ArtifactsPath=' + str(scratch / 'artifacts'),
                '-p:AetherBrowser=true', '-p:AetherGameProject=' + str(project),
                '-p:AetherManagedLibraries=' + str(build / 'web-managed-libraries.txt')] + engine_arguments(sdk, compat)
+    if aot_toolchain:
+        receipt = scratch / ('aot-stages-' + uuid.uuid4().hex + '.txt')
+        command += aot_arguments(aot_toolchain, receipt)
     log = build / 'managed-publish.log'
     with log.open('wb') as stream:
         worker = _OwnedProcess([str(value) for value in command], ROOT / 'managed/AetherCore.Interop.Browser', stream)
@@ -67,6 +190,7 @@ def publish(project, build):
                 raise RuntimeError('WEB_MANAGED_BUILD: inspect ' + str(log))
         finally:
             worker.close()
+    aot_evidence = validate_aot_receipt(receipt, ('AetherCore.Interop.dll.o', 'AetherCore.dll.o', 'AetherGame.dll.o')) if aot_toolchain else None
     web = build / 'web'
     framework = web / '_framework'
     if framework.exists():
@@ -88,9 +212,7 @@ def publish(project, build):
         raise RuntimeError('Expected exactly one managed native Wasm module')
     imports = audit.wasm_imports(native[0].read_bytes())
     audit.audit_imports(imports)
-    report = dict(schemaVersion=1, status='passed', language='csharp', mode='trimmed-interpreter',
-                  sdk='10.0.303', runtime='10.0.9', manifest='10.0.109', emscripten='6.0.12',
-                  nativeModule=native[0].relative_to(web).as_posix(), imports=imports, sharedMemory=False)
+    report = managed_report(native[0].relative_to(web).as_posix(), imports, aot_toolchain, aot_evidence)
     (build / 'web-managed-build.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8', newline='\r\n')
     print('Managed Wasm build and native-import/shared-memory audit passed')
 

@@ -1,0 +1,48 @@
+<Project>
+  <PropertyGroup>
+    <RunAOTCompilation Condition="'$(AetherWebAot)' == 'true'">true</RunAOTCompilation>
+  </PropertyGroup>
+  <Target Name="AetherAotProducerTools" BeforeTargets="_WasmAotCompileApp" Condition="'$(RunAOTCompilation)' == 'true'">
+    <Error Condition="'$(AetherAotReceipt)' == ''" Text="WEB_MANAGED_TOOLCHAIN: missing split AOT stage receipt path" />
+    <Error Condition="'$(AetherWebAot)' != 'true'" Text="WEB_MANAGED_TOOLCHAIN: use the CMake split AOT candidate, not RunAOTCompilation alone" />
+    <Error Condition="!Exists('$(AetherAotToolsPath)emscripten/.emscripten') Or !Exists('$(AetherAotCachePath)/sysroot') Or !Exists('$(AetherAotNodePath)')" Text="WEB_MANAGED_TOOLCHAIN: the matching installed split AOT host tools/cache are missing" />
+    <PropertyGroup><_WasmLLVMPathForAOT>$(AetherAotToolsPath)bin/</_WasmLLVMPathForAOT></PropertyGroup>
+    <WriteLinesToFile File="$(AetherAotReceipt)" Lines="producer" Overwrite="true" />
+    <Message Importance="High" Text="Aether split AOT producer LLVM: $(_WasmLLVMPathForAOT)" />
+  </Target>
+  <Target Name="AetherAotObjectCompiler" BeforeTargets="_WasmCompileAssemblyBitCodeFilesForAOT" Condition="'$(RunAOTCompilation)' == 'true'">
+    <Error Condition="'$(AetherWebAot)' != 'true'" Text="WEB_MANAGED_TOOLCHAIN: split AOT has not been selected by CMake" />
+    <PropertyGroup><_AetherSavedCompiler>$(WasmClang)</_AetherSavedCompiler><WasmClang>$(AetherAotToolsPath)emscripten/emcc</WasmClang></PropertyGroup>
+    <PropertyGroup><_AetherCompilerRestored>false</_AetherCompilerRestored></PropertyGroup>
+    <WriteLinesToFile File="$(AetherAotReceipt)" Lines="bitcode" Overwrite="false" />
+    <ItemGroup>
+      <_AetherSavedEnvironment Remove="@(_AetherSavedEnvironment)" />
+      <_AetherSavedEnvironment Include="@(WasmToolchainEnvVars)" />
+      <WasmToolchainEnvVars Remove="@(WasmToolchainEnvVars)" />
+      <WasmToolchainEnvVars Include="EM_CONFIG=$(AetherAotToolsPath)emscripten/.emscripten" />
+      <WasmToolchainEnvVars Include="DOTNET_EMSCRIPTEN_LLVM_ROOT=$(AetherAotToolsPath)bin" />
+      <WasmToolchainEnvVars Include="DOTNET_EMSCRIPTEN_BINARYEN_ROOT=$(AetherAotToolsPath)" />
+      <WasmToolchainEnvVars Include="DOTNET_EMSCRIPTEN_NODE_JS=$(AetherAotNodePath)" />
+      <WasmToolchainEnvVars Include="EM_CACHE=$(AetherAotCachePath)" />
+      <WasmToolchainEnvVars Include="FROZEN_CACHE=1" />
+    </ItemGroup>
+    <Message Importance="High" Text="Aether split AOT bitcode compiler: $(WasmClang)" />
+  </Target>
+  <Target Name="AetherRestoreEngineCompiler" AfterTargets="_WasmCompileAssemblyBitCodeFilesForAOT" Condition="'$(RunAOTCompilation)' == 'true'">
+    <PropertyGroup><WasmClang>$(_AetherSavedCompiler)</WasmClang></PropertyGroup>
+    <PropertyGroup><_AetherCompilerRestored>true</_AetherCompilerRestored></PropertyGroup>
+    <ItemGroup>
+      <WasmToolchainEnvVars Remove="@(WasmToolchainEnvVars)" />
+      <WasmToolchainEnvVars Include="@(_AetherSavedEnvironment)" />
+      <_AetherSavedEnvironment Remove="@(_AetherSavedEnvironment)" />
+    </ItemGroup>
+    <Message Importance="High" Text="Aether restored engine native compiler: $(WasmClang)" />
+    <WriteLinesToFile File="$(AetherAotReceipt)" Lines="restored" Overwrite="false" />
+    <WriteLinesToFile File="$(AetherAotReceipt).objects" Lines="@(_BitcodeFile->'%(ObjectFile)')" Overwrite="true" />
+  </Target>
+  <Target Name="AetherAuditEngineLink" BeforeTargets="_BrowserWasmLinkDotNet" Condition="'$(RunAOTCompilation)' == 'true'">
+    <Error Condition="'$(_AetherCompilerRestored)' != 'true' or '$(WasmClang)' != '$(_AetherSavedCompiler)'" Text="WEB_MANAGED_TOOLCHAIN: split AOT compiler was not restored before engine linking" />
+    <WriteLinesToFile File="$(AetherAotReceipt)" Lines="link" Overwrite="false" />
+    <WriteLinesToFile File="$(AetherAotReceipt).link" Lines="@(_WasmNativeFileForLinking)" Overwrite="true" />
+  </Target>
+</Project>

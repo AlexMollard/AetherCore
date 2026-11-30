@@ -640,6 +640,8 @@ def publish(request, directory, output=None):
             pins = {key: value for key, value in pins.items() if not key.startswith('rust') and key != 'panicStrategy'}
             pins['cppExceptions'] = 'managed-adapter-only'
             pins['managed'] = {key: managed[key] for key in ('sdk', 'runtime', 'manifest', 'mode', 'nativeModule')}
+            if 'aotToolchain' in managed:
+                pins['managed']['aotToolchain'] = {key: managed['aotToolchain'][key] for key in ('host', 'emscripten', 'versions')}
             report['toolchains'].extend(dict(name='managed-' + key, version=managed[key], target='web')
                 for key in ('sdk', 'runtime', 'manifest', 'mode'))
         for name in names:

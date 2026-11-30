@@ -11,6 +11,7 @@
     <WasmNativeStrip>false</WasmNativeStrip>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <Import Project="AetherCore.SplitAot.targets" />
   <ItemGroup>
     <ProjectReference Include="../AetherCore/AetherCore.csproj" />
     <ProjectReference Include="$(AetherGameProject)" />
