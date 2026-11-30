@@ -1,0 +1,49 @@
+[scene]
+version = 16
+kind = '3d'
+features = ['meshes_3d','lighting_3d']
+[[entities]]
+name = 'Guide'
+position = [0,0,0]
+
+[[entities]]
+name = 'Guide wood'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Guide.gltf'
+index = 0
+[entities.material]
+base_color = [0.3,0.19,0.13,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Guide gold'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Guide.gltf'
+index = 1
+[entities.material]
+base_color = [0.96,0.69,0.28,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Guide skin'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Guide.gltf'
+index = 2
+[entities.material]
+base_color = [0.83,0.61,0.41,1]
+roughness = 0.93
+metallic = 0

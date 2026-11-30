@@ -30,7 +30,7 @@ def project_tool(repo=None):
         return Path(os.environ['AETHER_PROJECT_TOOL']).resolve()
     repo = Path(repo or os.environ.get('AETHER_REPO', REPO)).resolve()
     bases = [Path(os.environ['AETHER_BUILD_DIR'])] if os.environ.get('AETHER_BUILD_DIR') else []
-    bases += [repo / name for name in ('build/default', 'build/vs2022-msvc', 'build/ninja-clang', 'build/linux-clang')]
+    bases += [repo / name for name in ('build/default', 'build/vs2022-msvc', 'build/vs2026-msvc', 'build/vs2026-clang', 'build/ninja-clang', 'build/linux-clang')]
     exe = 'aether-project.exe' if os.name == 'nt' else 'aether-project'
     candidates = [(base if base.is_absolute() else repo / base) / 'src/app' / config / exe
                   for base in bases for config in ('RelWithDebInfo', 'Debug', 'Release', '')]
@@ -421,7 +421,11 @@ def main(argv=None):
     parser.add_argument('--repo', default=os.environ.get('AETHER_REPO', str(REPO)))
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start')
-    start.add_argument('--request', required=True)
+    start.add_argument('--request', required=True, help='JSON job request; launchConfig.input accepts {tick,key,down}, '
+                       '{tick,type:"mouse-position",x,y}, or {tick,type:"mouse-button",button:"left"|"right"|"middle",down}. '
+                       'Ticks are zero-based; use separate ticks for press and release. Mouse x/y use Input.GetMousePos target coordinates '
+                       '(desktop window client units without an editor viewport), not OS screen or render framebuffer pixels; '
+                       'do not multiply by DPI/renderScale. Finite off-canvas positions are allowed.')
     start.add_argument('--wait', action='store_true')
     start.add_argument('--report')
     for action in ('status', 'cancel', '_supervise'):

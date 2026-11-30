@@ -13,6 +13,9 @@ public enum UiVAlign { Top = 0, Middle = 1, Bottom = 2 }
 /// <summary>Characters a text box accepts. ANDed with its allowed-characters string.</summary>
 public enum UiContentType { Any = 0, Integer = 1, Decimal = 2, Alphanumeric = 3, Host = 4 }
 
+/// <summary>Whether authored canvas units are output pixels or scale uniformly with a reference resolution.</summary>
+public enum UiScaleMode { ConstantPixel = 0, ScaleWithReference = 1 }
+
 /// <summary>
 /// In-game UI (Canvas) control from scripts. UI is built as entities - a Canvas
 /// with Image / Text children - laid out with anchors, offsets and a pivot (the
@@ -25,6 +28,33 @@ public static class Ui
 
     /// <summary>Create a full-screen UI canvas entity.</summary>
     public static Entity CreateCanvas() => new(Native.aether_ui_create_canvas());
+
+    /// <summary>Current physical backing pixels per display point (maximum axis ratio).
+    /// Uses effective browser canvas/CSS dimensions, including backing-size limits;
+    /// unavailable or invalid displays return one. Input and GetRect stay in physical pixels.</summary>
+    public static float GetDisplayScale() => Native.aether_ui_get_display_scale();
+
+    /// <summary>Configure a canvas using a finite positive reference resolution.
+    /// Invalid entities, modes or references return false without changing the canvas.</summary>
+    public static bool SetCanvasScaling(Entity canvas, UiScaleMode mode, Vector2 referenceResolution)
+        => Native.aether_ui_set_canvas_scaling(canvas.Id, (int)mode, referenceResolution) != 0;
+
+    /// <summary>Output pixels per authored unit, resolved from current settings and the latest viewport.
+    /// Accepts a canvas or descendant; invalid/unlaid-out canvases return one.</summary>
+    public static float GetCanvasScale(Entity canvasOrElement) => Native.aether_ui_get_canvas_scale(canvasOrElement.Id);
+
+    /// <summary>Logical canvas size. GetRect continues returning physical output pixels.
+    /// Invalid canvases return zero; the viewport becomes available after the first layout.</summary>
+    public static Vector2 GetCanvasSize(Entity canvasOrElement) => Native.aether_ui_get_canvas_size(canvasOrElement.Id);
+
+    /// <summary>Convert physical screen pixels to authored units in the nearest owning canvas.
+    /// Invalid entities use identity conversion.</summary>
+    public static Vector2 ScreenToCanvas(Entity canvasOrElement, Vector2 screenPoint)
+        => Native.aether_ui_screen_to_canvas(canvasOrElement.Id, screenPoint);
+
+    /// <summary>Convert authored units to physical screen pixels in the nearest owning canvas.</summary>
+    public static Vector2 CanvasToScreen(Entity canvasOrElement, Vector2 canvasPoint)
+        => Native.aether_ui_canvas_to_screen(canvasOrElement.Id, canvasPoint);
 
     /// <summary>Set this canvas's draw order. Higher values draw over lower values;
     /// equal values use entity ID order. Returns false if the entity has no canvas.</summary>
@@ -67,7 +97,7 @@ public static class Ui
     /// <summary>Anchor corners in normalized (0..1) parent space; equal min/max = a point anchor.</summary>
     public static void SetAnchors(Entity e, Vector2 min, Vector2 max) => Native.aether_ui_set_anchors(e.Id, min, max);
 
-    /// <summary>Raw pixel offsets of the rect's corners from the anchors.</summary>
+    /// <summary>Authored canvas-unit offsets of the rect's corners from the anchors.</summary>
     public static void SetOffsets(Entity e, Vector2 min, Vector2 max) => Native.aether_ui_set_offsets(e.Id, min, max);
 
     /// <summary>The rect's pivot / origin in normalized (0..1) self space.</summary>
@@ -95,7 +125,7 @@ public static class Ui
 
     public static void SetTextColor(Entity e, Vector4 color) => Native.aether_ui_set_text_color(e.Id, color);
 
-    /// <summary>Set the glyph size, in pixels, of whichever text-bearing element this is:
+    /// <summary>Set the glyph size, in authored canvas units, of whichever text-bearing element this is:
     /// a text label, a text box, or a button's label.</summary>
     public static void SetFontSize(Entity e, float pixelSize) => Native.aether_ui_set_font_size(e.Id, pixelSize);
 
@@ -108,6 +138,15 @@ public static class Ui
     /// authored size in script - the same number written twice, in two places that drift.
     /// </remarks>
     public static float GetFontSize(Entity e) => Native.aether_ui_get_font_size(e.Id);
+
+    /// <summary>Measure the widest explicit line using this element's authored font and size,
+    /// independent of canvas/display scale. Missing glyphs match the renderer. Returns zero
+    /// for empty text and -1 for unavailable fonts/services or invalid elements/font sizes.</summary>
+    public static float MeasureTextWidth(Entity element, string text) => Native.aether_ui_measure_text_width(element.Id, text);
+
+    /// <summary>Set a text label's line advance in authored canvas units; zero retains default
+    /// font leading. Returns false for non-text entities, negative or nonfinite values.</summary>
+    public static bool SetTextLineHeight(Entity text, float lineHeight) => Native.aether_ui_set_text_line_height(text.Id, lineHeight) != 0;
 
     /// <summary>Set the font by baked name (e.g. "IBMPlexMono-Italic", "PixelStorm"), on a
     /// text label, a text box, or a button's label.</summary>

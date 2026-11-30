@@ -45,6 +45,28 @@ TEST_CASE("Shared camera effects preserve thin-lens focus and aperture semantics
 	CHECK(clamped.x > 0.0f);
 }
 
+TEST_CASE("Native static visibility spheres contain world-space foliage wind without scaling the margin")
+{
+	const glm::vec4 local(1.0f, 2.0f, -0.5f, 0.4f);
+	for (const glm::vec3 scale: {glm::vec3(0.05f), glm::vec3(3.0f), glm::vec3(-2.0f, 0.5f, 4.0f)})
+	{
+		const auto world = glm::translate(glm::mat4(1.0f), glm::vec3(7, -3, 2)) * glm::scale(glm::mat4(1.0f), scale);
+		const auto original = TransformEffectBoundingSphere(local, world);
+		const auto padded = TransformMeshVisibilitySphere(local, world, false);
+		CHECK(glm::vec3(padded) == glm::vec3(original));
+		CHECK(padded.w == doctest::Approx(original.w + 0.1f));
+		// A source-boundary point with a conservative full wind displacement lies
+		// beyond the old sphere. The same world-space margin covers tiny and large trees.
+		const glm::vec3 windDirection = glm::normalize(glm::vec3(0.8f, 0.1f, 0.6f));
+		const auto displaced = glm::vec3(original) + windDirection * (original.w + 0.067f);
+		CHECK(glm::distance(displaced, glm::vec3(original)) > original.w);
+		CHECK(glm::distance(displaced, glm::vec3(padded)) <= padded.w);
+		CHECK(TransformMeshVisibilitySphere(local, world, true) == original);
+	}
+	CHECK(TransformMeshVisibilitySphere(glm::vec4(0), glm::mat4(1), false).w == 0);
+	CHECK(TransformMeshVisibilitySphere(glm::vec4(0, 0, 0, -1), glm::mat4(1), false).w == -1);
+}
+
 TEST_CASE("Shared effect bounds transform the cooked sphere with maximum axis scale")
 {
 	const auto world = glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 3.0f, -2.0f)) * glm::scale(glm::mat4(1.0f), glm::vec3(2.0f, -3.0f, 1.0f));

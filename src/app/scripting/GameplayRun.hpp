@@ -8,6 +8,7 @@
 namespace aether
 {
 	class World;
+	class Input;
 	struct EngineSettings;
 }
 
@@ -33,6 +34,9 @@ namespace aether::app::scripting
 	};
 
 	void ValidateGameplayRunConfig(const GameplayRunRequest& request);
+	// Applies one event from a validated run config before Input::Update(). Mouse positions
+	// are already in GetMousePos/GetMouseTargetSize space, not OS screen/framebuffer pixels.
+	void ApplyGameplayInputEvent(Input& input, const nlohmann::json& event);
 	// Assigns one launchConfig.changes[].graphics object ({key: value} over the project's
 	// [graphics] keys) and returns the "graphics.<key>" fields the caller must apply live.
 	// Throws on an unknown key or a value the setting cannot parse.

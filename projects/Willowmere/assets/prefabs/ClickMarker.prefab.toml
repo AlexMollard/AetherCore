@@ -1,0 +1,21 @@
+[scene]
+version = 16
+kind = '3d'
+features = ['meshes_3d','lighting_3d']
+[[entities]]
+name = 'ClickMarker'
+position = [0,0,0]
+
+[[entities]]
+name = 'ClickMarker gold'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/ClickMarker.gltf'
+index = 0
+[entities.material]
+base_color = [0.96,0.69,0.28,1]
+roughness = 0.93
+metallic = 0

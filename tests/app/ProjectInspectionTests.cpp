@@ -103,7 +103,7 @@ TEST_CASE("Project inspection reports unreadable or invalid scene details")
 	const auto invalid = app::project::InspectProject(fixture.project, "Start");
 	REQUIRE(invalid.diagnostics.size() == 1);
 	CHECK(invalid.diagnostics[0].source->file.ends_with("Start.scene.toml"));
-	fixture.Write(fixture.project.scenesDir / "Start.scene.toml", std::string(1024 * 1024 + 1, ' '));
+	fixture.Write(fixture.project.scenesDir / "Start.scene.toml", std::string(4 * 1024 * 1024 + 1, ' '));
 	CHECK_FALSE(app::project::InspectProject(fixture.project, "Start").diagnostics.empty());
 	std::string scene = "[scene]\nname = 'Start'\n";
 	for (int index = 0; index < 201; ++index)
@@ -115,6 +115,76 @@ TEST_CASE("Project inspection reports unreadable or invalid scene details")
 	CHECK(bounded.at("truncated") == true);
 	CHECK(bounded.at("totalEntities") == 201);
 	CHECK(bounded.at("entities").size() == 200);
+}
+
+TEST_CASE("Project inspection admits large authored scenes while bounding entity detail")
+{
+	InspectionFixture fixture;
+	std::string source = "[scene]\nversion=16\nkind='3d'\n";
+	for (int index = 0; index < 6000; ++index)
+	{
+		source += "[[entities]]\nname='Tree_" + std::to_string(index) + "'\nposition=[0,0,0]\nscale=[1,1,1]\n[entities.mesh]\nkind='model'\npath='project://assets/models/Tree.gltf'\nindex=0\n[entities.material]\nbase_color=[1,1,1,1]\nroughness=0.88\nmetallic=0\n";
+	}
+	REQUIRE(source.size() > 1024 * 1024);
+	REQUIRE(source.size() < 4 * 1024 * 1024);
+	fixture.Write(fixture.project.scenesDir / "Start.scene.toml", source);
+	const auto result = app::project::InspectProject(fixture.project, "Start");
+	REQUIRE(result.diagnostics.empty());
+	const auto& detail = result.inventory.at("scene");
+	CHECK(detail.at("totalEntities") == 6000);
+	CHECK(detail.at("entities").size() == 200);
+	CHECK(detail.at("truncated") == true);
+	CHECK(detail.at("entities").at(199).at("name") == "Tree_199");
+	CHECK(detail.dump(2).size() <= detail.at("serializedByteLimit").get<std::size_t>());
+}
+
+TEST_CASE("Project inspection rejects scenes exceeding its bounded source read")
+{
+	InspectionFixture fixture;
+	fixture.Write(fixture.project.scenesDir / "Start.scene.toml", std::string(4 * 1024 * 1024 + 1, ' '));
+	const auto result = app::project::InspectProject(fixture.project, "Start");
+	REQUIRE(result.diagnostics.size() == 1);
+	CHECK(result.diagnostics.front().code == "GAMEPLAY_INSPECT_SCENE");
+	CHECK(result.diagnostics.front().message.find("4 MiB") != std::string::npos);
+	CHECK_FALSE(result.inventory.contains("scene"));
+}
+
+TEST_CASE("Project inspection budgets escaped names properties and includes before output")
+{
+	InspectionFixture fixture;
+	const std::string giant(300000, '"');
+	std::string source;
+	SUBCASE("Entity identity is omitted rather than shortened")
+	{
+		source = "[[entities]]\nname='" + giant + "'\n[[entities]]\nname='Readable'\n";
+	}
+	SUBCASE("Script property names cannot bypass the byte budget")
+	{
+		source = "[[entities]]\nname='Large properties'\n[[entities.scripts]]\ntype='Script'\n[entities.scripts.properties.'" + giant + "']\nt='string'\nv='value'\n[[entities]]\nname='Readable'\n";
+	}
+	SUBCASE("Includes share the output budget")
+	{
+		source = "[[includes]]\nscene='" + giant + "'\n[[includes]]\nscene='Retained'\n[[entities]]\nname='Readable'\n";
+	}
+	fixture.Write(fixture.project.scenesDir / "Start.scene.toml", source);
+	const auto result = app::project::InspectProject(fixture.project, "Start");
+	REQUIRE(result.diagnostics.empty());
+	const auto& detail = result.inventory.at("scene");
+	CHECK(detail.at("truncated") == true);
+	CHECK(detail.at("byteBudgetTruncated") == true);
+	CHECK(detail.dump(2).size() <= detail.at("serializedByteLimit").get<std::size_t>());
+	REQUIRE(detail.at("entities").size() == 1);
+	CHECK(detail.at("entities").at(0).at("name") == "Readable");
+	if (detail.at("totalIncludes") == 2)
+	{
+		REQUIRE(detail.at("includes").size() == 1);
+		CHECK(detail.at("includes").at(0) == "Retained");
+		CHECK(detail.at("totalEntities") == 1);
+	}
+	else
+	{
+		CHECK(detail.at("totalEntities") == 2);
+	}
 }
 
 TEST_CASE("Project inspection startup requires a UTF-8 named regular file")

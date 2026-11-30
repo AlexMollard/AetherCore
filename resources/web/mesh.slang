@@ -1,4 +1,5 @@
 #include "../../src/shaders/include/PBRMath.slangh"
+#include "../../src/shaders/include/SunlightMath.slangh"
 #include "../../src/shaders/include/OctNormal.slangh"
 #include "../../src/shaders/include/MaterialLookMath.slangh"
 #include "../../src/shaders/include/SceneVolumeMath.slangh"
@@ -166,10 +167,10 @@ float3 SafeNormal(float3 value, float3 fallback)
 {
 	return dot(value, value) > 1e-12 ? normalize(value) : fallback;
 }
-float3 Brdf(float3 N, float3 V, float3 L, float3 base, float metallic, float roughness, float specularWeight)
+float3 Brdf(float3 N, float3 V, float3 L, float3 base, float metallic, float roughness, float specularWeight, bool foliage = false)
 {
 	float3 H = SafeNormal(V + L, N);
-	float nl = saturate(dot(N, L)), nv = max(saturate(dot(N, V)), 1e-4);
+	float nl = SunlightNdotL(dot(N, L), foliage), nv = max(saturate(dot(N, V)), 1e-4);
 	float3 F = F_Schlick(saturate(dot(V, H)), lerp(float3(0.04), base, metallic));
 	float3 specular = D_GGX(saturate(dot(N, H)), roughness) * G_SmithSchlick(nv, nl, roughness) * F / max(4 * nl * nv, 1e-4);
 	return ((1 - F) * (1 - metallic) * base / kPI + specular * specularWeight) * nl;
@@ -354,7 +355,8 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		float ao = saturate(lerp(1, occlusion.SampleGrad(materialSampler, input.uv, uvDx * exp2(frame.time.z), uvDy * exp2(frame.time.z)).r, mesh.factors.y) * screenAo);
 		float3 V = SafeNormal(frame.camera.xyz - input.world, N);
 		float3 L = SafeNormal(frame.sunDirectionIntensity.xyz, float3(0, 1, 0));
-		float3 lit = Brdf(N, V, L, surface.rgb, metallic, roughness, 1) * frame.sunColor.rgb * frame.sunDirectionIntensity.w;
+		const bool foliage = (mesh.metadata.w & 32u) != 0;
+		float3 lit = Brdf(N, V, L, surface.rgb, metallic, roughness, 1, foliage) * frame.sunColor.rgb * frame.sunDirectionIntensity.w;
 		float sunVisibility = 1;
 		bool receives = (mesh.metadata.w & 16) == 0;
 		if (receives && frame.counts.y != 0)
@@ -372,7 +374,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			sunVisibility = visibility;
 			// Native retains an 8 percent diffuse floor, while blocked specular vanishes.
 			float3 sun = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
-			float3 diffuseOnly = Brdf(N, V, L, surface.rgb, metallic, roughness, 0) * sun;
+			float3 diffuseOnly = Brdf(N, V, L, surface.rgb, metallic, roughness, 0, foliage) * sun;
 			lit = lit * visibility + diffuseOnly * (max(visibility, 0.08) - visibility);
 		}
 		float contact = frame.counts.w != 0 && receives && (mesh.metadata.w & 32) == 0
@@ -380,8 +382,8 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		float cloudShadow = receives ? CloudSunVisibility(input.world, L, frame.shadingParams.y, frame.shadingParams.z, frame.time.x) : 1;
 		sunVisibility = receives && frame.counts.y != 0 ? min(min(sunVisibility, contact), cloudShadow) : 1;
 		float3 sunRadiance = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
-		lit = (Brdf(N, V, L, surface.rgb, metallic, roughness, 1) * sunVisibility
-			+ Brdf(N, V, L, surface.rgb, metallic, roughness, 0) * (max(sunVisibility, 0.08) - sunVisibility)) * sunRadiance;
+		lit = (Brdf(N, V, L, surface.rgb, metallic, roughness, 1, foliage) * sunVisibility
+			+ Brdf(N, V, L, surface.rgb, metallic, roughness, 0, foliage) * (max(sunVisibility, 0.08) - sunVisibility)) * sunRadiance;
 		uint tilesX = (uint(frame.time.w) + 15) / 16;
 		uint tile = (uint(input.position.y) / 16 * tilesX + uint(input.position.x) / 16) * (min(frame.counts.x, 128) + 1);
 		for (uint i = 0; i < lightTiles[tile]; ++i)

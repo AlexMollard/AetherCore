@@ -152,7 +152,7 @@ namespace aether::project_tool
 				{
 					if (event["tick"].get<std::uint32_t>() == m_tick)
 					{
-						context.Get<Input>().SetSyntheticKey(Input::KeyCodeFromName(event["key"].get<std::string>()), event["down"].get<bool>(), false);
+						ApplyGameplayInputEvent(context.Get<Input>(), event);
 					}
 				}
 				// Same tick convention as input: a change at tick N lands before update N+1,

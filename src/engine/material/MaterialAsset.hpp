@@ -25,8 +25,8 @@ namespace aether
 		bool alphaMask = false;
 		bool modulateVertexColor = false;
 		bool receiveShadows = true;
-		// PS2 foliage/cutout card (tw-extract marks alpha-masked scenery): casts offset away
-		// from the sun, receives cascade shadows but no contact shadows.
+		// Foliage/cutout surface: wrapped sunlight and no contact shadows. Prelit scenery
+		// also uses the legacy directional caster offset; lit leaves keep their actual depth.
 		bool foliage = false;
 		// PS2 prelit geometry: the vertex colour is the lighting; only the shadow maps
 		// modulate it (down to the scene's ambient/shade colour). No PBR lights, no AO.

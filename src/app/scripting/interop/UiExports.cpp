@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 
 #include <entt/entt.hpp>
 
 #if !defined(AETHERCORE_WEB_RUNTIME)
 #	include "assets/AssetManager.hpp"
+#	include "platform/PlatformSubsystem.hpp"
+#else
+#	include <emscripten/html5.h>
 #endif
 #include "material/TextureHandle.hpp"
 #include "material/TextureRegistry.hpp"
@@ -14,7 +18,10 @@
 #include "ui/UiComponents.hpp"
 #include "ui/CursorService.hpp"
 #include "ui/UiEntities.hpp"
+#include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextEdit.hpp"
+#include "ui/FontRegistry.hpp"
+#include "io/FileSystem.hpp"
 #include "utils/ServiceContainer.hpp"
 
 // In-game UI control exported to C#. Text is read live each frame, and the layout
@@ -37,6 +44,20 @@ namespace
 			return aether::World::FromEntt(*it);
 		}
 		return aether::ui::CreateCanvasEntity(world);
+	}
+
+	const aether::ui::UIRect* OwningCanvasRect(const aether::World& world, std::uint32_t id)
+	{
+		const auto owner = aether::ui::FindOwningCanvas(world, aether::Entity{id});
+		return owner.IsValid() ? world.TryGet<aether::ui::UIRect>(owner) : nullptr;
+	}
+
+	float CanvasScale(const aether::World& world, std::uint32_t id)
+	{
+		const auto owner = aether::ui::FindOwningCanvas(world, aether::Entity{id});
+		const auto* canvas = owner.IsValid() ? world.TryGet<aether::ui::UICanvas>(owner) : nullptr;
+		const auto* rect = owner.IsValid() ? world.TryGet<aether::ui::UIRect>(owner) : nullptr;
+		return canvas && rect ? aether::ui::ResolveCanvasScale(*canvas, {rect->resolvedRect.z, rect->resolvedRect.w}) : 1.f;
 	}
 } // namespace
 
@@ -80,6 +101,86 @@ AE_SCRIPT_API std::int32_t aether_ui_set_canvas_sort_bias(std::uint32_t id, std:
 		}
 		canvas->sortBias = sortBias;
 		return 1;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_ui_set_canvas_scaling(std::uint32_t id, std::int32_t mode, Vec2 reference)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		auto* canvas = ActiveWorld().TryGet<aether::ui::UICanvas>(aether::Entity{id});
+		if (!canvas || mode < 0 || mode > 1 || !std::isfinite(reference.x) || !std::isfinite(reference.y)
+		        || reference.x <= 0.f || reference.y <= 0.f)
+		{
+			return 0;
+		}
+		canvas->scaleMode = static_cast<aether::ui::UICanvas::ScaleMode>(mode);
+		canvas->referenceResolution = {reference.x, reference.y};
+		return 1;
+	});
+}
+
+AE_SCRIPT_API float aether_ui_get_display_scale()
+{
+	return SafeExport([&] -> float
+	{
+#if defined(AETHERCORE_WEB_RUNTIME)
+		int width = 0, height = 0;
+		double cssWidth = 0, cssHeight = 0;
+		if (emscripten_get_canvas_element_size("#canvas", &width, &height) != EMSCRIPTEN_RESULT_SUCCESS
+		        || emscripten_get_element_css_size("#canvas", &cssWidth, &cssHeight) != EMSCRIPTEN_RESULT_SUCCESS)
+		{
+			return 1.f;
+		}
+		return aether::ui::ResolveDisplayScale({width, height}, {cssWidth, cssHeight});
+#else
+		const auto* services = g_activeContext ? g_activeContext->services : nullptr;
+		if (services != nullptr)
+		{
+			if (auto* platform = services->TryGet<aether::PlatformSubsystem>())
+			{
+				if (const auto* window = platform->TryGetWindow())
+				{
+					return window->GetContentScale();
+				}
+			}
+		}
+		return 1.f;
+#endif
+	});
+}
+
+AE_SCRIPT_API float aether_ui_get_canvas_scale(std::uint32_t id)
+{
+	return SafeExport([&] -> float { return CanvasScale(ActiveWorld(), id); });
+}
+
+AE_SCRIPT_API Vec2 aether_ui_get_canvas_size(std::uint32_t id)
+{
+	return SafeExport([&] -> Vec2
+	{
+		const auto& world = ActiveWorld();
+		const auto* rect = OwningCanvasRect(world, id);
+		const float scale = CanvasScale(world, id);
+		return rect ? Vec2{rect->resolvedRect.z / scale, rect->resolvedRect.w / scale} : Vec2{};
+	});
+}
+
+AE_SCRIPT_API Vec2 aether_ui_screen_to_canvas(std::uint32_t id, Vec2 point)
+{
+	return SafeExport([&] -> Vec2
+	{
+		const float scale = CanvasScale(ActiveWorld(), id);
+		return {point.x / scale, point.y / scale};
+	});
+}
+
+AE_SCRIPT_API Vec2 aether_ui_canvas_to_screen(std::uint32_t id, Vec2 point)
+{
+	return SafeExport([&] -> Vec2
+	{
+		const float scale = CanvasScale(ActiveWorld(), id);
+		return {point.x * scale, point.y * scale};
 	});
 }
 
@@ -212,6 +313,75 @@ AE_SCRIPT_API float aether_ui_get_font_size(std::uint32_t id)
 		return button->pixelSize;
 	}
 	return 0.0f;
+	});
+}
+
+AE_SCRIPT_API float aether_ui_measure_text_width(std::uint32_t id, const char* text)
+{
+	float result = -1.f;
+	SafeExport([&] -> void
+	{
+		if (!g_activeContext || !g_activeContext->world || !g_activeContext->services)
+		{
+			return;
+		}
+		auto* fonts = g_activeContext->services->TryGet<aether::ui::FontRegistry>();
+		if (!fonts)
+		{
+			return;
+		}
+		const auto& world = *g_activeContext->world;
+		const aether::Entity entity{id};
+		const std::string* fontName = nullptr;
+		float size = 0.f;
+		if (const auto* label = world.TryGet<aether::ui::UIText>(entity))
+		{
+			fontName = &label->fontName; size = label->pixelSize;
+		}
+		else if (const auto* box = world.TryGet<aether::ui::UITextBox>(entity))
+		{
+			fontName = &box->fontName; size = box->pixelSize;
+		}
+		else if (const auto* button = world.TryGet<aether::ui::UIButton>(entity))
+		{
+			fontName = &button->fontName; size = button->pixelSize;
+		}
+		if (!fontName || !std::isfinite(size) || size <= 0.f)
+		{
+			return;
+		}
+		const auto* font = fonts->Get(*fontName);
+		if (!font && aether::io::FileSystem::IsInitialized())
+		{
+			font = fonts->Load(*fontName);
+		}
+		if (font)
+		{
+			const float width = aether::ui::MeasureTextWidth(*font, text ? std::string_view(text) : std::string_view{}, size);
+			if (std::isfinite(width) && width >= 0.f)
+			{
+				result = width;
+			}
+		}
+	});
+	return result;
+}
+
+AE_SCRIPT_API std::int32_t aether_ui_set_text_line_height(std::uint32_t id, float lineHeight)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!g_activeContext || !g_activeContext->world || !std::isfinite(lineHeight) || lineHeight < 0.f)
+		{
+			return 0;
+		}
+		auto* label = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id});
+		if (!label)
+		{
+			return 0;
+		}
+		label->lineHeight = lineHeight;
+		return 1;
 	});
 }
 

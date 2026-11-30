@@ -41,6 +41,19 @@ namespace aether
 		return glm::vec4(centre, local.w * scale);
 	}
 
+	inline glm::vec4 TransformMeshVisibilitySphere(glm::vec4 local, const glm::mat4& world, bool skinned)
+	{
+		auto sphere = TransformEffectBoundingSphere(local, world);
+		// SharedFoliageWindOffset moves static vertices by at most 0.067 world
+		// metres. Match Web's static visibility margin without changing source
+		// bounds or contact-blob dimensions; skeletal bounds retain their own margin.
+		if (!skinned && sphere.w > 0.0f)
+		{
+			sphere.w += 0.1f;
+		}
+		return sphere;
+	}
+
 	struct BlobShadowSource
 	{
 		std::uint32_t actorId = 0;

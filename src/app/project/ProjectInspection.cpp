@@ -13,6 +13,41 @@ namespace aether::app::project
 	namespace
 	{
 		using Json = nlohmann::json;
+		// Match the existing native prepared-document admission, independently of
+		// the much smaller authored-detail response budget.
+		constexpr std::size_t kSceneSourceByteLimit = 4 * 1024 * 1024;
+		constexpr std::size_t kSceneDetailByteLimit = 256 * 1024;
+
+		struct DetailBudget
+		{
+			std::size_t remaining = kSceneDetailByteLimit;
+
+			bool Spend(std::size_t bytes)
+			{
+				if (bytes > remaining)
+				{
+					return false;
+				}
+				remaining -= bytes;
+				return true;
+			}
+
+			bool Text(std::string_view text)
+			{
+				// JSON quotes, escapes and conservative pretty-print separators. Stop
+				// before copying a huge authored identity into a JSON allocation.
+				std::size_t bytes = 34;
+				for (const unsigned char character : text)
+				{
+					bytes += character < 0x20 ? 6 : character == '"' || character == '\\' ? 2 : 1;
+					if (bytes > remaining)
+					{
+						return false;
+					}
+				}
+				return Spend(bytes);
+			}
+		};
 
 		std::string Utf8(const std::filesystem::path& path)
 		{
@@ -114,19 +149,19 @@ namespace aether::app::project
 			}
 			const auto& path = *scenePath;
 			const auto bytes = std::filesystem::file_size(path, error);
-			if (error || bytes > 1024 * 1024)
+			if (error || bytes > kSceneSourceByteLimit)
 			{
-				issue("GAMEPLAY_INSPECT_SCENE", "Scene must be readable authored TOML of at most 1 MiB", path);
+				issue("GAMEPLAY_INSPECT_SCENE", "Scene must be readable authored TOML of at most 4 MiB", path);
 				return result;
 			}
 			// Bound the read itself, including when a scene is edited after file_size.
 			std::ifstream stream(path, std::ios::binary);
-			std::string text(1024 * 1024 + 1, '\0');
+			std::string text(kSceneSourceByteLimit + 1, '\0');
 			stream.read(text.data(), static_cast<std::streamsize>(text.size()));
 			text.resize(static_cast<std::size_t>(stream.gcount()));
-			if (stream.bad() || !stream.eof() || text.size() > 1024 * 1024)
+			if (stream.bad() || !stream.eof() || text.size() > kSceneSourceByteLimit)
 			{
-				issue("GAMEPLAY_INSPECT_SCENE", "Scene must be readable authored TOML of at most 1 MiB", path);
+				issue("GAMEPLAY_INSPECT_SCENE", "Scene must be readable authored TOML of at most 4 MiB", path);
 				return result;
 			}
 			const auto parsed = scene::ParseToml(text);
@@ -136,17 +171,27 @@ namespace aether::app::project
 				return result;
 			}
 			constexpr std::size_t kEntityLimit = 200;
+			DetailBudget budget;
+			const auto pathText = Utf8(path);
+			if (!budget.Spend(4096) || !budget.Text(sceneName) || !budget.Text(pathText))
+			{
+				issue("GAMEPLAY_INSPECT_SCENE", "Scene reference exceeds the inspection detail budget", path);
+				return result;
+			}
 			auto& detail = inventory["scene"];
 			detail = {{"name", sceneName},
-			        {"path", Utf8(path)},
+			        {"path", pathText},
 			        {"totalEntities", parsed->entities.size()},
 			        {"truncated", parsed->entities.size() > kEntityLimit},
 			        {"limit", kEntityLimit},
 			        {"entities", Json::array()},
-			        {"includes", parsed->includes},
+			        {"includes", Json::array()},
+			        {"totalIncludes", parsed->includes.size()},
+			        {"serializedByteLimit", kSceneDetailByteLimit},
+			        {"byteBudgetTruncated", false},
 			        {"prefabInstanceCount", parsed->prefabInstances.size()},
 			        {"dependenciesExpanded", false}};
-			for (std::size_t index = 0; index < std::min(parsed->entities.size(), kEntityLimit); ++index)
+			for (std::size_t index = 0; index < parsed->entities.size() && detail["entities"].size() < kEntityLimit; ++index)
 			{
 				if (stop.stop_requested())
 				{
@@ -154,6 +199,29 @@ namespace aether::app::project
 					return result;
 				}
 				const auto& entity = parsed->entities[index];
+				auto candidate = budget;
+				bool fits = candidate.Spend(512) && candidate.Text(entity.name);
+				for (const auto& script : entity.scripts)
+				{
+					if (!fits)
+					{
+						break;
+					}
+					fits = candidate.Spend(256) && candidate.Text(script.type);
+					for (const auto& [name, value] : script.properties)
+					{
+						if (!fits || !(fits = candidate.Text(name)))
+						{
+							break;
+						}
+					}
+				}
+				if (!fits)
+				{
+					detail["byteBudgetTruncated"] = true;
+					continue;
+				}
+				budget = candidate;
 				Json entry = {{"index", index}, {"node", entity.nodeId}, {"name", entity.name}, {"parentIndex", entity.parentIndex}, {"disabled", entity.disabled}, {"scripts", Json::array()}};
 				for (const auto& script: entity.scripts)
 				{
@@ -170,6 +238,21 @@ namespace aether::app::project
 				}
 				detail["entities"].push_back(std::move(entry));
 			}
+			for (const auto& include : parsed->includes)
+			{
+				if (stop.stop_requested())
+				{
+					result.cancelled = true;
+					return result;
+				}
+				if (!budget.Text(include))
+				{
+					detail["byteBudgetTruncated"] = true;
+					continue;
+				}
+				detail["includes"].push_back(include);
+			}
+			detail["truncated"] = detail["entities"].size() < parsed->entities.size() || detail["includes"].size() < parsed->includes.size();
 		}
 		result.cancelled = stop.stop_requested();
 		return result;

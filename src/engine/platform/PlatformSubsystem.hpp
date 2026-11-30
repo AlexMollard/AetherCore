@@ -30,6 +30,11 @@ namespace aether
 			return *m_window;
 		}
 
+		[[nodiscard]] Window* TryGetWindow()
+		{
+			return m_window ? &*m_window : nullptr;
+		}
+
 		[[nodiscard]] Input& GetInput()
 		{
 			return m_input;

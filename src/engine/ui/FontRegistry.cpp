@@ -3,6 +3,8 @@
 #include <array>
 #include <cstring>
 #include <limits>
+#include <cmath>
+#include <algorithm>
 
 #include "io/FileSystem.hpp"
 #include "utils/Utf8.hpp"
@@ -19,9 +21,57 @@ namespace aether::ui
 			std::size_t end = 0;
 			float width = 0.f;
 		};
+
+		// One decoder for shaping and measurement: malformed bytes and missing
+		// glyphs must consume exactly the same space in both paths.
+		bool NextCodepoint(std::string_view text, std::size_t& offset, std::uint32_t& codepoint)
+		{
+			while (offset < text.size())
+			{
+				const auto lead = static_cast<unsigned char>(text[offset]);
+				const std::size_t length = lead < 0x80 ? 1 : lead >= 0xC2 && lead <= 0xDF ? 2 : lead >= 0xE0 && lead <= 0xEF ? 3 : lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
+				if (length == 0 || length > text.size() - offset || !IsValidUtf8(text.data() + offset, length))
+				{
+					++offset;
+					continue;
+				}
+				codepoint = lead & (length == 1 ? 0x7F : length == 2 ? 0x1F : length == 3 ? 0x0F : 0x07);
+				for (std::size_t i = 1; i < length; ++i)
+				{
+					codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[offset + i]) & 0x3F);
+				}
+				offset += length;
+				return true;
+			}
+			return false;
+		}
 	} // namespace
 
-	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign)
+	float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize)
+	{
+		if (!std::isfinite(pixelSize) || pixelSize <= 0.f)
+		{
+			return 0.f;
+		}
+		float line = 0.f, width = 0.f;
+		std::size_t offset = 0;
+		std::uint32_t codepoint = 0;
+		while (NextCodepoint(text, offset, codepoint))
+		{
+			if (codepoint == '\n')
+			{
+				width = std::max(width, line);
+				line = 0.f;
+			}
+			else if (const auto* glyph = font.Find(codepoint))
+			{
+				line += glyph->advance * pixelSize;
+			}
+		}
+		return std::max(width, line);
+	}
+
+	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight)
 	{
 		std::vector<ShapedGlyph> out;
 		if (pixelSize <= 0.f || text.empty())
@@ -32,6 +82,8 @@ namespace aether::ui
 		// Metrics are in em units, so the requested pixel size IS the scale. There is no bake
 		// size to divide by, and nothing degrades when a label asks for a size no one baked.
 		const float scale = pixelSize;
+		const bool explicitLineHeight = std::isfinite(lineHeight) && lineHeight > 0.f;
+		const float lineAdvance = explicitLineHeight ? lineHeight : font.lineHeight * scale;
 		std::vector<LineRange> lines;
 
 		glm::vec2 pen{boxRect.x, boxRect.y};
@@ -64,7 +116,7 @@ namespace aether::ui
 		const auto carryWordToNextLine = [&]()
 		{
 			const float dx = boxRect.x - wordStartPen;
-			const float dy = font.lineHeight * scale;
+			const float dy = lineAdvance;
 			endLineAt(wordStart, wordStartPen);
 			for (std::size_t i = wordStart; i < out.size(); ++i)
 			{
@@ -76,21 +128,10 @@ namespace aether::ui
 			wordStartPen = boxRect.x;
 		};
 
-		for (std::size_t offset = 0; offset < text.size();)
+		std::size_t offset = 0;
+		std::uint32_t codepoint = 0;
+		while (NextCodepoint(text, offset, codepoint))
 		{
-			const auto lead = static_cast<unsigned char>(text[offset]);
-			const std::size_t length = lead < 0x80 ? 1 : lead >= 0xC2 && lead <= 0xDF ? 2 : lead >= 0xE0 && lead <= 0xEF ? 3 : lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
-			if (length == 0 || length > text.size() - offset || !IsValidUtf8(text.data() + offset, length))
-			{
-				++offset;
-				continue;
-			}
-			std::uint32_t codepoint = lead & (length == 1 ? 0x7F : length == 2 ? 0x1F : length == 3 ? 0x0F : 0x07);
-			for (std::size_t i = 1; i < length; ++i)
-			{
-				codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[offset + i]) & 0x3F);
-			}
-			offset += length;
 			if (codepoint == '\n')
 			{
 				newLine();
@@ -122,7 +163,8 @@ namespace aether::ui
 				}
 			}
 
-			const float baseline = boxRect.y + (font.ascent + static_cast<float>(line) * font.lineHeight) * scale;
+			const float baseline = boxRect.y + (explicitLineHeight ? font.ascent * scale + static_cast<float>(line) * lineAdvance
+			        : (font.ascent + static_cast<float>(line) * font.lineHeight) * scale);
 
 			// A blank glyph (a space) has no outline: it advances the pen and emits nothing,
 			// so no degenerate quad ever reaches the shader.
@@ -182,7 +224,8 @@ namespace aether::ui
 			// Center/bottom-align the TIGHT glyph box (ascent + descent), not the full
 			// line box: lineHeight carries trailing leading below the descent, and
 			// including it pushes single-line text visibly high off the box centre.
-			const float blockHeight = (static_cast<float>(lines.size() - 1) * font.lineHeight + font.ascent + font.descent) * scale;
+			const float blockHeight = explicitLineHeight ? static_cast<float>(lines.size() - 1) * lineAdvance + (font.ascent + font.descent) * scale
+			        : (static_cast<float>(lines.size() - 1) * font.lineHeight + font.ascent + font.descent) * scale;
 			const float factor = vAlign == 1 ? 0.5f : 1.0f;
 			const float shift = (boxRect.w - blockHeight) * factor;
 			for (ShapedGlyph& shaped: out)

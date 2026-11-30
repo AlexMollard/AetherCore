@@ -139,6 +139,9 @@ internal interface IEngineBackend
     /// <summary><see cref="Ui.SetRect"/>.</summary>
     void UiSetRect(Entity element, float x, float y, float width, float height);
 
+    /// <summary><see cref="Ui.ScreenToCanvas"/>.</summary>
+    Vector2 UiScreenToCanvas(Entity element, Vector2 screenPoint);
+
     /// <summary><see cref="Ui.SetAnchors"/>.</summary>
     void UiSetAnchors(Entity element, Vector2 min, Vector2 max);
 
@@ -281,6 +284,9 @@ internal sealed class NativeEngineBackend : IEngineBackend
     /// <inheritdoc/>
     public void UiSetRect(Entity element, float x, float y, float width, float height)
         => Ui.SetRect(element, x, y, width, height);
+
+    /// <inheritdoc/>
+    public Vector2 UiScreenToCanvas(Entity element, Vector2 screenPoint) => Ui.ScreenToCanvas(element, screenPoint);
 
     /// <inheritdoc/>
     public void UiSetAnchors(Entity element, Vector2 min, Vector2 max) => Ui.SetAnchors(element, min, max);

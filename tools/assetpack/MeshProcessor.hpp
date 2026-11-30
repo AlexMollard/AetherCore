@@ -42,12 +42,14 @@ namespace aether::assetpipeline
 		[[nodiscard]] std::vector<std::filesystem::path> CollectMaterialOverrideFiles(const std::filesystem::path& modelPath, const std::filesystem::path& projectRoot);
 
 		// One submesh for ComputeFoliageSway: its index range, and whether its material is
-		// scenery foliage (foliage + baked_lighting, not sky - Foliage.slangh's IsSceneryFoliage).
+		// unskinned foliage (lit or baked, not sky or a lit actor), as SharedFoliageWindOffset.
 		struct SwaySubMesh
 		{
 			std::uint32_t firstIndex = 0;
 			std::uint32_t indexCount = 0;
 			bool foliage = false;
+			// Lit foliage uses size-relative leaf attachments; prelit scenery retains its card rules.
+			bool spatial = false;
 		};
 
 		// Wind sway weight per vertex (0 = still, 1 = full sway), baked into uv2.x of the scenery

@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
 #include <cstddef>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -161,4 +164,124 @@ TEST_CASE("Foliage sway weights plant everything touching other geometry and swa
 	}
 	// Not foliage: 0.
 	CHECK(w[0] == 0.0f);
+}
+
+TEST_CASE("Real glTF baking admits lit canopy tips and preserves split-mesh trunk contacts")
+{
+	const auto dir = std::filesystem::temp_directory_path() / "aether_lit_foliage_bake";
+	std::filesystem::create_directories(dir);
+	const float positions[] = {-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2,
+	                           0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 2, 0};
+	const std::uint16_t indices[] = {0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 2, 3};
+	std::vector<std::byte> bin(232);
+	std::memcpy(bin.data(), positions, sizeof(positions));
+	std::memcpy(bin.data() + 96, indices, sizeof(indices));
+	const float weights[] = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+	std::memcpy(bin.data() + 136, weights, sizeof(weights));
+	const float uv2[] = {.31f, .73f, .31f, .73f, .31f, .73f, .31f, .73f};
+	std::memcpy(bin.data() + 200, uv2, sizeof(uv2));
+	std::ofstream(dir / "wind.bin", std::ios::binary).write(reinterpret_cast<const char*>(bin.data()), static_cast<std::streamsize>(bin.size()));
+	const auto bake = [&](std::string extras, bool skinned = false)
+	{
+		const std::string text = R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1,2]}],
+"nodes":[{"mesh":0},{"mesh":1)" + std::string(skinned ? ",\"skin\":0" : "") + R"(},{}],
+"skins":[{"joints":[2]}],
+"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_1":6},"indices":2,"material":0}]},
+{"primitives":[{"attributes":{"POSITION":1,"TEXCOORD_1":6)" + std::string(skinned ? ",\"JOINTS_0\":4,\"WEIGHTS_0\":5" : "") + R"(},"indices":3,"material":1}]}],
+"materials":[{"name":"bark","extras":{"foliage":false}},{"name":"canopy","extras":)" + extras + R"(}],
+"buffers":[{"uri":"wind.bin","byteLength":232}],
+"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":48},
+{"buffer":0,"byteOffset":96,"byteLength":12},{"buffer":0,"byteOffset":108,"byteLength":12},
+{"buffer":0,"byteOffset":120,"byteLength":16},{"buffer":0,"byteOffset":136,"byteLength":64},{"buffer":0,"byteOffset":200,"byteLength":32}],
+"accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-2,0,-2],"max":[2,0,2]},
+{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3","min":[0,0,0],"max":[1,2,0]},
+{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"},{"bufferView":3,"componentType":5123,"count":6,"type":"SCALAR"},
+{"bufferView":4,"componentType":5121,"count":4,"type":"VEC4"},{"bufferView":5,"componentType":5126,"count":4,"type":"VEC4"},
+{"bufferView":6,"componentType":5126,"count":4,"type":"VEC2"}]})";
+		return assetpipeline::MeshProcessor::Process(std::as_bytes(std::span(text)), dir / "wind.gltf", "models/wind.gltf", dir);
+	};
+	const auto check = [&](const std::string& extras, bool admitted, bool skinned = false)
+	{
+		INFO(extras << " skinned=" << skinned);
+		const auto result = bake(extras, skinned);
+		REQUIRE(result.error.empty());
+		REQUIRE(result.meshData.size() >= sizeof(MeshHeaderDisk) + 8 * sizeof(DiskMeshVertex));
+		DiskMeshVertex verts[8];
+		std::memcpy(verts, result.meshData.data() + sizeof(MeshHeaderDisk), sizeof(verts));
+		for (unsigned i = 0; i < 8; ++i)
+		{
+			if (i < 4 || !admitted)
+			{
+				CHECK(verts[i].uv2[0] == .31f);
+				CHECK(verts[i].uv2[1] == .73f);
+			}
+			else
+			{
+				CHECK(verts[i].uv2[0] == doctest::Approx(i < 6 ? 0.0f : 1.0f));
+				CHECK(verts[i].uv2[1] == 0);
+			}
+		}
+		CHECK(Header(result.materialFiles, "bark").foliage == 0);
+		return Header(result.materialFiles, "canopy");
+	};
+	CHECK(check(R"({"foliage":true,"baked_lighting":false,"sky":false,"object_lit":false,"character":false})", true).bakedLighting == 0);
+	CHECK(check(R"({"foliage":false,"baked_lighting":true})", false).foliage == 0);
+	CHECK(check(R"({"foliage":"true","baked_lighting":true})", false).foliage == 0);
+	CHECK(check(R"({"nested":{"foliage":true,"baked_lighting":true}})", false).foliage == 0);
+	check(R"({"foliage":true,"sky":true})", false);
+	check(R"({"foliage":true,"object_lit":true})", false);
+	check(R"({"foliage":true,"character":true})", false);
+	check(R"({"foliage":true,"baked_lighting":true})", true);
+	check(R"({"foliage":true,"baked_lighting":true,"object_lit":true})", true);
+	check(R"({"foliage":true})", false, true);
+	std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Lit foliage anchors small horizontal and tilted leaves independently of asset scale")
+{
+	for (const float scale: {.1f, 1.0f, 10.0f})
+	{
+		for (const float tilt: {0.0f, .7f, 1.57f})
+		{
+			INFO("scale=" << scale << " tilt=" << tilt);
+			std::vector<float> p;
+			for (const auto& point: std::vector<std::array<float, 3>>{{0, 1, 0}, {.02f, 1, 0}, {.02f, 1, .03f}, {0, 1, .03f}})
+			{
+				p.insert(p.end(), {point[0] * scale, (point[1] + point[2] * std::sin(tilt)) * scale, point[2] * std::cos(tilt) * scale});
+			}
+			const std::vector<std::uint32_t> indices{0, 1, 2, 0, 2, 3};
+			const std::vector<assetpipeline::MeshProcessor::SwaySubMesh> sub{{0, 6, true, true}};
+			const auto weights = assetpipeline::MeshProcessor::ComputeFoliageSway(p, indices, sub);
+			REQUIRE(weights.size() == 4);
+			CHECK(std::count(weights.begin(), weights.end(), 0.0f) >= 1);
+			CHECK(*std::max_element(weights.begin(), weights.end()) > .5f);
+			for (const float w: weights)
+			{
+				CHECK(std::isfinite(w));
+				CHECK(w >= 0);
+				CHECK(w <= 1);
+			}
+		}
+	}
+}
+
+TEST_CASE("Nearby lit leaves are not rigid contacts but leaves lying on rigid geometry remain still")
+{
+	using assetpipeline::MeshProcessor::SwaySubMesh;
+	const std::vector<std::uint32_t> indices{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+	std::vector<float> positions{0, 1, 0, .02f, 1, 0, .02f, 1, .03f, 0, 1, .03f,
+	                             0, 1.001f, 0, .02f, 1.001f, 0, .02f, 1.001f, .03f, 0, 1.001f, .03f};
+	const auto free = assetpipeline::MeshProcessor::ComputeFoliageSway(positions, indices, std::vector<SwaySubMesh>{{0, 12, true, true}});
+	CHECK(*std::max_element(free.begin(), free.begin() + 4) == doctest::Approx(1));
+	CHECK(*std::max_element(free.begin() + 4, free.end()) == doctest::Approx(1));
+	// Replace the upper leaf by a rigid surface at the lower leaf's exact plane.
+	for (std::size_t v = 4; v < 8; ++v)
+	{
+		positions[v * 3 + 1] = 1;
+	}
+	const auto grounded = assetpipeline::MeshProcessor::ComputeFoliageSway(positions, indices, std::vector<SwaySubMesh>{{0, 6, true, true}, {6, 6, false}});
+	for (const float weight: grounded)
+	{
+		CHECK(weight == 0);
+	}
 }

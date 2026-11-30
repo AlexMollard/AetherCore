@@ -370,6 +370,10 @@ public sealed class TestEngineBackend : IEngineBackend
         return e;
     }
 
+    public Func<Entity, Vector2, Vector2> ScreenToCanvas = (_, point) => point;
+
+    public Vector2 UiScreenToCanvas(Entity element, Vector2 screenPoint) => ScreenToCanvas(element, screenPoint);
+
     /// <inheritdoc/>
     public void UiSetText(Entity element, string text)
         => UiCalls.Add(new UiCall("SetText", element.Id, 0, 0, 0, 0, text));

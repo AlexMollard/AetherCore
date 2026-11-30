@@ -6,14 +6,31 @@
 // exported C-ABI functions directly (extern "C", so no CoreCLR host is needed), exactly
 // like PhysicsExportsTests.cpp/CharacterExportsTests.cpp already do.
 #include <doctest/doctest.h>
+#include <limits>
+#include "platform/PlatformSubsystem.hpp"
+#include "utils/ServiceContainer.hpp"
 
 #include "scene/World.hpp"
 #include "scripting/SceneContext.hpp"
 #include "scripting/interop/InteropCommon.hpp"
 #include "ui/UiComponents.hpp"
 #include "ui/UiDrawBuilder.hpp"
+#include "ui/UiLayoutSystem.hpp"
+#include "ui/FontRegistry.hpp"
 
 extern "C" std::uint32_t aether_ui_create_canvas();
+using aether::app::scripting::interop::Vec2;
+using aether::app::scripting::interop::Vec4;
+extern "C" std::int32_t aether_ui_set_canvas_scaling(std::uint32_t, std::int32_t, Vec2);
+extern "C" float aether_ui_get_canvas_scale(std::uint32_t);
+extern "C" float aether_ui_get_display_scale();
+extern "C" float aether_ui_measure_text_width(std::uint32_t, const char*);
+extern "C" std::int32_t aether_ui_set_text_line_height(std::uint32_t, float);
+extern "C" Vec2 aether_ui_get_canvas_size(std::uint32_t);
+extern "C" Vec2 aether_ui_screen_to_canvas(std::uint32_t, Vec2);
+extern "C" Vec2 aether_ui_canvas_to_screen(std::uint32_t, Vec2);
+extern "C" Vec4 aether_ui_get_rect(std::uint32_t);
+extern "C" std::int32_t aether_ui_contains_point(std::uint32_t, Vec2);
 extern "C" std::int32_t aether_ui_set_canvas_sort_bias(std::uint32_t id, std::int32_t sortBias);
 extern "C" std::uint32_t aether_ui_create_image(std::uint32_t canvasId);
 extern "C" void aether_ui_set_clip(std::uint32_t id, std::int32_t enabled, float padding);
@@ -43,6 +60,113 @@ namespace
 		}
 	};
 } // namespace
+
+TEST_CASE("Ui canvas scaling exposes immediate logical conversion without changing physical rectangles")
+{
+	UiFactoryFixture fx;
+	const auto canvas = aether_ui_create_canvas();
+	const auto child = aether_ui_create_image(canvas);
+	aether::ui::ResolveCanvases(fx.world, {2560, 1440});
+	REQUIRE(aether_ui_set_canvas_scaling(canvas, 1, {1280, 720}) == 1);
+	CHECK(aether_ui_get_canvas_scale(child) == 2.f);
+	CHECK(aether_ui_get_canvas_size(child).x == 1280.f);
+	CHECK(aether_ui_get_canvas_size(child).y == 720.f);
+	const Vec2 logical = aether_ui_screen_to_canvas(child, {240, 180});
+	CHECK(logical.x == 120.f); CHECK(logical.y == 90.f);
+	const Vec2 physical = aether_ui_canvas_to_screen(child, logical);
+	CHECK(physical.x == 240.f); CHECK(physical.y == 180.f);
+	aether::ui::ResolveCanvases(fx.world, {2560, 1440});
+	CHECK(fx.world.Get<aether::ui::UIRect>(aether::Entity{canvas}).resolvedRect.z == 2560.f);
+	CHECK(fx.world.Get<aether::ui::UIRect>(aether::Entity{child}).resolvedScale == 2.f);
+	CHECK(aether_ui_get_rect(child).x == 1080.f);
+	CHECK(aether_ui_get_rect(child).z == 400.f);
+	CHECK(aether_ui_contains_point(child, {1300, 720}) == 1);
+	CHECK(aether_ui_contains_point(child, {640, 360}) == 0);
+	CHECK(aether_ui_set_canvas_scaling(canvas, 2, {1280, 720}) == 0);
+	CHECK(aether_ui_set_canvas_scaling(canvas, 1, {0, 720}) == 0);
+	CHECK(aether_ui_set_canvas_scaling(canvas, 1, {std::numeric_limits<float>::quiet_NaN(), 720}) == 0);
+	CHECK(aether_ui_set_canvas_scaling(child, 0, {1280, 720}) == 0);
+	CHECK(aether_ui_get_canvas_scale(child) == 2.f);
+	CHECK(aether_ui_set_canvas_scaling(canvas, 0, {1280, 720}) == 1);
+	CHECK(aether_ui_get_canvas_scale(child) == 1.f);
+	CHECK(aether_ui_get_canvas_size(child).x == 2560.f);
+	CHECK(aether_ui_get_canvas_scale(0) == 1.f);
+	CHECK(aether_ui_get_canvas_size(0).x == 0.f);
+	CHECK(aether_ui_screen_to_canvas(0, {23, 47}).x == 23.f);
+	CHECK(aether_ui_canvas_to_screen(0, {23, 47}).y == 47.f);
+}
+
+TEST_CASE("Ui.GetDisplayScale safely falls back without a platform service")
+{
+	UiFactoryFixture fx;
+	CHECK(aether_ui_get_display_scale() == 1.f);
+	aether::ServiceContainer services;
+	fx.ctx.services = &services;
+	CHECK(aether_ui_get_display_scale() == 1.f);
+	aether::PlatformSubsystem uninitialized;
+	services.Register(uninitialized);
+	CHECK(uninitialized.TryGetWindow() == nullptr);
+	CHECK(aether_ui_get_display_scale() == 1.f);
+	// This display query also has an identity answer outside a script callback.
+	aether::app::scripting::g_activeContext = nullptr;
+	CHECK(aether_ui_get_display_scale() == 1.f);
+}
+
+TEST_CASE("Ui text metrics use the owning font in authored units with explicit unavailable results")
+{
+	UiFactoryFixture fx;
+	const auto entity = fx.world.Create();
+	auto& text = fx.world.Emplace<aether::ui::UIText>(entity);
+	text.fontName = "Measured"; text.pixelSize = 10;
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == -1.f);
+	aether::ServiceContainer services;
+	fx.ctx.services = &services;
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == -1.f);
+	aether::ui::FontRegistry registry;
+	aether::ui::FontAsset font;
+	aether::ui::GlyphCurve glyph{};
+	glyph.advance = 1.f;
+	font.glyphs['W'] = glyph;
+	glyph.advance = .5f;
+	font.glyphs[0xE9] = glyph;
+	registry.InjectForTest("Measured", font);
+	services.Register(registry);
+	CHECK(aether_ui_measure_text_width(entity.id, "W\xc3\xa9") == 15.f);
+	CHECK(aether_ui_measure_text_width(entity.id, "W\nWW") == 20.f);
+	CHECK(aether_ui_measure_text_width(entity.id, "") == 0.f);
+	CHECK(aether_ui_measure_text_width(0, "") == -1.f);
+	// A canvas scale never changes measurements of authored layout units.
+	fx.world.Emplace<aether::ui::UIRect>(entity).resolvedScale = 2.f;
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == 10.f);
+	auto& box = fx.world.Emplace<aether::ui::UITextBox>(entity);
+	box.fontName = "Measured"; box.pixelSize = 20;
+	auto& button = fx.world.Emplace<aether::ui::UIButton>(entity);
+	button.fontName = "Measured"; button.pixelSize = 30;
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == 10.f);
+	fx.world.Remove<aether::ui::UIText>(entity);
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == 20.f);
+	fx.world.Remove<aether::ui::UITextBox>(entity);
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == 30.f);
+	button.fontName = "MissingMeasuredFont";
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == -1.f);
+	button.fontName = "Measured";
+	button.pixelSize = std::numeric_limits<float>::quiet_NaN();
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == -1.f);
+	button.pixelSize = -1;
+	CHECK(aether_ui_measure_text_width(entity.id, "W") == -1.f);
+	CHECK(aether_ui_set_text_line_height(entity.id, 20) == 0);
+	auto& restored = fx.world.Emplace<aether::ui::UIText>(entity);
+	CHECK(restored.lineHeight == 0.f);
+	CHECK(aether_ui_set_text_line_height(entity.id, 20) == 1);
+	CHECK(restored.lineHeight == 20.f);
+	CHECK(aether_ui_set_text_line_height(entity.id, -1) == 0);
+	CHECK(aether_ui_set_text_line_height(entity.id, std::numeric_limits<float>::infinity()) == 0);
+	CHECK(aether_ui_set_text_line_height(entity.id, std::numeric_limits<float>::quiet_NaN()) == 0);
+	CHECK(restored.lineHeight == 20.f);
+	CHECK(aether_ui_set_text_line_height(entity.id, 0) == 1);
+	CHECK(restored.lineHeight == 0.f);
+	CHECK(aether_ui_set_text_line_height(0, 20) == 0);
+}
 
 TEST_CASE("Ui.SetCanvasSortBias orders existing canvases independently of creation order")
 {

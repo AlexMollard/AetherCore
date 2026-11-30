@@ -45,6 +45,44 @@ static FontAsset MakeMonoFont() {
     return f;
 }
 
+TEST_CASE("Measured text widths share renderer UTF8 advances and explicit line semantics")
+{
+	auto font = MakeMonoFont();
+	font.glyphs['W'] = MonoGlyph('W', true); font.glyphs['W'].advance = 1.f;
+	font.glyphs['i'] = MonoGlyph('i', true); font.glyphs['i'].advance = .2f;
+	font.glyphs[0xE9] = MonoGlyph(0xE9, true); font.glyphs[0xE9].advance = .6f;
+	CHECK(MeasureTextWidth(font, "iii", 10) == doctest::Approx(6));
+	CHECK(MeasureTextWidth(font, "WWW", 10) == doctest::Approx(30));
+	CHECK(MeasureTextWidth(font, "Wi\xc3\xa9", 10) == doctest::Approx(18));
+	CHECK(MeasureTextWidth(font, "WW\nWi\xc3\xa9", 10) == doctest::Approx(20));
+	CHECK(MeasureTextWidth(font, "\xce\xa9\xff", 10) == 0);
+	CHECK(MeasureTextWidth(font, "", 10) == 0);
+	const auto shaped = ShapeText(font, "W\xc3\xa9" "i", 10, {0, 0, 100, 100}, false, 0, 0);
+	REQUIRE(shaped.size() == 3);
+	CHECK(shaped[2].rect.x == doctest::Approx(16));
+	CHECK(MeasureTextWidth(font, "W\xc3\xa9", 10) == doctest::Approx(shaped[2].rect.x));
+}
+
+TEST_CASE("ShapeText explicit line height controls carry and vertical alignment with legacy default")
+{
+	const auto font = MakeMonoFont();
+	const auto legacy = ShapeText(font, "A\nB", 16, {0, 0, 200, 100}, false, 0, 1);
+	const auto zero = ShapeText(font, "A\nB", 16, {0, 0, 200, 100}, false, 0, 1, 0);
+	REQUIRE(legacy.size() == zero.size());
+	for (std::size_t i = 0; i < legacy.size(); ++i) { CHECK(legacy[i].rect == zero[i].rect); }
+	for (const float scale : {1.f, 1.5f, 2.f})
+	{
+		const auto lines = ShapeText(font, "A\nB", 16 * scale, glm::vec4(0, 0, 200, 100) * scale, false, 0, 1, 20 * scale);
+		REQUIRE(lines.size() == 2);
+		CHECK(lines[1].rect.y - lines[0].rect.y == doctest::Approx(20 * scale));
+		const float blockHeight = 20 + (font.ascent + font.descent) * 16;
+		CHECK(lines[0].rect.y == doctest::Approx(((font.ascent - font.glyphs.at('A').bearingY) * 16 + (100 - blockHeight) / 2) * scale));
+		const auto carried = ShapeText(font, "A AA", 16 * scale, glm::vec4(0, 0, 25, 100) * scale, true, 0, 0, 20 * scale);
+		REQUIRE(carried.size() == 3);
+		CHECK(carried[1].rect.y - carried[0].rect.y == doctest::Approx(20 * scale));
+	}
+}
+
 TEST_CASE("ShapeText advances left-to-right at the glyph advance") {
     const auto f = MakeMonoFont();
     const auto g = ShapeText(f, "AB", 48.f, {0, 0, 1000, 100}, false, 0, 0);

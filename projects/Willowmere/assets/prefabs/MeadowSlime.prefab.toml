@@ -1,0 +1,35 @@
+[scene]
+version = 16
+kind = '3d'
+features = ['meshes_3d','lighting_3d']
+[[entities]]
+name = 'MeadowSlime'
+position = [0,0,0]
+
+[[entities]]
+name = 'MeadowSlime slime'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/MeadowSlime.gltf'
+index = 0
+[entities.material]
+base_color = [0.39,0.7,0.42,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'MeadowSlime eye'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/MeadowSlime.gltf'
+index = 1
+[entities.material]
+base_color = [0.1,0.18,0.18,1]
+roughness = 0.93
+metallic = 0

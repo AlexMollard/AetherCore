@@ -31,6 +31,7 @@ namespace aether::ui
 		glm::vec2 offsetMax{50.f, 50.f};
 		glm::vec2 pivot{0.5f, 0.5f};
 		glm::vec4 resolvedRect{0.f}; // (x, y, w, h) output px; runtime only, never serialized
+		float resolvedScale = 1.f; // authored canvas units to output px; runtime only
 	};
 
 	struct UIImage
@@ -81,6 +82,7 @@ namespace aether::ui
 		HAlign hAlign = HAlign::Left;
 		VAlign vAlign = VAlign::Top;
 		bool wrap = true;
+		float lineHeight = 0.f; // authored canvas units; zero keeps the font's legacy leading
 	};
 
 	// Interactive horizontal slider. One entity; the draw builder renders track+fill+handle

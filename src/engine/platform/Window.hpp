@@ -120,6 +120,8 @@ namespace aether
 		FramebufferSize WaitForValidFramebufferSize();
 
 		[[nodiscard]] FramebufferSize GetWindowSize() const;
+		// Current monitor backing pixels per display point. Main thread only.
+		[[nodiscard]] float GetContentScale() const;
 
 		// next PollEvents, which drives the main-thread swapchain recreate. Must be
 		void SetSize(int width, int height);

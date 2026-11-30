@@ -13,6 +13,40 @@ from unittest import mock
 import gameplay_jobs as jobs
 
 
+class ProjectToolDiscoveryTests(unittest.TestCase):
+    def test_vs2026_tools_are_discovered_after_startup_in_each_configuration(self):
+        for preset in ('vs2026-msvc', 'vs2026-clang'):
+            for config in ('Release', 'Debug', 'RelWithDebInfo'):
+                with self.subTest(preset=preset, config=config), tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {}, clear=True):
+                    repo = Path(directory).resolve()
+                    missing = jobs.project_tool(repo)
+                    exe = 'aether-project.exe' if os.name == 'nt' else 'aether-project'
+                    tool = repo / 'build' / preset / 'src/app' / config / exe
+                    self.assertFalse(missing.is_file())
+                    tool.parent.mkdir(parents=True)
+                    tool.touch()
+                    self.assertEqual(jobs.project_tool(repo), tool)
+
+    def test_newest_tool_selection_and_environment_overrides_are_preserved(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {}, clear=True):
+            repo = Path(directory).resolve()
+            exe = 'aether-project.exe' if os.name == 'nt' else 'aether-project'
+            old = repo / 'build/vs2026-msvc/src/app/Release' / exe
+            newest = repo / 'build/default/src/app/Debug' / exe
+            external = repo / 'custom/src/app' / exe
+            for timestamp, path in ((100, old), (200, newest), (300, external)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                os.utime(path, (timestamp, timestamp))
+            self.assertEqual(jobs.project_tool(repo), newest)
+            with mock.patch.dict(os.environ, {'AETHER_BUILD_DIR': 'custom'}):
+                self.assertEqual(jobs.project_tool(repo), external)
+                with mock.patch.dict(os.environ, {'AETHER_PROJECT_TOOL': str(old)}):
+                    self.assertEqual(jobs.project_tool(repo), old)
+            with mock.patch.dict(os.environ, {'AETHER_PROJECT_TOOL': str(old)}):
+                self.assertEqual(jobs.project_tool(repo), old)
+
+
 WORKER = r'''
 import argparse, json, pathlib, subprocess, sys, time
 p = argparse.ArgumentParser()

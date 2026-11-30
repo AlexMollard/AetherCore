@@ -9,6 +9,9 @@
 #include "ui/FontRegistry.hpp"
 #include "ui/UiComponents.hpp"
 #include "ui/UiDrawBuilder.hpp"
+#include "ui/UiLayoutSystem.hpp"
+#include "ui/UiTextBoxSystem.hpp"
+#include "platform/Input.hpp"
 
 using namespace aether;
 
@@ -50,6 +53,173 @@ static ui::FontAsset MakeMonoFont()
 	f.glyphs['A'] = MonoGlyph('A', 7u);
 	f.glyphs['B'] = MonoGlyph('B', 11u);
 	return f;
+}
+
+TEST_CASE("Reference canvas draw metrics and nested clipping scale with real glyph geometry")
+{
+	World world;
+	ui::FontRegistry fonts;
+	fonts.InjectForTest("Roboto", MakeMonoFont());
+	const Entity canvas = world.Create();
+	auto& settings = world.Emplace<ui::UICanvas>(canvas);
+	settings.scaleMode = ui::UICanvas::ScaleMode::ScaleWithReference;
+	settings.referenceResolution = {1280, 720};
+	world.Emplace<ui::UIRect>(canvas);
+	world.Emplace<HierarchyComponent>(canvas);
+	const auto child = [&](Entity parent, glm::vec4 bounds)
+	{
+		Entity entity = world.Create();
+		auto& rect = world.Emplace<ui::UIRect>(entity);
+		rect.anchorMin = rect.anchorMax = {0, 0};
+		rect.offsetMin = {bounds.x, bounds.y};
+		rect.offsetMax = rect.offsetMin + glm::vec2(bounds.z, bounds.w);
+		world.Emplace<HierarchyComponent>(entity);
+		REQUIRE(ecs::SetParent(world, entity, parent));
+		return entity;
+	};
+	const auto panel = child(canvas, {10, 20, 300, 400});
+	world.Emplace<ui::UIImage>(panel).cornerRadius = 6;
+	world.Emplace<ui::UIMask>(panel).padding = 3;
+	const auto field = child(panel, {4, 8, 130, 60});
+	auto& box = world.Emplace<ui::UITextBox>(field);
+	box.text = "ABABABAB"; box.pixelSize = 48; box.padding = 8;
+	box.editing = true; box.caret = 5; box.selectionAnchor = 2; box.scrollX = 20;
+	world.Emplace<ui::UISelectable>(field).focused = true;
+	const auto text = child(panel, {0, 70, 30, 120});
+	auto& label = world.Emplace<ui::UIText>(text);
+	label.text = "ABAB"; label.pixelSize = 48;
+	label.lineHeight = 60;
+	world.Emplace<ui::UIButton>(child(panel, {0, 195, 130, 60})).label = "AB";
+	world.Emplace<ui::UISlider>(child(panel, {0, 260, 130, 30})).value = .5f;
+	world.Emplace<ui::UIToggle>(child(panel, {0, 300, 60, 30})).knobT = .5f;
+	world.Emplace<ui::UIProgressBar>(child(panel, {0, 340, 130, 25})).value = .5f;
+	ui::ResolveCanvases(world, {1280, 720});
+	std::vector<ui::UiDrawCommand> baseline, scaled;
+	ui::BuildDrawCommands(world, baseline, &fonts);
+	REQUIRE(baseline.size() > 20);
+	for (float scale : {1.5f, 2.f})
+	{
+		ui::ResolveCanvases(world, glm::vec2(1280, 720) * scale);
+		ui::BuildDrawCommands(world, scaled, &fonts);
+		REQUIRE(scaled.size() == baseline.size());
+		for (std::size_t index = 0; index < baseline.size(); ++index)
+		{
+			CAPTURE(index);
+			CAPTURE(scale);
+			const auto& a = baseline[index]; const auto& b = scaled[index];
+			CHECK(a.type == b.type); CHECK(a.flags == b.flags);
+			for (int axis = 0; axis < 4; ++axis)
+			{
+				CHECK(b.data0[axis] == doctest::Approx(a.data0[axis] * scale));
+				CHECK(b.clipRect[axis] == doctest::Approx(a.clipRect[axis] * scale));
+			}
+			if (a.type == ui::kShapeRect)
+			{
+				CHECK(b.data1.x == doctest::Approx(a.data1.x * scale));
+			}
+			if (a.type == ui::kShapeGlyph)
+			{
+				CHECK(b.data1 == a.data1);
+			}
+		}
+	}
+	CHECK(box.pixelSize == 48.f); CHECK(box.padding == 8.f); CHECK(box.scrollX == 20.f);
+}
+
+TEST_CASE("Reference canvas textbox physical clicks select the same glyph and preserve logical scrolling")
+{
+	for (const float scale : {1.f, 1.5f, 2.f})
+	{
+		World world;
+		ui::FontRegistry fonts;
+		fonts.InjectForTest("Roboto", MakeMonoFont());
+		const Entity field = world.Create();
+		auto& rect = world.Emplace<ui::UIRect>(field);
+		rect.resolvedRect = glm::vec4(10, 20, 100, 60) * scale;
+		rect.resolvedScale = scale;
+		auto& box = world.Emplace<ui::UITextBox>(field);
+		box.text = "ABABABAB"; box.pixelSize = 48; box.padding = 8;
+		box.editing = true; box.caret = box.selectionAnchor = 0;
+		world.Emplace<ui::UISelectable>(field).focused = true;
+		Input click;
+		click.SetSyntheticMousePos(glm::vec2(18 + 48, 40) * scale);
+		click.SetSyntheticMouseButton(0, true);
+		click.Update();
+		ui::UiTextBoxSystem::Update(world, click, &fonts, 1.f);
+		CHECK(box.caret == 2);
+		CHECK(box.scrollX == 0.f);
+		click.SetSyntheticMousePos(glm::vec2(18 + 72, 40) * scale);
+		click.Update();
+		ui::UiTextBoxSystem::Update(world, click, &fonts, 1.05f);
+		CHECK(box.caret == 3);
+		CHECK(box.selectionAnchor == 2);
+		box.caret = box.selectionAnchor = 8;
+		Input idle;
+		ui::UiTextBoxSystem::Update(world, idle, &fonts, 1.1f);
+		CHECK(box.scrollX == doctest::Approx(108.f)); // 192 total - 84 logical inner width
+		// Resize the same live field: scroll is stored in authored units, not output pixels.
+		rect.resolvedScale = scale * 1.25f;
+		rect.resolvedRect *= 1.25f;
+		ui::UiTextBoxSystem::Update(world, idle, &fonts, 1.2f);
+		CHECK(box.scrollX == doctest::Approx(108.f));
+	}
+}
+
+TEST_CASE("Reference canvas nested roots draw once with their own scale and clip")
+{
+	World world;
+	const Entity outer = world.Create(), nested = world.Create(), image = world.Create();
+	auto& outerSettings = world.Emplace<ui::UICanvas>(outer);
+	outerSettings.scaleMode = ui::UICanvas::ScaleMode::ScaleWithReference;
+	outerSettings.referenceResolution = {1280, 720};
+	world.Emplace<ui::UICanvas>(nested);
+	world.Emplace<ui::UIMask>(outer).padding = 200;
+	for (const auto entity : {outer, nested, image})
+	{
+		world.Emplace<ui::UIRect>(entity);
+		world.Emplace<HierarchyComponent>(entity);
+	}
+	REQUIRE(ecs::SetParent(world, nested, outer));
+	REQUIRE(ecs::SetParent(world, image, nested));
+	world.Emplace<ui::UIImage>(image).cornerRadius = 7;
+	ui::ResolveCanvases(world, {2560, 1440});
+	std::vector<ui::UiDrawCommand> commands;
+	ui::BuildDrawCommands(world, commands);
+	REQUIRE(commands.size() == 1);
+	CHECK(commands[0].data0.z == 100.f);
+	CHECK(commands[0].data1.x == 7.f);
+	CHECK((commands[0].flags & ui::kFlagClip) == 0);
+}
+
+TEST_CASE("Reference canvas nested roots respect disabled ancestors and recover once")
+{
+	for (const auto mode : {ui::UICanvas::ScaleMode::ConstantPixel, ui::UICanvas::ScaleMode::ScaleWithReference})
+	{
+		World world;
+		const Entity ancestor = world.Create(), outer = world.Create(), nested = world.Create(), image = world.Create();
+		world.Emplace<ui::UICanvas>(outer);
+		auto& settings = world.Emplace<ui::UICanvas>(nested);
+		settings.scaleMode = mode;
+		settings.referenceResolution = {1280, 720};
+		for (const auto entity : {ancestor, outer, nested, image})
+		{
+			world.Emplace<ui::UIRect>(entity);
+			world.Emplace<HierarchyComponent>(entity);
+		}
+		REQUIRE(ecs::SetParent(world, outer, ancestor));
+		REQUIRE(ecs::SetParent(world, nested, outer));
+		REQUIRE(ecs::SetParent(world, image, nested));
+		world.Emplace<ui::UIImage>(image);
+		ui::ResolveCanvases(world, {2560, 1440});
+		std::vector<ui::UiDrawCommand> commands;
+		world.Emplace<DisabledComponent>(ancestor);
+		ui::BuildDrawCommands(world, commands);
+		CHECK(commands.empty());
+		world.Remove<DisabledComponent>(ancestor);
+		ui::BuildDrawCommands(world, commands);
+		REQUIRE(commands.size() == 1);
+		CHECK(commands[0].data0.z == (mode == ui::UICanvas::ScaleMode::ConstantPixel ? 100.f : 200.f));
+	}
 }
 
 TEST_CASE("Builder emits a rect command for a UIImage child, none for the canvas")

@@ -49,7 +49,7 @@ target_include_directories(AssetPipeline SYSTEM PRIVATE
     "${glm_SOURCE_DIR}"             # glm/glm.hpp
 )
 
-target_link_libraries(AssetPipeline PUBLIC AssetIdentity PRIVATE zstd::libzstd_static freetype)
+target_link_libraries(AssetPipeline PUBLIC AssetIdentity PRIVATE zstd::libzstd_static freetype nlohmann_json::nlohmann_json)
 aethercore_enable_sanitizers(AssetPipeline)
 
 if(TARGET tomlplusplus::tomlplusplus)

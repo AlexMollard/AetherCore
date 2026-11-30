@@ -133,7 +133,7 @@ namespace aether
 				localSphere.w *= kSkinnedMeshSphereMargin;
 			}
 
-			const glm::vec4 worldSphere = TransformBoundingSphere(localSphere, transformComp.localToWorld);
+			const glm::vec4 worldSphere = TransformMeshVisibilitySphere(localSphere, transformComp.localToWorld, world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) != nullptr);
 
 			std::uint32_t skyOrder = 0;
 			if (pipelineComp.sky)

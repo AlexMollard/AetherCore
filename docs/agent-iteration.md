@@ -84,6 +84,46 @@ python tools/project/benchmark_test_suite.py --mode compare --repeats 3 `
 
 The benchmark has bounded repeats/deadlines, closes owned processes and cannot emit passing medians for failed operations. Real qualification covers pass/fail/pass, repair, fresh script state, shared private modules, invalid final cases rejected before compilation, compilation failure, timeout, cancellation and both public entry points.
 
+## Scheduled pointer input
+
+Native desktop and headless `launchConfig.input` share the same event dispatcher.
+Existing `{ "tick": 0, "key": "space", "down": true }` events remain valid;
+`"type": "key"` is optional. Mouse events use explicit types:
+
+```json
+{
+  "profile": "native-desktop-2d-v1",
+  "input": [
+    { "tick": 30, "type": "mouse-position", "x": 240.5, "y": 120 },
+    { "tick": 30, "type": "mouse-button", "button": "left", "down": true },
+    { "tick": 32, "type": "mouse-button", "button": "left", "down": false }
+  ]
+}
+```
+
+Save this object as `pointer-input.json` and pass it with
+`./scripts/Run-GameplayPipeline.ps1 -Project <project> -Operation run -Ticks 60 -LaunchConfig pointer-input.json`.
+The Python entry point accepts the same object as `launchConfig` in its JSON job
+request: `python tools/project/gameplay_jobs.py start --request request.json --wait`.
+
+Ticks are zero-based; an event at tick N applies before simulation update N+1.
+Button state persists until a later release, producing the normal Input pressed,
+held and released edges. Supported buttons are `left`, `right` and `middle`.
+Position coordinates are already in `Input.GetMousePos()` / `GetMouseTargetSize()`
+space. In the standalone desktop runner this is window-client space, with no
+editor viewport transform. It is not OS screen space or the render framebuffer;
+do not multiply coordinates by display density or render scale. A viewport-based
+caller supplies target-local coordinates rather than applying its transform twice.
+Finite off-canvas positions are permitted, including for drag/release qualification.
+
+Unknown fields, conflicting event payloads, unsupported types/buttons, nonfinite
+or non-float-representable coordinates and ticks outside the bounded run fail
+validation before scene execution. Each control can be written once per tick;
+place a press and its release on separate ticks. A position and button event may
+share a tick. The input array is bounded to one million events. Headless runs still
+reject scene features requiring absent UI/render systems; accepting mouse events
+does not claim that a headless run exercises desktop widgets.
+
 ## Gameplay failure feedback
 
 Native desktop and headless runs for C# and Rust return assertion evidence directly in the existing CLI/MCP AgentReport. Each failed assertion has an error diagnostic whose `message` is a JSON object and whose `source.file` identifies the copied snapshot in `artifacts`. A checkpoint failure links `checkpoint-N.json` even when execution stops before final `state.json`. Passing checkpoints also remain available as artifacts.

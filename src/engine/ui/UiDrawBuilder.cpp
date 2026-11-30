@@ -5,6 +5,7 @@
 
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
+#include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
 #include "material/TextureRegistry.hpp"
 #include "ui/FontRegistry.hpp"
@@ -29,12 +30,12 @@ namespace aether::ui
 		else
 		{
 			cmd.type = kShapeRect;
-			cmd.data1.x = img.cornerRadius;
+			cmd.data1.x = img.cornerRadius * rect.resolvedScale;
 		}
 		out.push_back(cmd);
 	}
 
-	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out)
+	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out, float lineHeight = 0.f)
 	{
 		const FontAsset* font = fonts.Load(fontName);
 		if (font == nullptr || font->curveBindlessSlot == 0xFFFFFFFFu)
@@ -42,7 +43,7 @@ namespace aether::ui
 			return;
 		}
 
-		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign));
+		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight);
 		for (const ShapedGlyph& glyph: glyphs)
 		{
 			UiDrawCommand cmd;
@@ -58,7 +59,7 @@ namespace aether::ui
 
 	static void EmitText(const UIRect& rect, const UIText& text, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out)
 	{
-		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out);
+		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize * rect.resolvedScale, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out, text.lineHeight * rect.resolvedScale);
 	}
 
 	static bool WidgetFocused(World& world, Entity e)
@@ -72,7 +73,7 @@ namespace aether::ui
 		const glm::vec4 r = rect.resolvedRect;
 		const float range = std::max(s.maxValue - s.minValue, 1e-6f);
 		const float t = std::clamp((s.value - s.minValue) / range, 0.f, 1.f);
-		const float pad = 2.f;
+		const float pad = 2.f * rect.resolvedScale;
 		const float innerX = r.x + pad, innerY = r.y + pad;
 		const float innerW = std::max(r.z - 2.f * pad, 0.f), innerH = std::max(r.w - 2.f * pad, 0.f);
 		const float fillW = innerW * t;
@@ -80,15 +81,15 @@ namespace aether::ui
 		UiDrawCommand track;
 		track.type = kShapeRect;
 		track.data0 = r;
-		track.data1.x = s.cornerRadius;
+		track.data1.x = s.cornerRadius * rect.resolvedScale;
 		track.color = s.trackColor;
 		track.layer = layer++;
 		out.push_back(track);
 
 		UiDrawCommand fill;
 		fill.type = kShapeRect;
-		fill.data0 = {innerX, innerY, std::max(fillW, 1.f), innerH};
-		fill.data1.x = std::max(s.cornerRadius - pad, 0.f);
+		fill.data0 = {innerX, innerY, std::max(fillW, rect.resolvedScale), innerH};
+		fill.data1.x = std::max(s.cornerRadius * rect.resolvedScale - pad, 0.f);
 		fill.color = s.fillColor;
 		fill.layer = layer++;
 		out.push_back(fill);
@@ -96,7 +97,7 @@ namespace aether::ui
 		const bool focused = WidgetFocused(world, e);
 		UiDrawCommand handle;
 		handle.type = kShapeCircle;
-		handle.data0 = {innerX + fillW, r.y + r.w * 0.5f, s.handleRadius + (focused ? 2.f : 0.f), 0.f};
+		handle.data0 = {innerX + fillW, r.y + r.w * 0.5f, (s.handleRadius + (focused ? 2.f : 0.f)) * rect.resolvedScale, 0.f};
 		handle.color = s.handleColor;
 		handle.color.a *= s.pulse;
 		handle.layer = layer++;
@@ -112,18 +113,18 @@ namespace aether::ui
 		UiDrawCommand track;
 		track.type = kShapeRect;
 		track.data0 = r;
-		track.data1.x = std::min(tg.cornerRadius, r.w * 0.5f);
+		track.data1.x = std::min(tg.cornerRadius * rect.resolvedScale, r.w * 0.5f);
 		track.color = glm::mix(tg.trackColor, tg.onColor, t); // cross-fade instead of snap
 		track.layer = layer++;
 		out.push_back(track);
 
-		const float pad = 2.f;
-		const float leftX = r.x + pad + tg.knobRadius;
-		const float rightX = r.x + r.z - pad - tg.knobRadius;
+		const float pad = 2.f * rect.resolvedScale;
+		const float leftX = r.x + pad + tg.knobRadius * rect.resolvedScale;
+		const float rightX = r.x + r.z - pad - tg.knobRadius * rect.resolvedScale;
 		const bool focused = WidgetFocused(world, e);
 		UiDrawCommand knob;
 		knob.type = kShapeCircle;
-		knob.data0 = {glm::mix(leftX, rightX, t), r.y + r.w * 0.5f, tg.knobRadius + (focused ? 1.f : 0.f), 0.f};
+		knob.data0 = {glm::mix(leftX, rightX, t), r.y + r.w * 0.5f, (tg.knobRadius + (focused ? 1.f : 0.f)) * rect.resolvedScale, 0.f};
 		knob.color = tg.knobColor;
 		knob.color.a *= tg.pulse;
 		knob.layer = layer++;
@@ -140,18 +141,18 @@ namespace aether::ui
 		UiDrawCommand track;
 		track.type = kShapeRect;
 		track.data0 = r;
-		track.data1.x = p.cornerRadius;
+		track.data1.x = p.cornerRadius * rect.resolvedScale;
 		track.color = p.trackColor;
 		track.layer = layer++;
 		out.push_back(track);
 
-		const float pad = 2.f;
+		const float pad = 2.f * rect.resolvedScale;
 		const float innerW = std::max(r.z - 2.f * pad, 0.f);
 		const float t = std::clamp(p.value, 0.f, 1.f);
 		UiDrawCommand fill;
 		fill.type = kShapeRect;
-		fill.data0 = {r.x + pad, r.y + pad, std::max(innerW * t, 1.f), std::max(r.w - 2.f * pad, 0.f)};
-		fill.data1.x = std::max(p.cornerRadius - pad, 0.f);
+		fill.data0 = {r.x + pad, r.y + pad, std::max(innerW * t, rect.resolvedScale), std::max(r.w - 2.f * pad, 0.f)};
+		fill.data1.x = std::max(p.cornerRadius * rect.resolvedScale - pad, 0.f);
 		fill.color = p.fillColor;
 		fill.layer = layer++;
 		out.push_back(fill);
@@ -163,32 +164,35 @@ namespace aether::ui
 		UiDrawCommand bg;
 		bg.type = kShapeRect;
 		bg.data0 = rect.resolvedRect;
-		bg.data1.x = b.cornerRadius;
+		bg.data1.x = b.cornerRadius * rect.resolvedScale;
 		bg.color = focused ? b.bgColorFocused : b.bgColor;
 		bg.layer = layer++;
 		out.push_back(bg);
 		if (fonts != nullptr)
 		{
-			EmitTextRun(rect.resolvedRect, b.label, b.fontName, b.pixelSize, focused ? b.textColorFocused : b.textColor, b.hAlign, b.vAlign, false, *fonts, layer, out);
+			EmitTextRun(rect.resolvedRect, b.label, b.fontName, b.pixelSize * rect.resolvedScale, focused ? b.textColorFocused : b.textColor, b.hAlign, b.vAlign, false, *fonts, layer, out);
 		}
 	}
 
 	static void EmitTextBox(World& world, Entity e, const UIRect& rect, const UITextBox& box, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out)
 	{
 		const glm::vec4 r = rect.resolvedRect;
+		const float scale = rect.resolvedScale;
+		const float pixelSize = box.pixelSize * scale;
+		const float padding = box.padding * scale;
 		const bool focused = WidgetFocused(world, e);
 
 		UiDrawCommand bg;
 		bg.type = kShapeRect;
 		bg.data0 = r;
-		bg.data1.x = box.cornerRadius;
+		bg.data1.x = box.cornerRadius * scale;
 		bg.color = (focused || box.editing) ? box.bgColorFocused : box.bgColor;
 		bg.layer = layer++;
 		out.push_back(bg);
 
 		// Padding insets the text from the border on all sides for LAYOUT (the line is centred in
 		// this rect, and scrolling measures against its width).
-		const glm::vec4 inner{r.x + box.padding, r.y + box.padding, std::max(r.z - 2.f * box.padding, 0.f), std::max(r.w - 2.f * box.padding, 0.f)};
+		const glm::vec4 inner{r.x + padding, r.y + padding, std::max(r.z - 2.f * padding, 0.f), std::max(r.w - 2.f * padding, 0.f)};
 
 		// ...but the CLIP is horizontal-only, spanning the box's full height. A single-line field
 		// scrolls sideways, so the horizontal clip is what the feature needs; clipping vertically
@@ -208,7 +212,7 @@ namespace aether::ui
 		// The placeholder always sits at the left edge. scrollX belongs to the real text, and a box
 		// cleared from a script (or authored empty with a stale scroll) would otherwise draw its hint
 		// shifted off-screen - ScrollToCaret only zeroes scrollX on frames the box is being edited.
-		const float originX = showPlaceholder ? inner.x : inner.x - box.scrollX;
+		const float originX = showPlaceholder ? inner.x : inner.x - box.scrollX * scale;
 
 		// Everything past the background is clipped, so long text scrolls under the edges instead
 		// of spilling out of the field. The builder's clip stack intersects rather than
@@ -220,8 +224,8 @@ namespace aether::ui
 		// what made default-sized boxes centre their text in a 12px band. Caret and selection
 		// span the same band (inset 2px) so they read as field-height, not as a stub.
 		const glm::vec4 lineRect{inner.x, r.y, inner.z, r.w};
-		const float markY = r.y + 2.f;
-		const float markH = std::max(r.w - 4.f, 1.f);
+		const float markY = r.y + 2.f * scale;
+		const float markH = std::max(r.w - 4.f * scale, scale);
 
 		// Editing-only, alongside the caret below: a selection is a live editing affordance, and an
 		// idle unfocused field showing a highlight bar just reads as broken. UiTextBoxSystem also
@@ -230,12 +234,12 @@ namespace aether::ui
 		{
 			const int begin = std::min(box.caret, box.selectionAnchor);
 			const int end = std::max(box.caret, box.selectionAnchor);
-			const float x0 = originX + CaretToPixelX(*font, display, box.pixelSize, begin);
-			const float x1 = originX + CaretToPixelX(*font, display, box.pixelSize, end);
+			const float x0 = originX + CaretToPixelX(*font, display, pixelSize, begin);
+			const float x1 = originX + CaretToPixelX(*font, display, pixelSize, end);
 
 			UiDrawCommand sel;
 			sel.type = kShapeRect;
-			sel.data0 = {x0, markY, std::max(x1 - x0, 1.f), markH};
+			sel.data0 = {x0, markY, std::max(x1 - x0, scale), markH};
 			sel.color = box.selectionColor;
 			sel.layer = layer++;
 			out.push_back(sel);
@@ -243,15 +247,15 @@ namespace aether::ui
 
 		// Left-aligned, vertically centred, never wrapped: the run box starts at the scrolled
 		// origin and is exactly as wide as the text, so ShapeText lays it out in one line.
-		const glm::vec4 runRect{originX, lineRect.y, TextWidth(*font, display, box.pixelSize), lineRect.w};
-		EmitTextRun(runRect, display, box.fontName, box.pixelSize, showPlaceholder ? box.placeholderColor : box.textColor, UIText::HAlign::Left, UIText::VAlign::Middle, false, fonts, layer, out);
+		const glm::vec4 runRect{originX, lineRect.y, TextWidth(*font, display, pixelSize), lineRect.w};
+		EmitTextRun(runRect, display, box.fontName, pixelSize, showPlaceholder ? box.placeholderColor : box.textColor, UIText::HAlign::Left, UIText::VAlign::Middle, false, fonts, layer, out);
 
 		// Caret: on for the first half of each second, so it blinks without a timer service.
 		if (box.editing && std::fmod(box.caretTimer, 1.f) < 0.5f)
 		{
 			UiDrawCommand caret;
 			caret.type = kShapeRect;
-			caret.data0 = {originX + CaretToPixelX(*font, display, box.pixelSize, box.caret), markY, 2.f, markH};
+			caret.data0 = {originX + CaretToPixelX(*font, display, pixelSize, box.caret), markY, 2.f * scale, markH};
 			caret.color = box.caretColor;
 			caret.layer = layer++;
 			out.push_back(caret);
@@ -295,7 +299,7 @@ namespace aether::ui
 			if (const auto* maskRect = world.TryGet<UIRect>(entity))
 			{
 				const glm::vec4 r = maskRect->resolvedRect;
-				const float p = mask->padding;
+				const float p = mask->padding * maskRect->resolvedScale;
 				const glm::vec4 padded{r.x + p, r.y + p, std::max(r.z - 2.f * p, 0.f), std::max(r.w - 2.f * p, 0.f)};
 				clip.rect = clip.active ? IntersectRects(clip.rect, padded) : padded;
 				clip.active = true;
@@ -400,7 +404,10 @@ namespace aether::ui
 		{
 			for (const Entity child: hierarchy->children)
 			{
-				Walk(world, child, fonts, textures, layer, out, materials, clip);
+				if (!world.Has<UICanvas>(child))
+				{
+					Walk(world, child, fonts, textures, layer, out, materials, clip);
+				}
 			}
 		}
 	}
@@ -436,6 +443,10 @@ namespace aether::ui
 		int layer = 0;
 		for (const auto& [bias, canvas]: canvases)
 		{
+			if (ecs::HasDisabledAncestor(world, canvas))
+			{
+				continue;
+			}
 			Walk(world, canvas, fonts, textures, layer, out, materials, ClipState{});
 		}
 	}

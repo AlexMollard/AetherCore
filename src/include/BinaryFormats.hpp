@@ -158,8 +158,8 @@ struct MaterialHeaderDisk
 	// Multiply base colour by the mesh's COLOR_0 (glTF's rule). Carved from the old padding, so
 	// files written before it read 0 - exactly how they rendered.
 	uint8_t modulateVertexColor = 0;
-	// PS2 foliage/cutout card (tw-extract marks alpha-masked scenery "foliage"): shaded by its
-	// baked vertex colour with a wrapped diffuse; casts offset from the sun, no contact shadows.
+	// Foliage/cutout surface: wrapped sunlight, optional baked wind weights, no contact shadows.
+	// Only prelit scenery uses the legacy directional caster offset.
 	// Carved from the same padding - files written before it read 0, i.e. ordinary geometry.
 	uint8_t foliage = 0;
 	// PS2 prelit scenery (tw-extract marks every vertex-coloured material): the vertex colour IS

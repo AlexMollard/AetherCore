@@ -137,8 +137,9 @@ namespace aether::ui
 			        }
 
 			        const glm::vec4 r = rect.resolvedRect;
-			        const float innerX = r.x + box.padding;
-			        const float innerW = std::max(r.z - 2.f * box.padding, 1.f);
+			        const float scale = rect.resolvedScale;
+			        const float innerX = r.x + box.padding * scale;
+			        const float innerW = std::max(r.z / scale - 2.f * box.padding, 1.f);
 			        const bool hovered = mouse.x >= r.x && mouse.x <= r.x + r.z && mouse.y >= r.y && mouse.y <= r.y + r.w;
 
 			        // Losing focus commits and releases the keyboard.
@@ -184,11 +185,11 @@ namespace aether::ui
 			        if (font != nullptr && mousePressed && hovered)
 			        {
 				        const std::string display = DisplayText(s.text, box.password);
-				        const float localX = mouse.x - innerX + s.scrollX;
+				        const float localX = (mouse.x - innerX) / scale + s.scrollX;
 				        const int index = CaretFromPixelX(*font, display, box.pixelSize, localX);
 				        const double now = static_cast<double>(time);
 				        const glm::vec2 fromLast = mouse - box.lastClickPos;
-				        const bool nearLast = glm::dot(fromLast, fromLast) <= kDoubleClickRadius * kDoubleClickRadius;
+				        const bool nearLast = glm::dot(fromLast, fromLast) <= kDoubleClickRadius * kDoubleClickRadius * scale * scale;
 				        if (box.lastClickTime >= 0.0 && now - box.lastClickTime < kDoubleClickSeconds && nearLast)
 				        {
 					        SelectWordAt(s, index);
@@ -209,7 +210,7 @@ namespace aether::ui
 			        else if (font != nullptr && box.dragging && mouseDown)
 			        {
 				        const std::string display = DisplayText(s.text, box.password);
-				        s.caret = CaretFromPixelX(*font, display, box.pixelSize, mouse.x - innerX + s.scrollX);
+				        s.caret = CaretFromPixelX(*font, display, box.pixelSize, (mouse.x - innerX) / scale + s.scrollX);
 			        }
 			        if (!mouseDown)
 			        {

@@ -552,6 +552,16 @@ namespace aether
 		return {.width = w, .height = h};
 	}
 
+	float Window::GetContentScale() const
+	{
+		float x = 1.f, y = 1.f;
+		if (m_window != nullptr)
+		{
+			glfwGetWindowContentScale(m_window, &x, &y);
+		}
+		return std::isfinite(x) && std::isfinite(y) && x > 0.f && y > 0.f ? std::max(x, y) : 1.f;
+	}
+
 	int Window::GetDisplayRefreshRate() const
 	{
 		GLFWmonitor* monitor = glfwGetWindowMonitor(m_window);

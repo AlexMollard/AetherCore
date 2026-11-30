@@ -1,0 +1,22 @@
+#ifndef AETHER_SUNLIGHT_MATH_SLANGH
+#define AETHER_SUNLIGHT_MATH_SLANGH
+
+#ifdef __cplusplus
+#define AE_SUN_INLINE inline
+#else
+#define AE_SUN_INLINE
+#endif
+
+// Native glTF wraps foliage sunlight; point/spot lights keep their ordinary cosine.
+AE_SUN_INLINE float SunlightNdotL(float normalDotLight, bool foliage)
+{
+    const float value = foliage ? normalDotLight * 0.5f + 0.5f : normalDotLight;
+#ifdef __cplusplus
+    return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+#else
+    return saturate(value);
+#endif
+}
+
+#undef AE_SUN_INLINE
+#endif

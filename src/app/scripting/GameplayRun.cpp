@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <set>
 #include <stdexcept>
 
@@ -37,6 +38,16 @@ namespace aether::app::scripting
 			{
 				throw std::runtime_error(message);
 			}
+		}
+
+		int MouseButtonCode(const Json& button)
+		{
+			Require(button.is_string(), "input.button must be left, right or middle");
+			const auto name = button.get<std::string>();
+			if (name == "left") { return static_cast<int>(MouseButton::Left); }
+			if (name == "right") { return static_cast<int>(MouseButton::Right); }
+			if (name == "middle") { return static_cast<int>(MouseButton::Middle); }
+			throw std::runtime_error("input.button must be left, right or middle");
 		}
 
 		void ValidateConfig(const GameplayRunRequest& request)
@@ -103,12 +114,49 @@ namespace aether::app::scripting
 				}
 			}
 
-			for (const auto& event: config.value("input", Json::array()))
+			const auto events = config.value("input", Json::array());
+			Require(events.size() <= 1000000, "input must contain at most 1000000 events");
+			std::set<std::pair<std::uint32_t, std::string>> inputWrites;
+			for (const auto& event: events)
 			{
 				Require(event.is_object() && event.contains("tick") && event["tick"].is_number_integer() && event["tick"].get<std::int64_t>() >= 0, "input.tick must be a nonnegative integer");
 				Require(event["tick"].get<std::uint64_t>() < request.ticks, "input.tick is outside the run");
-				Require(event.contains("key") && event["key"].is_string() && Input::KeyCodeFromName(event["key"].get<std::string>()) >= 0, "input.key is unknown");
-				Require(event.contains("down") && event["down"].is_boolean(), "input.down must be a boolean");
+				Require(!event.contains("type") || event["type"].is_string(), "input.type must be a string");
+				const auto type = event.value("type", "key");
+				Require(type == "key" || type == "mouse-position" || type == "mouse-button", "Unsupported input.type: " + type);
+				std::string control;
+				for (const auto& [key, value]: event.items())
+				{
+					const bool common = key == "tick" || key == "type";
+					const bool position = type == "mouse-position" && (key == "x" || key == "y");
+					const bool button = type != "mouse-position" && (key == "down" || key == (type == "key" ? "key" : "button"));
+					Require(common || position || button, "Unknown or conflicting input field: " + key);
+				}
+				if (type == "mouse-position")
+				{
+					for (const char* axis: {"x", "y"})
+					{
+						Require(event.contains(axis) && event[axis].is_number(), std::string("input.") + axis + " must be numeric");
+						const double coordinate = event[axis].get<double>();
+						Require(std::isfinite(coordinate) && std::abs(coordinate) <= std::numeric_limits<float>::max(), std::string("input.") + axis + " must be finite and float-representable");
+					}
+					control = "mouse-position";
+				}
+				else
+				{
+					Require(event.contains("down") && event["down"].is_boolean(), "input.down must be a boolean");
+					if (type == "key")
+					{
+						Require(event.contains("key") && event["key"].is_string() && Input::KeyCodeFromName(event["key"].get<std::string>()) >= 0, "input.key is unknown");
+						control = "key:" + std::to_string(Input::KeyCodeFromName(event["key"].get<std::string>()));
+					}
+					else
+					{
+						Require(event.contains("button"), "input.button is required");
+						control = "mouse-button:" + std::to_string(MouseButtonCode(event["button"]));
+					}
+				}
+				Require(inputWrites.emplace(event["tick"].get<std::uint32_t>(), control).second, "Repeated input control at the same tick: " + control);
 			}
 			for (const auto& assertion: config.value("assertions", Json::array()))
 			{
@@ -217,6 +265,27 @@ namespace aether::app::scripting
 	void ValidateGameplayRunConfig(const GameplayRunRequest& request)
 	{
 		ValidateConfig(request);
+	}
+
+	void ApplyGameplayInputEvent(Input& input, const Json& event)
+	{
+		const auto type = event.value("type", "key");
+		if (type == "key")
+		{
+			input.SetSyntheticKey(Input::KeyCodeFromName(event.at("key").get<std::string>()), event.at("down").get<bool>(), false);
+		}
+		else if (type == "mouse-position")
+		{
+			input.SetSyntheticMousePos({event.at("x").get<float>(), event.at("y").get<float>()});
+		}
+		else if (type == "mouse-button")
+		{
+			input.SetSyntheticMouseButton(MouseButtonCode(event.at("button")), event.at("down").get<bool>());
+		}
+		else
+		{
+			throw std::runtime_error("Unsupported input.type: " + type);
+		}
 	}
 
 	std::vector<std::string> AssignScheduledGraphics(EngineSettings& settings, const Json& graphics)
@@ -485,7 +554,7 @@ namespace aether::app::scripting
 				{
 					if (event["tick"].get<std::uint32_t>() == tick)
 					{
-						input.SetSyntheticKey(Input::KeyCodeFromName(event["key"].get<std::string>()), event["down"].get<bool>(), false);
+						ApplyGameplayInputEvent(input, event);
 					}
 				}
 				input.Update();

@@ -1,0 +1,36 @@
+# AetherCore project file.
+
+[app]
+startupscene = 'Willowmere'
+
+[paths]
+assets = 'assets'
+prefabs = 'assets/prefabs'
+scenes = 'scenes'
+scripts = 'scripts'
+
+[project]
+kind = '3d'
+name = 'Willowmere'
+template = 'blank_3d'
+version = 2
+
+[publish]
+platformname = 'Windows'
+productname = 'Willowmere'
+web.additional_assets = [
+    'project://assets/world/world.json',
+    'project://assets/prefabs/WillowTree.prefab.toml',
+    'project://assets/prefabs/CopperRock.prefab.toml',
+    'project://assets/prefabs/Traveller.prefab.toml',
+    'project://assets/prefabs/Guide.prefab.toml',
+    'project://assets/prefabs/MeadowSlime.prefab.toml',
+    'project://assets/prefabs/ClickMarker.prefab.toml'
+]
+web.capabilities = [ 'meshes_3d', 'lighting_3d', 'ui', 'input', 'saves', 'prefabs', 'network' ]
+web.id = 'aethercore.willowmere.prototype'
+web.instructions = 'Click ground to walk. Click a willow to chop, copper to mine, Elowen to talk, or a slime to attack. Deliver five logs to Elowen.'
+web.network.authtoken = 'willowmere-local'
+web.network.gatewayurl = 'ws://127.0.0.1:8788/net'
+web.network.targetalias = 'willowmere'
+web.profile = 'webgpu-3d-v1'

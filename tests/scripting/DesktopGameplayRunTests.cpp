@@ -6,10 +6,109 @@
 #include "scene/World.hpp"
 #include "io/FileUtil.hpp"
 #include "utils/ServiceContainer.hpp"
+#include "platform/Input.hpp"
 #include <chrono>
 #include <limits>
 
 using namespace aether::app::scripting;
+
+TEST_CASE("Gameplay input supports legacy keys and explicit mouse events in both profiles")
+{
+	using Json = nlohmann::json;
+	GameplayRunRequest request;
+	request.launchConfig["input"] = Json::array({{{"tick", 0}, {"key", "space"}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", 240.5}, {"y", 120}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "left"}, {"down", true}},
+	        {{"tick", 1}, {"type", "mouse-button"}, {"button", "left"}, {"down", false}},
+	        {{"tick", 2}, {"type", "key"}, {"key", "space"}, {"down", false}}});
+	for (const auto* profile: {"native-headless-2d-v1", "native-desktop-2d-v1"})
+	{
+		request.launchConfig["profile"] = profile;
+		CHECK_NOTHROW(ValidateGameplayRunConfig(request));
+	}
+	aether::Input input;
+	// Synthetic positions are already in the target space, so density/viewport
+	// scaling must not be applied again (the native cursor transform does it once).
+	input.SetMouseViewportTransform({100, 200}, {640, 360}, {1280, 720});
+	for (const auto& event: request.launchConfig["input"])
+	{
+		if (event["tick"] == 0)
+		{
+			ApplyGameplayInputEvent(input, event);
+		}
+	}
+	input.Update();
+	CHECK(input.IsKeyPressed(aether::Key::Space));
+	CHECK(input.IsMouseButtonPressed(aether::MouseButton::Left));
+	CHECK(input.GetMousePos() == glm::vec2(240.5f, 120));
+	CHECK(input.GetMouseTargetSize() == glm::vec2(1280, 720));
+	input.Update();
+	CHECK(input.IsMouseButtonDown(aether::MouseButton::Left));
+	CHECK_FALSE(input.IsMouseButtonPressed(aether::MouseButton::Left));
+	ApplyGameplayInputEvent(input, request.launchConfig["input"][3]);
+	input.Update();
+	CHECK(input.IsMouseButtonReleased(aether::MouseButton::Left));
+	ApplyGameplayInputEvent(input, request.launchConfig["input"][4]);
+	input.Update();
+	CHECK(input.IsKeyReleased(aether::Key::Space));
+	for (const auto& [name, button]: {std::pair{"right", aether::MouseButton::Right}, std::pair{"middle", aether::MouseButton::Middle}})
+	{
+		ApplyGameplayInputEvent(input, {{"type", "mouse-button"}, {"button", name}, {"down", true}});
+		input.Update();
+		CHECK(input.IsMouseButtonPressed(button));
+		ApplyGameplayInputEvent(input, {{"type", "mouse-button"}, {"button", name}, {"down", false}});
+		input.Update();
+		CHECK(input.IsMouseButtonReleased(button));
+	}
+	ApplyGameplayInputEvent(input, {{"type", "mouse-position"}, {"x", -25}, {"y", 1500}});
+	CHECK(input.GetMousePos() == glm::vec2(-25, 1500));
+}
+
+TEST_CASE("Gameplay mouse input rejects malformed ambiguous nonfinite and unsupported events")
+{
+	using Json = nlohmann::json;
+	GameplayRunRequest request;
+	const auto rejects = [&](Json event)
+	{
+		request.launchConfig["input"] = Json::array({std::move(event)});
+		CHECK_THROWS(ValidateGameplayRunConfig(request));
+	};
+	for (const auto& event: Json::array({nullptr, 1, Json::object(),
+	        {{"tick", -1}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}},
+	        {{"tick", 60}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}},
+	        {{"tick", 0.5}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}},
+	        {{"tick", 0}, {"type", 1}, {"x", 1}, {"y", 2}},
+	        {{"tick", 0}, {"type", "scroll"}, {"x", 1}, {"y", 2}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", 1}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", "1"}, {"y", 2}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", true}, {"y", 2}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "left"}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "left"}, {"down", 1}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "Left"}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", 0}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "left"}, {"key", "space"}, {"down", true}},
+	        {{"tick", 0}, {"key", "space"}, {"down", true}, {"button", "left"}}}))
+	{
+		rejects(event);
+	}
+	for (const auto value: {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::max()})
+	{
+		for (const char* axis: {"x", "y"})
+		{
+			Json event = {{"tick", 0}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}};
+			event[axis] = value;
+			rejects(event);
+		}
+	}
+	for (const auto& event: Json::array({{{"tick", 0}, {"key", "space"}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-button"}, {"button", "left"}, {"down", true}},
+	        {{"tick", 0}, {"type", "mouse-position"}, {"x", 1}, {"y", 2}}}))
+	{
+		request.launchConfig["input"] = Json::array({event, event});
+		CHECK_THROWS_WITH(ValidateGameplayRunConfig(request), doctest::Contains("Repeated input control at the same tick"));
+	}
+}
 
 TEST_CASE("Desktop render scale override is ephemeral, finite and profile bounded")
 {

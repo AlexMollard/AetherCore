@@ -1,0 +1,49 @@
+[scene]
+version = 16
+kind = '3d'
+features = ['meshes_3d','lighting_3d']
+[[entities]]
+name = 'Traveller'
+position = [0,0,0]
+
+[[entities]]
+name = 'Traveller wood'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Traveller.gltf'
+index = 0
+[entities.material]
+base_color = [0.3,0.19,0.13,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Traveller blue'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Traveller.gltf'
+index = 1
+[entities.material]
+base_color = [0.21,0.47,0.62,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Traveller skin'
+position = [0,0,0]
+scale = [1,1,1]
+parent = 0
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Traveller.gltf'
+index = 2
+[entities.material]
+base_color = [0.83,0.61,0.41,1]
+roughness = 0.93
+metallic = 0

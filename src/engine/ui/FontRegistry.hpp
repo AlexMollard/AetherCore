@@ -15,7 +15,8 @@
 
 namespace aether::ui
 {
-	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign);
+	[[nodiscard]] float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize);
+	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight = 0.f);
 
 	class FontRegistry
 	{

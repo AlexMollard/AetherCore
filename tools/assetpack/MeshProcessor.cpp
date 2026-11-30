@@ -23,6 +23,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cgltf.h>
+#include <nlohmann/json.hpp>
 
 #define XXH_STATIC_LINKING_ONLY
 #include <xxhash.h>
@@ -55,6 +56,21 @@ namespace aether::assetpipeline
 			std::string SafeStr(const char* s)
 			{
 				return s ? s : "";
+			}
+
+			nlohmann::json MaterialExtras(const cgltf_material& mat)
+			{
+				return mat.extras.data ? nlohmann::json::parse(mat.extras.data, nullptr, false) : nlohmann::json();
+			}
+
+			bool ExtrasTrue(const nlohmann::json& extras, const char* key)
+			{
+				if (!extras.is_object())
+				{
+					return false;
+				}
+				const auto it = extras.find(key);
+				return it != extras.end() && it->is_boolean() && it->get<bool>();
 			}
 
 			// glTF/FBX animation clip names are free-form authoring strings - Blender's
@@ -624,6 +640,7 @@ namespace aether::assetpipeline
 			// the key rather than building a DOM. Absent or malformed = no scroll.
 			{
 				const char* const extras = mat.extras.data;
+				const auto extraValues = MaterialExtras(mat);
 				if (extras != nullptr)
 				{
 					const char* const key = std::strstr(extras, "\"uv_scroll\"");
@@ -642,19 +659,19 @@ namespace aether::assetpipeline
 					}
 					// {"foliage":true} - tw-extract marks PS2 foliage/cutout cards, which
 					// stay out of the shadow maps (they would mostly shadow themselves).
-					if (std::strstr(extras, "\"foliage\"") != nullptr)
+					if (ExtrasTrue(extraValues, "foliage"))
 					{
 						hdr.foliage = 1;
 					}
 					// {"baked_lighting":true} - PS2 prelit geometry: its vertex colour is
 					// the lighting, so the renderer skips the PBR lights for it.
-					if (std::strstr(extras, "\"baked_lighting\"") != nullptr)
+					if (ExtrasTrue(extraValues, "baked_lighting"))
 					{
 						hdr.bakedLighting |= kMaterialDiskBaked;
 					}
 					// {"sky":true} - a skydome surface, drawn behind everything at infinite
 					// depth (tw-extract marks every material of a chunk's skydome).
-					if (std::strstr(extras, "\"sky\"") != nullptr)
+					if (ExtrasTrue(extraValues, "sky"))
 					{
 						hdr.bakedLighting |= kMaterialDiskSky;
 					}
@@ -679,13 +696,13 @@ namespace aether::assetpipeline
 						hdr.bakedLighting |= kMaterialDiskWater;
 					}
 					// {"character":true} - the character look (Crash, Aku Aku).
-					if (std::strstr(extras, "\"character\"") != nullptr)
+					if (ExtrasTrue(extraValues, "character"))
 					{
 						hdr.bakedLighting |= kMaterialDiskCharacter;
 					}
 					// {"object_lit":true} - PS2 object lighting: the level's light records
 					// light it (ambient + two directional), like the GS lit objects.
-					if (std::strstr(extras, "\"object_lit\"") != nullptr)
+					if (ExtrasTrue(extraValues, "object_lit"))
 					{
 						hdr.objectLit = 1;
 					}
@@ -784,6 +801,7 @@ namespace aether::assetpipeline
 				uint32_t firstIndex;
 				uint32_t indexCount;
 				int32_t materialIndex;
+				bool skinned;
 				std::string primitiveKey;
 			};
 
@@ -1038,6 +1056,7 @@ namespace aether::assetpipeline
 						        .firstIndex = static_cast<uint32_t>(out.indices.size()),
 						        .indexCount = static_cast<uint32_t>(indices.size()),
 						        .materialIndex = ToIndex(prim.material, *data),
+						        .skinned = isSkinned,
 						        .primitiveKey = std::move(primitiveKey),
 						});
 
@@ -1398,11 +1417,12 @@ namespace aether::assetpipeline
 				}
 			}
 
-			// Scenery foliage, as Foliage.slangh's IsSceneryFoliage reads the baked flags.
+			// Match SharedFoliageWindOffset: lit vegetation sways, object-lit actors do not.
 			bool IsSceneryFoliageMaterial(const cgltf_material& mat)
 			{
-				const char* const extras = mat.extras.data;
-				return extras != nullptr && std::strstr(extras, "\"foliage\"") != nullptr && std::strstr(extras, "\"baked_lighting\"") != nullptr && std::strstr(extras, "\"sky\"") == nullptr;
+				const auto extras = MaterialExtras(mat);
+				return ExtrasTrue(extras, "foliage") && !ExtrasTrue(extras, "sky")
+				       && (ExtrasTrue(extras, "baked_lighting") || (!ExtrasTrue(extras, "object_lit") && !ExtrasTrue(extras, "character")));
 			}
 
 			// Squared distance from p to triangle abc (Ericson, Real-Time Collision Detection 5.1.5).
@@ -1496,6 +1516,7 @@ namespace aether::assetpipeline
 			};
 			const auto Union = [&](std::uint32_t a, std::uint32_t b) { parent[Find(b)] = Find(a); };
 			std::vector<bool> isFoliage(vertexCount, false);
+			std::vector<bool> spatialFoliage(vertexCount, false);
 			for (const SwaySubMesh& sm: subMeshes)
 			{
 				if (!sm.foliage)
@@ -1512,6 +1533,7 @@ namespace aether::assetpipeline
 				{
 					const std::uint32_t v = indices[k];
 					isFoliage[v] = true;
+					spatialFoliage[v] = sm.spatial;
 					const auto [it, inserted] = weld.try_emplace(CellKey(glm::ivec3(glm::round(P(v) / kWeld))), v);
 					if (!inserted)
 					{
@@ -1570,13 +1592,28 @@ namespace aether::assetpipeline
 			}
 			for (const auto& [root, verts]: islands)
 			{
+				const bool spatial = spatialFoliage[verts[0]];
+				glm::vec3 leafLo = P(verts[0]);
+				glm::vec3 leafHi = leafLo;
+				if (spatial)
+				{
+					for (const std::uint32_t v: verts)
+					{
+						leafLo = glm::min(leafLo, P(v));
+						leafHi = glm::max(leafHi, P(v));
+					}
+				}
+				// Lit leaves can be centimetres across and horizontal. A fixed 5 cm contact
+				// shell pins whole crowns; other leaves also are not rigid attachments.
+				const float contact = spatial ? std::min(kContact, glm::length(leafHi - leafLo) * 0.02f) : kContact;
 				std::vector<glm::vec3> anchors;
 				for (const std::uint32_t v: verts)
 				{
 					const glm::vec3 p = P(v);
 					for (const std::uint32_t t: grid[CellKey(Cell(p))])
 					{
-						if (triOwner[t] != root && PointTriangleDistSq(p, P(indices[t * 3]), P(indices[t * 3 + 1]), P(indices[t * 3 + 2])) < kContact * kContact)
+						if (triOwner[t] != root && (!spatial || triOwner[t] >= vertexCount)
+						    && PointTriangleDistSq(p, P(indices[t * 3]), P(indices[t * 3 + 1]), P(indices[t * 3 + 2])) < contact * contact)
 						{
 							anchors.push_back(p);
 							break;
@@ -1590,39 +1627,90 @@ namespace aether::assetpipeline
 				}
 				if (anchors.empty())
 				{
-					// A free card: planted at its base (a tuft) or, when wide, at its top (a canopy
-					// hanging from its tree). One too shallow to have either lies flat and stays still.
-					glm::vec3 lo = P(verts[0]);
-					glm::vec3 hi = lo;
-					for (const std::uint32_t v: verts)
+					if (spatial)
 					{
-						lo = glm::min(lo, P(v));
-						hi = glm::max(hi, P(v));
-					}
-					const float height = hi.y - lo.y;
-					if (height < kFlat)
-					{
-						continue;
-					}
-					const bool canopy = std::hypot(hi.x - lo.x, hi.z - lo.z) > kTuftMaxSpan;
-					for (const std::uint32_t v: verts)
-					{
-						const float y = P(v).y;
-						if (canopy ? y >= hi.y - kAnchorBand * height : y <= lo.y + kAnchorBand * height)
+						// A detached authored leaf pivots at its nearest branch-facing vertex.
+						// Without rigid geometry, use its long-axis base, including flat leaves.
+						float nearest = std::numeric_limits<float>::max();
+						std::uint32_t attachment = verts[0];
+						for (const std::uint32_t v: verts)
 						{
-							anchors.push_back(P(v));
+							for (std::size_t t = 0; t < triOwner.size(); ++t)
+							{
+								if (triOwner[t] < vertexCount)
+								{
+									continue;
+								}
+								const float distance = PointTriangleDistSq(P(v), P(indices[t * 3]), P(indices[t * 3 + 1]), P(indices[t * 3 + 2]));
+								if (distance < nearest)
+								{
+									nearest = distance;
+									attachment = v;
+								}
+							}
+						}
+						if (nearest < std::numeric_limits<float>::max())
+						{
+							anchors.push_back(P(attachment));
+						}
+						else
+						{
+							const glm::vec3 extent = leafHi - leafLo;
+							const int axis = extent.x >= extent.y && extent.x >= extent.z ? 0 : (extent.y >= extent.z ? 1 : 2);
+							for (const std::uint32_t v: verts)
+							{
+								if (P(v)[axis] <= leafLo[axis] + kAnchorBand * extent[axis])
+								{
+									anchors.push_back(P(v));
+								}
+							}
+						}
+					}
+					else
+					{
+						// A free card: planted at its base (a tuft) or, when wide, at its top (a canopy
+						// hanging from its tree). One too shallow to have either lies flat and stays still.
+						glm::vec3 lo = P(verts[0]);
+						glm::vec3 hi = lo;
+						for (const std::uint32_t v: verts)
+						{
+							lo = glm::min(lo, P(v));
+							hi = glm::max(hi, P(v));
+						}
+						const float height = hi.y - lo.y;
+						if (height < kFlat)
+						{
+							continue;
+						}
+						const bool canopy = std::hypot(hi.x - lo.x, hi.z - lo.z) > kTuftMaxSpan;
+						for (const std::uint32_t v: verts)
+						{
+							const float y = P(v).y;
+							if (canopy ? y >= hi.y - kAnchorBand * height : y <= lo.y + kAnchorBand * height)
+							{
+								anchors.push_back(P(v));
+							}
 						}
 					}
 				}
+				float maxDistance = 0.0f;
 				for (const std::uint32_t v: verts)
 				{
 					const glm::vec3 p = P(v);
-					float nearest = kFalloff * kFalloff;
+					float nearest = spatial ? std::numeric_limits<float>::max() : kFalloff * kFalloff;
 					for (const glm::vec3& a: anchors)
 					{
 						nearest = std::min(nearest, glm::dot(p - a, p - a));
 					}
 					weight[v] = std::sqrt(nearest) / kFalloff;
+					maxDistance = std::max(maxDistance, weight[v]);
+				}
+				if (spatial && maxDistance > 0.0f)
+				{
+					for (const std::uint32_t v: verts)
+					{
+						weight[v] /= maxDistance;
+					}
 				}
 			}
 			return weight;
@@ -1731,9 +1819,10 @@ namespace aether::assetpipeline
 				bool anyFoliage = false;
 				for (const auto& sm: mesh.subMeshes)
 				{
-					const bool foliage = sm.materialIndex >= 0 && IsSceneryFoliageMaterial(data->materials[sm.materialIndex]);
+					const bool foliage = !sm.skinned && sm.materialIndex >= 0 && IsSceneryFoliageMaterial(data->materials[sm.materialIndex]);
 					anyFoliage = anyFoliage || foliage;
-					swaySubs.push_back({.firstIndex = sm.firstIndex, .indexCount = sm.indexCount, .foliage = foliage});
+					const bool spatial = foliage && !ExtrasTrue(MaterialExtras(data->materials[sm.materialIndex]), "baked_lighting");
+					swaySubs.push_back({.firstIndex = sm.firstIndex, .indexCount = sm.indexCount, .foliage = foliage, .spatial = spatial});
 				}
 				if (anyFoliage)
 				{

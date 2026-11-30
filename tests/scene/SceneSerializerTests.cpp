@@ -1276,6 +1276,7 @@ TEST_CASE("UI components round-trip through capture, TOML and apply") {
     world.Emplace<ui::UIRect>(widget, ui::UIRect{{0.1f, 0.2f}, {0.8f, 0.9f}, {3.f, 4.f}, {-3.f, -4.f}, {0.25f, 0.75f}, glm::vec4{0.f}});
     world.Emplace<ui::UIImage>(widget, ui::UIImage{.color = {0.1f, 0.2f, 0.3f, 0.4f}, .cornerRadius = 7.5f});
     world.Emplace<ui::UIText>(widget, ui::UIText{"Hello", "Custom", 18.f, {0.5f, 0.6f, 0.7f, 0.8f}, ui::UIText::HAlign::Right, ui::UIText::VAlign::Middle, false});
+	world.Get<ui::UIText>(widget).lineHeight = 24.f;
 
     const std::string toml = WriteToml(CaptureScene(world, mreg, treg));
     // Enums persist as names now (a backward-compatible upgrade from integer keys).
@@ -1319,6 +1320,7 @@ TEST_CASE("UI components round-trip through capture, TOML and apply") {
     CHECK(text.hAlign == ui::UIText::HAlign::Right);
     CHECK(text.vAlign == ui::UIText::VAlign::Middle);
     CHECK_FALSE(text.wrap);
+	CHECK(text.lineHeight == doctest::Approx(24.f));
 }
 
 TEST_CASE("Legacy integer UI enum keys still load after the string upgrade") {

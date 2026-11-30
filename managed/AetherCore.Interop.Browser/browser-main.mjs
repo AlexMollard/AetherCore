@@ -7,7 +7,10 @@ try {
         if (!response.ok) throw new Error('Browser ' + name + ' shader could not be loaded');
         return [name, new Uint8Array(await response.arrayBuffer())];
     }));
-    const runtime = await dotnet.withModuleConfig({
+    // Native code uses JS exceptions, so it exports no Wasm exception tag.
+    // Match Jiterpreter EH to that build while retaining JIT calls and traces.
+    // .NET 10.0.9: src/mono/mono/utils/options-def.h (jiterpreter-wasm-eh-enabled).
+    const runtime = await dotnet.withRuntimeOptions(['--no-jiterpreter-wasm-eh-enabled']).withModuleConfig({
         canvas:document.getElementById('canvas'),
         preRun:[module => {
             module.FS.mkdirTree('/assets');

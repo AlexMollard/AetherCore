@@ -266,6 +266,81 @@ TEST_CASE("Model bake cache detects source and dependency edits with preserved t
 	CHECK(assetpipeline::BakeAllModels(fixture.root).failed == 1);
 }
 
+TEST_CASE("Model bake behavior revision rebuilds legacy receipts without losing ownership")
+{
+	using namespace aether;
+	for (const bool authoredOverride : {false, true})
+	{
+		CAPTURE(authoredOverride);
+		ModelBakeFixture fixture;
+		const auto model = fixture.root / "assets/models/first.gltf";
+		const auto mesh = fixture.root / "assets/models/first.mesh";
+		const auto uid = fixture.root / "assets/models/first.gltf.uid";
+		const auto override = fixture.root / "materials/Shared.material.override.toml";
+		std::ofstream(uid, std::ios::binary) << "a130ca21279447899830daa4b9b40151\n";
+		if (authoredOverride)
+		{
+			std::filesystem::create_directories(override.parent_path());
+			std::ofstream(override, std::ios::binary) << "[material]\nuvScroll = [0.055, 0.0]\n";
+		}
+		const auto firstBake = assetpipeline::BakeAllModels(fixture.root);
+		REQUIRE(firstBake.failed == 0);
+		REQUIRE(firstBake.baked == 1);
+		REQUIRE(assetpipeline::HasCurrentModelBake(model, fixture.root));
+		const auto sourceBefore = ReadBakeBytes(model);
+		const auto meshBefore = ReadBakeBytes(mesh);
+		const auto uidBefore = ReadBakeBytes(uid);
+		const auto material = fixture.root / "assets/models/materials/Shared.material";
+		const auto materialBefore = ReadBakeBytes(authoredOverride ? override : material);
+
+		// Preserve all input/output fingerprints and ownership records: only the
+		// old importer-behavior revision must make this byte-identical bake stale.
+		const auto receipt = fixture.root / ".aether/model-bakes/assets/models/first.gltf.receipt";
+		const auto receiptBytes = ReadBakeBytes(receipt);
+		std::string legacy(reinterpret_cast<const char*>(receiptBytes.data()), receiptBytes.size());
+		REQUIRE(legacy.starts_with("\"AE-MODEL-BAKE-"));
+		const auto separator = legacy.find(':');
+		REQUIRE(separator != std::string::npos);
+		legacy.replace(1, separator - 1, "AE-MODEL-BAKE-1");
+		std::ofstream(receipt, std::ios::binary | std::ios::trunc) << legacy;
+		CHECK_FALSE(assetpipeline::HasCurrentModelBake(model, fixture.root));
+		CHECK(ReadBakeBytes(model) == sourceBefore);
+		CHECK(ReadBakeBytes(mesh) == meshBefore);
+
+		const auto rebuilt = assetpipeline::BakeAllModels(fixture.root);
+		CHECK(rebuilt.failed == 0);
+		CHECK(rebuilt.baked == 1);
+		CHECK(rebuilt.upToDate == 0);
+		CHECK(assetpipeline::HasCurrentModelBake(model, fixture.root));
+		CHECK(ReadBakeBytes(mesh) == meshBefore);
+		CHECK(ReadBakeBytes(uid) == uidBefore);
+		CHECK(ReadBakeBytes(authoredOverride ? override : material) == materialBefore);
+		const auto currentReceipt = ReadBakeBytes(receipt);
+		const auto stable = assetpipeline::BakeAllModels(fixture.root);
+		CHECK(stable.failed == 0);
+		CHECK(stable.baked == 0);
+		CHECK(stable.upToDate == 1);
+		CHECK(ReadBakeBytes(receipt) == currentReceipt);
+
+		// An old receipt still proves ownership. If refresh silently discarded
+		// that proof, the next legitimate generated-material edit would collide.
+		fixture.document["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = {0, 0, 1, 1};
+		fixture.WriteModel("first");
+		const auto changed = assetpipeline::BakeAllModels(fixture.root);
+		CHECK(changed.failed == 0);
+		CHECK(changed.baked == 1);
+		CHECK(ReadBakeBytes(uid) == uidBefore);
+		if (authoredOverride)
+		{
+			CHECK(ReadBakeBytes(override) == materialBefore);
+		}
+		else
+		{
+			CHECK(ReadBakeBytes(material) != materialBefore);
+		}
+	}
+}
+
 TEST_CASE("Generated material conflicts reject before altering either model in both import orders")
 {
 	using namespace aether;

@@ -197,6 +197,13 @@ internal static unsafe partial class Native
     [LibraryImport(Lib)]
     internal static partial int aether_ui_set_canvas_sort_bias(uint id, int sortBias);
 
+    [LibraryImport(Lib)] internal static partial int aether_ui_set_canvas_scaling(uint id, int mode, Vector2 reference);
+    [LibraryImport(Lib)] internal static partial float aether_ui_get_canvas_scale(uint id);
+    [LibraryImport(Lib)] internal static partial float aether_ui_get_display_scale();
+    [LibraryImport(Lib)] internal static partial Vector2 aether_ui_get_canvas_size(uint id);
+    [LibraryImport(Lib)] internal static partial Vector2 aether_ui_screen_to_canvas(uint id, Vector2 point);
+    [LibraryImport(Lib)] internal static partial Vector2 aether_ui_canvas_to_screen(uint id, Vector2 point);
+
     [LibraryImport(Lib)]
     internal static partial uint aether_ui_create_image(uint canvas);
 
@@ -223,6 +230,11 @@ internal static unsafe partial class Native
 
     [LibraryImport(Lib)]
     internal static partial float aether_ui_get_font_size(uint id);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial float aether_ui_measure_text_width(uint id, string text);
+
+    [LibraryImport(Lib)] internal static partial int aether_ui_set_text_line_height(uint id, float lineHeight);
 
     [LibraryImport(Lib)]
     internal static partial void aether_app_quit();

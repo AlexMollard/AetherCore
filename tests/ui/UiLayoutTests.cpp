@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <glm/glm.hpp>
+#include <limits>
 
 #include "scene/Components.hpp"
 #include "scene/Hierarchy.hpp"
@@ -9,6 +10,97 @@
 #include "ui/UiLayoutSystem.hpp"
 
 using namespace aether::ui;
+
+TEST_CASE("Reference canvas scales offsets once while keeping physical output rectangles")
+{
+
+	using namespace aether;
+	World world;
+	const Entity canvas = world.Create();
+	auto& settings = world.Emplace<UICanvas>(canvas);
+	settings.scaleMode = UICanvas::ScaleMode::ScaleWithReference;
+	settings.referenceResolution = {1280, 720};
+	world.Emplace<UIRect>(canvas);
+	world.Emplace<HierarchyComponent>(canvas);
+	const Entity panel = world.Create();
+	auto& panelRect = world.Emplace<UIRect>(panel);
+	panelRect.anchorMin = panelRect.anchorMax = {0, 0};
+	panelRect.offsetMin = {10, 20}; panelRect.offsetMax = {110, 70};
+	world.Emplace<HierarchyComponent>(panel);
+	REQUIRE(ecs::SetParent(world, panel, canvas));
+	const Entity child = world.Create();
+	auto& childRect = world.Emplace<UIRect>(child);
+	childRect.anchorMin = {0, 0}; childRect.anchorMax = {1, 1};
+	childRect.offsetMin = {2, 3}; childRect.offsetMax = {-2, -3};
+	world.Emplace<HierarchyComponent>(child);
+	REQUIRE(ecs::SetParent(world, child, panel));
+
+	ui::ResolveCanvases(world, {2560, 1440});
+	CHECK(world.Get<UIRect>(canvas).resolvedRect == glm::vec4(0, 0, 2560, 1440));
+	CHECK(world.Get<UIRect>(panel).resolvedRect == glm::vec4(20, 40, 200, 100));
+	CHECK(world.Get<UIRect>(child).resolvedRect == glm::vec4(24, 46, 192, 88));
+	CHECK(world.Get<UIRect>(panel).offsetMin == glm::vec2(10, 20));
+
+	ui::ResolveCanvases(world, {1920, 1080});
+	CHECK(world.Get<UIRect>(panel).resolvedRect == glm::vec4(15, 30, 150, 75));
+	settings.scaleMode = UICanvas::ScaleMode::ConstantPixel;
+	ui::ResolveCanvases(world, {2560, 1440});
+	CHECK(world.Get<UIRect>(panel).resolvedRect == glm::vec4(10, 20, 100, 50));
+}
+
+TEST_CASE("Reference canvas validates scale and isolates nested full screen canvases")
+{
+	using namespace aether;
+	UICanvas settings;
+	settings.scaleMode = UICanvas::ScaleMode::ScaleWithReference;
+	settings.referenceResolution = {1280, 720};
+	CHECK(ResolveCanvasScale(settings, {3440, 1440}) == 2.f);
+	CHECK(ResolveCanvasScale(settings, {640, 360}) == .5f);
+	CHECK(ResolveCanvasScale(settings, {0, 0}) == 1.f);
+	settings.referenceResolution.x = std::numeric_limits<float>::quiet_NaN();
+	CHECK(ResolveCanvasScale(settings, {2560, 1440}) == 1.f);
+	settings.referenceResolution = {0, 720};
+	CHECK(ResolveCanvasScale(settings, {2560, 1440}) == 1.f);
+
+	World world;
+	const auto root = world.Create(), nested = world.Create(), child = world.Create();
+	auto& outer = world.Emplace<UICanvas>(root);
+	outer.scaleMode = UICanvas::ScaleMode::ScaleWithReference;
+	outer.referenceResolution = {1280, 720};
+	world.Emplace<UICanvas>(nested);
+	for (const auto entity : {root, nested, child})
+	{
+		world.Emplace<UIRect>(entity);
+		world.Emplace<HierarchyComponent>(entity);
+	}
+	REQUIRE(ecs::SetParent(world, nested, root));
+	REQUIRE(ecs::SetParent(world, child, nested));
+	ResolveCanvases(world, {2560, 1440});
+	CHECK(world.Get<UIRect>(nested).resolvedRect == glm::vec4(0, 0, 2560, 1440));
+	CHECK(world.Get<UIRect>(root).resolvedScale == 2.f);
+	CHECK(world.Get<UIRect>(child).resolvedScale == 1.f);
+	CHECK(FindOwningCanvas(world, child) == nested);
+	CHECK_FALSE(FindOwningCanvas(world, {}).IsValid());
+	ResolveCanvases(world, {1280, 720});
+	CHECK(world.Get<UIRect>(root).resolvedScale == 1.f);
+}
+
+TEST_CASE("UI display scale uses effective backing ratios and finite identity fallback")
+{
+	CHECK(ResolveDisplayScale({1148, 646}, {574, 322.875}) == doctest::Approx(646.0 / 322.875));
+	CHECK(ResolveDisplayScale({1280, 720}, {1280, 720}) == 1.f);
+	CHECK(ResolveDisplayScale({2560, 1440}, {1280, 720}) == 2.f);
+	CHECK(ResolveDisplayScale({4096, 2048}, {3000, 1500}) == doctest::Approx(4096.0 / 3000));
+	CHECK(ResolveDisplayScale({2000, 1800}, {1000, 600}) == 3.f);
+	CHECK(ResolveDisplayScale({640, 360}, {1280, 720}) == .5f);
+	for (const double invalid : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()})
+	{
+		CHECK(ResolveDisplayScale({invalid, 720}, {1280, 720}) == 1.f);
+		CHECK(ResolveDisplayScale({1280, 720}, {1280, invalid}) == 1.f);
+	}
+	CHECK(ResolveDisplayScale({std::numeric_limits<double>::max(), 720}, {1, 720}) == 1.f);
+	CHECK(ResolveDisplayScale({1, 1}, {std::numeric_limits<double>::max(), std::numeric_limits<double>::max()}) == 1.f);
+}
 
 TEST_CASE("ResolveRect centers a fixed-anchor element")
 {

@@ -1,0 +1,186 @@
+[scene]
+version = 16
+kind = '3d'
+features = ['meshes_3d','lighting_3d']
+[environment]
+ambient = [0.27,0.30,0.25]
+sun_direction = [-0.4,0.8,0.3]
+sun_color = [1.0,0.88,0.69]
+sun_intensity = 2.2
+sky_horizon = [0.74,0.82,0.76]
+sky_zenith = [0.31,0.52,0.66]
+
+[[entities]]
+name = 'Willowmere Client'
+position = [0,0,0]
+[[entities.scripts]]
+type = 'WillowmereClient'
+
+[[entities]]
+name = 'Village darkgrass'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 0
+[entities.material]
+base_color = [0.24,0.37,0.23,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village grass'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 1
+[entities.material]
+base_color = [0.31,0.48,0.27,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village path'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 2
+[entities.material]
+base_color = [0.69,0.57,0.38,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village wall'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 3
+[entities.material]
+base_color = [0.88,0.76,0.53,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village stone'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 4
+[entities.material]
+base_color = [0.42,0.49,0.48,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village roof'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 5
+[entities.material]
+base_color = [0.56,0.22,0.16,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village wood'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 6
+[entities.material]
+base_color = [0.3,0.19,0.13,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village blue'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 7
+[entities.material]
+base_color = [0.21,0.47,0.62,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village cream'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 8
+[entities.material]
+base_color = [0.98,0.88,0.65,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village leaf'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 9
+[entities.material]
+base_color = [0.24,0.47,0.25,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village gold'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 10
+[entities.material]
+base_color = [0.96,0.69,0.28,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village flower'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 11
+[entities.material]
+base_color = [0.87,0.55,0.57,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village leaflight'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 12
+[entities.material]
+base_color = [0.43,0.61,0.29,1]
+roughness = 0.93
+metallic = 0

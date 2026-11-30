@@ -7,6 +7,7 @@
 namespace aether
 {
 	class World;
+	struct Entity;
 }
 
 namespace aether::ui
@@ -22,7 +23,11 @@ namespace aether::ui
 	// This has been independently re-derived three times in one session (from a working
 	// screen's offsets, from a different screen's comments, and from this trace) - read
 	// this comment before deriving a fourth.
-	[[nodiscard]] glm::vec4 ResolveRect(const glm::vec4& parentRect, const UIRect& rect);
+	[[nodiscard]] glm::vec4 ResolveRect(const glm::vec4& parentRect, const UIRect& rect, float scale = 1.f);
+	[[nodiscard]] float ResolveCanvasScale(const UICanvas& canvas, glm::vec2 outputExtent);
+	// Backing pixels per display point. Invalid/hidden surfaces use identity scale.
+	[[nodiscard]] float ResolveDisplayScale(glm::dvec2 backingExtent, glm::dvec2 displayExtent);
+	[[nodiscard]] Entity FindOwningCanvas(const World& world, Entity entity);
 
 	// layout).
 	void ResolveCanvases(World& world, glm::vec2 outputExtent);

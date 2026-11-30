@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "bounds": { "minX": -24, "maxX": 24, "minZ": -24, "maxZ": 24, "cellSize": 1 },
+  "spawn": { "x": 0.5, "z": 0.5 },
+  "buildings": [
+    { "id": 301, "name": "Copper Kettle", "minX": -12, "maxX": -6, "minZ": -10, "maxZ": -4 },
+    { "id": 302, "name": "Willow Cottage", "minX": 5, "maxX": 11, "minZ": -10, "maxZ": -4 },
+    { "id": 303, "name": "Village Store", "minX": -12, "maxX": -6, "minZ": 5, "maxZ": 11 }
+  ],
+  "resources": [
+    { "id": 1, "kind": "tree", "x": -4.5, "z": 3.5, "capacity": 5, "respawnSeconds": 12 },
+    { "id": 2, "kind": "tree", "x": -3.5, "z": 8.5, "capacity": 5, "respawnSeconds": 12 },
+    { "id": 3, "kind": "tree", "x": 1.5, "z": 11.5, "capacity": 5, "respawnSeconds": 12 },
+    { "id": 4, "kind": "ore", "x": 9.5, "z": 3.5, "capacity": 4, "respawnSeconds": 15 },
+    { "id": 5, "kind": "ore", "x": 11.5, "z": 6.5, "capacity": 4, "respawnSeconds": 15 }
+  ],
+  "guide": { "id": 101, "name": "Guide Elowen", "x": 2.5, "z": 2.5 },
+  "slime": { "id": 201, "name": "Meadow Slime", "x": 14.5, "z": 12.5, "hp": 30, "respawnSeconds": 15 }
+}

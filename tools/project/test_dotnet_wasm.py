@@ -13,6 +13,47 @@ from dotnet_wasm import engine_arguments, installed_environment, resolve_aot_too
 
 
 class DotnetWasmTests(unittest.TestCase):
+    def test_browser_startup_matches_js_exception_handling_before_runtime_creation(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('Node required to execute browser startup contract')
+        source = (Path(__file__).resolve().parents[2] / 'managed/AetherCore.Interop.Browser/browser-main.mjs').read_text(encoding='utf-8')
+        script = r'''
+import assert from 'node:assert/strict';
+const source = SOURCE;
+const options = ['--existing-runtime-option'];
+const events = [], writes = [], canvas = {};
+const builder = {
+    withRuntimeOptions(values) { events.push('options'); options.push(...values); return this; },
+    withModuleConfig(config) { events.push('module'); this.config = config; return this; },
+    async create() {
+        events.push('create');
+        assert.deepEqual(options, ['--existing-runtime-option', '--no-jiterpreter-wasm-eh-enabled']);
+        assert.equal(this.config.canvas, canvas);
+        const module = { FS: {
+            mkdirTree(path) { assert.equal(path, '/assets'); },
+            writeFile(path, bytes) { assert.ok(bytes instanceof Uint8Array); writes.push(path); }
+        }};
+        for (const run of this.config.preRun) run(module);
+        assert.equal(writes.length, 19);
+        assert.ok(writes.includes('/assets/mesh.wgsl'));
+        assert.ok(writes.includes('/assets/post-tonemap.wgsl'));
+        return { async runMain() { events.push('main'); } };
+    }
+};
+const runtime = { diagnostics: [] };
+const fetch = async url => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) });
+const document = { getElementById(id) { assert.equal(id, 'canvas'); return canvas; } };
+const body = source.replace(/^import\s+\{dotnet\}\s+from\s+['"][^'"]+['"];\s*/, '')
+    .replaceAll('import.meta.url', JSON.stringify('https://example.test/browser-main.mjs'));
+await new (Object.getPrototypeOf(async function(){}).constructor)('dotnet', 'fetch', 'document', 'aetherRuntime', body)(builder, fetch, document, runtime);
+assert.deepEqual(runtime.diagnostics, []);
+assert.ok(events.indexOf('options') < events.indexOf('create'));
+assert.deepEqual(events, ['options', 'module', 'create', 'main']);
+'''.replace('SOURCE', json.dumps(source))
+        result = subprocess.run([node, '--input-type=module'], input=script, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def make_aot_install(self, directory, host):
         root = Path(directory)
         packs = {}

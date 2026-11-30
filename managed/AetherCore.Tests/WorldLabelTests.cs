@@ -9,6 +9,28 @@ namespace AetherCore.Tests;
 /// </summary>
 public sealed class WorldLabelTests : SdkTestBase
 {
+    [Fact]
+    public void ReferenceCanvasConvertsPhysicalProjectionAndOffsetAndRefreshesOnScaleChange()
+    {
+        float scale = 2;
+        Entity actualElement = default;
+        Engine.Project = _ => new Vector2(400, 200);
+        Engine.ScreenToCanvas = (element, point) => { actualElement = element; return point / scale; };
+        WorldLabel label = new(width: 100, height: 20, outlineWidth: 2);
+        label.Track(Vector3.Zero, "Alice", new Vector2(60, -40));
+        Assert.Equal(label.Element, actualElement);
+        UiCall placed = Engine.LastCall(label.Element, "SetRect");
+        Assert.Equal(new Vector2(230, 80), new Vector2(placed.A, placed.B));
+        Assert.Equal(100, placed.C);
+        UiCall outline = Engine.LastCall(Engine.UiElements[0], "SetRect");
+        Assert.Equal(new Vector2(228, 78), new Vector2(outline.A, outline.B));
+        scale = 1.5f;
+        label.Track(Vector3.Zero, "Alice", new Vector2(60, -40));
+        placed = Engine.LastCall(label.Element, "SetRect");
+        Assert.Equal(460 / scale, placed.A);
+        Assert.Equal(160 / scale, placed.B);
+    }
+
     // The sentinel Camera.WorldToScreen returns for a point behind the camera. Repeated
     // here on purpose: the label's cull is a comparison against this exact value, and a
     // test that read the constant from the code under test would not notice it drifting.

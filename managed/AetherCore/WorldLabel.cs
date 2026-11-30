@@ -70,8 +70,8 @@ public sealed class WorldLabel
     /// Create the label. Passing no canvas attaches it to the first canvas in the scene,
     /// creating one if the scene has none.
     /// </summary>
-    /// <param name="width">Label rect width, in screen pixels.</param>
-    /// <param name="height">Label rect height, in screen pixels.</param>
+    /// <param name="width">Label rect width, in authored canvas units.</param>
+    /// <param name="height">Label rect height, in authored canvas units.</param>
     /// <param name="canvas">Canvas to attach to, or default for the first one.</param>
     /// <param name="outlineWidth">How far the dark backing copies sit from the text, in
     /// pixels. 0 switches the outline off entirely and creates no extra elements.</param>
@@ -177,6 +177,9 @@ public sealed class WorldLabel
             return;
         }
         screenPos += screenOffset;
+        // Projection and the public offset stay in physical pixels. Rect authoring
+        // belongs to the actual element's canvas (also when no canvas was supplied).
+        screenPos = Api.UiScreenToCanvas(_element, screenPos);
         if (!float.IsFinite(screenPos.X) || !float.IsFinite(screenPos.Y))
         {
             SetTrackedVisibility(false);

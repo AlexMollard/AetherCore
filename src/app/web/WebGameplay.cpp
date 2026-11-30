@@ -337,6 +337,10 @@ namespace aether::app::web
 		{
 			pending->entries.clear();
 		}
+		if (m_services)
+		{
+			m_services->Unregister<ui::FontRegistry>();
+		}
 		m_scene.reset();
 #if defined(AE_WEB_MANAGED)
 		BindManagedBrowserSimulation(nullptr, nullptr);
@@ -390,6 +394,7 @@ namespace aether::app::web
 #endif
 		m_world.RegisterSystem(std::make_unique<net::NetworkReceiveSystem>(*m_network));
 		m_scene = std::make_unique<WebScene>(m_world, m_graphics);
+		m_services->Register(m_scene->Fonts());
 		// Bootstrap and streamed regions must use one resource ledger for their lifetime.
 		EngineSettings::Streaming resourceConfig;
 		resourceConfig.cpuBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.cpuBudgetMiB ?? $0; }, resourceConfig.cpuBudgetMiB);
