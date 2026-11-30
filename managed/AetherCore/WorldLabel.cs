@@ -138,6 +138,13 @@ public sealed class WorldLabel
     /// Track owns text, visibility and position; Element remains available for styling.
     /// Call every frame for nonempty text so camera motion is reflected.</summary>
     public void Track(Vector3 worldPosition, string text)
+        => Track(worldPosition, text, Vector2.Zero);
+
+    /// <summary>Track a world point with an additional screen-space displacement in
+    /// pixels. Positive Y moves down. The displacement applies to text and its outline
+    /// together; points behind the camera remain hidden regardless of the offset.
+    /// Nonfinite projections, offsets or displaced positions hide the label.</summary>
+    public void Track(Vector3 worldPosition, string text, Vector2 screenOffset)
     {
         if (!_element.IsValid)
         {
@@ -163,7 +170,14 @@ public sealed class WorldLabel
         }
 
         Vector2 screenPos = Api.CameraWorldToScreen(worldPosition);
-        if (screenPos == BehindCameraSentinel)
+        if (screenPos == BehindCameraSentinel || !float.IsFinite(screenPos.X) || !float.IsFinite(screenPos.Y)
+            || !float.IsFinite(screenOffset.X) || !float.IsFinite(screenOffset.Y))
+        {
+            SetTrackedVisibility(false);
+            return;
+        }
+        screenPos += screenOffset;
+        if (!float.IsFinite(screenPos.X) || !float.IsFinite(screenPos.Y))
         {
             SetTrackedVisibility(false);
             return;

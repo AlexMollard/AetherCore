@@ -15,6 +15,92 @@ public sealed class WorldLabelTests : SdkTestBase
     private static readonly Vector2 BehindCamera = new(-1.0f, -1.0f);
 
     [Fact]
+    public void ScreenOffsetMovesTextAndEveryOutlineTogetherAndParticipatesInCache()
+    {
+        Engine.Project = _ => new Vector2(200, 100);
+        WorldLabel label = new(width: 100, height: 20, outlineWidth: 2);
+        label.Track(Vector3.Zero, "Alice", new Vector2(30, -40));
+        Vector2[] expected = [new(228, 58), new(232, 58), new(228, 62), new(232, 62), new(230, 60)];
+        for (int i = 0; i < expected.Length; i++)
+        {
+            UiCall rect = Engine.LastCall(Engine.UiElements[i], "SetRect");
+            Assert.Equal(expected[i], new Vector2(rect.A, rect.B));
+            Assert.Equal(100, rect.C);
+            Assert.Equal(20, rect.D);
+        }
+        int calls = Engine.UiCalls.Count;
+        label.Track(Vector3.Zero, "Alice", new Vector2(30, -40));
+        Assert.Equal(calls, Engine.UiCalls.Count);
+        label.Track(Vector3.Zero, "Alice", new Vector2(-10, 20));
+        Assert.Equal(calls + 5, Engine.UiCalls.Count);
+        UiCall moved = Engine.LastCall(label.Element, "SetRect");
+        Assert.Equal(new Vector2(190, 120), new Vector2(moved.A, moved.B));
+        label.Track(Vector3.Zero, "Alice");
+        UiCall original = Engine.LastCall(label.Element, "SetRect");
+        Assert.Equal(new Vector2(200, 100), new Vector2(original.A, original.B));
+    }
+
+    [Fact]
+    public void OffsetCannotMoveBehindCameraSentinelIntoVisibleSpace()
+    {
+        Engine.Project = _ => new Vector2(200, 100);
+        WorldLabel label = new();
+        label.Track(Vector3.Zero, "Alice", new Vector2(20, -10));
+        Engine.Project = _ => BehindCamera;
+        int calls = Engine.UiCalls.Count;
+        label.Track(Vector3.Zero, "Alice", new Vector2(500, 500));
+        Assert.Equal(calls, Engine.UiCalls.Count);
+        foreach (Entity element in Engine.UiElements) Assert.False(Engine.ActiveState[element.Id]);
+        Engine.Project = _ => new Vector2(200, 100);
+        label.Track(Vector3.Zero, "Alice", new Vector2(20, -10));
+        Assert.Equal(calls, Engine.UiCalls.Count);
+        foreach (Entity element in Engine.UiElements) Assert.True(Engine.ActiveState[element.Id]);
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 0)]
+    [InlineData(0, float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity, 0)]
+    public void InvalidOffsetHidesWithoutSendingInvalidRectAndCanRecover(float x, float y)
+    {
+        Engine.Project = _ => new Vector2(200, 100);
+        WorldLabel label = new();
+        label.Track(Vector3.Zero, "Alice");
+        int calls = Engine.UiCalls.Count;
+        label.Track(Vector3.Zero, "Alice", new Vector2(x, y));
+        Assert.Equal(calls, Engine.UiCalls.Count);
+        foreach (Entity element in Engine.UiElements) Assert.False(Engine.ActiveState[element.Id]);
+        label.Track(Vector3.Zero, "Alice");
+        foreach (Entity element in Engine.UiElements) Assert.True(Engine.ActiveState[element.Id]);
+    }
+
+    [Fact]
+    public void OffsetOverflowAndInvalidProjectionNeverReachUiAndDestroyedOverloadIsInert()
+    {
+        WorldLabel label = new();
+        int calls = Engine.UiCalls.Count;
+        Engine.Project = _ => new Vector2(float.MaxValue, 100);
+        label.Track(Vector3.Zero, "", Vector2.Zero);
+        int projections = Engine.ProjectionCalls;
+        label.Track(Vector3.Zero, "Alice", new Vector2(float.MaxValue, 0));
+        foreach (Entity element in Engine.UiElements)
+        {
+            Assert.False(Engine.ActiveState[element.Id]);
+            Assert.Single(Engine.CallsOn(element, "SetRect"));
+        }
+        Assert.Equal(projections + 1, Engine.ProjectionCalls);
+        Engine.Project = _ => new Vector2(float.NaN, 100);
+        label.Track(Vector3.Zero, "Alice", Vector2.Zero);
+        foreach (Entity element in Engine.UiElements) Assert.Single(Engine.CallsOn(element, "SetRect"));
+        label.Destroy();
+        calls = Engine.UiCalls.Count;
+        projections = Engine.ProjectionCalls;
+        label.Track(Vector3.Zero, "Bob", new Vector2(20, 30));
+        Assert.Equal(calls, Engine.UiCalls.Count);
+        Assert.Equal(projections, Engine.ProjectionCalls);
+    }
+
+    [Fact]
     public void AnOutlinedLabelCreatesFourBackingCopiesUnderOneText()
     {
         WorldLabel label = new(width: 100.0f, height: 20.0f);
