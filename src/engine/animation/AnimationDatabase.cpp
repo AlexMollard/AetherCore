@@ -1,6 +1,10 @@
 #include "animation/AnimationDatabase.hpp"
 
 #include <algorithm>
+#include <cmath>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <limits>
 #include <new>
@@ -11,11 +15,158 @@
 #include "gpu/ResourceRegistry.hpp"
 #include "utils/Logger.hpp"
 #include "utils/Profiler.hpp"
+#include "scene/Components.hpp"
 #include "vulkan/VulkanContext.hpp"
 #include "vulkan/TransferManager.hpp"
 
 namespace aether
 {
+	namespace cpu_sampling
+	{
+		using uint = std::uint32_t;
+		using float4 = glm::vec4;
+		using GpuChannel = AnimationDatabase::GpuChannel;
+		using std::abs;
+		using std::max;
+		float4 lerp(float4 start, float4 end, float alpha)
+		{
+			return glm::mix(start, end, alpha);
+		}
+#include "../../shaders/animation_sample.slang"
+	} // namespace cpu_sampling
+
+	Expected<std::vector<glm::mat4>> SampleAnimationNodeWorld(const AnimationPoseSource& source, const SkinnedMeshComponent& state)
+	{
+		const auto count = source.parents.size();
+		if (source.bindTranslations.size() != count || source.bindRotations.size() != count || source.bindScales.size() != count
+		        || !std::isfinite(state.animTime) || !std::isfinite(state.fadeTime) || !std::isfinite(state.fadeWeight))
+		{
+			AE_UNEXPECTED(AetherError::Asset("CPU animation pose has invalid bind arrays or non-finite time"));
+		}
+		const auto finite = [](const glm::vec4& value)
+		{
+			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
+		};
+		std::vector<glm::vec4> translations(source.bindTranslations.begin(), source.bindTranslations.end());
+		std::vector<glm::vec4> rotations(source.bindRotations.begin(), source.bindRotations.end());
+		std::vector<glm::vec4> scales(source.bindScales.begin(), source.bindScales.end());
+		const auto sampleClip = [&](std::uint32_t index, float time, float weight) -> Expected<void>
+		{
+			const auto& clip = source.clips[index];
+			if (clip.channelOffset > source.channels.size() || clip.channelCount > source.channels.size() - clip.channelOffset)
+			{
+				AE_UNEXPECTED(AetherError::Asset("CPU animation pose clip channels are out of range"));
+			}
+			for (const auto& channel: source.channels.subspan(clip.channelOffset, clip.channelCount))
+			{
+				if (channel.nodeIndex >= count)
+				{
+					continue;
+				}
+				const std::size_t timesOffset = channel.timesOffset / sizeof(float);
+				const std::size_t valuesOffset = channel.valuesOffset / sizeof(glm::vec4);
+				const auto multiplier = channel.interpolation == 2u ? 3u : 1u;
+				if (channel.timesOffset % sizeof(float) != 0 || channel.valuesOffset % sizeof(glm::vec4) != 0
+				        || timesOffset > source.times.size() || channel.timesCount > source.times.size() - timesOffset
+				        || valuesOffset > source.values.size() || static_cast<std::size_t>(channel.timesCount) * multiplier > source.values.size() - valuesOffset
+				        || static_cast<std::size_t>(channel.timesCount) * multiplier > channel.valuesCount || channel.interpolation > 2u)
+				{
+					AE_UNEXPECTED(AetherError::Asset("CPU animation pose channel keys are out of range"));
+				}
+				// The shader helpers only read these arrays; their shader-compatible signature
+				// does not express constness. Retained database storage remains immutable.
+				auto* times = const_cast<float*>(source.times.data());
+				auto* values = const_cast<glm::vec4*>(source.values.data());
+				const auto sample = channel.animPath == 1u ? cpu_sampling::SampleRotation(channel, time, times, values) : cpu_sampling::SampleChannelValue(channel, time, times, values);
+				if (!finite(sample))
+				{
+					AE_UNEXPECTED(AetherError::Asset("CPU animation pose sample is non-finite"));
+				}
+				const auto node = channel.nodeIndex;
+				if (channel.animPath == 0u)
+				{
+					translations[node] = weight >= 1.0f ? sample : glm::mix(translations[node], sample, weight);
+				}
+				else if (channel.animPath == 1u)
+				{
+					rotations[node] = weight >= 1.0f ? sample : cpu_sampling::Nlerp(rotations[node], sample, weight);
+				}
+				else if (channel.animPath == 2u)
+				{
+					scales[node] = weight >= 1.0f ? sample : glm::mix(scales[node], sample, weight);
+				}
+			}
+			return {};
+		};
+		// AnimationSystem owns clock wrapping. Query the exact times submitted to
+		// animation_sample.slang, including direct SetTime and partial clip layers.
+		if (state.clipIndex < source.clips.size())
+		{
+			AE_TRY_VOID(sampleClip(state.clipIndex, state.animTime, 1.0f));
+			if (state.fadeWeight > 0.0f && state.fadeClipIndex < source.clips.size())
+			{
+				AE_TRY_VOID(sampleClip(state.fadeClipIndex, state.fadeTime, state.fadeWeight));
+			}
+		}
+		std::vector<glm::mat4> locals(count);
+		for (std::size_t node = 0; node < count; ++node)
+		{
+			if (source.parents[node] < -1 || (source.parents[node] >= 0 && static_cast<std::size_t>(source.parents[node]) >= count)
+			        || !finite(translations[node]) || !finite(rotations[node]) || !finite(scales[node]))
+			{
+				AE_UNEXPECTED(AetherError::Asset("CPU animation pose has an invalid node"));
+			}
+			const auto q = cpu_sampling::NormalizeSampleRotation(rotations[node]);
+			locals[node] = glm::translate(glm::mat4{1}, glm::vec3(translations[node])) * glm::mat4_cast(glm::quat{q.w, q.x, q.y, q.z}) * glm::scale(glm::mat4{1}, glm::vec3(scales[node]));
+		}
+		for (const auto& offset: state.jointOffsets)
+		{
+			if (offset.node < count)
+			{
+				locals[offset.node] *= glm::mat4_cast(offset.rotation);
+			}
+		}
+		std::vector<glm::mat4> world(count);
+		std::vector<std::uint8_t> visited(count, 0);
+		std::vector<std::size_t> chain;
+		chain.reserve(count);
+		for (std::size_t node = 0; node < count; ++node)
+		{
+			chain.clear();
+			auto current = static_cast<std::int64_t>(node);
+			while (current >= 0 && visited[static_cast<std::size_t>(current)] == 0)
+			{
+				const auto index = static_cast<std::size_t>(current);
+				visited[index] = 1;
+				chain.push_back(index);
+				current = source.parents[index];
+			}
+			if (current >= 0 && visited[static_cast<std::size_t>(current)] == 1)
+			{
+				AE_UNEXPECTED(AetherError::Asset("CPU animation pose hierarchy contains a cycle"));
+			}
+			for (auto entry = chain.rbegin(); entry != chain.rend(); ++entry)
+			{
+				const auto parent = source.parents[*entry];
+				world[*entry] = parent < 0 ? locals[*entry] : world[static_cast<std::size_t>(parent)] * locals[*entry];
+				for (int column = 0; column < 4; ++column)
+				{
+					if (!finite(world[*entry][column]))
+					{
+						AE_UNEXPECTED(AetherError::Asset("CPU animation pose hierarchy transform overflowed"));
+					}
+				}
+				visited[*entry] = 2;
+			}
+		}
+		return world;
+	}
+
+	Expected<std::vector<glm::mat4>> AnimationDatabase::SampleNodeWorld(const SkinnedMeshComponent& state) const
+	{
+		return SampleAnimationNodeWorld({m_clips, m_channels, m_times, m_values, m_bindTranslations, m_bindRotations, m_bindScales, m_nodeParents}, state);
+	}
+
 	template<typename T>
 	static Expected<gpu::DeviceAddress> UploadArray(GpuHeap& heap, const std::vector<T>& data, vulkan::TransferManager& transfer)
 	{

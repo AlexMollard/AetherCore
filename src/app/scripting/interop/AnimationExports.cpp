@@ -22,6 +22,7 @@
 #	include "utils/BinaryReader.hpp"
 #endif
 #include "animation/AnimationSystem.hpp"
+#include "animation/PoseOverrides.hpp"
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
@@ -364,6 +365,128 @@ AE_SCRIPT_API void aether_anim_set_joint_offset(std::uint32_t id, const char* jo
 	}
 	ForEachSpawnedSmc(w, id, apply);
 #endif
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_find_joint(std::uint32_t id, const char* name)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!name) { return -1; }
+		const auto animator = aether::scripting::gameplay3d::FindAnimator(ActiveWorld(), id);
+		if (!animator.smc) { return -1; }
+#if defined(AETHERCORE_WEB_RUNTIME)
+		const auto* catalog = ActiveContext().clips;
+		const auto node = catalog ? catalog->FindNode(animator.entity, name) : std::nullopt;
+#else
+		const auto* db = animator.smc->animDb;
+		const auto node = db && db->IsAlive() ? aether::FindNodeIndexByName(db->GetNodeNames(), name) : std::nullopt;
+#endif
+		return node ? static_cast<std::int32_t>(*node) : -1;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_sample_pose(std::uint32_t id, glm::mat4* buffer, std::int32_t capacity, float advanceSeconds)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (capacity < 0 || capacity > 4096 || (capacity > 0 && !buffer) || !std::isfinite(advanceSeconds) || advanceSeconds < 0 || advanceSeconds > 1) { return 0; }
+		const auto animator = aether::scripting::gameplay3d::FindAnimator(ActiveWorld(), id);
+		if (!animator.smc) { return 0; }
+		const auto& skin = *animator.smc;
+		aether::SkinnedMeshComponent state;
+		state.clipIndex = skin.clipIndex;
+		state.animTime = skin.animTime;
+		state.playbackSpeed = skin.playbackSpeed;
+		state.looping = skin.looping;
+		state.fadeClipIndex = skin.fadeClipIndex;
+		state.fadeTime = skin.fadeTime;
+		state.fadeWeight = skin.fadeWeight;
+		state.fadeRate = skin.fadeRate;
+		state.fadeLooping = skin.fadeLooping;
+		state.jointOffsets = skin.jointOffsets;
+#if defined(AETHERCORE_WEB_RUNTIME)
+		const auto* catalog = ActiveContext().clips;
+		if (!catalog) { return 0; }
+		aether::AdvanceAnimation(state, advanceSeconds, catalog->ClipDuration(animator.entity, state.clipIndex), catalog->ClipDuration(animator.entity, state.fadeClipIndex));
+		auto pose = catalog->SampleNodeWorld(animator.entity, state);
+#else
+		const auto* db = animator.smc->animDb;
+		if (!db || !db->IsAlive()) { return 0; }
+		aether::AdvanceAnimation(state, advanceSeconds, db->GetClipDuration(state.clipIndex), db->GetClipDuration(state.fadeClipIndex));
+		auto pose = db->SampleNodeWorld(state);
+#endif
+		if (!pose || pose->size() > 4096) { return 0; }
+		if (capacity >= static_cast<std::int32_t>(pose->size()))
+		{
+			std::copy(pose->begin(), pose->end(), buffer);
+		}
+		return static_cast<std::int32_t>(pose->size());
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_set_pose_overrides(std::uint32_t id, const aether::JointPoseOverride* corrections, std::int32_t count)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		static_assert(sizeof(aether::JointPoseOverride) == 68);
+		static_assert(offsetof(aether::JointPoseOverride, transform) == 4);
+		if (count < 0 || count > 128 || (count > 0 && !corrections)) { return 0; }
+		auto& world = ActiveWorld();
+		std::vector<std::pair<aether::Entity, aether::SkinnedMeshComponent*>> targets;
+		const auto gather = [&](aether::Entity entity)
+		{
+			if (auto* skin = world.TryGet<aether::SkinnedMeshComponent>(entity)) { targets.emplace_back(entity, skin); }
+		};
+		const aether::Entity root{id};
+		const auto* hierarchy = world.TryGet<aether::HierarchyComponent>(root);
+		targets.reserve(hierarchy ? hierarchy->children.size() + 1 : 1);
+		gather(root);
+		if (hierarchy)
+		{
+			for (const auto child: hierarchy->children) { gather(child); }
+		}
+		if (targets.empty()) { return 0; }
+		// Validate all destinations before replacing any pose.
+		std::size_t minimumNodes = 4096;
+		for (const auto& [entity, skin]: targets)
+		{
+#if defined(AETHERCORE_WEB_RUNTIME)
+			const auto* catalog = ActiveContext().clips;
+			const std::uint32_t nodes = catalog ? catalog->NodeCount(entity) : 0;
+#else
+			const auto* db = skin->animDb;
+			const std::uint32_t nodes = db && db->IsAlive() ? db->GetNodeCount() : 0;
+#endif
+			minimumNodes = std::min(minimumNodes, static_cast<std::size_t>(nodes));
+		}
+		if (!aether::ValidateJointPoseOverrides(std::span(corrections, static_cast<std::size_t>(count)), minimumNodes)) { return 0; }
+		for (const auto& [entity, skin]: targets)
+		{
+			if (count == 0) { skin->jointPoseOverrides.clear(); }
+			else
+			{
+				skin->jointPoseOverrides.assign(corrections, corrections + count);
+				for (auto& correction: skin->jointPoseOverrides)
+				{
+					correction.transform = aether::CanonicalAffinePoseMatrix(correction.transform);
+				}
+			}
+		}
+		return 1;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_get_model_to_world(std::uint32_t id, glm::mat4* matrix)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!matrix) { return 0; }
+		const auto animator = aether::scripting::gameplay3d::FindAnimator(ActiveWorld(), id);
+		const auto* transform = ActiveWorld().TryGet<aether::TransformComponent>(animator.entity);
+		if (!animator.smc || !transform) { return 0; }
+		*matrix = transform->localToWorld;
+		return 1;
 	});
 }
 

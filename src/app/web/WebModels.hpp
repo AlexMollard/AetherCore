@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <unordered_map>
 #include "scripting/Gameplay3D.hpp"
 #include "assets/GltfAsset.hpp"
 #include "material/TextureRegistry.hpp"
@@ -100,6 +101,7 @@ namespace aether::app::web
 		std::map<std::uint64_t, GrassResident> m_grass;
 		std::map<std::pair<std::string, TextureColorSpace>, TextureHandle> m_texture_cache;
 		std::vector<Binding> m_bindings;
+		std::unordered_map<std::uint32_t, Model*> m_models_by_entity;
 		std::uint32_t m_next_slot = 0;
 		std::uint32_t m_next_virtual_slot = 1024;
 		std::vector<std::uint32_t> m_free_grass_slots;
@@ -122,6 +124,8 @@ namespace aether::app::web
 			[[nodiscard]] std::string_view ClipName(Entity animator, std::uint32_t index) const override;
 			[[nodiscard]] float ClipDuration(Entity animator, std::uint32_t index) const override;
 			[[nodiscard]] std::optional<std::uint32_t> FindNode(Entity animator, std::string_view name) const override;
+			[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(Entity animator, const SkinnedMeshComponent& state) const override;
+			[[nodiscard]] std::uint32_t NodeCount(Entity animator) const override;
 			void Remap(Entity animator, assets::GltfAnimation& animation) const override;
 			void Compile(World& world, Entity entity) const override;
 

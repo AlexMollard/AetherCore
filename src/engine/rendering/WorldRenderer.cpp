@@ -116,6 +116,14 @@ namespace aether
 				{
 					AppendJointRotationOverrides(jointOffsets, ragdollOverrides);
 				}
+				if (!world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
+				{
+					const auto& corrections = world.GetRegistry().get<SkinnedMeshComponent>(enttEntity).jointPoseOverrides;
+					for (const auto& correction: corrections)
+					{
+						ragdollOverrides.push_back({.nodeIndex = correction.node, .transform = correction.transform});
+					}
+				}
 			}
 
 			constexpr float kSkinnedMeshSphereMargin = 2.0f;

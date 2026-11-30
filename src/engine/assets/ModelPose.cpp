@@ -9,6 +9,7 @@
 
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
+#include "animation/PoseOverrides.hpp"
 
 namespace aether::assets
 {
@@ -70,7 +71,7 @@ namespace aether::assets
 		}
 	} // namespace
 
-	Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip, float time, bool looping, const PoseFade* fade, std::span<const JointRotationOffset> offsets)
+	Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip, float time, bool looping, const PoseFade* fade, std::span<const JointRotationOffset> offsets, std::span<const JointPoseOverride> overrides)
 	{
 		const auto& animations = asset.animations;
 		if (!std::isfinite(time) || asset.nodes.size() > std::numeric_limits<std::uint32_t>::max() || asset.skins.size() > std::numeric_limits<std::uint32_t>::max())
@@ -222,6 +223,19 @@ namespace aether::assets
 
 		ModelPose pose;
 		pose.nodeWorld.resize(asset.nodes.size());
+		if (!ValidateJointPoseOverrides(overrides, asset.nodes.size()))
+		{
+			AE_UNEXPECTED(AetherError::Asset("Model pose correction has an invalid node, affine transform or duplicate target"));
+		}
+		std::vector<const glm::mat4*> globalOverrides;
+		if (!overrides.empty())
+		{
+			globalOverrides.resize(asset.nodes.size(), nullptr);
+		}
+		for (const auto& correction: overrides)
+		{
+			globalOverrides[correction.node] = &correction.transform;
+		}
 		std::vector<std::uint8_t> states(asset.nodes.size(), 0);
 		std::vector<std::size_t> chain;
 		for (std::size_t node = 0; node < asset.nodes.size(); ++node)
@@ -257,7 +271,7 @@ namespace aether::assets
 			for (auto entry = chain.rbegin(); entry != chain.rend(); ++entry)
 			{
 				const auto parent = asset.nodes[*entry].parentIndex;
-				pose.nodeWorld[*entry] = parent < 0 ? locals[*entry] : pose.nodeWorld[static_cast<std::size_t>(parent)] * locals[*entry];
+				pose.nodeWorld[*entry] = !globalOverrides.empty() && globalOverrides[*entry] ? CanonicalAffinePoseMatrix(*globalOverrides[*entry]) : parent < 0 ? locals[*entry] : pose.nodeWorld[static_cast<std::size_t>(parent)] * locals[*entry];
 				if (!Finite(pose.nodeWorld[*entry]))
 				{
 					AE_UNEXPECTED(AetherError::Asset("Model pose node hierarchy transform overflowed"));

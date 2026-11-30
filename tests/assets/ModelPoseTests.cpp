@@ -1,6 +1,9 @@
 #include <algorithm>
+#include <array>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <type_traits>
 
 #include <doctest/doctest.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -9,9 +12,55 @@
 #include "assets/GltfAsset.hpp"
 #include "assets/ExternalAnimation.hpp"
 #include "assets/ModelPose.hpp"
+#include "assets/ModelPoseCache.hpp"
 #include "scene/Components.hpp"
 
 using namespace aether::assets;
+
+static_assert(!std::is_copy_constructible_v<FrameModelPoseCache>);
+static_assert(!std::is_copy_assignable_v<FrameModelPoseCache>);
+static_assert(!std::is_move_constructible_v<FrameModelPoseCache>);
+static_assert(!std::is_move_assignable_v<FrameModelPoseCache>);
+
+TEST_CASE("procedural global pose overrides move descendants and skin palettes")
+{
+	GltfAsset asset;
+	asset.nodes.resize(3);
+	asset.nodes[0].parentIndex = -1;
+	asset.nodes[1].parentIndex = 0;
+	asset.nodes[1].translation = {0, 1, 0};
+	asset.nodes[2].parentIndex = 1;
+	asset.nodes[2].translation = {0, 1, 0};
+	asset.skins.resize(1);
+	asset.skins[0].joints = {0, 1, 2};
+	const aether::JointPoseOverride correction{1, glm::translate(glm::mat4(1), glm::vec3(2, 3, 0))};
+	const auto pose = EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&correction, 1));
+	REQUIRE(pose.has_value());
+	CHECK(pose->nodeWorld[0][3].x == doctest::Approx(0));
+	CHECK(pose->nodeWorld[1][3].x == doctest::Approx(2));
+	CHECK(pose->nodeWorld[2][3].y == doctest::Approx(4));
+	CHECK(pose->skins[0][2][3].x == doctest::Approx(2));
+	const aether::JointPoseOverride invalid{99, glm::mat4(1)};
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&invalid, 1)).has_value());
+	const std::array<aether::JointPoseOverride, 2> duplicate{correction, correction};
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, duplicate).has_value());
+	auto nonfinite = correction;
+	nonfinite.transform[3].y = std::numeric_limits<float>::quiet_NaN();
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&nonfinite, 1)).has_value());
+	auto projective = correction;
+	projective.transform[0].w = 1.0f;
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&projective, 1)).has_value());
+	auto roundoff = correction;
+	roundoff.transform[0].w = 1e-7f;
+	roundoff.transform[3].w = std::nextafter(1.0f, 2.0f);
+	const auto affine = EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&roundoff, 1));
+	REQUIRE(affine.has_value());
+	CHECK(affine->nodeWorld[1][0].w == 0.0f);
+	CHECK(affine->nodeWorld[1][3].w == 1.0f);
+	const auto cleared = EvaluateModelPose(asset);
+	REQUIRE(cleared.has_value());
+	CHECK(cleared->nodeWorld[2][3].y == doctest::Approx(2));
+}
 
 namespace native_sampling
 {
@@ -469,4 +518,221 @@ TEST_CASE("actual native shader handles one-key cubic triplets and sub-microseco
 	gpuChannel.timesCount = 2;
 	CHECK(native_sampling::SampleChannelValue(gpuChannel, 0.00000025f, channel.times.data(), channel.values.data()).x == doctest::Approx(2.0f));
 	CHECK(PositionX(asset, 0.00000025f) == doctest::Approx(2.0f));
+}
+
+TEST_CASE("frame pose cache shares copied modular states and preserves every skin palette")
+{
+	auto asset = AnimatedTranslation();
+	asset.nodes.resize(2);
+	asset.nodes[0].children.push_back(1);
+	asset.nodes[1].parentIndex = 0;
+	asset.nodes[1].translation = {0, 2, 0};
+	asset.skins.push_back({.joints = {0, 1}, .inverseBindMatrices = {glm::mat4{1.0f}, glm::mat4{1.0f}}});
+	asset.skins.push_back({.joints = {0}, .inverseBindMatrices = {glm::translate(glm::mat4{1.0f}, glm::vec3{-3.0f, 0.0f, 0.0f})}});
+	aether::SkinnedMeshComponent first;
+	first.animTime = .5f;
+	first.jointOffsets.push_back({.node = 0, .rotation = glm::angleAxis(.2f, glm::vec3{0, 1, 0})});
+	first.jointPoseOverrides.push_back({.node = 0, .transform = glm::translate(glm::mat4{1.0f}, glm::vec3{4, 2, 1})});
+	aether::SkinnedMeshComponent sibling = first;
+	REQUIRE(first.jointOffsets.data() != sibling.jointOffsets.data());
+	REQUIRE(first.jointPoseOverrides.data() != sibling.jointPoseOverrides.data());
+	FrameModelPoseCache cache;
+	const auto one = cache.FindOrEvaluate(asset, &first);
+	const auto two = cache.FindOrEvaluate(asset, &sibling);
+	REQUIRE(one.has_value()); REQUIRE(two.has_value());
+	CHECK(*one == *two);
+	CHECK(cache.EvaluationCount() == 1);
+	CHECK(cache.HitCount() == 1);
+	const auto& pose = cache.GetPose(*one);
+	REQUIRE(pose.skins.size() == 2);
+	CHECK(pose.skins[0][0][3].x == doctest::Approx(4));
+	CHECK(pose.skins[0][1][3].x == doctest::Approx(4));
+	CHECK(pose.skins[0][1][3].y == doctest::Approx(4));
+	CHECK(pose.skins[1][0][3].x == doctest::Approx(1));
+}
+
+TEST_CASE("frame pose cache distinguishes effective clocks fades and correction contents")
+{
+	auto asset = AnimatedTranslation();
+	auto alternate = asset.animations[0];
+	for (auto& value: alternate.channels[0].values) { value.x += 10; }
+	asset.animations.push_back(std::move(alternate));
+	std::vector<aether::SkinnedMeshComponent> states(8);
+	for (auto& state: states) { state.animTime = .5f; }
+	states[1].animTime = .75f;
+	states[2].clipIndex = 1;
+	states[3].fadeClipIndex = 1; states[3].fadeTime = .4f; states[3].fadeWeight = .3f;
+	states[4] = states[3]; states[4].fadeTime = .8f;
+	states[5] = states[3]; states[5].fadeWeight = .7f;
+	states[6].jointOffsets.push_back({.node = 0, .rotation = glm::angleAxis(.2f, glm::vec3{0, 0, 1})});
+	states[7].jointPoseOverrides.push_back({.node = 0, .transform = glm::translate(glm::mat4{1.0f}, glm::vec3{8, 0, 0})});
+	FrameModelPoseCache cache;
+	for (std::size_t index = 0; index < states.size(); ++index)
+	{
+		const auto result = cache.FindOrEvaluate(asset, &states[index]);
+		REQUIRE(result.has_value());
+		CHECK(*result == index);
+	}
+	CHECK(cache.EvaluationCount() == states.size());
+	aether::SkinnedMeshComponent samePose = states[0];
+	samePose.looping = false; samePose.playbackSpeed = 3; samePose.fadeRate = 5;
+	samePose.fadeClipIndex = UINT32_MAX; samePose.fadeTime = std::numeric_limits<float>::quiet_NaN(); samePose.fadeWeight = .8f;
+	const auto same = cache.FindOrEvaluate(asset, &samePose);
+	REQUIRE(same.has_value()); CHECK(*same == 0);
+	CHECK(cache.EvaluationCount() == states.size());
+	auto differentAsset = asset;
+	const auto distinct = cache.FindOrEvaluate(differentAsset, &states[0]);
+	REQUIRE(distinct.has_value()); CHECK(*distinct == states.size());
+	CHECK(cache.EvaluationCount() == states.size() + 1);
+}
+
+TEST_CASE("frame pose cache does not hide invalid correction batches behind a prior hit")
+{
+	auto asset = AnimatedTranslation();
+	aether::SkinnedMeshComponent valid;
+	valid.animTime = .5f;
+	FrameModelPoseCache cache;
+	REQUIRE(cache.FindOrEvaluate(asset, &valid).has_value());
+	aether::SkinnedMeshComponent invalid = valid;
+	invalid.jointPoseOverrides.push_back({.node = 0, .transform = glm::mat4{1.0f}});
+	SUBCASE("projective") { invalid.jointPoseOverrides[0].transform[0].w = .1f; }
+	SUBCASE("non-finite") { invalid.jointPoseOverrides[0].transform[0].x = std::numeric_limits<float>::infinity(); }
+	SUBCASE("duplicate") { invalid.jointPoseOverrides.push_back(invalid.jointPoseOverrides[0]); }
+	SUBCASE("missing node") { invalid.jointPoseOverrides[0].node = 1; }
+	SUBCASE("oversized batch") { invalid.jointPoseOverrides.resize(129, invalid.jointPoseOverrides[0]); }
+	SUBCASE("non-finite clock") { invalid.animTime = std::numeric_limits<float>::quiet_NaN(); }
+	CHECK_FALSE(cache.FindOrEvaluate(asset, &invalid).has_value());
+	CHECK_FALSE(cache.FindOrEvaluate(asset, &invalid).has_value());
+	CHECK(cache.EvaluationCount() == 3);
+	const auto same = cache.FindOrEvaluate(asset, &valid);
+	REQUIRE(same.has_value()); CHECK(*same == 0);
+}
+
+TEST_CASE("frame pose cache clear invalidates model edits and rest poses remain distinct from animation")
+{
+	auto asset = AnimatedTranslation();
+	aether::SkinnedMeshComponent state;
+	state.animTime = .5f;
+	FrameModelPoseCache cache;
+	const auto animated = cache.FindOrEvaluate(asset, &state);
+	const auto rest = cache.FindOrEvaluate(asset);
+	REQUIRE(animated.has_value()); REQUIRE(rest.has_value());
+	CHECK(*animated != *rest);
+	CHECK(cache.GetPose(*animated).nodeWorld[0][3].x == doctest::Approx(1));
+	CHECK(cache.GetPose(*rest).nodeWorld[0][3].x == doctest::Approx(0));
+	cache.Clear();
+	for (auto& value: asset.animations[0].channels[0].values) { value.x += 7; }
+	const auto changed = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(changed.has_value()); CHECK(*changed == 0);
+	CHECK(cache.EvaluationCount() == 1);
+	CHECK(cache.GetPose(*changed).nodeWorld[0][3].x == doctest::Approx(8));
+}
+
+TEST_CASE("frame pose cache cannot alias rest pose with an invalid clip or clock")
+{
+	auto asset = AnimatedTranslation();
+	FrameModelPoseCache cache;
+	REQUIRE(cache.FindOrEvaluate(asset).has_value());
+	aether::SkinnedMeshComponent invalid;
+	invalid.clipIndex = UINT32_MAX;
+	CHECK_FALSE(cache.FindOrEvaluate(asset, &invalid).has_value());
+	GltfAsset staticAsset;
+	staticAsset.nodes.resize(1);
+	REQUIRE(cache.FindOrEvaluate(staticAsset).has_value());
+	invalid.animTime = std::numeric_limits<float>::quiet_NaN();
+	CHECK_FALSE(cache.FindOrEvaluate(staticAsset, &invalid).has_value());
+}
+
+TEST_CASE("frame pose cache snapshots mutable correction vectors even across hash bucket collisions")
+{
+	auto asset = AnimatedTranslation();
+	aether::SkinnedMeshComponent state;
+	state.animTime = .5f;
+	state.jointPoseOverrides.push_back({.node = 0, .transform = glm::mat4{1.0f}});
+	state.jointPoseOverrides[0].transform[3].x = 1;
+	FrameModelPoseCache cache;
+	const auto first = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(first.has_value());
+	const auto firstBucket = ModelPoseKey::From(asset, &state).Hash() & 255u;
+	bool collision = false;
+	for (int value = 2; value < 100000; ++value)
+	{
+		state.jointPoseOverrides[0].transform[3].x = static_cast<float>(value);
+		if ((ModelPoseKey::From(asset, &state).Hash() & 255u) == firstBucket) { collision = true; break; }
+	}
+	REQUIRE(collision);
+	const float changedPosition = state.jointPoseOverrides[0].transform[3].x;
+	const auto changed = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(changed.has_value()); CHECK(*changed != *first);
+	CHECK(cache.GetPose(*changed).nodeWorld[0][3].x == changedPosition);
+	CHECK(cache.GetPose(*first).nodeWorld[0][3].x == 1);
+	state.jointPoseOverrides.clear(); state.jointPoseOverrides.shrink_to_fit();
+	state.jointOffsets.push_back({.node = 0, .rotation = glm::angleAxis(.2f, glm::vec3{0, 1, 0})});
+	const auto manual = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(manual.has_value());
+	state.jointOffsets[0].rotation = glm::angleAxis(.7f, glm::vec3{0, 1, 0});
+	const auto turned = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(turned.has_value()); CHECK(*turned != *manual);
+	CHECK(cache.GetPose(*turned).nodeWorld[0][0][0] != cache.GetPose(*manual).nodeWorld[0][0][0]);
+}
+
+TEST_CASE("frame pose cache owns corrections across key table growth and source vector retirement")
+{
+	auto asset = AnimatedTranslation();
+	aether::SkinnedMeshComponent state;
+	state.animTime = .5f;
+	state.jointPoseOverrides.push_back({.node = 0, .transform = glm::mat4{1.0f}});
+	FrameModelPoseCache cache;
+	for (std::uint32_t index = 0; index < 180; ++index)
+	{
+		state.jointPoseOverrides[0].transform[3].x = static_cast<float>(index + 1);
+		const auto result = cache.FindOrEvaluate(asset, &state);
+		REQUIRE(result.has_value()); CHECK(*result == index);
+	}
+	state.jointPoseOverrides.clear(); state.jointPoseOverrides.shrink_to_fit();
+	aether::SkinnedMeshComponent query;
+	query.animTime = .5f;
+	query.jointPoseOverrides.push_back({.node = 0, .transform = glm::mat4{1.0f}});
+	for (std::uint32_t index = 0; index < 180; ++index)
+	{
+		query.jointPoseOverrides[0].transform[3].x = static_cast<float>(index + 1);
+		const auto result = cache.FindOrEvaluate(asset, &query);
+		REQUIRE(result.has_value()); CHECK(*result == index);
+		CHECK(cache.GetPose(*result).nodeWorld[0][3].x == static_cast<float>(index + 1));
+	}
+	CHECK(cache.EvaluationCount() == 180);
+	CHECK(cache.HitCount() == 180);
+}
+
+TEST_CASE("frame pose cache preserves uncached validation for non-finite state inputs")
+{
+	auto asset = AnimatedTranslation();
+	aether::SkinnedMeshComponent valid;
+	valid.animTime = .5f;
+	FrameModelPoseCache cache;
+	REQUIRE(cache.FindOrEvaluate(asset, &valid).has_value());
+	aether::SkinnedMeshComponent invalid = valid;
+	const float nan = std::numeric_limits<float>::quiet_NaN(), infinity = std::numeric_limits<float>::infinity();
+	SUBCASE("NaN clock") { invalid.animTime = nan; }
+	SUBCASE("infinite clock") { invalid.animTime = infinity; }
+	SUBCASE("NaN active fade clock") { invalid.fadeWeight = .5f; invalid.fadeTime = nan; }
+	SUBCASE("infinite active fade clock") { invalid.fadeWeight = .5f; invalid.fadeTime = infinity; }
+	SUBCASE("infinite fade weight") { invalid.fadeWeight = infinity; invalid.fadeTime = .75f; }
+	SUBCASE("NaN inactive fade weight") { invalid.fadeWeight = nan; invalid.fadeTime = nan; }
+	SUBCASE("NaN manual rotation") { invalid.jointOffsets.push_back({.node = 0, .rotation = glm::quat{1, nan, 0, 0}}); }
+	SUBCASE("infinite manual rotation") { invalid.jointOffsets.push_back({.node = 0, .rotation = glm::quat{1, infinity, 0, 0}}); }
+	SUBCASE("NaN global correction")
+	{
+		invalid.jointPoseOverrides.push_back({.node = 0, .transform = glm::mat4{1}});
+		invalid.jointPoseOverrides[0].transform[3].y = nan;
+	}
+	const auto uncached = EvaluateAnimationStatePose(asset, invalid, invalid.jointPoseOverrides);
+	const auto cached = cache.FindOrEvaluate(asset, &invalid);
+	CHECK(cached.has_value() == uncached.has_value());
+	if (!uncached)
+	{
+		REQUIRE_FALSE(cached.has_value());
+		CHECK(cached.error().message == uncached.error().message);
+	}
+	CHECK(cache.FindOrEvaluate(asset, &valid).has_value());
 }

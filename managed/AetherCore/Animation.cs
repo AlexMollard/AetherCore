@@ -1,8 +1,18 @@
 using System;
 using System.Numerics;
 using System.Text;
+using System.Runtime.InteropServices;
 
 namespace AetherCore;
+
+/// <summary>A model-space global joint transform applied after clip blending.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct JointPoseOverride
+{
+    public int Joint;
+    public Matrix4x4 Transform;
+    public JointPoseOverride(int joint, Matrix4x4 transform) { Joint=joint; Transform=transform; }
+}
 
 /// <summary>
 /// Skeletal animation control for entities with a skinned mesh. Clip indices span
@@ -10,6 +20,28 @@ namespace AetherCore;
 /// </summary>
 public static unsafe class Animation
 {
+    /// <summary>Resolve a skeleton node by name, or -1 while unavailable. Cache per rig.</summary>
+    public static int FindJoint(Entity entity, string name) => Native.aether_anim_find_joint(entity.Id,name);
+
+    /// <summary>Read the animator mesh's full world transform, including authored scale and orientation.</summary>
+    public static bool TryGetModelToWorld(Entity entity, out Matrix4x4 matrix)
+    {
+        matrix=Matrix4x4.Identity;
+        fixed(Matrix4x4* data=&matrix) return Native.aether_anim_get_model_to_world(entity.Id,data)!=0;
+    }
+
+    /// <summary>Sample blended model-space globals before procedural corrections. Advance by this tick's simulation delta when called before AnimationSystem. A short buffer is unchanged; returns required count, or zero while unavailable.</summary>
+    public static int SamplePose(Entity entity, Span<Matrix4x4> buffer, float advanceSeconds=0)
+    {
+        fixed(Matrix4x4* data=buffer) return Native.aether_anim_sample_pose(entity.Id,data,buffer.Length,advanceSeconds);
+    }
+
+    /// <summary>Replace procedural globals on this animator and spawned mesh children. Empty clears.</summary>
+    public static bool SetPoseOverrides(Entity entity, ReadOnlySpan<JointPoseOverride> corrections)
+    {
+        fixed(JointPoseOverride* data=corrections) return Native.aether_anim_set_pose_overrides(entity.Id,data,corrections.Length)!=0;
+    }
+
     /// <summary>
     /// Load a .anim clip and queue it as pending. Returns its future clip index
     /// (valid after <see cref="Compile"/>), or -1 on failure. When

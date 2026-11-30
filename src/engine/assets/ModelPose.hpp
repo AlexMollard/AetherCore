@@ -9,7 +9,7 @@
 
 #include "utils/Expected.hpp"
 
-namespace aether { struct JointRotationOffset; }
+namespace aether { struct JointRotationOffset; struct JointPoseOverride; }
 
 namespace aether::assets
 {
@@ -31,5 +31,5 @@ namespace aether::assets
 	};
 
 	// Model-space node transforms and global-joint * inverse-bind skin palettes.
-	[[nodiscard]] Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip = {}, float time = 0.0f, bool looping = true, const PoseFade* fade = nullptr, std::span<const JointRotationOffset> offsets = {});
+	[[nodiscard]] Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip = {}, float time = 0.0f, bool looping = true, const PoseFade* fade = nullptr, std::span<const JointRotationOffset> offsets = {}, std::span<const JointPoseOverride> overrides = {});
 } // namespace aether::assets

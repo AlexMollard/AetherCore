@@ -3,6 +3,8 @@
 
 #include "WebScene.hpp"
 #include "assets/ModelPose.hpp"
+#include "assets/AnimationStatePose.hpp"
+#include "assets/ModelPoseCache.hpp"
 #include "assets/ExternalAnimation.hpp"
 #include "io/FileSystem.hpp"
 #include "platform/web/WebFileSystem.hpp"
@@ -368,14 +370,21 @@ namespace aether::app::web
 			world.Emplace<MeshRendererComponent>(entity, MeshRendererComponent{record.meshRendererVisible, record.meshRendererCastShadows});
 		}
 		m_bindings.push_back(binding);
+		m_models_by_entity.try_emplace(entity.id, binding.model);
 		return {};
 	}
 
 	Expected<void> WebModels::Extract(World& world, RenderFramePacket& packet)
 	{
 		packet.grassBenders = ExtractGrassBenders(world, glm::vec3(packet.cameraWorldPos));
-		std::erase_if(m_bindings, [&world](const auto& binding) {
-			return binding.grass || !world.GetRegistry().valid(World::ToEntt(binding.entity));
+		std::erase_if(m_bindings, [this, &world](const auto& binding) {
+			if (binding.grass) { return true; }
+			if (!world.GetRegistry().valid(World::ToEntt(binding.entity)))
+			{
+				m_models_by_entity.erase(binding.entity.id);
+				return true;
+			}
+			return false;
 		});
 		m_graphics.CollectRetiredMeshes(m_free_grass_slots);
 		const auto virtualCount = static_cast<std::size_t>(std::count_if(m_pending_uploads.begin(), m_pending_uploads.end(), [](const auto& pending) { return pending.slot >= 1024; }));
@@ -554,6 +563,7 @@ namespace aether::app::web
 			}
 		}
 		std::vector<BlobShadowSource> blobs;
+		assets::FrameModelPoseCache poseCache;
 		const Entity renderRoot = ecs::CameraRenderRoot(world, ecs::GetMainCameraEntity(world));
 		for (const auto& binding: m_bindings)
 		{
@@ -645,29 +655,9 @@ namespace aether::app::web
 			}
 			if (binding.model && binding.skin >= 0)
 			{
-				std::optional<std::uint32_t> clip;
-				float time = 0;
-				bool loop = true;
-				assets::PoseFade fade;
-				const auto& animations = binding.model->data.animations;
-				std::span<const JointRotationOffset> offsets;
-				if (const auto* skin = world.TryGet<SkinnedMeshComponent>(entity))
-				{
-					offsets = skin->jointOffsets;
-					if (!animations.empty())
-					{
-						clip = skin->clipIndex;
-						// Native: the outgoing clip is sampled only while its index is a real clip.
-						if (skin->fadeWeight > 0.0f && skin->fadeClipIndex < animations.size())
-						{
-							fade = {skin->fadeClipIndex, skin->fadeTime, skin->fadeLooping, skin->fadeWeight};
-						}
-					}
-					time = skin->animTime;
-					loop = skin->looping;
-				}
-				AE_TRY(pose, assets::EvaluateModelPose(binding.model->data, clip, time, loop, &fade, offsets));
-				draw.skinMatrices = pose->skins[binding.skin];
+				const auto* skin = world.TryGet<SkinnedMeshComponent>(entity);
+				AE_TRY(poseIndex, poseCache.FindOrEvaluate(binding.model->data, skin));
+				draw.skinMatrices = poseCache.GetPose(*poseIndex).skins[binding.skin];
 			}
 			packet.render3D.meshes.push_back(std::move(draw));
 		}
@@ -676,16 +666,27 @@ namespace aether::app::web
 		return {};
 	}
 
+	Expected<std::vector<glm::mat4>> WebModels::Catalog::SampleNodeWorld(Entity animator, const SkinnedMeshComponent& state) const
+	{
+		const auto* model = m_owner.FindModel(animator);
+		if (!model)
+		{
+			AE_UNEXPECTED(AetherError::Asset("Animation model is not ready"));
+		}
+		AE_TRY(pose, assets::EvaluateAnimationStatePose(model->data, state));
+		return std::move(pose->nodeWorld);
+	}
+
+	std::uint32_t WebModels::Catalog::NodeCount(Entity animator) const
+	{
+		const auto* model = m_owner.FindModel(animator);
+		return model ? static_cast<std::uint32_t>(model->data.nodes.size()) : 0;
+	}
+
 	WebModels::Model* WebModels::FindModel(Entity entity) const
 	{
-		for (const auto& binding: m_bindings)
-		{
-			if (binding.entity.id == entity.id)
-			{
-				return binding.model;
-			}
-		}
-		return nullptr;
+		const auto found = m_models_by_entity.find(entity.id);
+		return found == m_models_by_entity.end() ? nullptr : found->second;
 	}
 
 	std::uint32_t WebModels::Catalog::ClipCount(Entity animator) const
@@ -856,8 +857,10 @@ namespace aether::app::web
 
 	void WebModels::ReleaseUnused(World& world)
 	{
-		std::erase_if(m_bindings, [&world](const auto& binding) {
-			return !world.GetRegistry().valid(World::ToEntt(binding.entity));
+		std::erase_if(m_bindings, [this, &world](const auto& binding) {
+			if (world.GetRegistry().valid(World::ToEntt(binding.entity))) { return false; }
+			m_models_by_entity.erase(binding.entity.id);
+			return true;
 		});
 		std::vector<std::uint32_t> retired;
 		auto releaseSlots = [&](const std::vector<std::uint32_t>& slots)
@@ -927,6 +930,7 @@ namespace aether::app::web
 	void WebModels::ClearEntities()
 	{
 		m_bindings.clear();
+		m_models_by_entity.clear();
 		m_initial_ready = false;
 		m_streaming_pending = false;
 		std::vector<std::uint32_t> slots;

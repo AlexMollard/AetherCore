@@ -88,6 +88,11 @@ namespace aether::scripting::gameplay3d
 		// Longest channel key time of the clip, like AnimationDatabase::GetClipDuration.
 		[[nodiscard]] virtual float ClipDuration(Entity animator, std::uint32_t index) const = 0;
 		[[nodiscard]] virtual std::optional<std::uint32_t> FindNode(Entity, std::string_view) const = 0;
+		[[nodiscard]] virtual std::uint32_t NodeCount(Entity) const { return 0; }
+		[[nodiscard]] virtual Expected<std::vector<glm::mat4>> SampleNodeWorld(Entity, const SkinnedMeshComponent&) const
+		{
+			AE_UNEXPECTED(AetherError::Asset("CPU pose sampling is unavailable for this clip catalog"));
+		}
 		virtual void Remap(Entity animator, assets::GltfAnimation& animation) const = 0;
 		virtual void Compile(World& world, Entity entity) const = 0;
 	};

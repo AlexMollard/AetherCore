@@ -86,7 +86,8 @@ try {
   assert.ok(await page.locator('#brand-icon').evaluate(icon=>icon.complete && icon.naturalWidth>0));
   assert.equal(await page.evaluate(()=>aetherRuntime.scene),manifest.project.startupScene);
   await page.locator('#start').click();assert.equal(await page.evaluate(()=>document.activeElement?.id),'canvas','Play must focus the game without an extra click');await page.keyboard.down('Space');
-  await page.waitForFunction(()=>aetherRuntime.ticks>=5 || aetherRuntime.status==='failed');
+  // Deferred actor/model initialization can fail after the first few successful frames.
+  await page.waitForFunction(()=>aetherRuntime.ticks>=60 || aetherRuntime.status==='failed',undefined,{timeout:45000});
   await page.keyboard.up('Space');
   if(options.scenario==='agent-reference-v1'){report.agentGame=await qualifyAgentGame(page,context,base+'/nested/game/');}
   if(options.scenario==='ember-run-v1'){
@@ -131,7 +132,7 @@ try {
   const frame=page.frames().find(frame=>frame.url().includes('/nested/game/'));
   assert.ok(frame);await frame.waitForFunction(()=>aetherRuntime.scene && aetherRuntime.rendererReady);
   await frame.locator('#start').click();assert.equal(await frame.evaluate(()=>document.activeElement?.id),'canvas','Iframe Play must focus the game');
-  await frame.waitForFunction(()=>aetherRuntime.ticks>=3 || aetherRuntime.status==='failed');
+  await frame.waitForFunction(()=>aetherRuntime.ticks>=60 || aetherRuntime.status==='failed',undefined,{timeout:45000});
   assert.equal(await frame.evaluate(()=>aetherRuntime.status),'running');
   report.iframePolicy=await frame.evaluate(()=>{const policy=document.featurePolicy;const supported=policy?.features() || [];return {origin:location.origin,secureContext:isSecureContext,webgpuPolicyRecognized:supported.includes('webgpu'),webgpuAllowed:supported.includes('webgpu') ? policy.allowsFeature('webgpu') : null,autoplayAllowed:policy?.allowsFeature('autoplay') ?? null};});
   assert.equal(report.iframePolicy.secureContext,true);assert.notEqual(report.iframePolicy.webgpuAllowed,false);

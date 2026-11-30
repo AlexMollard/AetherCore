@@ -1355,6 +1355,18 @@ internal static unsafe partial class Native
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void aether_anim_set_joint_offset(uint id, string jointName, Vector4 rotation);
 
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int aether_anim_find_joint(uint id, string name);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_get_model_to_world(uint id, Matrix4x4* matrix);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_sample_pose(uint id, Matrix4x4* buffer, int capacity, float advanceSeconds);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_set_pose_overrides(uint id, JointPoseOverride* corrections, int count);
+
     [LibraryImport(Lib)]
     internal static partial void aether_anim_set_root_motion_enabled(uint id, int enabled);
 

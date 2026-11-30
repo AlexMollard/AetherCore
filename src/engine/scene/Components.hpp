@@ -309,6 +309,13 @@ namespace aether
 		glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
 	};
 
+	// Model-space global post-pose correction; descendants inherit through normal FK.
+	struct JointPoseOverride
+	{
+		std::uint32_t node = 0;
+		glm::mat4 transform{1.0f};
+	};
+
 	struct SkinnedMeshComponent
 	{
 		AnimationDatabase* animDb = nullptr;
@@ -328,6 +335,7 @@ namespace aether
 		bool fadeLooping = true;
 		std::vector<assets::GltfAnimation> pendingExternalAnims;
 		std::vector<JointRotationOffset> jointOffsets;
+		std::vector<JointPoseOverride> jointPoseOverrides;
 	};
 
 	struct RootMotionComponent

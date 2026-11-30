@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,7 @@ namespace aether
 {
 	class VulkanContext;
 	class AnimationDatabaseUpload;
+	struct SkinnedMeshComponent;
 	struct AnimationUploadProgress
 	{
 		std::size_t bytes = 0;
@@ -267,6 +269,9 @@ namespace aether
 			return m_nodeNames;
 		}
 
+		// Includes manual joint rotations, but excludes procedural global overrides.
+		[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(const SkinnedMeshComponent& state) const;
+
 	private:
 		friend class AnimationDatabaseUpload;
 		const VulkanContext* m_ctx = nullptr;
@@ -309,6 +314,21 @@ namespace aether
 		std::uint32_t m_generation{0};
 		std::uint32_t m_aliveSentinel = 0xABCD1234u;
 	};
+
+	// Non-owning packed CPU arrays retained by AnimationDatabase, also usable without a GPU.
+	struct AnimationPoseSource
+	{
+		std::span<const AnimationDatabase::GpuClip> clips;
+		std::span<const AnimationDatabase::GpuChannel> channels;
+		std::span<const float> times;
+		std::span<const glm::vec4> values;
+		std::span<const glm::vec4> bindTranslations;
+		std::span<const glm::vec4> bindRotations;
+		std::span<const glm::vec4> bindScales;
+		std::span<const std::int32_t> parents;
+	};
+
+	[[nodiscard]] Expected<std::vector<glm::mat4>> SampleAnimationNodeWorld(const AnimationPoseSource& source, const SkinnedMeshComponent& state);
 
 	// Owns the destination heap and all source arrays until submission completes.
 	// If discarded without Take(), retain it until LatestTicket() completes.
