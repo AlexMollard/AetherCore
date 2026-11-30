@@ -433,7 +433,11 @@ internal static unsafe class ScriptRegistry
     }
 
     [UnmanagedCallersOnly]
-    internal static int GetScriptTypeCount() => s_typeNames.Length;
+    internal static int GetScriptTypeCount() => GetScriptTypeCountCore();
+
+    // The pinned split AOT toolchain emits a trapping class-init guard when this static read is inlined into the native callback wrapper.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int GetScriptTypeCountCore() => s_typeNames.Length;
 
     [UnmanagedCallersOnly]
     internal static int GetScriptTypeName(int index, byte* buffer, int bufferLength)
