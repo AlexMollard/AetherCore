@@ -33,6 +33,7 @@ namespace aether::webgpu
 		void Initialize();
 		[[nodiscard]] gpu::RenderState State() const;
 		[[nodiscard]] bool CanDraw() const;
+		[[nodiscard]] std::uint32_t PendingFrameCount() const;
 		[[nodiscard]] bool Draw(const RenderFramePacket& packet, bool capture = false);
 		[[nodiscard]] bool UploadTexture(std::uint32_t slot, std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba, bool srgb = false, bool mipmapped = false, std::shared_ptr<streaming::BudgetLedger> budget = {});
 		[[nodiscard]] bool UploadPreparedTexture(std::uint32_t slot, std::span<const std::byte> data, bool srgb, std::shared_ptr<streaming::BudgetLedger> budget);

@@ -1,6 +1,7 @@
 #include "WebApplication.hpp"
 #include "WebMeshFixture.hpp"
 #include "WebGameplay.hpp"
+#include "gpu/FrameTimingHistory.hpp"
 #include "platform/web/BrowserKey.hpp"
 
 #include <array>
@@ -44,6 +45,29 @@ namespace
 		return AE_GAMEPLAY_OK;
 	}
 
+	struct FrameTimingScope
+	{
+		aether::gpu::FrameTimingHistory<>* history;
+		aether::gpu::FrameTimingSample sample;
+
+		FrameTimingScope(aether::gpu::FrameTimingHistory<>* history, double now) : history(history)
+		{
+			if (history)
+			{
+				sample.rafTimeMs = now;
+				sample.entryTimeMs = emscripten_performance_now();
+			}
+		}
+		~FrameTimingScope()
+		{
+			if (history)
+			{
+				sample.totalMs = emscripten_performance_now() - sample.entryTimeMs;
+				history->Record(sample);
+			}
+		}
+	};
+
 	struct BrowserApplication
 	{
 		aether::World world;
@@ -53,6 +77,7 @@ namespace
 		aether::webgpu::WebGpuDevice graphics;
 		aether::web::WebAssetLoader assets, engineAssets;
 		std::unique_ptr<aether::app::web::WebGameplay> game;
+		std::unique_ptr<aether::gpu::FrameTimingHistory<>> frameTimings;
 		bool gameReady = false;
 		aether::Entity player;
 		std::array<bool, 512> keys{}, pressedKeys{};
@@ -78,6 +103,30 @@ namespace
 				return false;
 			}
 			return true;
+		}
+
+		void ReadFrameTimings() const
+		{
+			EM_ASM({ aetherRuntime.frameTimings = ({enabled: !!$0, capacity: $1, total: 0, overwritten: 0, counts: {inactive: 0, notReady: 0, backpressure: 0, rejected: 0, accepted: 0}, samples: []}); }, !!frameTimings, aether::gpu::FrameTimingHistory<>::kCapacity);
+			if (!frameTimings) { return; }
+			using Outcome = aether::gpu::FrameSubmissionOutcome;
+			EM_ASM({
+				const result = aetherRuntime.frameTimings;
+				result.total = $0; result.overwritten = $1;
+				result.counts = ({inactive: $2, notReady: $3, backpressure: $4, rejected: $5, accepted: $6});
+			}, static_cast<double>(frameTimings->Total()), static_cast<double>(frameTimings->Overwritten()),
+			static_cast<double>(frameTimings->Count(Outcome::Inactive)), static_cast<double>(frameTimings->Count(Outcome::NotReady)),
+			static_cast<double>(frameTimings->Count(Outcome::Backpressure)), static_cast<double>(frameTimings->Count(Outcome::Rejected)), static_cast<double>(frameTimings->Count(Outcome::Accepted)));
+			constexpr std::array names{"inactive", "notReady", "backpressure", "rejected", "accepted"};
+			for (std::size_t index = 0; index < frameTimings->Size(); ++index)
+			{
+				const auto& sample = frameTimings->At(index);
+				EM_ASM({
+					aetherRuntime.frameTimings.samples.push({rafTimeMs: $0, entryTimeMs: $1, totalMs: $2, simulationMs: $3, extractMs: $4, drawMs: $5, acceptedTimeMs: $6,
+					frameIndex: $7, tickCount: $8, inFlightAtGate: $9, generation: $10, renderReadyAtGate: !!$11, canDrawAtGate: !!$12, outcome: UTF8ToString($13)});
+				}, sample.rafTimeMs, sample.entryTimeMs, sample.totalMs, sample.simulationMs, sample.extractMs, sample.drawMs, sample.acceptedTimeMs,
+				static_cast<double>(sample.frameIndex), sample.tickCount, sample.inFlightAtGate, sample.generation, sample.renderReadyAtGate, sample.canDrawAtGate, names[static_cast<std::size_t>(sample.outcome)]);
+			}
 		}
 
 		void Stop()
@@ -153,6 +202,11 @@ namespace
 
 		bool Start()
 		{
+			if (EM_ASM_INT({ return new URLSearchParams(location.search).get('frameTimings') === '1'; }))
+			{
+				frameTimings = std::make_unique<aether::gpu::FrameTimingHistory<>>();
+			}
+			EM_ASM({ aetherRuntime.readFrameTimings = () => { Module._aether_web_read_frame_timings(); return aetherRuntime.frameTimings; }; });
 #if defined(AE_WEB_MANAGED)
 			aether::app::web::BindManagedBrowserWorld(&world, &access);
 #endif
@@ -345,6 +399,7 @@ namespace
 
 		bool Frame(double now)
 		{
+			FrameTimingScope timing(frameTimings.get(), now);
 			if (stopped)
 			{
 				return false;
@@ -462,7 +517,7 @@ namespace
 					}
 					gameReady = true;
 				}
-				const auto frame = game->Frame(now, capture);
+				const auto frame = game->Frame(now, capture, frameTimings ? &timing.sample : nullptr);
 				if (!frame)
 				{
 					Failure(frame.error().message.c_str());
@@ -561,6 +616,11 @@ namespace
 
 extern "C"
 {
+	EMSCRIPTEN_KEEPALIVE void aether_web_read_frame_timings()
+	{
+		BrowserApplication::Get().ReadFrameTimings();
+	}
+
 	EMSCRIPTEN_KEEPALIVE void aether_web_capture()
 	{
 		BrowserApplication::Get().capture = true;

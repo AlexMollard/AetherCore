@@ -1289,6 +1289,11 @@ namespace aether::webgpu
 		return m_impl->lifecycle.CanSubmit(3) && m_impl->width && m_impl->height;
 	}
 
+	std::uint32_t WebGpuDevice::PendingFrameCount() const
+	{
+		return m_impl->pendingFrames;
+	}
+
 	bool WebGpuDevice::Draw(const RenderFramePacket& packet, bool capture)
 	{
 		auto& self = *m_impl;

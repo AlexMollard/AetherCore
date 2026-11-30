@@ -16,6 +16,7 @@
 #include "physics/PhysicsSystem.hpp"
 #include "scripting/GameplayCustomPass.hpp"
 #include "gpu/WebMaterialShader.hpp"
+#include "gpu/FrameTimingHistory.hpp"
 #include "physics2d/Physics2DSystem.hpp"
 #include "io/FileSystem.hpp"
 #include "ui/UiComponents.hpp"
@@ -1171,7 +1172,7 @@ namespace aether::app::web
 		EM_ASM({ aetherInput.pasteText = null; });
 	}
 
-	Expected<void> WebGameplay::Frame(double now, bool& capture)
+	Expected<void> WebGameplay::Frame(double now, bool& capture, gpu::FrameTimingSample* timing)
 	{
 		if (EM_ASM_INT({ return aetherPlatform.failed; }))
 		{
@@ -1205,6 +1206,8 @@ namespace aether::app::web
 		const bool testStep = !m_manual_pending_frame && EM_ASM_INT({ return aetherTestInternal.beginFrame(); });
 		const auto ticksBeforeFrame = m_ticks;
 #endif
+		const double simulationStart = timing ? emscripten_performance_now() : 0;
+		const auto ticksBeforeTiming = m_ticks;
 		const bool paused = EM_ASM_INT({
 			return document.hidden || !document.hasFocus() || !aetherPlatform.storageReady || !aetherPlatform.started || (aetherPlatform.audioSources.size > 0 && !aetherPlatform.audioReady) || aetherPlatform.busy || aetherPlatform.pending.size > 0;
 		});
@@ -1306,6 +1309,11 @@ namespace aether::app::web
 				}
 			}
 		}
+		if (timing)
+		{
+			timing->simulationMs = emscripten_performance_now() - simulationStart;
+			timing->tickCount = m_ticks - ticksBeforeTiming;
+		}
 		// The AudioWorklet only consumes transferred buffers. Mixing remains on
 		// this thread, so native miniaudio never needs shared memory or locks.
 		std::array<float, 2048> pcm{};
@@ -1339,12 +1347,35 @@ namespace aether::app::web
 #endif
 		const bool readbackRequested = capture;
 		bool accepted = false;
-		// Startup extraction finishes uploads; a resident scene waits for a free frame slot.
-		if (!m_scene->RenderReady() || m_graphics.CanDraw())
+		const bool renderReady = m_scene->RenderReady();
+		const bool canDraw = renderReady && m_graphics.CanDraw();
+		if (timing)
 		{
+			timing->frameIndex = packet.frameIndex;
+			timing->generation = m_generation;
+			timing->renderReadyAtGate = renderReady;
+			timing->canDrawAtGate = canDraw;
+			timing->inFlightAtGate = m_graphics.PendingFrameCount();
+			timing->outcome = !renderReady ? gpu::FrameSubmissionOutcome::NotReady : (!canDraw && timing->inFlightAtGate >= 3 ? gpu::FrameSubmissionOutcome::Backpressure : gpu::FrameSubmissionOutcome::Rejected);
+		}
+		// Startup extraction finishes uploads; a resident scene waits for a free frame slot.
+		if (!renderReady || canDraw)
+		{
+			const double extractStart = timing ? emscripten_performance_now() : 0;
 			AE_TRY_VOID(m_scene->Extract(packet, width, height, m_ticks / 60.0f));
+			if (timing) { timing->extractMs = emscripten_performance_now() - extractStart; }
 			packet.renderCustom = m_custom_passes.frame;
+			const double drawStart = timing ? emscripten_performance_now() : 0;
 			accepted = m_scene->RenderReady() && m_graphics.Draw(packet, capture);
+			if (timing)
+			{
+				timing->drawMs = emscripten_performance_now() - drawStart;
+				if (accepted)
+				{
+					timing->acceptedTimeMs = emscripten_performance_now();
+					timing->outcome = gpu::FrameSubmissionOutcome::Accepted;
+				}
+			}
 		}
 		else
 		{

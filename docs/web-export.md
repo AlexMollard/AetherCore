@@ -256,3 +256,27 @@ in colour, depth and shadow passes. The browser's 64 MiB resident mesh budget an
 1,024 mesh-slot limit include ordinary models as well as grass. Tune density and
 view distances for the rest of the scene; scene changes release old model,
 primitive and grass GPU residency rather than retaining historical worlds.
+
+## Frame timing diagnostics
+
+Open an export with `?frameTimings=1`, then read
+`aetherRuntime.readFrameTimings()` from the browser console. This opt-in records
+at most 8,192 numeric samples; reading preserves the history. `total`,
+`overwritten` and cumulative outcome `counts` distinguish ring eviction from
+missing submissions. Ordinary exports allocate no history and read no timing
+clocks; their accessor returns `enabled: false` and an empty history.
+
+For scene gameplay, each sample contains the rAF timestamp, actual callback
+entry/total time, fixed-tick count, simulation/extraction/draw CPU durations,
+in-flight count at the submission gate, outcome and accepted frame index/time.
+`backpressure` means a resident scene encountered three pending submissions;
+`notReady` and `rejected` remain separate. Simulation timing excludes streaming
+and audio, which remain inside total callback time. The older reference sprite
+path records total callback time only, with outcome `inactive`.
+
+Draw duration measures CPU encoding/submission. Accepted timestamps and the
+existing `frames`/`lastRenderedFrameIndex` counters describe submissions, not GPU
+completion or displayed frames. Read the history outside a pacing interval:
+converting the bounded native records to JavaScript objects is synchronous.
+The diagnostics do not alter scheduling, the three-frame limit or resource
+retirement after completion.
