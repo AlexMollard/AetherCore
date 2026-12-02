@@ -1,7 +1,10 @@
 #include "ui/UiDrawBuilder.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+
+#include <glm/gtc/packing.hpp>
 
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
@@ -10,22 +13,100 @@
 #include "material/TextureRegistry.hpp"
 #include "ui/FontRegistry.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextEdit.hpp"
 
 namespace aether::ui
 {
-	static void EmitImage(const UIRect& rect, const UIImage& img, const TextureRegistry* textures, int layer, std::vector<UiDrawCommand>& out)
+	static bool IsPlainStyle(const UIImageStyle& s)
 	{
+		return s.shape == UIImageStyle::Shape::Rect && glm::all(glm::lessThan(s.cornerRadii, glm::vec4(0.f))) && s.fill == UIImageStyle::Fill::Solid
+		        && s.strokeWidth <= 0.f && s.shadowColor.a <= 0.f && s.innerShadowColor.a <= 0.f;
+	}
+
+	// The image's style as the SDF shape it draws: lengths to output px, degrees to the shader's
+	// radians (0 = +x), gradient stops tinted by the image colour.
+	static UiSdfShape StyledShape(const UIRect& rect, const UIImage& img, const UIImageStyle& s)
+	{
+		const float scale = rect.resolvedScale;
+		UiSdfShape shape;
+		shape.rect = rect.resolvedRect;
+		shape.shape = static_cast<UiSdfShapeKind>(s.shape);
+		for (int i = 0; i < 4; ++i)
+		{
+			shape.cornerRadii[i] = (s.cornerRadii[i] < 0.f ? img.cornerRadius : s.cornerRadii[i]) * scale;
+		}
+		shape.sides = s.sides;
+		shape.rotation = glm::radians(s.shapeRotation);
+		shape.thickness = s.ringThickness * scale;
+		shape.startAngle = glm::radians(s.arcStart - 90.f); // authored from 12 o'clock
+		shape.sweepAngle = glm::radians(s.arcSweep);
+		shape.fill = static_cast<UiSdfFillKind>(s.fill);
+		if (s.fill == UIImageStyle::Fill::Solid)
+		{
+			shape.stops[0] = img.color;
+		}
+		else
+		{
+			const bool three = s.gradientStops >= 3;
+			shape.stops[0] = s.gradientStart * img.color;
+			shape.stops[1] = (three ? s.gradientMiddle : s.gradientEnd) * img.color;
+			shape.stops[2] = s.gradientEnd * img.color;
+			shape.stopCount = three ? 3 : 2;
+			shape.middleStop = s.gradientMiddleStop;
+			shape.gradientAngle = glm::radians(s.gradientAngle - 90.f); // CSS: 0 = towards the top
+		}
+		shape.strokeWidth = s.strokeWidth * scale;
+		shape.strokeColor = s.strokeColor;
+		shape.shadowColor = s.shadowColor;
+		shape.shadowOffset = s.shadowOffset * scale;
+		shape.shadowBlur = s.shadowBlur * scale;
+		shape.shadowSpread = s.shadowSpread * scale;
+		shape.innerShadowColor = s.innerShadowColor;
+		shape.innerShadowOffset = s.innerShadowOffset * scale;
+		shape.innerShadowBlur = s.innerShadowBlur * scale;
+		return shape;
+	}
+
+	static void EmitImage(const UIRect& rect, const UIImage& img, const UIImageStyle* style, const TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out)
+	{
+		const bool styled = style != nullptr && !IsPlainStyle(*style);
+		if (styled && !img.texture.IsValid())
+		{
+			EmitShapeSdf(StyledShape(rect, img, *style), layer, out);
+			return;
+		}
+
+		UiSdfShape shape;
+		if (styled)
+		{
+			// A textured image: its shadow under the texture, its stroke and inner shadow over it.
+			shape = StyledShape(rect, img, *style);
+			UiSdfShape under = shape;
+			under.stops[0] = under.stops[1] = under.stops[2] = glm::vec4(0.f);
+			under.strokeWidth = 0.f;
+			under.innerShadowColor = glm::vec4(0.f);
+			EmitShapeSdf(under, layer, out);
+		}
+
 		UiDrawCommand cmd;
 		cmd.data0 = rect.resolvedRect;
 		cmd.color = img.color;
-		cmd.layer = layer;
+		cmd.layer = layer++;
 		if (img.texture.IsValid())
 		{
 			cmd.type = kShapeTexturedRect;
 			cmd.data1 = {0.f, 0.f, 1.f, 1.f};
 			cmd.textureSlot = textures != nullptr ? textures->ResolveSlot(img.texture) : 0xFFFFFFFFu;
 			cmd.flags = img.pixelArt ? 1u : 0u;
+			// Images round their corners too (radius 0 leaves them square, as before). A textured
+			// image takes one radius: a circle shape is a full one, other shapes keep cornerRadius.
+			float radius = img.cornerRadius * rect.resolvedScale;
+			if (styled && style->shape == UIImageStyle::Shape::Circle)
+			{
+				radius = 0.5f * std::min(rect.resolvedRect.z, rect.resolvedRect.w);
+			}
+			cmd.data2.x = std::bit_cast<std::uint32_t>(radius);
 		}
 		else
 		{
@@ -33,9 +114,27 @@ namespace aether::ui
 			cmd.data1.x = img.cornerRadius * rect.resolvedScale;
 		}
 		out.push_back(cmd);
+
+		if (styled)
+		{
+			UiSdfShape over = shape;
+			over.stops[0] = over.stops[1] = over.stops[2] = glm::vec4(0.f);
+			over.shadowColor = glm::vec4(0.f);
+			EmitShapeSdf(over, layer, out);
+		}
 	}
 
-	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out, float lineHeight = 0.f)
+	// Optional extras for a run of glyphs; the default draws plain text.
+	struct TextRunStyle
+	{
+		glm::vec4 shadowColor{0.f};
+		glm::vec2 shadowOffset{0.f}; // px
+		float outlineWidth = 0.f;    // px
+		glm::vec4 outlineColor{0.f};
+		const std::vector<UITextRunColor>* runs = nullptr;
+	};
+
+	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out, float lineHeight = 0.f, const TextRunStyle& style = {})
 	{
 		const FontAsset* font = fonts.Load(fontName);
 		if (font == nullptr || font->curveBindlessSlot == 0xFFFFFFFFu)
@@ -43,23 +142,60 @@ namespace aether::ui
 			return;
 		}
 
+		// Shaped once: the shadow is the same glyphs again, offset and recoloured, drawn first.
 		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight);
-		for (const ShapedGlyph& glyph: glyphs)
+		const auto emit = [&](const ShapedGlyph& glyph, glm::vec2 offset, const glm::vec4& glyphColor, bool outline)
 		{
 			UiDrawCommand cmd;
-			cmd.data0 = glyph.rect;
+			cmd.data0 = glyph.rect + glm::vec4(offset, 0.f, 0.f);
 			cmd.data1 = glyph.bands;
-			cmd.color = color;
+			cmd.color = glyphColor;
 			cmd.type = kShapeGlyph;
 			cmd.layer = layer++;
 			cmd.textureSlot = font->curveBindlessSlot;
+			if (outline)
+			{
+				cmd.flags |= kGlyphFlagOutline;
+				cmd.data2.x = glm::packUnorm4x8(style.outlineColor);
+				cmd.data2.y = glm::packHalf2x16({style.outlineWidth, 0.f});
+			}
 			out.push_back(cmd);
+		};
+		if (style.shadowColor.a > 0.f)
+		{
+			for (const ShapedGlyph& glyph: glyphs)
+			{
+				emit(glyph, style.shadowOffset, style.shadowColor, false);
+			}
+		}
+		const bool outline = style.outlineWidth > 0.f && style.outlineColor.a > 0.f;
+		for (const ShapedGlyph& glyph: glyphs)
+		{
+			glm::vec4 glyphColor = color;
+			if (style.runs != nullptr)
+			{
+				for (const UITextRunColor& run: *style.runs)
+				{
+					if (glyph.byteOffset >= run.begin && glyph.byteOffset < run.end)
+					{
+						glyphColor = run.color; // later runs win
+					}
+				}
+			}
+			emit(glyph, glm::vec2(0.f), glyphColor, outline);
 		}
 	}
 
 	static void EmitText(const UIRect& rect, const UIText& text, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out)
 	{
-		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize * rect.resolvedScale, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out, text.lineHeight * rect.resolvedScale);
+		const float scale = rect.resolvedScale;
+		TextRunStyle style;
+		style.shadowColor = text.shadowColor;
+		style.shadowOffset = text.shadowOffset * scale;
+		style.outlineWidth = text.outlineWidth * scale;
+		style.outlineColor = text.outlineColor;
+		style.runs = &text.runColors;
+		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize * scale, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out, text.lineHeight * scale, style);
 	}
 
 	static bool WidgetFocused(World& world, Entity e)
@@ -268,24 +404,58 @@ namespace aether::ui
 		}
 	}
 
-	// The active clip as Walk descends. Rect is (x, y, w, h) px; `active` false = unclipped.
-	struct ClipState
+	// data3.w = half2 (rotation rad, clip corner radius px) on every command.
+	static void SetRotationWord(UiDrawCommand& cmd, float radians)
 	{
-		glm::vec4 rect{0.f};
-		bool active = false;
-	};
+		cmd.data3.w = (cmd.data3.w & 0xFFFF0000u) | (glm::packHalf2x16({radians, 0.f}) & 0xFFFFu);
+	}
 
-	static glm::vec4 IntersectRects(const glm::vec4& a, const glm::vec4& b)
+	static void SetClipRadiusWord(UiDrawCommand& cmd, float radius)
 	{
-		const float x0 = std::max(a.x, b.x);
-		const float y0 = std::max(a.y, b.y);
-		const float x1 = std::min(a.x + a.z, b.x + b.z);
-		const float y1 = std::min(a.y + a.w, b.y + b.w);
-		return {x0, y0, std::max(x1 - x0, 0.f), std::max(y1 - y0, 0.f)};
+		cmd.data3.w = (cmd.data3.w & 0xFFFFu) | (glm::packHalf2x16({0.f, radius}) & 0xFFFF0000u);
+	}
+
+	// Turns an element's commands by `radians` about `pivot` (its resolvedRect centre). Each quad's
+	// centre moves on the CPU and the vertex stage turns the quad about that centre, which together
+	// are the element's rigid transform; line endpoints are simply transformed here.
+	static void RotateCommands(std::vector<UiDrawCommand>& out, std::size_t begin, std::size_t end, glm::vec2 pivot, float radians)
+	{
+		const float c = std::cos(radians);
+		const float s = std::sin(radians);
+		const auto turn = [&](glm::vec2 p)
+		{
+			const glm::vec2 d = p - pivot;
+			return pivot + glm::vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+		};
+		for (std::size_t i = begin; i < end; ++i)
+		{
+			UiDrawCommand& cmd = out[i];
+			if (cmd.type == kShapeLine)
+			{
+				const glm::vec2 a = turn({cmd.data0.x, cmd.data0.y});
+				const glm::vec2 b = turn({cmd.data0.z, cmd.data0.w});
+				cmd.data0 = {a.x, a.y, b.x, b.y};
+				continue;
+			}
+			if (cmd.type == kShapeCircle)
+			{
+				const glm::vec2 centre = turn({cmd.data0.x, cmd.data0.y});
+				cmd.data0.x = centre.x;
+				cmd.data0.y = centre.y;
+			}
+			else
+			{
+				const glm::vec2 half{cmd.data0.z * 0.5f, cmd.data0.w * 0.5f};
+				const glm::vec2 centre = turn(glm::vec2(cmd.data0.x, cmd.data0.y) + half);
+				cmd.data0.x = centre.x - half.x;
+				cmd.data0.y = centre.y - half.y;
+			}
+			SetRotationWord(cmd, radians);
+		}
 	}
 
 	// shared across the whole canvas, so it must be threaded through by reference.
-	static void Walk(World& world, Entity entity, FontRegistry* fonts, TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, ClipState clip)
+	static void Walk(World& world, Entity entity, FontRegistry* fonts, TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, UiClipState clip)
 	{
 		// walk simply stops recursing, so its children never emit either.
 		if (world.Has<DisabledComponent>(entity))
@@ -293,16 +463,13 @@ namespace aether::ui
 			return;
 		}
 
-		// A mask narrows the clip for this element's own draws AND everything below it.
+		// A mask narrows the clip for this element's own draws AND everything below it. NarrowClip
+		// is the same rule UiLayoutSystem stores for pointer hits.
 		if (const auto* mask = world.TryGet<UIMask>(entity); mask != nullptr && mask->enabled)
 		{
 			if (const auto* maskRect = world.TryGet<UIRect>(entity))
 			{
-				const glm::vec4 r = maskRect->resolvedRect;
-				const float p = mask->padding * maskRect->resolvedScale;
-				const glm::vec4 padded{r.x + p, r.y + p, std::max(r.z - 2.f * p, 0.f), std::max(r.w - 2.f * p, 0.f)};
-				clip.rect = clip.active ? IntersectRects(clip.rect, padded) : padded;
-				clip.active = true;
+				clip = NarrowClip(clip, *mask, *maskRect);
 			}
 		}
 
@@ -323,7 +490,7 @@ namespace aether::ui
 					img->texture = img->texturePath.empty() ? TextureHandle{} : textures->Acquire(img->texturePath);
 					img->textureDirty = false;
 				}
-				EmitImage(*rect, *img, textures, layer++, out);
+				EmitImage(*rect, *img, world.TryGet<UIImageStyle>(entity), textures, layer, out);
 			}
 			if (fonts != nullptr)
 			{
@@ -355,6 +522,11 @@ namespace aether::ui
 					EmitTextBox(world, entity, *rect, *textBox, *fonts, layer, out);
 				}
 			}
+			if (rect->resolvedRotation != 0.f)
+			{
+				const glm::vec4 r = rect->resolvedRect;
+				RotateCommands(out, emitBegin, out.size(), {r.x + r.z * 0.5f, r.y + r.w * 0.5f}, rect->resolvedRotation);
+			}
 		}
 
 		// If this element carries a custom material, tag the commands it just emitted (its glyphs /
@@ -381,15 +553,19 @@ namespace aether::ui
 			{
 				if ((out[i].flags & kFlagClip) != 0u)
 				{
-					out[i].clipRect = IntersectRects(out[i].clipRect, clip.rect);
+					// The self-clip is the innermost one, and it is square (see NarrowClip).
+					out[i].clipRect = IntersectUiRects(out[i].clipRect, clip.rect);
 				}
 				else
 				{
 					out[i].clipRect = clip.rect;
 					out[i].flags |= kFlagClip;
+					SetClipRadiusWord(out[i], clip.radius);
 				}
 			}
-			if ((out[i].flags & kFlagNoMaterial) != 0u)
+			// A shadow/glow pass covers its inflated quad; a material's fragment would fill all of it.
+			const bool shadowPass = out[i].type == kShapeSdf && (out[i].flags & kSdfFlagShadow) != 0u;
+			if ((out[i].flags & kFlagNoMaterial) != 0u || shadowPass)
 			{
 				out[i].flags &= ~kFlagNoMaterial; // consumed; never uploaded
 				continue;                         // this sub-shape stays on the default pipeline
@@ -410,6 +586,106 @@ namespace aether::ui
 				}
 			}
 		}
+	}
+
+	static std::uint32_t PackRgba8(const glm::vec4& color)
+	{
+		return glm::packUnorm4x8(color);
+	}
+
+	static std::uint32_t PackHalf2(float x, float y)
+	{
+		return glm::packHalf2x16({x, y});
+	}
+
+	void EmitShapeSdf(const UiSdfShape& shape, int& layer, std::vector<UiDrawCommand>& out)
+	{
+		UiDrawCommand base;
+		base.type = kShapeSdf;
+		base.data0 = shape.rect;
+		switch (shape.shape)
+		{
+		case UiSdfShapeKind::RoundedRect:
+			base.data1 = shape.cornerRadii;
+			break;
+		case UiSdfShapeKind::Circle:
+			break;
+		case UiSdfShapeKind::Polygon:
+			base.data1 = {shape.sides, shape.rotation, 0.f, 0.f};
+			break;
+		case UiSdfShapeKind::Ring:
+			base.data1 = {shape.thickness, shape.startAngle, shape.sweepAngle, 0.f};
+			break;
+		}
+		base.flags = (static_cast<std::uint32_t>(shape.shape) << kSdfShapeShift) | (static_cast<std::uint32_t>(shape.fill) << kSdfFillShift);
+		if (shape.fill != UiSdfFillKind::Solid && shape.stopCount >= 3)
+		{
+			base.flags |= kSdfFlagThreeStops;
+		}
+
+		if (shape.shadowColor.a > 0.f)
+		{
+			UiDrawCommand shadow = base;
+			shadow.flags |= kSdfFlagShadow;
+			shadow.color = shape.shadowColor;
+			shadow.data3.x = PackHalf2(shape.shadowOffset.x, shape.shadowOffset.y);
+			shadow.data3.y = PackHalf2(std::max(shape.shadowBlur, 0.f), std::max(shape.shadowSpread, 0.f));
+			shadow.layer = layer++;
+			out.push_back(shadow);
+		}
+
+		// Nothing would survive the fragment stage (a shadow under a texture): skip the fill pass.
+		const int stops = shape.fill == UiSdfFillKind::Solid ? 1 : (shape.stopCount >= 3 ? 3 : 2);
+		bool visible = (shape.strokeWidth > 0.f && shape.strokeColor.a > 0.f) || shape.innerShadowColor.a > 0.f;
+		for (int i = 0; i < stops; ++i)
+		{
+			visible = visible || shape.stops[i].a > 0.f;
+		}
+		if (!visible)
+		{
+			return;
+		}
+
+		UiDrawCommand fill = base;
+		fill.color = shape.stops[0];
+		fill.data2 = {PackRgba8(shape.stops[1]), PackRgba8(shape.stops[2]), PackRgba8(shape.strokeColor), PackRgba8(shape.innerShadowColor)};
+		fill.data3 = {PackHalf2(shape.gradientAngle, shape.middleStop),
+		        PackHalf2(std::max(shape.strokeWidth, 0.f), std::max(shape.innerShadowBlur, 0.f)),
+		        PackHalf2(shape.innerShadowOffset.x, shape.innerShadowOffset.y), 0u};
+		fill.layer = layer++;
+		out.push_back(fill);
+	}
+
+	glm::vec4 ShapeSdfDrawQuad(const UiDrawCommand& cmd)
+	{
+		// Mirrors the kShapeSdf branch of UiShapeVertex in shaders/include/UiShading.slangh.
+		glm::vec2 min{cmd.data0.x, cmd.data0.y};
+		glm::vec2 size{cmd.data0.z, cmd.data0.w};
+		if ((cmd.flags & kSdfFlagShadow) != 0u)
+		{
+			const glm::vec2 blurSpread = glm::unpackHalf2x16(cmd.data3.y);
+			const float grow = std::max(blurSpread.x, 0.f) + std::max(blurSpread.y, 0.f) + 1.f;
+			min += glm::unpackHalf2x16(cmd.data3.x) - grow;
+			size += 2.f * grow;
+		}
+		const float rotation = glm::unpackHalf2x16(cmd.data3.w).x;
+		if (rotation == 0.f)
+		{
+			return {min.x, min.y, size.x, size.y};
+		}
+		// Turned about the command rect's centre: the bounds of the four turned corners.
+		const glm::vec2 pivot{cmd.data0.x + cmd.data0.z * 0.5f, cmd.data0.y + cmd.data0.w * 0.5f};
+		const float c = std::cos(rotation);
+		const float s = std::sin(rotation);
+		glm::vec2 lo{1e30f}, hi{-1e30f};
+		for (const glm::vec2 corner: {min, min + glm::vec2(size.x, 0.f), min + glm::vec2(0.f, size.y), min + size})
+		{
+			const glm::vec2 d = corner - pivot;
+			const glm::vec2 p = pivot + glm::vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+			lo = glm::min(lo, p);
+			hi = glm::max(hi, p);
+		}
+		return {lo.x, lo.y, hi.x - lo.x, hi.y - lo.y};
 	}
 
 	void BuildDrawCommands(World& world, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, FontRegistry* fonts, TextureRegistry* textures)
@@ -447,7 +723,7 @@ namespace aether::ui
 			{
 				continue;
 			}
-			Walk(world, canvas, fonts, textures, layer, out, materials, ClipState{});
+			Walk(world, canvas, fonts, textures, layer, out, materials, UiClipState{});
 		}
 	}
 } // namespace aether::ui

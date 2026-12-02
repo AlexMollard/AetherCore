@@ -5,8 +5,8 @@
 
 struct DrawCommandData
 {
-    float4 data0;        // Rect: x,y,w,h | Circle: cx,cy,r,0 | Line: x0,y0,x1,y1
-    float4 data1;        // Rect/Line: cornerRadius/thickness | TexturedRect: u0,v0,u1,v1
+    float4 data0;        // Rect/ShapeSdf: x,y,w,h | Circle: cx,cy,r,0 | Line: x0,y0,x1,y1
+    float4 data1;        // Rect/Line: cornerRadius/thickness | TexturedRect: u0,v0,u1,v1 | ShapeSdf: shape params
     float4 color;        // RGBA tint
     float4 clipRect;     // x,y,w,h px; honoured only when (flags & 4) is set
     uint   type;
@@ -15,8 +15,11 @@ struct DrawCommandData
     // bit 0 = pixel-art (nearest) sampling; bit 1 = exclude from the owning element's material
     // (build-time only, stripped before upload, so it is never seen here); bit 2 = honour clipRect;
     // bits 8..15 = shaderId, a per-frame index into the material table (0 = default ui_shapes
-    // fragment). Mirrors UiDrawCommand::flags in src/engine/ui/UiDrawCommand.hpp.
+    // fragment); bits 16..22 = ShapeSdf kind/fill/stops/shadow role.
+    // Mirrors UiDrawCommand::flags in src/engine/ui/UiDrawCommand.hpp.
     uint   flags;
+    uint4  data2;        // TexturedRect: x = corner radius (float bits) | ShapeSdf: packed colours, see UiShading.slangh
+    uint4  data3;        // ShapeSdf: packed half pairs, see UiShading.slangh
 };
 
 struct DrawIndirectCommand

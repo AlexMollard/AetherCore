@@ -255,6 +255,33 @@ internal static unsafe partial class Native
     internal static partial void aether_ui_set_image_pixel_art(uint id, int enabled);
 
     [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_image_gradient(uint id, int kind, Vector4 start, Vector4 middle, Vector4 end, int stops, float middleStop, float angleDegrees);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_image_stroke(uint id, float width, Vector4 color);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_image_shadow(uint id, Vector4 color, Vector2 offset, float blur, float spread, int inset);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_image_shape(uint id, int shape, Vector4 parameters);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_rotation(uint id, float degrees);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_clip_radius(uint id, float radius);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_text_shadow(uint id, Vector4 color, Vector2 offset);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_text_outline(uint id, float width, Vector4 color);
+
+    [LibraryImport(Lib)]
+    internal static unsafe partial void aether_ui_set_text_run_colors(uint id, TextColorRun* runs, int count);
+
+    [LibraryImport(Lib)]
     internal static partial int aether_ui_contains_point(uint id, Vector2 pt);
 
     [LibraryImport(Lib)]

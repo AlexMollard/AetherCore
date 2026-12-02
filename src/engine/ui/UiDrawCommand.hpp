@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <glm/glm.hpp>
@@ -13,6 +14,36 @@ namespace aether::ui
 		kShapeLine = 2,
 		kShapeTexturedRect = 3,
 		kShapeGlyph = 4,
+		kShapeSdf = 5,
+	};
+
+	// ShapeSdf encoding (see EncodeShapeSdf in UiDrawBuilder.hpp, decoded by shaders/include/UiShading.slangh).
+	// data0 = the element rect (x, y, w, h) px, never inflated; it is the hit and layout rect.
+	// The shape kind, fill kind, stop count and shadow role live in flags bits 16..22.
+	inline constexpr std::uint32_t kSdfShapeShift = 16u; // 3 bits: UiSdfShapeKind
+	inline constexpr std::uint32_t kSdfFillShift = 19u;  // 2 bits: UiSdfFillKind
+	inline constexpr std::uint32_t kSdfFlagThreeStops = 1u << 21;
+	// The command is the outer shadow/glow pass of a shape; the vertex stage inflates its quad.
+	inline constexpr std::uint32_t kSdfFlagShadow = 1u << 22;
+	// Glyph drawn with an outline: data2.x = RGBA8 outline colour, data2.y = half2 (width px, 0).
+	inline constexpr std::uint32_t kGlyphFlagOutline = 1u << 23;
+	// Every type: data3.w = half2 (rotation rad, clip corner radius px). The vertex stage turns the
+	// quad about its own centre (a circle's data0.xy), so the CPU moves that centre to where the
+	// element's transform puts it first; lines are transformed on the CPU and ignore the angle.
+
+	enum class UiSdfShapeKind : std::uint32_t
+	{
+		RoundedRect = 0, // data1 = per-corner radii px (top-left, top-right, bottom-right, bottom-left)
+		Circle = 1,      // inscribed in the rect: radius = min(w, h) / 2
+		Polygon = 2,     // regular n-gon in that circle; data1 = (sides, rotation rad, 0, 0)
+		Ring = 3,        // ring or arc in that circle; data1 = (thickness px, start rad, sweep rad, 0)
+	};
+
+	enum class UiSdfFillKind : std::uint32_t
+	{
+		Solid = 0,
+		Linear = 1,
+		Radial = 2,
 	};
 
 	// UiDrawCommand::flags layout: bit 0 = pixel-art (nearest) sampling; bit 1 = exclude this command
@@ -64,7 +95,14 @@ namespace aether::ui
 		std::int32_t layer = 0;
 		std::uint32_t textureSlot = 0;
 		std::uint32_t flags = 0;
+		// Packed per-type extras, uint lanes because they carry RGBA8 colours and half pairs, which a
+		// float lane could turn into NaN or flush as a denormal. TexturedRect: data2.x = corner radius
+		// (float bits). ShapeSdf: see EmitShapeSdf. data3.w is shared by every type (see above).
+		glm::uvec4 data2{0u};
+		glm::uvec4 data3{0u};
 	};
 
-	static_assert(sizeof(UiDrawCommand) == 80, "must match DrawCommandData std430 layout");
+	static_assert(sizeof(UiDrawCommand) == 112, "must match DrawCommandData std430 layout");
+	static_assert(offsetof(UiDrawCommand, type) == 64 && offsetof(UiDrawCommand, data2) == 80 && offsetof(UiDrawCommand, data3) == 96,
+	        "must match DrawCommandData std430 layout");
 } // namespace aether::ui

@@ -2765,3 +2765,67 @@ TEST_CASE("A real Whisper scene's script Entity refs survive a resave-then-inser
     REQUIRE(afterInsert->entities.size() == beforeInsert->entities.size() + 1);
     CHECK(snapshotEntityRefs(*afterInsert) == expected);
 }
+
+// The browser parity scene authors the ShapeSdf, rounded-clip and rotation fields the parity
+// oracles probe; a typo there would load silently as defaults, so pin what it resolves to.
+TEST_CASE("BrowserUiParity scene loads its image styles, round mask and rotation") {
+    const std::filesystem::path repo = std::filesystem::path(AETHER_TESTS_SOURCE_DIR).parent_path();
+    const auto text = io::file_util::ReadText(repo / "resources/web/reference/scenes/BrowserUiParity.scene.toml");
+    REQUIRE(text.has_value());
+    const auto scene = ParseToml(*text);
+    REQUIRE(scene.has_value());
+    World world = MakeWorld();
+    const auto created = ApplyScene(*scene, world, ApplySceneDeps{});
+    const auto entity = [&](std::string_view name) { return created[static_cast<std::size_t>(IndexOf(*scene, name))]; };
+
+    const auto* disc = world.TryGet<ui::UIImageStyle>(entity("SDF glow disc"));
+    REQUIRE(disc != nullptr);
+    CHECK(disc->shape == ui::UIImageStyle::Shape::Circle);
+    CHECK(disc->fill == ui::UIImageStyle::Fill::Radial);
+    CHECK(disc->shadowBlur == doctest::Approx(16.f));
+    const auto* arc = world.TryGet<ui::UIImageStyle>(entity("SDF arc"));
+    REQUIRE(arc != nullptr);
+    CHECK(arc->shape == ui::UIImageStyle::Shape::Ring);
+    CHECK(arc->arcSweep == doctest::Approx(270.f));
+    CHECK(world.Get<ui::UIMask>(entity("Round mask")).cornerRadius == doctest::Approx(48.f));
+    CHECK(world.Get<ui::UIRect>(entity("Rotated bar")).rotation == doctest::Approx(90.f));
+
+    // Round trip keeps the new fields.
+    const auto reparsed = ParseToml(WriteToml(*scene));
+    REQUIRE(reparsed.has_value());
+    World again = MakeWorld();
+    const auto recreated = ApplyScene(*reparsed, again, ApplySceneDeps{});
+    CHECK(again.Get<ui::UIRect>(recreated[static_cast<std::size_t>(IndexOf(*reparsed, "Rotated bar"))]).rotation == doctest::Approx(90.f));
+    CHECK(again.Get<ui::UIImageStyle>(recreated[static_cast<std::size_t>(IndexOf(*reparsed, "SDF arc"))]).ringThickness == doctest::Approx(12.f));
+}
+
+TEST_CASE("UI text run colours round-trip through scene TOML") {
+    FakeSlotSink sink(8);
+    FakeTextureSink tsink;
+    TextureRegistry treg(tsink);
+    MaterialRegistry mreg(sink, treg);
+    World world = MakeWorld();
+    const Entity e = world.Create();
+    world.Emplace<NameComponent>(e, NameComponent{.name = "Chat"});
+    world.Emplace<TransformComponent>(e, TransformComponent{});
+    auto& text = world.Emplace<ui::UIText>(e);
+    text.text = "[Guild] hello";
+    text.runColors = {{0, 7, {0.2f, 0.8f, 0.3f, 1.f}}, {8, 13, {1.f, 1.f, 1.f, 0.5f}}};
+    text.shadowColor = {0.f, 0.f, 0.f, 0.75f};
+    text.outlineWidth = 1.5f;
+
+    const auto reparsed = ParseToml(WriteToml(CaptureScene(world, mreg, treg)));
+    REQUIRE(reparsed.has_value());
+    World again = MakeWorld();
+    const auto recreated = ApplyScene(*reparsed, again, ApplySceneDeps{});
+    REQUIRE(recreated.size() == 1);
+    const auto& loaded = again.Get<ui::UIText>(recreated[0]);
+    REQUIRE(loaded.runColors.size() == 2);
+    CHECK(loaded.runColors[0].begin == 0u);
+    CHECK(loaded.runColors[0].end == 7u);
+    CHECK(loaded.runColors[0].color.g == doctest::Approx(0.8f));
+    CHECK(loaded.runColors[1].begin == 8u);
+    CHECK(loaded.runColors[1].color.a == doctest::Approx(0.5f));
+    CHECK(loaded.shadowColor.a == doctest::Approx(0.75f));
+    CHECK(loaded.outlineWidth == doctest::Approx(1.5f));
+}

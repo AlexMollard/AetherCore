@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
+#include <bit>
+#include <cstddef>
 #include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
 #include <vector>
 
 #include "scene/Components.hpp"
@@ -11,6 +14,7 @@
 #include "ui/UiDrawBuilder.hpp"
 #include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextBoxSystem.hpp"
+#include "material/TextureHandle.hpp"
 #include "platform/Input.hpp"
 
 using namespace aether;
@@ -427,7 +431,7 @@ TEST_CASE("Builder emits parent image before child image")
 
 TEST_CASE("Draw commands are unclipped by default")
 {
-	static_assert(sizeof(ui::UiDrawCommand) == 80, "must match DrawCommandData std430 layout");
+	static_assert(sizeof(ui::UiDrawCommand) == 112, "must match DrawCommandData std430 layout");
 
 	const ui::UiDrawCommand cmd;
 	CHECK((cmd.flags & ui::kFlagClip) == 0u);
@@ -769,4 +773,479 @@ TEST_CASE("Text box shows the placeholder when empty")
 	REQUIRE(cmds.size() == 3); // background + two glyphs: no selection rect for a placeholder
 	CHECK(cmds[1].color.r == doctest::Approx(0.5f)); // drawn in the placeholder colour
 	CHECK(cmds[1].data0.x == doctest::Approx(108));  // at the left edge, not shifted by scrollX
+}
+
+// --- ShapeSdf and the 112-byte command ------------------------------------------------------
+
+TEST_CASE("Draw command layout matches DrawCommandData in UIStructs.slangh")
+{
+	CHECK(sizeof(ui::UiDrawCommand) == 112);
+	CHECK(offsetof(ui::UiDrawCommand, data0) == 0);
+	CHECK(offsetof(ui::UiDrawCommand, data1) == 16);
+	CHECK(offsetof(ui::UiDrawCommand, color) == 32);
+	CHECK(offsetof(ui::UiDrawCommand, clipRect) == 48);
+	CHECK(offsetof(ui::UiDrawCommand, type) == 64);
+	CHECK(offsetof(ui::UiDrawCommand, layer) == 68);
+	CHECK(offsetof(ui::UiDrawCommand, textureSlot) == 72);
+	CHECK(offsetof(ui::UiDrawCommand, flags) == 76);
+	CHECK(offsetof(ui::UiDrawCommand, data2) == 80);
+	CHECK(offsetof(ui::UiDrawCommand, data3) == 96);
+	// ShapeSdf flag bits stay clear of pixel-art/no-material/clip (0..2) and the shaderId (8..15).
+	CHECK((ui::kSdfFlagShadow & (ui::kShaderIdMask << ui::kShaderIdShift)) == 0u);
+	CHECK(((7u << ui::kSdfShapeShift) & (ui::kShaderIdMask << ui::kShaderIdShift)) == 0u);
+}
+
+TEST_CASE("Existing shapes leave the new command words zero; textured images carry their radius")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	const auto image = [&](float radius, bool textured)
+	{
+		Entity e = w.Create();
+		auto& r = w.Emplace<ui::UIRect>(e);
+		r.resolvedRect = {10, 10, 100, 50};
+		r.resolvedScale = 2.f;
+		auto& img = w.Emplace<ui::UIImage>(e);
+		img.cornerRadius = radius;
+		if (textured)
+		{
+			img.texture = TextureHandle{.index = 3u, .generation = 1u};
+		}
+		w.Emplace<HierarchyComponent>(e);
+		REQUIRE(ecs::SetParent(w, e, canvas));
+	};
+	image(6.f, false);
+	image(6.f, true);
+	image(0.f, true);
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(cmds.size() == 3);
+	CHECK(cmds[0].type == ui::kShapeRect);
+	CHECK(cmds[0].data1.x == doctest::Approx(12.f));
+	CHECK(cmds[0].data2 == glm::uvec4(0u));
+	CHECK(cmds[0].data3 == glm::uvec4(0u));
+	CHECK(cmds[1].type == ui::kShapeTexturedRect);
+	CHECK(std::bit_cast<float>(cmds[1].data2.x) == doctest::Approx(12.f)); // scaled like the rect radius
+	CHECK(cmds[1].data3 == glm::uvec4(0u));
+	CHECK(cmds[2].data2 == glm::uvec4(0u)); // radius 0: the same command bytes as before
+}
+
+static glm::vec2 Half2(std::uint32_t v)
+{
+	return glm::unpackHalf2x16(v);
+}
+
+static std::uint32_t ShapeOf(const ui::UiDrawCommand& c)
+{
+	return (c.flags >> ui::kSdfShapeShift) & 7u;
+}
+
+static std::uint32_t FillOf(const ui::UiDrawCommand& c)
+{
+	return (c.flags >> ui::kSdfFillShift) & 3u;
+}
+
+TEST_CASE("ShapeSdf encodes each shape kind")
+{
+	std::vector<ui::UiDrawCommand> out;
+	int layer = 0;
+
+	ui::UiSdfShape rect;
+	rect.rect = {10, 20, 200, 80};
+	rect.cornerRadii = {1, 2, 3, 4};
+	ui::EmitShapeSdf(rect, layer, out);
+
+	ui::UiSdfShape circle;
+	circle.rect = {0, 0, 32, 32};
+	circle.shape = ui::UiSdfShapeKind::Circle;
+	ui::EmitShapeSdf(circle, layer, out);
+
+	ui::UiSdfShape octagon;
+	octagon.rect = {0, 0, 64, 64};
+	octagon.shape = ui::UiSdfShapeKind::Polygon;
+	octagon.sides = 8.f;
+	octagon.rotation = 0.25f;
+	ui::EmitShapeSdf(octagon, layer, out);
+
+	ui::UiSdfShape arc;
+	arc.rect = {0, 0, 64, 64};
+	arc.shape = ui::UiSdfShapeKind::Ring;
+	arc.thickness = 6.f;
+	arc.startAngle = -1.5f;
+	arc.sweepAngle = 2.f;
+	ui::EmitShapeSdf(arc, layer, out);
+
+	REQUIRE(out.size() == 4); // no shadow requested: one fill pass each
+	for (int i = 0; i < 4; ++i)
+	{
+		CHECK(out[i].type == ui::kShapeSdf);
+		CHECK(out[i].layer == i);
+		CHECK((out[i].flags & (ui::kSdfFlagShadow | ui::kFlagClip | ui::kFlagPixelArt)) == 0u);
+		CHECK(FillOf(out[i]) == 0u);
+	}
+	CHECK(out[0].data0 == glm::vec4(10, 20, 200, 80));
+	CHECK(ShapeOf(out[0]) == static_cast<std::uint32_t>(ui::UiSdfShapeKind::RoundedRect));
+	CHECK(out[0].data1 == glm::vec4(1, 2, 3, 4));
+	CHECK(ShapeOf(out[1]) == static_cast<std::uint32_t>(ui::UiSdfShapeKind::Circle));
+	CHECK(ShapeOf(out[2]) == static_cast<std::uint32_t>(ui::UiSdfShapeKind::Polygon));
+	CHECK(out[2].data1 == glm::vec4(8.f, 0.25f, 0.f, 0.f));
+	CHECK(ShapeOf(out[3]) == static_cast<std::uint32_t>(ui::UiSdfShapeKind::Ring));
+	CHECK(out[3].data1 == glm::vec4(6.f, -1.5f, 2.f, 0.f));
+}
+
+TEST_CASE("ShapeSdf encodes solid, linear and radial fills")
+{
+	std::vector<ui::UiDrawCommand> out;
+	int layer = 0;
+
+	ui::UiSdfShape solid;
+	solid.stops[0] = {0.25f, 0.5f, 0.75f, 1.f};
+	ui::EmitShapeSdf(solid, layer, out);
+
+	ui::UiSdfShape linear;
+	linear.fill = ui::UiSdfFillKind::Linear;
+	linear.stops[0] = {1, 0, 0, 1};
+	linear.stops[1] = {0, 0, 1, 0.5f};
+	linear.gradientAngle = 1.5f;
+	ui::EmitShapeSdf(linear, layer, out);
+
+	ui::UiSdfShape radial;
+	radial.fill = ui::UiSdfFillKind::Radial;
+	radial.stopCount = 3;
+	radial.stops[1] = {0, 1, 0, 1};
+	radial.stops[2] = {0, 0, 0, 0};
+	radial.middleStop = 0.25f;
+	ui::EmitShapeSdf(radial, layer, out);
+
+	REQUIRE(out.size() == 3);
+	CHECK(FillOf(out[0]) == 0u);
+	CHECK(out[0].color == glm::vec4(0.25f, 0.5f, 0.75f, 1.f)); // stop 0 keeps full float precision
+
+	CHECK(FillOf(out[1]) == static_cast<std::uint32_t>(ui::UiSdfFillKind::Linear));
+	CHECK((out[1].flags & ui::kSdfFlagThreeStops) == 0u);
+	CHECK(out[1].color == glm::vec4(1, 0, 0, 1));
+	CHECK(out[1].data2.x == 0x80FF0000u); // RGBA8, red in the low byte
+	CHECK(Half2(out[1].data3.x).x == doctest::Approx(1.5f).epsilon(0.001));
+
+	CHECK(FillOf(out[2]) == static_cast<std::uint32_t>(ui::UiSdfFillKind::Radial));
+	CHECK((out[2].flags & ui::kSdfFlagThreeStops) != 0u);
+	CHECK(out[2].data2.x == 0xFF00FF00u);
+	CHECK(out[2].data2.y == 0u);
+	CHECK(Half2(out[2].data3.x).y == doctest::Approx(0.25f));
+}
+
+TEST_CASE("ShapeSdf encodes stroke and inner shadow on the fill pass")
+{
+	ui::UiSdfShape s;
+	s.rect = {0, 0, 100, 40};
+	s.strokeWidth = 2.5f;
+	s.strokeColor = {1, 1, 1, 1};
+	s.innerShadowColor = {0, 0, 0, 0.5f};
+	s.innerShadowOffset = {0.f, 3.f};
+	s.innerShadowBlur = 4.f;
+
+	std::vector<ui::UiDrawCommand> out;
+	int layer = 7;
+	ui::EmitShapeSdf(s, layer, out);
+
+	REQUIRE(out.size() == 1);
+	CHECK(layer == 8);
+	CHECK(out[0].data2.z == 0xFFFFFFFFu);
+	CHECK(out[0].data2.w == 0x80000000u);
+	CHECK(Half2(out[0].data3.y) == glm::vec2(2.5f, 4.f));
+	CHECK(Half2(out[0].data3.z) == glm::vec2(0.f, 3.f));
+	CHECK(ui::ShapeSdfDrawQuad(out[0]) == s.rect); // inside stroke and inner shadow never grow the quad
+}
+
+TEST_CASE("ShapeSdf outer shadow is its own pass whose quad alone inflates")
+{
+	ui::UiSdfShape s;
+	s.rect = {100, 50, 80, 40};
+	s.cornerRadii = glm::vec4(8.f);
+	s.stops[0] = {0.2f, 0.2f, 0.2f, 1.f};
+	s.shadowColor = {1.f, 0.5f, 0.f, 0.75f};
+	s.shadowOffset = {4.f, -2.f};
+	s.shadowBlur = 10.f;
+	s.shadowSpread = 3.f;
+
+	std::vector<ui::UiDrawCommand> out;
+	int layer = 0;
+	ui::EmitShapeSdf(s, layer, out);
+
+	REQUIRE(out.size() == 2);
+	const ui::UiDrawCommand& shadow = out[0];
+	const ui::UiDrawCommand& fill = out[1];
+	CHECK(shadow.layer == 0); // painted under the fill
+	CHECK(fill.layer == 1);
+	CHECK((shadow.flags & ui::kSdfFlagShadow) != 0u);
+	CHECK((fill.flags & ui::kSdfFlagShadow) == 0u);
+	CHECK(ShapeOf(shadow) == ShapeOf(fill));
+	CHECK(shadow.data1 == fill.data1); // the same shape, so the shadow follows its corners
+	CHECK(shadow.color == s.shadowColor);
+	CHECK(Half2(shadow.data3.x) == glm::vec2(4.f, -2.f));
+	CHECK(Half2(shadow.data3.y) == glm::vec2(10.f, 3.f));
+
+	// The hit/layout rect (data0) and the clip are untouched on both passes...
+	CHECK(shadow.data0 == s.rect);
+	CHECK(fill.data0 == s.rect);
+	CHECK(shadow.clipRect == glm::vec4(0.f));
+	CHECK((shadow.flags & ui::kFlagClip) == 0u);
+
+	// ...while the shadow's drawn quad grows by blur + spread + 1 px and follows the offset.
+	const float grow = 10.f + 3.f + 1.f;
+	CHECK(ui::ShapeSdfDrawQuad(shadow) == glm::vec4(100 + 4 - grow, 50 - 2 - grow, 80 + 2 * grow, 40 + 2 * grow));
+	CHECK(ui::ShapeSdfDrawQuad(fill) == s.rect);
+	CHECK(ui::UiFlagsShaderId(shadow.flags) == 0u); // SDF bits never read as a material id
+}
+
+// --- Rotation, rounded clips, text effects, image styles ------------------------------------
+
+namespace
+{
+	// A ConstantPixel canvas over an 800x600 output, with helpers placing children by pixel rect.
+	struct UiScene
+	{
+		World world;
+		Entity canvas;
+
+		UiScene()
+		{
+			canvas = world.Create();
+			world.Emplace<ui::UICanvas>(canvas);
+			world.Emplace<ui::UIRect>(canvas);
+			world.Emplace<HierarchyComponent>(canvas);
+		}
+
+		Entity Child(Entity parent, glm::vec4 bounds)
+		{
+			const Entity e = world.Create();
+			auto& rect = world.Emplace<ui::UIRect>(e);
+			rect.anchorMin = rect.anchorMax = {0.f, 0.f};
+			rect.offsetMin = {bounds.x, bounds.y};
+			rect.offsetMax = rect.offsetMin + glm::vec2(bounds.z, bounds.w);
+			world.Emplace<HierarchyComponent>(e);
+			REQUIRE(ecs::SetParent(world, e, parent));
+			return e;
+		}
+
+		void Layout()
+		{
+			ui::ResolveCanvases(world, {800.f, 600.f});
+		}
+	};
+
+	float RotationOf(const ui::UiDrawCommand& c)
+	{
+		return glm::unpackHalf2x16(c.data3.w).x;
+	}
+
+	float ClipRadiusOf(const ui::UiDrawCommand& c)
+	{
+		return glm::unpackHalf2x16(c.data3.w).y;
+	}
+
+	bool NearRect(const glm::vec4& a, const glm::vec4& b)
+	{
+		return glm::all(glm::lessThan(glm::abs(a - b), glm::vec4(1e-3f)));
+	}
+} // namespace
+
+TEST_CASE("Rotation turns an element about its pivot, children inherit it, and hits follow the turn")
+{
+	UiScene s;
+	// Parents lay out relative to their parent's rect, so the child's bounds are local to `panel`.
+	const Entity panel = s.Child(s.canvas, {100, 100, 200, 100});
+	const Entity child = s.Child(panel, {0, 0, 20, 20});
+	s.world.Emplace<ui::UIImage>(panel);
+	s.world.Emplace<ui::UIImage>(child);
+	s.world.Get<ui::UIRect>(panel).rotation = 90.f;
+	s.Layout();
+
+	const auto& panelRect = s.world.Get<ui::UIRect>(panel);
+	const auto& childRect = s.world.Get<ui::UIRect>(child);
+	CHECK(NearRect(panelRect.resolvedRect, {100, 100, 200, 100})); // turned about its own centre
+	CHECK(panelRect.resolvedRotation == doctest::Approx(1.5707963f));
+	// The child's centre (110,110) turns 90 degrees clockwise about the panel centre (200,150).
+	CHECK(childRect.resolvedRect.x == doctest::Approx(230.f));
+	CHECK(childRect.resolvedRect.y == doctest::Approx(50.f));
+	CHECK(childRect.resolvedRotation == doctest::Approx(1.5707963f));
+
+	CHECK(ui::UiHitTest(childRect, {240.f, 60.f}));
+	CHECK_FALSE(ui::UiHitTest(childRect, {110.f, 110.f})); // where it would be unturned
+	CHECK(ui::UiHitTest(panelRect, {200.f, 60.f}));          // inside the turned panel only
+	CHECK_FALSE(ui::UiHitTest(panelRect, {110.f, 150.f}));   // inside the unturned panel only
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(s.world, cmds);
+	REQUIRE(cmds.size() == 2);
+	CHECK(NearRect(cmds[0].data0, {100, 100, 200, 100}));
+	CHECK(RotationOf(cmds[0]) == doctest::Approx(1.5707963f).epsilon(0.001));
+	CHECK(cmds[1].data0.x == doctest::Approx(230.f));
+	CHECK(RotationOf(cmds[1]) == doctest::Approx(1.5707963f).epsilon(0.001));
+}
+
+TEST_CASE("Unrotated layout and commands are untouched by the rotation path")
+{
+	UiScene s;
+	const Entity panel = s.Child(s.canvas, {10.5f, 20.25f, 33.3f, 44.4f});
+	s.world.Emplace<ui::UIImage>(panel);
+	s.Layout();
+	const auto& rect = s.world.Get<ui::UIRect>(panel);
+	CHECK(rect.resolvedRect == ui::ResolveRect({0.f, 0.f, 800.f, 600.f}, rect)); // bit-identical to plain layout
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(s.world, cmds);
+	REQUIRE(cmds.size() == 1);
+	CHECK(cmds[0].data3 == glm::uvec4(0u));
+}
+
+TEST_CASE("ShapeSdfDrawQuad bounds a rotated quad")
+{
+	ui::UiSdfShape shape;
+	shape.rect = {0, 0, 100, 20};
+	std::vector<ui::UiDrawCommand> out;
+	int layer = 0;
+	ui::EmitShapeSdf(shape, layer, out);
+	REQUIRE(out.size() == 1);
+	out[0].data3.w = glm::packHalf2x16({1.5707963f, 0.f});
+	const glm::vec4 quad = ui::ShapeSdfDrawQuad(out[0]);
+	CHECK(quad.x == doctest::Approx(40.f).epsilon(0.01));
+	CHECK(quad.y == doctest::Approx(-40.f).epsilon(0.01));
+	CHECK(quad.z == doctest::Approx(20.f).epsilon(0.01));
+	CHECK(quad.w == doctest::Approx(100.f).epsilon(0.01));
+}
+
+TEST_CASE("A round mask clips draws and pointer hits to its circle; the innermost mask decides the radius")
+{
+	UiScene s;
+	const Entity disc = s.Child(s.canvas, {300, 300, 100, 100});
+	s.world.Emplace<ui::UIMask>(disc).cornerRadius = 1000.f; // clamped to a circle
+	const Entity marker = s.Child(disc, {0, 0, 100, 100});
+	s.world.Emplace<ui::UIImage>(marker);
+	const Entity inner = s.Child(disc, {40, 40, 80, 80}); // a square mask, partly outside the disc rect
+	s.world.Emplace<ui::UIMask>(inner);
+	const Entity innerChild = s.Child(inner, {0, 0, 10, 10});
+	s.world.Emplace<ui::UIImage>(innerChild);
+	s.Layout();
+
+	const auto& markerRect = s.world.Get<ui::UIRect>(marker);
+	CHECK(markerRect.resolvedClipped);
+	CHECK(ui::UiHitTest(markerRect, {350.f, 350.f}));
+	CHECK_FALSE(ui::UiHitTest(markerRect, {305.f, 305.f})); // in the rect, outside the circle
+	CHECK(ui::UiClipDistance({0, 0, 100, 100}, 50.f, {50.f, 0.f}) == doctest::Approx(0.f));
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(s.world, cmds);
+	REQUIRE(cmds.size() == 2);
+	CHECK((cmds[0].flags & ui::kFlagClip) != 0u);
+	CHECK(cmds[0].clipRect == glm::vec4(300, 300, 100, 100));
+	CHECK(ClipRadiusOf(cmds[0]) > 50.f); // the shader clamps it to half the size
+	// The inner square mask wins: its rect intersected with the disc's, and no rounding.
+	CHECK(cmds[1].clipRect == glm::vec4(340, 340, 60, 60));
+	CHECK(ClipRadiusOf(cmds[1]) == 0.f);
+	CHECK(s.world.Get<ui::UIRect>(innerChild).resolvedClip == glm::vec4(340, 340, 60, 60));
+}
+
+TEST_CASE("Text shadow duplicates the run first; outline and run colours mark the main glyphs")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	Entity label = w.Create();
+	auto& lr = w.Emplace<ui::UIRect>(label);
+	lr.resolvedRect = {0, 0, 500, 100};
+	lr.resolvedScale = 2.f;
+	auto& text = w.Emplace<ui::UIText>(label);
+	text.text = "AB";
+	text.fontName = "mono";
+	text.pixelSize = 24.f;
+	text.color = {1, 1, 1, 1};
+	text.shadowColor = {0, 0, 0, 0.5f};
+	text.shadowOffset = {1.f, 2.f};
+	text.outlineWidth = 1.f;
+	text.outlineColor = {0, 0, 1, 1};
+	text.runColors = {{1, 2, {1, 0, 0, 1}}}; // byte 1 is 'B'
+	w.Emplace<HierarchyComponent>(label);
+	ecs::SetParent(w, label, canvas);
+	ui::FontRegistry fonts;
+	fonts.InjectForTest("mono", MakeMonoFont());
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(w, cmds, &fonts);
+	REQUIRE(cmds.size() == 4);
+	// Shadow pass: same glyphs, offset by 2x the authored offset (scale 2), no outline.
+	CHECK(cmds[0].data0.x == doctest::Approx(cmds[2].data0.x + 2.f));
+	CHECK(cmds[0].data0.y == doctest::Approx(cmds[2].data0.y + 4.f));
+	CHECK(cmds[0].color == glm::vec4(0, 0, 0, 0.5f));
+	CHECK((cmds[0].flags & ui::kGlyphFlagOutline) == 0u);
+	CHECK(cmds[0].layer < cmds[2].layer);
+	// Main pass: outline flagged with its colour and scaled width; 'B' takes the run colour.
+	CHECK((cmds[2].flags & ui::kGlyphFlagOutline) != 0u);
+	CHECK(cmds[2].data2.x == 0xFFFF0000u);
+	CHECK(glm::unpackHalf2x16(cmds[2].data2.y).x == doctest::Approx(2.f));
+	CHECK(cmds[2].color == glm::vec4(1, 1, 1, 1));
+	CHECK(cmds[3].color == glm::vec4(1, 0, 0, 1));
+}
+
+TEST_CASE("Image styles draw through ShapeSdf; a default style draws exactly as before")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	const auto image = [&](bool textured) -> std::pair<Entity, ui::UIImageStyle*>
+	{
+		Entity e = w.Create();
+		w.Emplace<ui::UIRect>(e).resolvedRect = {10, 10, 100, 50};
+		auto& img = w.Emplace<ui::UIImage>(e);
+		img.color = {1, 1, 1, 0.5f};
+		img.cornerRadius = 4.f;
+		if (textured)
+		{
+			img.texture = TextureHandle{.index = 3u, .generation = 1u};
+		}
+		auto* style = &w.Emplace<ui::UIImageStyle>(e);
+		w.Emplace<HierarchyComponent>(e);
+		REQUIRE(ecs::SetParent(w, e, canvas));
+		return {e, style};
+	};
+	image(false); // default style: the old rounded rect command
+	auto [gradientEntity, gradient] = image(false);
+	gradient->fill = ui::UIImageStyle::Fill::Linear;
+	gradient->gradientStart = {1, 0, 0, 1};
+	gradient->gradientEnd = {0, 0, 1, 1};
+	auto [texturedEntity, textured] = image(true);
+	textured->shadowColor = {0, 0, 0, 1};
+	textured->shadowBlur = 6.f;
+	textured->strokeWidth = 2.f;
+	textured->strokeColor = {1, 1, 1, 1};
+	w.Emplace<ui::UIMaterial>(texturedEntity).shader = "ink";
+
+	std::vector<ui::UiDrawCommand> cmds;
+	std::vector<ui::UiMaterialDraw> materials;
+	ui::BuildDrawCommands(w, cmds, materials);
+	REQUIRE(cmds.size() == 5);
+	CHECK(cmds[0].type == ui::kShapeRect);
+	CHECK(cmds[0].data1.x == doctest::Approx(4.f));
+
+	CHECK(cmds[1].type == ui::kShapeSdf);
+	CHECK(cmds[1].data1 == glm::vec4(4.f)); // negative style radii fall back to the image radius
+	CHECK(cmds[1].color == glm::vec4(1, 0, 0, 0.5f)); // stops tinted by the image colour
+	CHECK(cmds[1].data2.x == glm::packUnorm4x8(glm::vec4(0, 0, 1, 0.5f)));
+
+	// Textured: shadow pass under the texture, stroke overlay over it; the shadow skips the material.
+	CHECK(cmds[2].type == ui::kShapeSdf);
+	CHECK((cmds[2].flags & ui::kSdfFlagShadow) != 0u);
+	CHECK(ui::UiFlagsShaderId(cmds[2].flags) == 0u);
+	CHECK(cmds[3].type == ui::kShapeTexturedRect);
+	CHECK(ui::UiFlagsShaderId(cmds[3].flags) != 0u);
+	CHECK(cmds[4].type == ui::kShapeSdf);
+	CHECK(cmds[4].color.a == 0.f); // transparent fill: only the stroke shows
+	CHECK(glm::unpackHalf2x16(cmds[4].data3.y).x == doctest::Approx(2.f));
 }

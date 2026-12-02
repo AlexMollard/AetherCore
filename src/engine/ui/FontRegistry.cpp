@@ -137,6 +137,8 @@ namespace aether::ui
 				newLine();
 				continue;
 			}
+			// NextCodepoint only accepts shortest-form UTF-8, so the value gives its encoded length.
+			const std::size_t encodedLength = codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
 
 			const GlyphCurve* glyph = font.Find(codepoint);
 			if (glyph == nullptr)
@@ -183,6 +185,7 @@ namespace aether::ui
 				        static_cast<float>(glyph->bandCountX),
 				        static_cast<float>(glyph->bandCountY),
 				        0.f};
+				shaped.byteOffset = static_cast<std::uint32_t>(offset - encodedLength);
 				out.push_back(shaped);
 			}
 

@@ -6,7 +6,7 @@
 
 #include "include/UIStructs.slangh"
 
-static const uint kMaxLocalSort = 192u;
+static const uint kMaxLocalSort = 128u;
 static const uint kThreads      = 256u;
 
 struct BuildPush
@@ -27,10 +27,11 @@ struct BuildPush
 
 // Vulkan only GUARANTEES maxComputeSharedMemorySize = 16384 bytes. Desktop parts usually offer
 // 32 KB or more, but nothing queries the limit, so this has to fit the guarantee:
-//   192 x sizeof(DrawCommandData) = 192 x 80 = 15360 bytes <= 16384.
-// pc.N is padded to a power of two, so the local path really covers N <= 128; the global path
-// takes everything above it, which is why moving this threshold is a perf choice, not a
-// correctness one. Grow DrawCommandData and kMaxLocalSort must come down with it.
+//   128 x sizeof(DrawCommandData) = 128 x 112 = 14336 bytes <= 16384.
+// pc.N is padded to a power of two, so the local path covers N <= 128 either way (it was 192 at
+// 80 bytes, with the same effective reach); the global path takes everything above it, which is
+// why moving this threshold is a perf choice, not a correctness one. Grow DrawCommandData and
+// kMaxLocalSort must come down with it.
 groupshared DrawCommandData g_LocalData[kMaxLocalSort];
 
 [shader("compute")]

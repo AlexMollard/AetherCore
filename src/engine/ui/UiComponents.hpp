@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <glm/glm.hpp>
 
 #include "material/TextureHandle.hpp"
@@ -30,8 +31,21 @@ namespace aether::ui
 		glm::vec2 offsetMin{-50.f, -50.f};
 		glm::vec2 offsetMax{50.f, 50.f};
 		glm::vec2 pivot{0.5f, 0.5f};
-		glm::vec4 resolvedRect{0.f}; // (x, y, w, h) output px; runtime only, never serialized
+		// (x, y, w, h) output px; runtime only, never serialized. Under rotation this is the rect at
+		// its transformed centre with its own size - the drawn element is it turned by
+		// resolvedRotation about its centre (see UiHitTest).
+		glm::vec4 resolvedRect{0.f};
 		float resolvedScale = 1.f; // authored canvas units to output px; runtime only
+		// Authored, declared after the runtime pair above to keep existing positional initialisers valid.
+		// Degrees, clockwise on screen, about the pivot. Children inherit it: they lay out in this
+		// rect's unrotated frame and turn with it.
+		float rotation = 0.f;
+		float resolvedRotation = 0.f; // radians, clockwise, accumulated over ancestors; runtime only
+		// The clip that applies to this element's own draws and pointer hits (ancestor and own
+		// UIMasks; see NarrowClip). Runtime only.
+		glm::vec4 resolvedClip{0.f};
+		float resolvedClipRadius = 0.f;
+		bool resolvedClipped = false;
 	};
 
 	struct UIImage
@@ -48,6 +62,56 @@ namespace aether::ui
 		bool pixelArt = false;
 	};
 
+	// Optional SDF styling for the UIImage on the same entity (shape, gradient, stroke, shadows).
+	// Lengths are authored canvas units, angles degrees. Gradient stops are tinted by UIImage::color,
+	// so fading an image's colour alpha still fades it. Without it, or with every option at its
+	// default, the image draws exactly as before.
+	struct UIImageStyle
+	{
+		enum class Shape : std::uint8_t
+		{
+			Rect,    // rounded by cornerRadii, or UIImage::cornerRadius where a corner is negative
+			Circle,  // inscribed in the rect
+			Polygon, // regular, inscribed in that circle; rotation 0 = flat edge at the bottom
+			Ring,    // ring or arc in that circle
+		};
+
+		enum class Fill : std::uint8_t
+		{
+			Solid,
+			Linear,
+			Radial,
+		};
+
+		Shape shape = Shape::Rect;
+		glm::vec4 cornerRadii{-1.f}; // top-left, top-right, bottom-right, bottom-left
+		float sides = 6.f;
+		float shapeRotation = 0.f; // Polygon, degrees clockwise
+		float ringThickness = 4.f;
+		float arcStart = 0.f;      // Ring, degrees clockwise from 12 o'clock
+		float arcSweep = 360.f;    // Ring, degrees; 360 = full ring
+
+		Fill fill = Fill::Solid;
+		glm::vec4 gradientStart{1.f};
+		glm::vec4 gradientMiddle{1.f};
+		glm::vec4 gradientEnd{1.f};
+		int gradientStops = 2;          // 2 or 3
+		float gradientMiddleStop = 0.5f; // where the middle stop sits, 0..1
+		float gradientAngle = 180.f;     // CSS convention: 0 = towards the top, 90 = right, 180 = down
+
+		float strokeWidth = 0.f; // inside the shape's edge
+		glm::vec4 strokeColor{0.f};
+
+		glm::vec4 shadowColor{0.f}; // alpha 0 = none; a bright colour with no offset is a glow
+		glm::vec2 shadowOffset{0.f};
+		float shadowBlur = 0.f;
+		float shadowSpread = 0.f;
+
+		glm::vec4 innerShadowColor{0.f}; // alpha 0 = none
+		glm::vec2 innerShadowOffset{0.f};
+		float innerShadowBlur = 0.f;
+	};
+
 	// Marks a UI element as focusable/clickable. UiNavigationSystem tracks focus across the
 	// active selectables (spatial keyboard nav + mouse hover/click) and sets `focused` /
 	// `activated` for scripts. `group`/`interactable` are authored; the rest is runtime.
@@ -57,6 +121,14 @@ namespace aether::ui
 		bool interactable = true;  // false = skipped by navigation (locked/redacted items)
 		bool focused = false;      // runtime: the currently focused selectable
 		bool activated = false;    // runtime: true for the one frame it is activated
+	};
+
+	// One coloured range of a UIText: UTF-8 byte offsets into its text, end exclusive.
+	struct UITextRunColor
+	{
+		std::uint32_t begin = 0;
+		std::uint32_t end = 0;
+		glm::vec4 color{1.f};
 	};
 
 	struct UIText
@@ -83,6 +155,14 @@ namespace aether::ui
 		VAlign vAlign = VAlign::Top;
 		bool wrap = true;
 		float lineHeight = 0.f; // authored canvas units; zero keeps the font's legacy leading
+		// Drop shadow: the same glyphs again, offset (canvas units) and recoloured, drawn first.
+		glm::vec4 shadowColor{0.f}; // alpha 0 = none
+		glm::vec2 shadowOffset{1.f, 1.f};
+		float outlineWidth = 0.f; // canvas units; 0 = none
+		glm::vec4 outlineColor{0.f, 0.f, 0.f, 1.f};
+		// Per-range colours over `color` (coloured chat tags). Later runs win where they overlap.
+		// Shaping and measurement ignore them.
+		std::vector<UITextRunColor> runColors;
 	};
 
 	// Interactive horizontal slider. One entity; the draw builder renders track+fill+handle
@@ -167,6 +247,10 @@ namespace aether::ui
 	{
 		bool enabled = true;
 		float padding = 0.f; // shrink the clip inwards on every side
+		// Rounds the clip; half the size or more makes a circle (a round minimap). Nested masks: the
+		// innermost mask's rect, intersected with its ancestors' rects, takes the innermost mask's
+		// radius - outer masks then clip by rectangle only (see NarrowClip).
+		float cornerRadius = 0.f;
 	};
 
 	// While the focused element carries this, UiNavigationSystem yields its keys: arrows, Enter

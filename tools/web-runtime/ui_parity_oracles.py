@@ -22,6 +22,11 @@ def scene_features(image, control, width, height):
         'progressBody': (80, 120), 'toggleBody': (70, 178),
         'sliderBody': (80, 236), 'placeholderBody': (45, 300),
         'passwordBody': (45, 360),
+        # ShapeSdf / rotation / rounded-clip elements (Phase 1 steps 3-5 of the Ember forge port).
+        'sdfDiscCentre': (344, 280), 'sdfGlow': (344, 228),
+        'arcOn': (482, 272), 'arcGap': (424, 248), 'arcHole': (448, 272),
+        'roundMaskCentre': (344, 408), 'roundMaskCorner': (299, 363),
+        'rotatedOn': (448, 360), 'rotatedOff': (482, 392),
     }
     pixels = {name: _pixel(image, width, *point) for name, point in locations.items()}
     controls = {name: _pixel(control, width, *point) for name, point in locations.items()}
@@ -41,6 +46,15 @@ def scene_features(image, control, width, height):
         'sliderVisible': difference(pixels['sliderBody'], controls['sliderBody']) > 20,
         'placeholderFieldVisible': difference(pixels['placeholderBody'], controls['placeholderBody']) > 20,
         'passwordFieldVisible': difference(pixels['passwordBody'], controls['passwordBody']) > 20,
+        'sdfGradientDiscVisible': difference(pixels['sdfDiscCentre'], controls['sdfDiscCentre']) > 20,
+        'sdfGlowOutsideRect': difference(pixels['sdfGlow'], controls['sdfGlow']) > 20,
+        'sdfArcVisible': difference(pixels['arcOn'], controls['arcOn']) > 20,
+        'sdfArcGapPreservesBackground': difference(pixels['arcGap'], controls['arcGap']) <= 12,
+        'sdfRingHolePreservesBackground': difference(pixels['arcHole'], controls['arcHole']) <= 12,
+        'roundMaskChildGreen': dominant(pixels['roundMaskCentre'], 1),
+        'roundMaskCornerClipped': difference(pixels['roundMaskCorner'], controls['roundMaskCorner']) <= 12,
+        'rotatedElementTurned': difference(pixels['rotatedOn'], controls['rotatedOn']) > 20
+            and difference(pixels['rotatedOff'], controls['rotatedOff']) <= 12,
     }
     return dict(passed=all(checks.values()), checks=checks, pixels=pixels, controlPixels=controls, locations=locations)
 

@@ -1,0 +1,463 @@
+#ifndef AETHER_UI_SHADING_SLANGH
+#define AETHER_UI_SHADING_SLANGH
+
+// The one UI shape vertex and fragment body, shared by the Vulkan shader (shaders/ui_shapes.slang)
+// and the WebGPU one (resources/web/ui_shapes_web.slang). Each host declares DrawCommandData and
+// includes UiVertexOut.slangh and text_curves.slangh first, then defines the backend hooks:
+//
+//   float2 UiHostImageUv(VSOutput input);                 // TexturedRect sample UV (pixel-art snapped)
+//   float4 UiHostSampleImage(VSOutput input, float2 uv, float2 uvDx, float2 uvDy);
+//   float  UiHostGlyphCoverage(VSOutput input, float2 glyphLocal, float2 pixelSize);
+//
+// Written WebGPU-style: every derivative is taken in uniform control flow, before the clip
+// discard and the type dispatch. UiHostImageUv is called there too, so it must not sample.
+
+// Mirror aether::ui::kShape* in src/engine/ui/UiDrawCommand.hpp.
+static const uint kShapeRect         = 0;
+static const uint kShapeCircle       = 1;
+static const uint kShapeLine         = 2;
+static const uint kShapeTexturedRect = 3;
+static const uint kShapeGlyph        = 4;
+static const uint kShapeSdf          = 5;
+
+// ShapeSdf encoding; mirrors kSdf* in UiDrawCommand.hpp and EncodeShapeSdf in UiDrawBuilder.cpp.
+//   data0        rect x, y, w, h px (the hit/layout rect; never moved)
+//   data1        RoundedRect: radii tl, tr, br, bl px | Polygon: sides, rotation rad |
+//                Ring: thickness px, start rad, sweep rad (0 rad = +x, angles run clockwise on screen)
+//   flags 16..18 shape kind, 19..20 fill kind (0 solid, 1 linear, 2 radial), 21 three stops,
+//         22     outer shadow pass
+//   Fill pass:   color = stop 0 | data2 = rgba8 stop 1, stop 2, stroke, inner shadow |
+//                data3 = half2 (gradient angle rad, middle stop t), (stroke width px, inner blur px),
+//                        (inner offset px), w as below
+//   Shadow pass: color = shadow colour | data3 = half2 (offset px), (blur px, spread px), 0, w
+// Blur is a CSS-style blur radius: the falloff is a smoothstep across +-blur around the edge, so it
+// ends exactly at blur and the shadow quad grows by blur + spread + 1 px, shifted by the offset.
+//
+// Every type: data3.w = half2 (rotation rad, clip corner radius px). The quad turns about its own
+// centre (data0 centre; a circle's data0.xy); the CPU has already moved that centre to where the
+// element's transform puts it, and pre-transforms line endpoints, so lines ignore it.
+// Glyph with kGlyphFlagOutline: data2.x = rgba8 outline colour, data2.y = half2 (outline px, 0).
+static const uint kGlyphFlagOutline  = 1u << 23;
+static const uint kSdfShapeShift     = 16u;
+static const uint kSdfFillShift      = 19u;
+static const uint kSdfFlagThreeStops = 1u << 21;
+static const uint kSdfFlagShadow     = 1u << 22;
+static const uint kSdfShapeRoundedRect = 0u;
+static const uint kSdfShapeCircle      = 1u;
+static const uint kSdfShapePolygon     = 2u;
+static const uint kSdfShapeRing        = 3u;
+static const uint kSdfFillSolid  = 0u;
+static const uint kSdfFillLinear = 1u;
+
+static const float kUiPi = 3.14159265358979;
+
+float4 UiUnpackRgba8(uint v)
+{
+    return float4(float(v & 255u), float((v >> 8u) & 255u), float((v >> 16u) & 255u), float(v >> 24u)) / 255.0;
+}
+
+float2 UiUnpackHalf2(uint v)
+{
+    return float2(UiHalfToFloat(v & 0xFFFFu), UiHalfToFloat(v >> 16u));
+}
+
+// Exact sRGB OETF (IEC 61966-2-1), for textured rects: see the kShapeTexturedRect branch.
+float3 LinearToSrgbUi(float3 c)
+{
+    c = saturate(c);
+    return select(c <= 0.0031308, c * 12.92, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
+}
+
+// --- Vertex -------------------------------------------------------------------------------------
+
+VSOutput UiShapeVertex(DrawCommandData cmd, uint vertexId, float2 screenSize, bool yUp)
+{
+    const float2 uvRect[6] = {
+        float2(0.0, 1.0),
+        float2(1.0, 1.0),
+        float2(1.0, 0.0),
+        float2(0.0, 1.0),
+        float2(1.0, 0.0),
+        float2(0.0, 0.0),
+    };
+
+    float2 sp = float2(0.0, 0.0);
+    const float2 uv = uvRect[vertexId % 6u];
+    float2 outTexUV = float2(0.0, 0.0);
+    float2 local = uv * 2.0 - 1.0;
+
+    if (cmd.type == kShapeGlyph && (cmd.flags & kGlyphFlagOutline) != 0u)
+    {
+        // The outline reaches past the glyph's box, so the quad grows; local still maps the box
+        // to [-1,1], which is what the fragment stage turns into curve space.
+        const float grow = max(UiUnpackHalf2(cmd.data2.y).x, 0.0) + 1.0;
+        const float2 halfSize = max(cmd.data0.zw * 0.5, float2(0.001, 0.001));
+        const float2 center = cmd.data0.xy + cmd.data0.zw * 0.5;
+        sp = center + (uv * 2.0 - 1.0) * (cmd.data0.zw * 0.5 + grow);
+        local = (sp - center) / halfSize;
+    }
+    else if (cmd.type == kShapeRect || cmd.type == kShapeTexturedRect || cmd.type == kShapeGlyph)
+    {
+        const float2 minPt = cmd.data0.xy;
+        const float2 size  = cmd.data0.zw;
+        sp = minPt + uv * size;
+
+        if (cmd.type == kShapeTexturedRect || cmd.type == kShapeGlyph)
+        {
+            // data1 = u0, v0, u1, v1
+            outTexUV = float2(
+                lerp(cmd.data1.x, cmd.data1.z, uv.x),
+                lerp(cmd.data1.y, cmd.data1.w, uv.y)
+            );
+        }
+    }
+    else if (cmd.type == kShapeCircle)
+    {
+        const float2 center = cmd.data0.xy;
+        const float radius  = cmd.data0.z;
+        sp = center + (uv * 2.0 - 1.0) * radius;
+    }
+    else if (cmd.type == kShapeSdf)
+    {
+        // The fill pass covers exactly the rect (strokes are inside strokes). Only the outer shadow
+        // pass grows, and only its quad: data0, and with it the clip and hit rects, stay put.
+        const float2 halfSize = max(cmd.data0.zw * 0.5, float2(0.001, 0.001));
+        const float2 center = cmd.data0.xy + cmd.data0.zw * 0.5;
+        float2 extent = cmd.data0.zw * 0.5;
+        float2 shift = float2(0.0, 0.0);
+        if ((cmd.flags & kSdfFlagShadow) != 0u)
+        {
+            const float2 blurSpread = UiUnpackHalf2(cmd.data3.y);
+            extent += max(blurSpread.x, 0.0) + max(blurSpread.y, 0.0) + 1.0;
+            shift = UiUnpackHalf2(cmd.data3.x);
+        }
+        sp = center + shift + (uv * 2.0 - 1.0) * extent;
+        local = (sp - center) / halfSize;
+    }
+    else // kShapeLine
+    {
+        const float2 a  = cmd.data0.xy;
+        const float2 b  = cmd.data0.zw;
+        const float2 ab = b - a;
+        const float  len = max(length(ab), 0.0001);
+        const float2 dir = ab / len;
+        const float2 n   = float2(-dir.y, dir.x);
+        const float thickness = max(cmd.data1.x, 1.0);
+
+        const float2 lineLocal = float2(uv.x * len, (uv.y - 0.5) * thickness);
+        sp = a + dir * lineLocal.x + n * lineLocal.y;
+    }
+
+    const float rotation = UiHalfToFloat(cmd.data3.w & 0xFFFFu);
+    if (rotation != 0.0 && cmd.type != kShapeLine)
+    {
+        const float2 pivot = cmd.type == kShapeCircle ? cmd.data0.xy : cmd.data0.xy + cmd.data0.zw * 0.5;
+        const float c = cos(rotation);
+        const float s = sin(rotation);
+        const float2 d = sp - pivot;
+        // Clockwise on screen (y down), matching the CPU transform in UiLayoutSystem.
+        sp = pivot + float2(c * d.x - s * d.y, s * d.x + c * d.y);
+    }
+
+    const float ndcX = (sp.x / screenSize.x) * 2.0f - 1.0f;
+    float ndcY = (sp.y / screenSize.y) * 2.0f - 1.0f;
+    if (yUp)
+    {
+        ndcY = 1.0f - (sp.y / screenSize.y) * 2.0f;
+    }
+
+    VSOutput output;
+    output.position    = float4(ndcX, ndcY, 0.0, 1.0);
+    output.color       = cmd.color;
+    output.local       = local;
+    output.localScale  = cmd.data0.zw;
+    output.cornerRadius = cmd.type == kShapeTexturedRect ? asfloat(cmd.data2.x)
+                        : (cmd.type == kShapeGlyph ? 0.0 : cmd.data1.x);
+    output.type        = cmd.type;
+    output.texUV       = outTexUV;
+    output.glyphBands  = cmd.data1;
+    output.textureSlot = cmd.textureSlot;
+    output.flags       = cmd.flags;
+    output.clipRect    = cmd.clipRect;
+    output.data2       = cmd.data2;
+    output.data3       = cmd.data3;
+    return output;
+}
+
+// --- ShapeSdf -----------------------------------------------------------------------------------
+
+float UiCoverage(float signedDist, float aa)
+{
+    return saturate(0.5 - signedDist / aa);
+}
+
+float4 UiPremultiply(float4 c)
+{
+    return float4(c.rgb * c.a, c.a);
+}
+
+// p is px from the rect centre, y down. radii = top-left, top-right, bottom-right, bottom-left.
+float UiSdRoundedRect(float2 p, float2 halfSize, float4 radii)
+{
+    float r = p.x < 0.0 ? (p.y < 0.0 ? radii.x : radii.w) : (p.y < 0.0 ? radii.y : radii.z);
+    r = clamp(r, 0.0, min(halfSize.x, halfSize.y));
+    const float2 q = abs(p) - (halfSize - r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Regular n-gon inscribed in a circle of radius R. Rotation 0 puts a flat edge at the bottom (and
+// at the top for an even n); positive rotation turns it clockwise on screen.
+float UiSdPolygon(float2 p, float R, float sides, float rotation)
+{
+    const float n = max(round(sides), 3.0);
+    const float an = kUiPi / n;
+    const float c = cos(rotation);
+    const float s = sin(rotation);
+    const float2 r = float2(c * p.x + s * p.y, c * p.y - s * p.x);
+    float a = atan2(r.x, r.y) + an;
+    a = a - 2.0 * an * floor(a / (2.0 * an)) - an;
+    float2 q = length(r) * float2(cos(a), abs(sin(a)));
+    q = q - R * float2(cos(an), sin(an));
+    q.y += clamp(0.0 - q.y, 0.0, R * sin(an));
+    return length(q) * sign(q.x);
+}
+
+// Ring of outer radius R, or an arc of it when sweep < 2 pi (butt ends).
+float UiSdRing(float2 p, float R, float thickness, float start, float sweep)
+{
+    const float t = clamp(thickness, 0.0, R);
+    const float ring = abs(length(p) - (R - 0.5 * t)) - 0.5 * t;
+    if (sweep >= 2.0 * kUiPi)
+    {
+        return ring;
+    }
+    // Turn the arc's bisector onto +y, then take the signed distance to a wedge of half-angle h.
+    const float h = max(sweep, 0.0) * 0.5;
+    const float b = 0.5 * kUiPi - (start + h);
+    const float cb = cos(b);
+    const float sb = sin(b);
+    const float2 w = float2(abs(cb * p.x - sb * p.y), sb * p.x + cb * p.y);
+    const float2 c = float2(sin(h), cos(h));
+    const float m = length(w - c * max(dot(w, c), 0.0));
+    return max(ring, m * sign(c.y * w.x - c.x * w.y));
+}
+
+float UiSdfDistance(uint kind, float2 p, float2 halfSize, float4 shape)
+{
+    const float R = min(halfSize.x, halfSize.y);
+    if (kind == kSdfShapeCircle)
+    {
+        return length(p) - R;
+    }
+    if (kind == kSdfShapePolygon)
+    {
+        return UiSdPolygon(p, R, shape.x, shape.y);
+    }
+    if (kind == kSdfShapeRing)
+    {
+        return UiSdRing(p, R, shape.x, shape.y, shape.z);
+    }
+    return UiSdRoundedRect(p, halfSize, shape);
+}
+
+// Premultiplied fill colour at p. Linear: angle 0 runs left to right, pi/2 top to bottom, and t
+// spans the rect's extent along that direction (corner to corner). Radial: t = 1 on the ellipse
+// through the edge midpoints. Stops sit at 0, (mid,) 1 and interpolate premultiplied.
+float4 UiSdfFill(VSOutput input, float2 p, float2 halfSize)
+{
+    const uint fill = (input.flags >> kSdfFillShift) & 3u;
+    const float4 c0 = UiPremultiply(input.color);
+    if (fill == kSdfFillSolid)
+    {
+        return c0;
+    }
+    const float2 angleMid = UiUnpackHalf2(input.data3.x);
+    float t;
+    if (fill == kSdfFillLinear)
+    {
+        const float2 d = float2(cos(angleMid.x), sin(angleMid.x));
+        const float extent = abs(d.x) * halfSize.x + abs(d.y) * halfSize.y;
+        t = dot(p, d) / max(2.0 * extent, 0.001) + 0.5;
+    }
+    else
+    {
+        t = length(p / halfSize);
+    }
+    t = saturate(t);
+    const float4 c1 = UiPremultiply(UiUnpackRgba8(input.data2.x));
+    if ((input.flags & kSdfFlagThreeStops) == 0u)
+    {
+        return lerp(c0, c1, t);
+    }
+    const float4 c2 = UiPremultiply(UiUnpackRgba8(input.data2.y));
+    const float mid = clamp(angleMid.y, 0.001, 0.999);
+    return t < mid ? lerp(c0, c1, t / mid) : lerp(c1, c2, (t - mid) / (1.0 - mid));
+}
+
+// No derivatives in here: aa (px per pixel) is computed by the caller in uniform control flow.
+float4 UiShadeSdf(VSOutput input, float2 p, float2 halfSize, float aa)
+{
+    const uint kind = (input.flags >> kSdfShapeShift) & 7u;
+    const float4 shape = input.glyphBands; // data1
+    const float d = UiSdfDistance(kind, p, halfSize, shape);
+
+    if ((input.flags & kSdfFlagShadow) != 0u)
+    {
+        const float2 offset = UiUnpackHalf2(input.data3.x);
+        const float2 blurSpread = UiUnpackHalf2(input.data3.y);
+        const float edge = max(blurSpread.x, aa);
+        const float ds = UiSdfDistance(kind, p - offset, halfSize, shape) - max(blurSpread.y, 0.0);
+        // CSS box-shadow semantics: nothing is drawn under the shape itself, so a translucent
+        // fill does not darken.
+        const float alpha = input.color.a * (1.0 - smoothstep(0.0 - edge, edge, ds)) * (1.0 - UiCoverage(d, aa));
+        if (alpha <= 0.001)
+            discard;
+        return float4(input.color.rgb, alpha);
+    }
+
+    const float cover = UiCoverage(d, aa);
+    if (cover <= 0.001)
+        discard;
+
+    // Fill, then the inner shadow over it, then the (inside) stroke over both.
+    float4 col = UiSdfFill(input, p, halfSize);
+    const float2 strokeInner = UiUnpackHalf2(input.data3.y); // (stroke width, inner blur)
+    const float4 inner = UiUnpackRgba8(input.data2.w);
+    if (inner.a > 0.0)
+    {
+        const float edge = max(strokeInner.y, aa);
+        const float di = UiSdfDistance(kind, p - UiUnpackHalf2(input.data3.z), halfSize, shape);
+        const float amount = inner.a * smoothstep(0.0 - edge, edge, di);
+        col = float4(inner.rgb, 1.0) * amount + col * (1.0 - amount);
+    }
+    if (strokeInner.x > 0.0)
+    {
+        const float4 stroke = UiUnpackRgba8(input.data2.z);
+        const float amount = stroke.a * (1.0 - UiCoverage(d + strokeInner.x, aa));
+        col = float4(stroke.rgb, 1.0) * amount + col * (1.0 - amount);
+    }
+    col *= cover;
+    if (col.a <= 0.001)
+        discard;
+    return float4(col.rgb / col.a, col.a);
+}
+
+// --- Fragment -----------------------------------------------------------------------------------
+
+// Glyph coverage at a curve-space position, zero outside the glyph's box: outline taps land there,
+// and the band lookup must never be asked for another glyph's rows.
+float UiGlyphCoverageAt(VSOutput input, float2 glyphLocal, float2 pixelSize)
+{
+    if (any(glyphLocal < float2(0.0, 0.0)) || any(glyphLocal > float2(1.0, 1.0)))
+    {
+        return 0.0;
+    }
+    return UiHostGlyphCoverage(input, glyphLocal, pixelSize);
+}
+
+float4 UiShadeFragmentBody(VSOutput input)
+{
+    // WebGPU requires derivatives in uniform control flow, before clipping or type dispatch.
+    const float2 halfSize = max(input.localScale * 0.5, float2(0.001, 0.001));
+    const float radius = min(input.cornerRadius, min(halfSize.x, halfSize.y));
+    const float2 p = abs(input.local * halfSize);
+    const float2 q = p - (halfSize - radius);
+    const float signedDist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    const float aa = max(fwidth(signedDist), 0.001);
+    const float2 sampleUv = UiHostImageUv(input);
+    const float2 uvDx = ddx(sampleUv);
+    const float2 uvDy = ddy(sampleUv);
+    // Footprints from gradient lengths, so a rotated quad keeps a one-pixel edge.
+    const float localAa = 0.5 * (length(ddx(input.local)) + length(ddy(input.local)));
+    const float2 sdfPos = input.local * halfSize; // px from the rect centre (ShapeSdf)
+    const float sdfAa = 0.5 * (length(ddx(sdfPos)) + length(ddy(sdfPos)));
+    UiClipDiscard(input);
+
+    if (input.type == kShapeCircle)
+    {
+        // Antialiased since the ShapeSdf change (it used to be a hard discard at the radius).
+        const float alpha = UiCoverage(length(input.local) - 1.0, max(localAa, 0.0001));
+        if (alpha <= 0.001)
+            discard;
+        return float4(input.color.rgb, input.color.a * alpha);
+    }
+
+    if (input.type == kShapeGlyph)
+    {
+        // The quad IS the glyph's outline box, so the interpolated local coordinate is a
+        // position in the glyph's own [0,1] curve space - after flipping Y, because UI space
+        // runs downward and font outlines run upward.
+        const float2 glyphLocal = float2(input.local.x * 0.5 + 0.5, 0.5 - input.local.y * 0.5);
+        // One pixel measured in that same space, which is what makes the coverage filter
+        // exactly one pixel wide at any size.
+        const float2 pixelSize = 1.0 / max(input.localScale, float2(1e-4, 1e-4));
+
+        if ((input.flags & kGlyphFlagOutline) != 0u)
+        {
+            // Outline: the strongest coverage among eight taps one outline width away, painted
+            // under the fill. Taps are curve-space offsets, so the width is in screen pixels.
+            const float width = max(UiUnpackHalf2(input.data2.y).x, 0.0);
+            const float fill = UiGlyphCoverageAt(input, glyphLocal, pixelSize);
+            float ring = fill;
+            for (uint i = 0u; i < 8u; ++i)
+            {
+                const float a = float(i) * (kUiPi * 0.25);
+                ring = max(ring, UiGlyphCoverageAt(input, glyphLocal + float2(cos(a), sin(a)) * width * pixelSize, pixelSize));
+            }
+            const float4 text = UiPremultiply(input.color) * fill;
+            const float4 outline = UiPremultiply(UiUnpackRgba8(input.data2.x)) * ring;
+            const float4 col = text + outline * (1.0 - text.a);
+            if (col.a <= 0.002)
+                discard;
+            return float4(col.rgb / col.a, col.a);
+        }
+
+        const float alpha = UiHostGlyphCoverage(input, glyphLocal, pixelSize);
+        if (alpha <= 0.002)
+            discard;
+        return float4(input.color.rgb, input.color.a * alpha);
+    }
+
+    if (input.type == kShapeTexturedRect)
+    {
+        const float4 texColor = UiHostSampleImage(input, sampleUv, uvDx, uvDy);
+        // UI textures are acquired sRGB, so the fetch decodes them to linear light; but this pass
+        // writes straight to a UNORM target holding display-encoded values (input.color is one too).
+        // Re-encode, or every mid-tone is drawn gamma-darkened: the Twinsanity hint glyphs' orange
+        // (disc texel G 150) came out at G 57 against the PS2's 105 (logs/tutorialfinal/hint_colour.md).
+        float4 color = float4(LinearToSrgbUi(texColor.rgb), texColor.a) * input.color;
+        if (input.cornerRadius > 0.5)
+        {
+            const float alpha = saturate(0.5 - signedDist / aa);
+            if (alpha <= 0.001)
+                discard;
+            color.a *= alpha;
+        }
+        return color;
+    }
+
+    if (input.type == kShapeSdf)
+    {
+        return UiShadeSdf(input, sdfPos, halfSize, max(sdfAa, 0.001));
+    }
+
+    if (input.type == kShapeRect && input.cornerRadius > 0.5)
+    {
+        const float alpha = saturate(0.5 - signedDist / aa);
+        if (alpha <= 0.001)
+            discard;
+        return float4(input.color.rgb, input.color.a * alpha);
+    }
+
+    return input.color;
+}
+
+float4 UiShadeFragment(VSOutput input)
+{
+    float4 color = UiShadeFragmentBody(input);
+    // A rounded clip's antialiased edge; exactly 1 for square clips, so their pixels are unchanged.
+    color.a *= UiClipCoverage(input);
+    return color;
+}
+
+#endif

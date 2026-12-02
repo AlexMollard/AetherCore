@@ -10,6 +10,20 @@ class UiParityOracleTests(unittest.TestCase):
         self.assertFalse(result['passed'])
         self.assertFalse(result['checks']['buttonBodyVisible'])
         self.assertFalse(result['checks']['descendantDrawnOverParents'])
+        self.assertFalse(result['checks']['sdfGradientDiscVisible'])
+        self.assertFalse(result['checks']['sdfGlowOutsideRect'])
+        self.assertFalse(result['checks']['rotatedElementTurned'])
+
+    def test_unclipped_round_mask_fails(self):
+        # A square-clipped child fills the round mask's corner: the corner check must catch it.
+        control = bytearray(bytes([50, 100, 150, 255]) * (512 * 512))
+        image = bytearray(control)
+        for y in range(360, 456):
+            for x in range(296, 392):
+                image[(y * 512 + x) * 4:(y * 512 + x) * 4 + 3] = bytes([25, 215, 40])
+        result = scene_features(bytes(image), bytes(control), 512, 512)
+        self.assertTrue(result['checks']['roundMaskChildGreen'])
+        self.assertFalse(result['checks']['roundMaskCornerClipped'])
     def test_missing_shaders_fail_pair(self):
         blank = bytes([50, 100, 150, 255]) * (512 * 512)
         result = shader_features(blank, blank, 512, 512)

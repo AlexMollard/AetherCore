@@ -10,6 +10,7 @@
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiLayoutSystem.hpp"
 
 namespace aether::ui
 {
@@ -101,11 +102,12 @@ namespace aether::ui
 			        }
 
 			        const glm::vec4 r = rect.resolvedRect;
-			        const bool hover = mouse.x >= r.x && mouse.x <= r.x + r.z && mouse.y >= r.y && mouse.y <= r.y + r.w;
+			        const bool hover = UiHitTest(rect, mouse);
 			        if (mouseDown && (s.dragging || hover))
 			        {
 				        s.dragging = true;
-				        const float nv = SliderValueFromMouseX(mouse.x, r, s.minValue, s.maxValue, s.step);
+				        // Along the track as drawn: a rotated slider reads the mouse in its own frame.
+				        const float nv = SliderValueFromMouseX(UiScreenToLocal(rect, mouse).x, r, s.minValue, s.maxValue, s.step);
 				        if (nv != s.value)
 				        {
 					        s.value = nv;

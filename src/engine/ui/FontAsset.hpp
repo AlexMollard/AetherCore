@@ -84,5 +84,7 @@ namespace aether::ui
 		// Where the shader finds this glyph's curves: (bandTexel, bandCountX, bandCountY, 0).
 		// Carried in the same draw-command slot the atlas UV rect used to occupy.
 		glm::vec4 bands;
+		// UTF-8 byte offset of the codepoint in the shaped string (per-range text colours).
+		std::uint32_t byteOffset = 0;
 	};
 } // namespace aether::ui

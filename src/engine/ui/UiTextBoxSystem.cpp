@@ -12,6 +12,7 @@
 #include "ui/FontRegistry.hpp"
 #include "ui/UiComponents.hpp"
 #include "ui/UiTextEdit.hpp"
+#include "ui/UiLayoutSystem.hpp"
 
 namespace aether::ui
 {
@@ -140,7 +141,8 @@ namespace aether::ui
 			        const float scale = rect.resolvedScale;
 			        const float innerX = r.x + box.padding * scale;
 			        const float innerW = std::max(r.z / scale - 2.f * box.padding, 1.f);
-			        const bool hovered = mouse.x >= r.x && mouse.x <= r.x + r.z && mouse.y >= r.y && mouse.y <= r.y + r.w;
+			        const bool hovered = UiHitTest(rect, mouse);
+			        const float mouseX = UiScreenToLocal(rect, mouse).x; // along the field as drawn
 
 			        // Losing focus commits and releases the keyboard.
 			        if (box.editing && !Focused(world, e))
@@ -185,7 +187,7 @@ namespace aether::ui
 			        if (font != nullptr && mousePressed && hovered)
 			        {
 				        const std::string display = DisplayText(s.text, box.password);
-				        const float localX = (mouse.x - innerX) / scale + s.scrollX;
+				        const float localX = (mouseX - innerX) / scale + s.scrollX;
 				        const int index = CaretFromPixelX(*font, display, box.pixelSize, localX);
 				        const double now = static_cast<double>(time);
 				        const glm::vec2 fromLast = mouse - box.lastClickPos;
@@ -210,7 +212,7 @@ namespace aether::ui
 			        else if (font != nullptr && box.dragging && mouseDown)
 			        {
 				        const std::string display = DisplayText(s.text, box.password);
-				        s.caret = CaretFromPixelX(*font, display, box.pixelSize, (mouse.x - innerX) / scale + s.scrollX);
+				        s.caret = CaretFromPixelX(*font, display, box.pixelSize, (mouseX - innerX) / scale + s.scrollX);
 			        }
 			        if (!mouseDown)
 			        {

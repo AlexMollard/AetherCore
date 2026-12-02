@@ -14,6 +14,7 @@
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiLayoutSystem.hpp"
 
 namespace aether::ui
 {
@@ -25,16 +26,12 @@ namespace aether::ui
 			glm::vec4 rect;
 			bool interactable;
 			std::string_view group;
+			const UIRect* uiRect; // pointer hits honour rotation and clip (UiHitTest)
 		};
 
 		glm::vec2 Center(const glm::vec4& r)
 		{
 			return {r.x + r.z * 0.5f, r.y + r.w * 0.5f};
-		}
-
-		bool PointInRect(glm::vec2 p, const glm::vec4& r)
-		{
-			return p.x >= r.x && p.x <= r.x + r.z && p.y >= r.y && p.y <= r.y + r.w;
 		}
 
 		// Nearest interactable candidate whose centre lies in direction `dir` from `fromRect`.
@@ -138,7 +135,7 @@ namespace aether::ui
 			        {
 				        return; // only the active screen's selectables participate
 			        }
-			        cands.push_back({e, rect.resolvedRect, sel.interactable, sel.group});
+			        cands.push_back({e, rect.resolvedRect, sel.interactable, sel.group, &rect});
 			        if (sel.focused)
 			        {
 				        prevFocused = e;
@@ -205,7 +202,7 @@ namespace aether::ui
 		Entity hovered{};
 		for (const Candidate& c: cands)
 		{
-			if (c.interactable && PointInRect(mouse, c.rect))
+			if (c.interactable && UiHitTest(*c.uiRect, mouse))
 			{
 				hovered = c.entity;
 				break;

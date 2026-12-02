@@ -20,19 +20,62 @@ struct VSOutput
     nointerpolation float4 clipRect  : TEXCOORD8; // x,y,w,h px; live only when kUiFlagClip
     // Outline-glyph addressing: (bandTexel, bandCountX, bandCountY, unused). Flat, because
     // it is an index into the font's curve texture, not a value to interpolate across a quad.
+    // Also carries data1 for every type: ShapeSdf reads its shape parameters from it.
     nointerpolation float4 glyphBands : TEXCOORD9;
+    // Appended last so existing locations never shift: WebGPU pairs the builtin vertex module
+    // with material fragment modules by location. ShapeSdf / TexturedRect extras (UIStructs.slangh).
+    nointerpolation uint4 data2 : TEXCOORD10;
+    nointerpolation uint4 data3 : TEXCOORD11;
 };
 
 // Mirrors aether::ui::kFlagClip in engine/ui/UiDrawCommand.hpp.
 static const uint kUiFlagClip = 4u;
 
+// IEEE half bits to float with integer math only: f16tof32 makes SPIR-V declare the Float16
+// capability, which needs shaderFloat16 the device does not enable. Infinity/NaN never occur here.
+float UiHalfToFloat(uint h)
+{
+    const uint exponent = (h >> 10u) & 0x1Fu;
+    const uint mantissa = h & 0x3FFu;
+    const float magnitude = exponent == 0u
+        ? float(mantissa) * 5.9604644775390625e-8 // subnormal: mantissa * 2^-24
+        : asfloat(((exponent + 112u) << 23u) | (mantissa << 13u));
+    return (h & 0x8000u) != 0u ? 0.0 - magnitude : magnitude;
+}
+
+// Every command: data3.w = half2 (rotation rad, clip corner radius px).
+float UiClipRadius(VSOutput input)
+{
+    return UiHalfToFloat(input.data3.w >> 16u);
+}
+
+// Signed distance (px, negative inside) from this fragment to the rounded clip rect.
+float UiClipDistance(VSOutput input, float radius)
+{
+    const float2 halfSize = input.clipRect.zw * 0.5;
+    const float r = clamp(radius, 0.0, min(halfSize.x, halfSize.y));
+    const float2 q = abs(input.position.xy - (input.clipRect.xy + halfSize)) - (halfSize - r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
 // Discard fragments outside the command's clip rect. SV_Position.xy in the fragment stage is
 // already window pixels - the same space UI rects are authored in - so no transform is needed.
-// Call this FIRST in every UI fragment entry point, engine or project.
+// A rounded clip (radius >= 0.5 px, e.g. a round minimap disc) is an SDF test; its 1 px
+// antialiased edge comes from UiClipCoverage. Call this FIRST in every UI fragment entry point,
+// engine or project.
 void UiClipDiscard(VSOutput input)
 {
     if ((input.flags & kUiFlagClip) != 0u)
     {
+        const float radius = UiClipRadius(input);
+        if (radius >= 0.5)
+        {
+            if (UiClipDistance(input, radius) >= 0.5)
+            {
+                discard;
+            }
+            return;
+        }
         const float2 p = input.position.xy;
         if (p.x < input.clipRect.x || p.y < input.clipRect.y ||
             p.x > input.clipRect.x + input.clipRect.z ||
@@ -41,6 +84,20 @@ void UiClipDiscard(VSOutput input)
             discard;
         }
     }
+}
+
+// Alpha multiplier for a rounded clip's edge; exactly 1 for square clips and unclipped commands.
+float UiClipCoverage(VSOutput input)
+{
+    if ((input.flags & kUiFlagClip) != 0u)
+    {
+        const float radius = UiClipRadius(input);
+        if (radius >= 0.5)
+        {
+            return saturate(0.5 - UiClipDistance(input, radius));
+        }
+    }
+    return 1.0;
 }
 
 #endif

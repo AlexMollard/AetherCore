@@ -140,3 +140,75 @@ offset_min = [-32.0, -32.0]
 offset_max = [80.0, 128.0]
 [entities.ui_image]
 color = [0.15, 0.2, 0.95, 1.0]
+
+[[entities]]
+name = 'SDF glow disc'
+parent = 1
+[entities.ui_rect]
+anchor_min = [0.0, 0.0]
+anchor_max = [0.0, 0.0]
+offset_min = [296.0, 232.0]
+offset_max = [392.0, 328.0]
+[entities.ui_image]
+color = [1.0, 1.0, 1.0, 1.0]
+[entities.ui_image_style]
+shape = 'circle'
+fill = 'radial'
+gradient_start = [1.0, 0.9, 0.2, 1.0]
+gradient_end = [0.8, 0.1, 0.05, 1.0]
+stroke_width = 3.0
+stroke_color = [0.1, 0.05, 0.0, 1.0]
+shadow_color = [1.0, 0.5, 0.0, 1.0]
+shadow_blur = 16.0
+shadow_spread = 4.0
+
+[[entities]]
+name = 'SDF arc'
+parent = 1
+[entities.ui_rect]
+anchor_min = [0.0, 0.0]
+anchor_max = [0.0, 0.0]
+offset_min = [408.0, 232.0]
+offset_max = [488.0, 312.0]
+[entities.ui_image]
+color = [0.1, 0.9, 0.9, 1.0]
+[entities.ui_image_style]
+shape = 'ring'
+ring_thickness = 12.0
+arc_start = 0.0
+arc_sweep = 270.0
+
+[[entities]]
+name = 'Round mask'
+parent = 1
+[entities.ui_rect]
+anchor_min = [0.0, 0.0]
+anchor_max = [0.0, 0.0]
+offset_min = [296.0, 360.0]
+offset_max = [392.0, 456.0]
+[entities.ui_mask]
+enabled = true
+corner_radius = 48.0
+
+[[entities]]
+name = 'Round masked child'
+parent = 13
+[entities.ui_rect]
+anchor_min = [0.0, 0.0]
+anchor_max = [0.0, 0.0]
+offset_min = [0.0, 0.0]
+offset_max = [96.0, 96.0]
+[entities.ui_image]
+color = [0.1, 0.85, 0.15, 1.0]
+
+[[entities]]
+name = 'Rotated bar'
+parent = 1
+[entities.ui_rect]
+anchor_min = [0.0, 0.0]
+anchor_max = [0.0, 0.0]
+offset_min = [408.0, 384.0]
+offset_max = [488.0, 400.0]
+rotation = 90.0
+[entities.ui_image]
+color = [0.95, 0.1, 0.8, 1.0]

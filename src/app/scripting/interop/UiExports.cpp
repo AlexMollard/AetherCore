@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cmath>
+#include <limits>
 
 #include <entt/entt.hpp>
 
@@ -251,6 +252,63 @@ AE_SCRIPT_API void aether_ui_set_rect(std::uint32_t id, float x, float y, float 
 	});
 }
 
+// alpha 0 removes the shadow. Offset in canvas units, y down.
+AE_SCRIPT_API void aether_ui_set_text_shadow(std::uint32_t id, Vec4 color, Vec2 offset)
+{
+	SafeExport([&] -> void
+	{
+	if (auto* text = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id}))
+	{
+		text->shadowColor = ToGlm(color);
+		text->shadowOffset = {std::isfinite(offset.x) ? offset.x : 0.f, std::isfinite(offset.y) ? offset.y : 0.f};
+	}
+	});
+}
+
+// Width in canvas units; 0 removes the outline.
+AE_SCRIPT_API void aether_ui_set_text_outline(std::uint32_t id, float width, Vec4 color)
+{
+	SafeExport([&] -> void
+	{
+	if (auto* text = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id}))
+	{
+		text->outlineWidth = std::isfinite(width) ? std::max(width, 0.f) : 0.f;
+		text->outlineColor = ToGlm(color);
+	}
+	});
+}
+
+// Matches TextColorRun in managed/AetherCore/Ui.cs: UTF-8 byte start and length, then a colour.
+struct UiTextColorRunAbi
+{
+	std::int32_t start;
+	std::int32_t length;
+	Vec4 color;
+};
+static_assert(sizeof(UiTextColorRunAbi) == 24);
+
+// Replaces the text's coloured ranges; count 0 clears them. Empty or negative ranges are dropped.
+AE_SCRIPT_API void aether_ui_set_text_run_colors(std::uint32_t id, const UiTextColorRunAbi* runs, std::int32_t count)
+{
+	SafeExport([&] -> void
+	{
+	auto* text = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id});
+	if (text == nullptr || count < 0 || (count > 0 && runs == nullptr))
+	{
+		return;
+	}
+	text->runColors.clear();
+	for (std::int32_t i = 0; i < count; ++i)
+	{
+		const UiTextColorRunAbi& run = runs[i];
+		if (run.start >= 0 && run.length > 0 && run.start <= std::numeric_limits<std::int32_t>::max() - run.length)
+		{
+			text->runColors.push_back({static_cast<std::uint32_t>(run.start), static_cast<std::uint32_t>(run.start + run.length), ToGlm(run.color)});
+		}
+	}
+	});
+}
+
 AE_SCRIPT_API void aether_ui_set_text_color(std::uint32_t id, Vec4 color)
 {
 	SafeExport([&] -> void
@@ -466,6 +524,150 @@ AE_SCRIPT_API void aether_ui_set_image_pixel_art(std::uint32_t id, std::int32_t 
 	});
 }
 
+// ── Image styling (UIImageStyle, added on first use) ─────────────────────────
+namespace
+{
+	aether::ui::UIImageStyle* ImageStyle(std::uint32_t id)
+	{
+		auto& world = ActiveWorld();
+		const aether::Entity e{id};
+		if (!EntityAlive(id) || world.TryGet<aether::ui::UIImage>(e) == nullptr)
+		{
+			return nullptr;
+		}
+		auto* style = world.TryGet<aether::ui::UIImageStyle>(e);
+		return style != nullptr ? style : &world.Emplace<aether::ui::UIImageStyle>(e);
+	}
+
+	float Finite(float v, float fallback = 0.f)
+	{
+		return std::isfinite(v) ? v : fallback;
+	}
+} // namespace
+
+// kind: 0 solid (clears the gradient), 1 linear, 2 radial. stops: 2 or 3 (middle used only for 3).
+AE_SCRIPT_API void aether_ui_set_image_gradient(std::uint32_t id, std::int32_t kind, Vec4 start, Vec4 middle, Vec4 end, std::int32_t stops, float middleStop, float angleDegrees)
+{
+	SafeExport([&] -> void
+	{
+	auto* style = ImageStyle(id);
+	if (style == nullptr)
+	{
+		return;
+	}
+	style->fill = static_cast<aether::ui::UIImageStyle::Fill>(std::clamp(kind, 0, 2));
+	style->gradientStart = ToGlm(start);
+	style->gradientMiddle = ToGlm(middle);
+	style->gradientEnd = ToGlm(end);
+	style->gradientStops = stops >= 3 ? 3 : 2;
+	style->gradientMiddleStop = std::clamp(Finite(middleStop, 0.5f), 0.f, 1.f);
+	style->gradientAngle = Finite(angleDegrees, 180.f);
+	});
+}
+
+AE_SCRIPT_API void aether_ui_set_image_stroke(std::uint32_t id, float width, Vec4 color)
+{
+	SafeExport([&] -> void
+	{
+	if (auto* style = ImageStyle(id))
+	{
+		style->strokeWidth = std::max(Finite(width), 0.f);
+		style->strokeColor = ToGlm(color);
+	}
+	});
+}
+
+// inset != 0 sets the inner shadow (spread is ignored there); otherwise the outer shadow or glow.
+AE_SCRIPT_API void aether_ui_set_image_shadow(std::uint32_t id, Vec4 color, Vec2 offset, float blur, float spread, std::int32_t inset)
+{
+	SafeExport([&] -> void
+	{
+	auto* style = ImageStyle(id);
+	if (style == nullptr)
+	{
+		return;
+	}
+	const glm::vec2 o{Finite(offset.x), Finite(offset.y)};
+	if (inset != 0)
+	{
+		style->innerShadowColor = ToGlm(color);
+		style->innerShadowOffset = o;
+		style->innerShadowBlur = std::max(Finite(blur), 0.f);
+	}
+	else
+	{
+		style->shadowColor = ToGlm(color);
+		style->shadowOffset = o;
+		style->shadowBlur = std::max(Finite(blur), 0.f);
+		style->shadowSpread = std::max(Finite(spread), 0.f);
+	}
+	});
+}
+
+// shape: 0 rect (params = per-corner radii tl,tr,br,bl; negative = the image's corner radius),
+// 1 circle, 2 polygon (sides, rotation deg), 3 ring (thickness, start deg from 12 o'clock, sweep deg).
+AE_SCRIPT_API void aether_ui_set_image_shape(std::uint32_t id, std::int32_t shape, Vec4 params)
+{
+	SafeExport([&] -> void
+	{
+	auto* style = ImageStyle(id);
+	if (style == nullptr)
+	{
+		return;
+	}
+	style->shape = static_cast<aether::ui::UIImageStyle::Shape>(std::clamp(shape, 0, 3));
+	const glm::vec4 p{Finite(params.x), Finite(params.y), Finite(params.z), Finite(params.w)};
+	switch (style->shape)
+	{
+	case aether::ui::UIImageStyle::Shape::Rect:
+		style->cornerRadii = p;
+		break;
+	case aether::ui::UIImageStyle::Shape::Circle:
+		break;
+	case aether::ui::UIImageStyle::Shape::Polygon:
+		style->sides = std::clamp(p.x, 3.f, 64.f);
+		style->shapeRotation = p.y;
+		break;
+	case aether::ui::UIImageStyle::Shape::Ring:
+		style->ringThickness = std::max(p.x, 0.f);
+		style->arcStart = p.y;
+		style->arcSweep = p.z;
+		break;
+	}
+	});
+}
+
+// Degrees, clockwise, about the element's pivot; children turn with it.
+AE_SCRIPT_API void aether_ui_set_rotation(std::uint32_t id, float degrees)
+{
+	SafeExport([&] -> void
+	{
+	if (auto* rect = ActiveWorld().TryGet<aether::ui::UIRect>(aether::Entity{id}))
+	{
+		rect->rotation = Finite(degrees);
+	}
+	});
+}
+
+// Rounds this element's clip, turning it on (as SetClip does) when it is off.
+AE_SCRIPT_API void aether_ui_set_clip_radius(std::uint32_t id, float radius)
+{
+	SafeExport([&] -> void
+	{
+	auto& world = ActiveWorld();
+	const aether::Entity e{id};
+	if (!EntityAlive(id) || world.TryGet<aether::ui::UIRect>(e) == nullptr)
+	{
+		return;
+	}
+	auto* mask = world.TryGet<aether::ui::UIMask>(e);
+	if (mask == nullptr)
+	{
+		mask = &world.Emplace<aether::ui::UIMask>(e);
+	}
+	mask->cornerRadius = std::max(Finite(radius), 0.f);
+	});
+}
 // back to a solid colour fill. The image holds the registry ref for its lifetime.
 AE_SCRIPT_API void aether_ui_set_image_texture(std::uint32_t id, const char* path)
 {
@@ -1066,9 +1268,7 @@ AE_SCRIPT_API std::int32_t aether_ui_contains_point(std::uint32_t id, Vec2 pt)
 	{
 		return 0;
 	}
-	const glm::vec4 rect = r->resolvedRect;
-	const bool inside = pt.x >= rect.x && pt.x <= rect.x + rect.z && pt.y >= rect.y && pt.y <= rect.y + rect.w;
-	return inside ? 1 : 0;
+	return aether::ui::UiHitTest(*r, {pt.x, pt.y}) ? 1 : 0; // as drawn: rotation and clip included
 	});
 }
 

@@ -16,6 +16,28 @@ public enum UiContentType { Any = 0, Integer = 1, Decimal = 2, Alphanumeric = 3,
 /// <summary>Whether authored canvas units are output pixels or scale uniformly with a reference resolution.</summary>
 public enum UiScaleMode { ConstantPixel = 0, ScaleWithReference = 1 }
 
+/// <summary>An image's fill: its colour, or a gradient tinted by its colour.</summary>
+public enum UiGradient { None = 0, Linear = 1, Radial = 2 }
+
+/// <summary>The outline an image is drawn in. See <see cref="Ui.SetImageShape"/>.</summary>
+public enum UiImageShape { Rect = 0, Circle = 1, Polygon = 2, Ring = 3 }
+
+/// <summary>One coloured range of a text label: UTF-8 byte start and length, and its colour.</summary>
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public struct TextColorRun
+{
+    public int Start;
+    public int Length;
+    public Vector4 Color;
+
+    public TextColorRun(int start, int length, Vector4 color)
+    {
+        Start = start;
+        Length = length;
+        Color = color;
+    }
+}
+
 /// <summary>
 /// In-game UI (Canvas) control from scripts. UI is built as entities - a Canvas
 /// with Image / Text children - laid out with anchors, offsets and a pivot (the
@@ -157,6 +179,25 @@ public static class Ui
     public static void SetTextWrap(Entity e, bool wrap) => Native.aether_ui_set_text_wrap(e.Id, wrap ? 1 : 0);
     public static void SetTextAlign(Entity e, UiHAlign h, UiVAlign v) => Native.aether_ui_set_text_align(e.Id, (int)h, (int)v);
 
+    /// <summary>Draw a drop shadow: the same glyphs again, offset (canvas units, y down) and
+    /// recoloured, under the text. Alpha 0 removes it.</summary>
+    public static void SetTextShadow(Entity e, Vector4 color, Vector2 offset) => Native.aether_ui_set_text_shadow(e.Id, color, offset);
+
+    /// <summary>Outline the glyphs, <paramref name="width"/> canvas units wide, under the fill.
+    /// Width 0 removes it.</summary>
+    public static void SetTextOutline(Entity e, float width, Vector4 color) => Native.aether_ui_set_text_outline(e.Id, width, color);
+
+    /// <summary>Colour byte ranges of a text label differently (coloured chat tags). Ranges are
+    /// UTF-8 byte offsets into its text; later runs win where they overlap; text outside every run
+    /// keeps the text colour. An empty span clears them. Layout is unaffected.</summary>
+    public static unsafe void SetTextRunColors(Entity e, ReadOnlySpan<TextColorRun> runs)
+    {
+        fixed (TextColorRun* pointer = runs)
+        {
+            Native.aether_ui_set_text_run_colors(e.Id, pointer, runs.Length);
+        }
+    }
+
     // ── Image style ───────────────────────────────────────────────────────────────
 
     public static void SetImageColor(Entity e, Vector4 color) => Native.aether_ui_set_image_color(e.Id, color);
@@ -170,6 +211,50 @@ public static class Ui
     /// scaled up under a linear sampler blurs; this keeps the texels square.</summary>
     public static void SetImagePixelArt(Entity e, bool enabled)
         => Native.aether_ui_set_image_pixel_art(e.Id, enabled ? 1 : 0);
+
+    /// <summary>Fill the image with a two-stop gradient tinted by its colour (white draws the stops
+    /// as given; fading the colour's alpha fades it). <paramref name="angleDegrees"/> follows CSS:
+    /// 0 runs towards the top, 90 to the right, 180 (default) downwards; radial ignores it.
+    /// <see cref="UiGradient.None"/> returns to the plain colour fill.</summary>
+    public static void SetImageGradient(Entity e, UiGradient kind, Vector4 start, Vector4 end, float angleDegrees = 180f)
+        => Native.aether_ui_set_image_gradient(e.Id, (int)kind, start, end, end, 2, 0.5f, angleDegrees);
+
+    /// <summary>Three-stop gradient: <paramref name="middle"/> sits at <paramref name="middleStop"/> (0..1).</summary>
+    public static void SetImageGradient(Entity e, UiGradient kind, Vector4 start, Vector4 middle, Vector4 end, float middleStop = 0.5f, float angleDegrees = 180f)
+        => Native.aether_ui_set_image_gradient(e.Id, (int)kind, start, middle, end, 3, middleStop, angleDegrees);
+
+    /// <summary>Stroke the image's edge, <paramref name="width"/> canvas units inside it. Width 0 removes it.</summary>
+    public static void SetImageStroke(Entity e, float width, Vector4 color) => Native.aether_ui_set_image_stroke(e.Id, width, color);
+
+    /// <summary>A soft shadow behind the image, or a glow (bright colour, zero offset). Offset, blur
+    /// and spread are canvas units; alpha 0 removes it. With <paramref name="inset"/> it is an inner
+    /// shadow instead (spread is ignored). The shadow never changes the element's hit area.</summary>
+    public static void SetImageShadow(Entity e, Vector4 color, Vector2 offset, float blur, float spread = 0f, bool inset = false)
+        => Native.aether_ui_set_image_shadow(e.Id, color, offset, blur, spread, inset ? 1 : 0);
+
+    /// <summary>
+    /// The image's outline. <paramref name="parameters"/> depends on the shape:
+    /// <list type="bullet">
+    /// <item><see cref="UiImageShape.Rect"/>: per-corner radii (top-left, top-right, bottom-right,
+    /// bottom-left) in canvas units; a negative corner uses <see cref="SetImageCornerRadius"/>.</item>
+    /// <item><see cref="UiImageShape.Circle"/>: unused; the circle fits the rect.</item>
+    /// <item><see cref="UiImageShape.Polygon"/>: (sides, rotation degrees clockwise); 0 puts a flat edge at the bottom.</item>
+    /// <item><see cref="UiImageShape.Ring"/>: (thickness, start degrees clockwise from 12 o'clock, sweep degrees); a 360 sweep is a full ring.</item>
+    /// </list>
+    /// Textured images clip to a rect or circle only.
+    /// </summary>
+    public static void SetImageShape(Entity e, UiImageShape shape, Vector4 parameters = default)
+        => Native.aether_ui_set_image_shape(e.Id, (int)shape, parameters);
+
+    /// <summary>Turn the element by <paramref name="degrees"/> clockwise about its pivot. Children turn
+    /// with it, and clicks land on the turned shape. Clip regions stay screen-aligned.</summary>
+    public static void SetRotation(Entity e, float degrees) => Native.aether_ui_set_rotation(e.Id, degrees);
+
+    /// <summary>Round this element's clip (turning the clip on if <see cref="SetClip"/> has not);
+    /// half the size or more makes a circle, e.g. a round minimap. Clipped-away corners are not
+    /// clickable. Only the innermost mask's radius applies: an outer rounded mask clips by its
+    /// rectangle beneath an inner mask.</summary>
+    public static void SetClipRadius(Entity e, float radius) => Native.aether_ui_set_clip_radius(e.Id, radius);
 
     // ── Interactivity (poll these to make a button) ───────────────────────────────
 
