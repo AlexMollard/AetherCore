@@ -644,6 +644,10 @@ namespace aether::ui
 		for (const auto& [enttEntity, text]: m_world->View<UIText>().each())
 		{
 			EnsureFontReady(text.fontName);
+			for (const UITextRunFont& run: text.runFonts)
+			{
+				EnsureFontReady(run.fontName);
+			}
 		}
 		for (const auto& [enttEntity, button]: m_world->View<UIButton>().each())
 		{

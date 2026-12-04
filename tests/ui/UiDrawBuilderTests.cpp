@@ -1192,6 +1192,43 @@ TEST_CASE("Text shadow duplicates the run first; outline and run colours mark th
 	CHECK(cmds[3].color == glm::vec4(1, 0, 0, 1));
 }
 
+TEST_CASE("Font runs draw their glyphs from the run's font and letter spacing scales with the canvas")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	Entity label = w.Create();
+	auto& lr = w.Emplace<ui::UIRect>(label);
+	lr.resolvedRect = {0, 0, 500, 100};
+	lr.resolvedScale = 2.f;
+	auto& text = w.Emplace<ui::UIText>(label);
+	text.text = "AB";
+	text.fontName = "mono";
+	text.pixelSize = 24.f;
+	text.letterSpacing = 3.f;
+	text.runFonts = {{1, 2, "bold"}, {0, 1, "missing"}}; // 'B' bold; an unloaded run falls back
+	w.Emplace<HierarchyComponent>(label);
+	ecs::SetParent(w, label, canvas);
+	ui::FontRegistry fonts;
+	fonts.InjectForTest("mono", MakeMonoFont());
+	ui::FontAsset bold = MakeMonoFont();
+	bold.curveBindlessSlot = 77;
+	bold.glyphs['B'] = MonoGlyph('B', 19u);
+	bold.glyphs['B'].advance *= 2.f;
+	fonts.InjectForTest("bold", bold);
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(w, cmds, &fonts);
+	REQUIRE(cmds.size() == 2);
+	CHECK(cmds[0].textureSlot == 42u);
+	CHECK(cmds[1].textureSlot == 77u);
+	CHECK(cmds[1].data1.x == doctest::Approx(19.f));
+	// 'A' advances by its own width at 48px plus 3 units of tracking at scale 2.
+	CHECK(cmds[1].data0.x - cmds[0].data0.x == doctest::Approx(MakeMonoFont().glyphs.at('A').advance * 48.f + 6.f));
+}
+
 TEST_CASE("Image styles draw through ShapeSdf; a default style draws exactly as before")
 {
 	World w;

@@ -38,6 +38,31 @@ public struct TextColorRun
     }
 }
 
+/// <summary>One range of a text label drawn in another font (a bold name inside a chat line):
+/// UTF-8 byte start and length, and the font's baked name as <see cref="Ui.SetFont"/> takes it.</summary>
+public readonly struct TextFontRun
+{
+    public readonly int Start;
+    public readonly int Length;
+    public readonly string Font;
+
+    public TextFontRun(int start, int length, string font)
+    {
+        Start = start;
+        Length = length;
+        Font = font;
+    }
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+internal struct TextFontRunAbi
+{
+    public int Start;
+    public int Length;
+    public int NameStart;
+    public int NameLength;
+}
+
 /// <summary>
 /// In-game UI (Canvas) control from scripts. UI is built as entities - a Canvas
 /// with Image / Text children - laid out with anchors, offsets and a pivot (the
@@ -161,8 +186,8 @@ public static class Ui
     /// </remarks>
     public static float GetFontSize(Entity e) => Native.aether_ui_get_font_size(e.Id);
 
-    /// <summary>Measure the widest explicit line using this element's authored font and size,
-    /// independent of canvas/display scale. Missing glyphs match the renderer. Returns zero
+    /// <summary>Measure the widest explicit line using this element's authored font and size (and,
+    /// for a text label, its letter spacing and font runs), independent of canvas/display scale. Missing glyphs match the renderer. Returns zero
     /// for empty text and -1 for unavailable fonts/services or invalid elements/font sizes.</summary>
     public static float MeasureTextWidth(Entity element, string text) => Native.aether_ui_measure_text_width(element.Id, text);
 
@@ -197,6 +222,42 @@ public static class Ui
             Native.aether_ui_set_text_run_colors(e.Id, pointer, runs.Length);
         }
     }
+
+    /// <summary>Draw byte ranges of a text label in other fonts, e.g. a bold weight for a name.
+    /// Ranges are UTF-8 byte offsets into its text; later runs win where they overlap. Unlike colour
+    /// runs these change layout: each glyph advances by its own font, and <see cref="MeasureTextWidth"/>
+    /// applies the same ranges to the string it measures. Line height stays with the label's font,
+    /// and a codepoint the run's font lacks falls back to it. An empty span clears them. Returns
+    /// false for a non-text entity.</summary>
+    public static unsafe bool SetTextRunFonts(Entity e, ReadOnlySpan<TextFontRun> runs)
+    {
+        int nameBytes = 0;
+        foreach (TextFontRun run in runs)
+        {
+            nameBytes += Encoding.UTF8.GetByteCount(run.Font ?? string.Empty);
+        }
+        byte[] names = new byte[nameBytes];
+        TextFontRunAbi[] abi = new TextFontRunAbi[runs.Length];
+        int cursor = 0;
+        for (int i = 0; i < runs.Length; i++)
+        {
+            string font = runs[i].Font ?? string.Empty;
+            int written = Encoding.UTF8.GetBytes(font, 0, font.Length, names, cursor);
+            abi[i] = new TextFontRunAbi { Start = runs[i].Start, Length = runs[i].Length, NameStart = cursor, NameLength = written };
+            cursor += written;
+        }
+        fixed (TextFontRunAbi* runPointer = abi)
+        fixed (byte* namePointer = names)
+        {
+            return Native.aether_ui_set_text_run_fonts(e.Id, runPointer, abi.Length, namePointer, names.Length) != 0;
+        }
+    }
+
+    /// <summary>Set a text label's tracking: canvas units added after every glyph, as CSS
+    /// letter-spacing (negative tightens). Zero is the default. Measurement includes it. Returns
+    /// false for non-text entities or nonfinite values.</summary>
+    public static bool SetTextLetterSpacing(Entity text, float spacing)
+        => Native.aether_ui_set_text_letter_spacing(text.Id, spacing) != 0;
 
     // ── Image style ───────────────────────────────────────────────────────────────
 

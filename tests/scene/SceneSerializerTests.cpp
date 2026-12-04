@@ -2813,6 +2813,8 @@ TEST_CASE("UI text run colours round-trip through scene TOML") {
     text.runColors = {{0, 7, {0.2f, 0.8f, 0.3f, 1.f}}, {8, 13, {1.f, 1.f, 1.f, 0.5f}}};
     text.shadowColor = {0.f, 0.f, 0.f, 0.75f};
     text.outlineWidth = 1.5f;
+    text.letterSpacing = 1.25f;
+    text.runFonts = {{0, 7, "Family-Bold"}};
 
     const auto reparsed = ParseToml(WriteToml(CaptureScene(world, mreg, treg)));
     REQUIRE(reparsed.has_value());
@@ -2828,4 +2830,8 @@ TEST_CASE("UI text run colours round-trip through scene TOML") {
     CHECK(loaded.runColors[1].color.a == doctest::Approx(0.5f));
     CHECK(loaded.shadowColor.a == doctest::Approx(0.75f));
     CHECK(loaded.outlineWidth == doctest::Approx(1.5f));
+    CHECK(loaded.letterSpacing == doctest::Approx(1.25f));
+    REQUIRE(loaded.runFonts.size() == 1);
+    CHECK(loaded.runFonts[0].end == 7u);
+    CHECK(loaded.runFonts[0].fontName == "Family-Bold");
 }

@@ -131,6 +131,15 @@ namespace aether::ui
 		glm::vec4 color{1.f};
 	};
 
+	// One range of a UIText drawn in another font (a bold name inside a chat line): UTF-8 byte
+	// offsets into its text, end exclusive. Line metrics stay with the text's own font.
+	struct UITextRunFont
+	{
+		std::uint32_t begin = 0;
+		std::uint32_t end = 0;
+		std::string fontName;
+	};
+
 	struct UIText
 	{
 		enum class HAlign : std::uint8_t
@@ -155,6 +164,8 @@ namespace aether::ui
 		VAlign vAlign = VAlign::Top;
 		bool wrap = true;
 		float lineHeight = 0.f; // authored canvas units; zero keeps the font's legacy leading
+		// Tracking: canvas units added after every glyph, as CSS letter-spacing (negative tightens).
+		float letterSpacing = 0.f;
 		// Drop shadow: the same glyphs again, offset (canvas units) and recoloured, drawn first.
 		glm::vec4 shadowColor{0.f}; // alpha 0 = none
 		glm::vec2 shadowOffset{1.f, 1.f};
@@ -163,6 +174,9 @@ namespace aether::ui
 		// Per-range colours over `color` (coloured chat tags). Later runs win where they overlap.
 		// Shaping and measurement ignore them.
 		std::vector<UITextRunColor> runColors;
+		// Per-range fonts over `fontName` (a weight change mid-line). Later runs win where they
+		// overlap; shaping and measurement use each glyph's own font.
+		std::vector<UITextRunFont> runFonts;
 	};
 
 	// Interactive horizontal slider. One entity; the draw builder renders track+fill+handle

@@ -15,8 +15,11 @@
 
 namespace aether::ui
 {
-	[[nodiscard]] float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize);
-	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight = 0.f);
+	// letterSpacing is in the same pixels as pixelSize and follows every glyph, as CSS does.
+	// A run's font supplies a glyph's advance and outline; a codepoint it lacks falls back to
+	// `font`. Line metrics always come from `font`.
+	[[nodiscard]] float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {});
+	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight = 0.f, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {});
 
 	class FontRegistry
 	{

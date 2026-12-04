@@ -414,6 +414,46 @@ b.CustomListField(
         },
         reflect::FieldMeta{.tooltip = "Per-range colours over the text colour: UTF-8 byte offsets, end exclusive; later rows win."});
 b.MeasureLast([](const void* comp, std::size_t& bytes, std::size_t& rows) { bytes = 0; rows = static_cast<const UiTextComponent*>(comp)->runColors.size(); return true; });
+AE_FIELD_NT("letter_spacing", letterSpacing, Float, "Tracking in canvas units after every glyph, as CSS letter-spacing; negative tightens.")
+b.CustomListField(
+        "run_fonts",
+        {{"begin", reflect::FieldType::UInt}, {"end", reflect::FieldType::UInt}, {"font", reflect::FieldType::String}},
+        [](const void* comp) -> reflect::FieldValue
+        {
+	        reflect::FieldValue v;
+	        v.type = reflect::FieldType::List;
+	        for (const aether::ui::UITextRunFont& run: static_cast<const UiTextComponent*>(comp)->runFonts)
+	        {
+		        reflect::FieldValue begin, end, font;
+		        begin.type = end.type = reflect::FieldType::UInt;
+		        begin.num = run.begin;
+		        end.num = run.end;
+		        font.type = reflect::FieldType::String;
+		        font.str = run.fontName;
+		        v.list.push_back({begin, end, font});
+	        }
+	        return v;
+        },
+        [](void* comp, const reflect::FieldValue& v)
+        {
+	        auto& runs = static_cast<UiTextComponent*>(comp)->runFonts;
+	        runs.clear();
+	        for (const auto& row: v.list)
+	        {
+		        if (row.size() >= 3 && row[0].num >= 0.0 && row[1].num > row[0].num && row[1].num <= 4294967295.0 && !row[2].str.empty())
+		        {
+			        runs.push_back({static_cast<std::uint32_t>(row[0].num), static_cast<std::uint32_t>(row[1].num), row[2].str});
+		        }
+	        }
+        },
+        reflect::FieldMeta{.tooltip = "Per-range fonts over the text's font: UTF-8 byte offsets, end exclusive; later rows win. Changes layout."});
+b.MeasureLast([](const void* comp, std::size_t& bytes, std::size_t& rows)
+{
+	bytes = 0;
+	for (const aether::ui::UITextRunFont& run: static_cast<const UiTextComponent*>(comp)->runFonts) bytes += run.fontName.size();
+	rows = static_cast<const UiTextComponent*>(comp)->runFonts.size();
+	return true;
+});
 AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 

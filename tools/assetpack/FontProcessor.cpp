@@ -2,14 +2,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <string>
 #include <system_error>
 #include <vector>
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
+#include FT_MULTIPLE_MASTERS_H
 
 namespace aether::assetpipeline
 {
@@ -216,6 +219,53 @@ namespace aether::assetpipeline
 				return 0;
 			}
 
+			// Selects a variable font's instance by design coordinates; axes not named keep their
+			// default. Returns an error message, empty on success.
+			std::string ApplyAxes(FT_Library library, FT_Face face, const std::vector<AxisSetting>& axes)
+			{
+				FT_MM_Var* master = nullptr;
+				if (!FT_HAS_MULTIPLE_MASTERS(face) || FT_Get_MM_Var(face, &master) != FT_Err_Ok || master == nullptr)
+				{
+					return "--axis needs a variable font, and this one has no variation axes";
+				}
+				std::vector<FT_Fixed> coords(master->num_axis);
+				for (FT_UInt i = 0; i < master->num_axis; ++i)
+				{
+					coords[i] = master->axis[i].def;
+				}
+				std::string error;
+				for (const AxisSetting& setting: axes)
+				{
+					FT_UInt index = master->num_axis;
+					for (FT_UInt i = 0; i < master->num_axis && setting.tag.size() == 4; ++i)
+					{
+						if (master->axis[i].tag == FT_MAKE_TAG(setting.tag[0], setting.tag[1], setting.tag[2], setting.tag[3]))
+						{
+							index = i;
+						}
+					}
+					if (index == master->num_axis)
+					{
+						error = "no variation axis '" + setting.tag + "'";
+						break;
+					}
+					const auto fixed = static_cast<FT_Fixed>(std::lround(static_cast<double>(setting.value) * 65536.0));
+					if (fixed < master->axis[index].minimum || fixed > master->axis[index].maximum)
+					{
+						error = "axis '" + setting.tag + "' value " + std::to_string(setting.value) + " is outside " + std::to_string(master->axis[index].minimum / 65536.0) + ".." + std::to_string(master->axis[index].maximum / 65536.0);
+						break;
+					}
+					coords[index] = fixed;
+				}
+				const FT_UInt axisCount = master->num_axis;
+				FT_Done_MM_Var(library, master);
+				if (error.empty() && FT_Set_Var_Design_Coordinates(face, axisCount, coords.data()) != FT_Err_Ok)
+				{
+					error = "FT_Set_Var_Design_Coordinates failed";
+				}
+				return error;
+			}
+
 			bool LoadGlyph(FT_Face face, std::uint32_t codepoint, float invEm, RawGlyph& out)
 			{
 				const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
@@ -390,7 +440,26 @@ namespace aether::assetpipeline
 
 		} // namespace
 
-		BakeResult BakeFont(const fs::path& ttfPath, const fs::path& outDir)
+		bool ParseAxisSetting(std::string_view text, AxisSetting& out)
+		{
+			const std::size_t equals = text.find('=');
+			if (equals != 4 || equals + 1 >= text.size())
+			{
+				return false;
+			}
+			const std::string valueText(text.substr(equals + 1));
+			char* end = nullptr;
+			const float value = std::strtof(valueText.c_str(), &end);
+			if (end != valueText.c_str() + valueText.size() || !std::isfinite(value))
+			{
+				return false;
+			}
+			out.tag = std::string(text.substr(0, 4));
+			out.value = value;
+			return true;
+		}
+
+		BakeResult BakeFont(const fs::path& ttfPath, const fs::path& outDir, const BakeOptions& options)
 		{
 			BakeResult result;
 
@@ -422,6 +491,21 @@ namespace aether::assetpipeline
 				return result;
 			}
 			const float invEm = 1.0f / static_cast<float>(face->units_per_EM);
+
+			if (options.outputStem.find_first_of("/\\:") != std::string::npos || options.outputStem == "." || options.outputStem == "..")
+			{
+				result.error = "output stem '" + options.outputStem + "' must be a plain file name";
+				return result;
+			}
+			if (!options.axes.empty())
+			{
+				std::string axisError = ApplyAxes(libraryHandle.library, face, options.axes);
+				if (!axisError.empty())
+				{
+					result.error = "'" + ttfPathStr + "': " + axisError;
+					return result;
+				}
+			}
 
 			std::vector<RawGlyph> glyphs;
 			glyphs.reserve(96 + 96);
@@ -493,7 +577,7 @@ namespace aether::assetpipeline
 			std::error_code ec;
 			fs::create_directories(outDir, ec);
 
-			const fs::path curvesPath = outDir / (ttfPath.stem().string() + ".fontcurves");
+			const fs::path curvesPath = outDir / ((options.outputStem.empty() ? ttfPath.stem().string() : options.outputStem) + ".fontcurves");
 			if (!WriteCurves(curvesPath, header, metas, texels))
 			{
 				result.error = "failed to write '" + curvesPath.string() + "'";

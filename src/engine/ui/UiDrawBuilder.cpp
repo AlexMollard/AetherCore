@@ -132,6 +132,8 @@ namespace aether::ui
 		float outlineWidth = 0.f;    // px
 		glm::vec4 outlineColor{0.f};
 		const std::vector<UITextRunColor>* runs = nullptr;
+		float letterSpacing = 0.f; // px
+		std::span<const TextFontRun> fontRuns;
 	};
 
 	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out, float lineHeight = 0.f, const TextRunStyle& style = {})
@@ -143,7 +145,7 @@ namespace aether::ui
 		}
 
 		// Shaped once: the shadow is the same glyphs again, offset and recoloured, drawn first.
-		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight);
+		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight, style.letterSpacing, style.fontRuns);
 		const auto emit = [&](const ShapedGlyph& glyph, glm::vec2 offset, const glm::vec4& glyphColor, bool outline)
 		{
 			UiDrawCommand cmd;
@@ -152,7 +154,7 @@ namespace aether::ui
 			cmd.color = glyphColor;
 			cmd.type = kShapeGlyph;
 			cmd.layer = layer++;
-			cmd.textureSlot = font->curveBindlessSlot;
+			cmd.textureSlot = glyph.font != nullptr ? glyph.font->curveBindlessSlot : font->curveBindlessSlot;
 			if (outline)
 			{
 				cmd.flags |= kGlyphFlagOutline;
@@ -195,6 +197,18 @@ namespace aether::ui
 		style.outlineWidth = text.outlineWidth * scale;
 		style.outlineColor = text.outlineColor;
 		style.runs = &text.runColors;
+		style.letterSpacing = text.letterSpacing * scale;
+		// A run whose font is not resident yet draws in the label's font until it is.
+		std::vector<TextFontRun> fontRuns;
+		for (const UITextRunFont& run: text.runFonts)
+		{
+			const FontAsset* runFont = fonts.Get(run.fontName);
+			if (runFont != nullptr && runFont->curveBindlessSlot != 0xFFFFFFFFu)
+			{
+				fontRuns.push_back({run.begin, run.end, runFont});
+			}
+		}
+		style.fontRuns = fontRuns;
 		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize * scale, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out, text.lineHeight * scale, style);
 	}
 

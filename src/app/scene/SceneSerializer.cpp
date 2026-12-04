@@ -666,7 +666,11 @@ namespace aether::app::scene
 		for (auto&& [entity, component]: registry.view<TileMapComponent>().each()) retarget(component.tilemapPath);
 		for (auto&& [entity, component]: registry.view<ParticleEmitterComponent>().each()) retarget(component.texturePath);
 		for (auto&& [entity, component]: registry.view<AudioSourceComponent>().each()) retarget(component.clipPath);
-		for (auto&& [entity, component]: registry.view<ui::UIText>().each()) retarget(component.fontName);
+		for (auto&& [entity, component]: registry.view<ui::UIText>().each())
+		{
+			retarget(component.fontName);
+			for (ui::UITextRunFont& run: component.runFonts) retarget(run.fontName);
+		}
 		for (auto&& [entity, component]: registry.view<ui::UIButton>().each()) retarget(component.fontName);
 		for (auto&& [entity, component]: registry.view<ui::UITextBox>().each()) retarget(component.fontName);
 		for (auto&& [entity, component]: registry.view<GrassComponent>().each())

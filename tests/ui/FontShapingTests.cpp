@@ -141,6 +141,41 @@ TEST_CASE("ShapeText decodes UTF-8 glyphs and skips missing or malformed charact
         CHECK(glyphs[i].rect.x == doctest::Approx(24.f * static_cast<float>(i)));
 }
 
+TEST_CASE("Letter spacing and font runs move shaping and measurement together")
+{
+	const auto font = MakeMonoFont();
+	auto bold = MakeMonoFont();
+	bold.glyphs.erase('C'); // a codepoint the run font lacks falls back to the base font
+	for (auto& [cp, glyph]: bold.glyphs) { glyph.advance = 1.f; }
+
+	// Mono advance is 24px at 48px: tracking adds 2px after every glyph, the trailing one too.
+	CHECK(MeasureTextWidth(font, "AB", 48.f, 2.f) == doctest::Approx(52.f));
+	const auto spaced = ShapeText(font, "AB", 48.f, {0, 0, 1000, 100}, false, 0, 0, 0.f, 2.f);
+	REQUIRE(spaced.size() == 2);
+	CHECK(spaced[1].rect.x == doctest::Approx(26.f));
+	// Right alignment takes the trailing tracking as part of the line, as CSS does.
+	const auto right = ShapeText(font, "AB", 48.f, {0, 0, 100, 100}, false, 2, 0, 0.f, 2.f);
+	CHECK(right[0].rect.x == doctest::Approx(48.f));
+
+	const TextFontRun runs[] = {{1, 3, &bold}};
+	CHECK(MeasureTextWidth(font, "ABCA", 48.f, 0.f, runs) == doctest::Approx(24.f + 48.f + 24.f + 24.f));
+	const auto mixed = ShapeText(font, "ABCA", 48.f, {0, 0, 1000, 100}, false, 0, 0, 0.f, 0.f, runs);
+	REQUIRE(mixed.size() == 4);
+	CHECK(mixed[0].font == &font);
+	CHECK(mixed[1].font == &bold);
+	CHECK(mixed[2].font == &font);
+	CHECK(mixed[3].font == &font);
+	CHECK(mixed[2].rect.x == doctest::Approx(72.f));
+	CHECK(mixed[3].rect.x == doctest::Approx(96.f));
+	// Wrapping uses the run's wider advance: "A AB" fits 100px in mono, but a bold B carries "AB" down.
+	const TextFontRun boldB[] = {{3, 4, &bold}};
+	CHECK(ShapeText(font, "A AB", 48.f, {0, 0, 100, 200}, true, 0, 0)[1].rect.x == doctest::Approx(48.f));
+	const auto wrapped = ShapeText(font, "A AB", 48.f, {0, 0, 100, 200}, true, 0, 0, 0.f, 0.f, boldB);
+	REQUIRE(wrapped.size() == 3);
+	CHECK(wrapped[1].rect.x == doctest::Approx(0.f));
+	CHECK(wrapped[1].rect.y > wrapped[0].rect.y);
+}
+
 TEST_CASE("Font curve parser rejects truncated and overflowing headers") {
     FontCurveHeader header{};
     header.magic = kFontCurveMagic;

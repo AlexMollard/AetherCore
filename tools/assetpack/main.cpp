@@ -97,12 +97,32 @@ static std::optional<Args> ParseArgs(int argc, char* argv[])
 		{
 			if (argc < argOffset + 3)
 			{
-				std::cerr << "Usage: AssetPacker bake-font <ttf> <outDir>\n";
+				std::cerr << "Usage: AssetPacker bake-font <ttf> <outDir> [--axis <tag>=<value>]... [--name <stem>]\n";
 				return std::nullopt;
 			}
 			const fs::path ttfPath(argv[argOffset + 1]);
 			const fs::path outDir(argv[argOffset + 2]);
-			const FontProcessor::BakeResult result = FontProcessor::BakeFont(ttfPath, outDir);
+			FontProcessor::BakeOptions options;
+			for (int i = argOffset + 3; i < argc; ++i)
+			{
+				const std::string_view option = argv[i];
+				FontProcessor::AxisSetting axis;
+				if (option == "--axis" && i + 1 < argc && FontProcessor::ParseAxisSetting(argv[i + 1], axis))
+				{
+					options.axes.push_back(std::move(axis));
+					++i;
+				}
+				else if (option == "--name" && i + 1 < argc && argv[i + 1][0] != '\0')
+				{
+					options.outputStem = argv[++i];
+				}
+				else
+				{
+					std::cerr << "AssetPacker: bake-font: bad option '" << option << "' (expected --axis <tag>=<value> or --name <stem>)\n";
+					std::exit(1);
+				}
+			}
+			const FontProcessor::BakeResult result = FontProcessor::BakeFont(ttfPath, outDir, options);
 			if (!result.success)
 			{
 				std::cerr << "AssetPacker: bake-font failed: " << result.error << "\n";
@@ -121,7 +141,7 @@ static std::optional<Args> ParseArgs(int argc, char* argv[])
 	{
 		std::cerr << "Usage: AssetPacker [--project] [--import-materials] [--compress-level N] [--target desktop|webgpu-2d-v1|webgpu-3d-v1] <source-dir> <output.pak>\n";
 		std::cerr << "       AssetPacker import-materials <source-dir>\n";
-		std::cerr << "       AssetPacker bake-font <ttf> <outDir>\n";
+		std::cerr << "       AssetPacker bake-font <ttf> <outDir> [--axis <tag>=<value>]... [--name <stem>]\n";
 		std::cerr << "       AssetPacker bake <gltf-or-glb-path> <project-root>\n";
 		std::cerr << "       AssetPacker bake-all <project-root>\n";
 		std::cerr << "       AssetPacker migrate-assets <project-root> [--apply]\n";

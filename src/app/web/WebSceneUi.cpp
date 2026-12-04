@@ -22,7 +22,11 @@ namespace aether::app::web
 			if (it == used.end()) used.emplace_back(key, !streamed);
 			else it->second = it->second || !streamed;
 		};
-		for (const auto& [entity, text]: world.View<ui::UIText>().each()) collect(entity, text.fontName);
+		for (const auto& [entity, text]: world.View<ui::UIText>().each())
+		{
+			collect(entity, text.fontName);
+			for (const ui::UITextRunFont& run: text.runFonts) collect(entity, run.fontName);
+		}
 		for (const auto& [entity, button]: world.View<ui::UIButton>().each()) collect(entity, button.fontName);
 		for (const auto& [entity, box]: world.View<ui::UITextBox>().each()) collect(entity, box.fontName);
 		for (auto it = m_streaming_fonts.begin(); it != m_streaming_fonts.end();)

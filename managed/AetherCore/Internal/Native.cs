@@ -282,6 +282,12 @@ internal static unsafe partial class Native
     internal static unsafe partial void aether_ui_set_text_run_colors(uint id, TextColorRun* runs, int count);
 
     [LibraryImport(Lib)]
+    internal static unsafe partial int aether_ui_set_text_run_fonts(uint id, TextFontRunAbi* runs, int count, byte* names, int namesLength);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_ui_set_text_letter_spacing(uint id, float spacing);
+
+    [LibraryImport(Lib)]
     internal static partial int aether_ui_contains_point(uint id, Vector2 pt);
 
     [LibraryImport(Lib)]

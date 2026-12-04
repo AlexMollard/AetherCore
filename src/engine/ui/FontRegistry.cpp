@@ -45,33 +45,60 @@ namespace aether::ui
 			}
 			return false;
 		}
+		// The glyph for the codepoint at `byteOffset`, from the last run covering it, else (or
+		// when that run's font lacks it) from the base font. Shared by shaping and measurement.
+		const GlyphCurve* FindRunGlyph(const FontAsset& font, std::span<const TextFontRun> runs, std::size_t byteOffset, std::uint32_t codepoint, const FontAsset*& glyphFont)
+		{
+			glyphFont = &font;
+			for (const TextFontRun& run: runs)
+			{
+				if (run.font != nullptr && byteOffset >= run.begin && byteOffset < run.end)
+				{
+					glyphFont = run.font;
+				}
+			}
+			if (const GlyphCurve* glyph = glyphFont->Find(codepoint))
+			{
+				return glyph;
+			}
+			glyphFont = &font;
+			return font.Find(codepoint);
+		}
+
+		std::size_t EncodedLength(std::uint32_t codepoint)
+		{
+			// NextCodepoint only accepts shortest-form UTF-8, so the value gives its encoded length.
+			return codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
+		}
 	} // namespace
 
-	float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize)
+	float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing, std::span<const TextFontRun> fontRuns)
 	{
 		if (!std::isfinite(pixelSize) || pixelSize <= 0.f)
 		{
 			return 0.f;
 		}
+		const float spacing = std::isfinite(letterSpacing) ? letterSpacing : 0.f;
 		float line = 0.f, width = 0.f;
 		std::size_t offset = 0;
 		std::uint32_t codepoint = 0;
 		while (NextCodepoint(text, offset, codepoint))
 		{
+			const FontAsset* glyphFont = nullptr;
 			if (codepoint == '\n')
 			{
 				width = std::max(width, line);
 				line = 0.f;
 			}
-			else if (const auto* glyph = font.Find(codepoint))
+			else if (const auto* glyph = FindRunGlyph(font, fontRuns, offset - EncodedLength(codepoint), codepoint, glyphFont))
 			{
-				line += glyph->advance * pixelSize;
+				line += glyph->advance * pixelSize + spacing;
 			}
 		}
 		return std::max(width, line);
 	}
 
-	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight)
+	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight, float letterSpacing, std::span<const TextFontRun> fontRuns)
 	{
 		std::vector<ShapedGlyph> out;
 		if (pixelSize <= 0.f || text.empty())
@@ -82,6 +109,7 @@ namespace aether::ui
 		// Metrics are in em units, so the requested pixel size IS the scale. There is no bake
 		// size to divide by, and nothing degrades when a label asks for a size no one baked.
 		const float scale = pixelSize;
+		const float spacing = std::isfinite(letterSpacing) ? letterSpacing : 0.f;
 		const bool explicitLineHeight = std::isfinite(lineHeight) && lineHeight > 0.f;
 		const float lineAdvance = explicitLineHeight ? lineHeight : font.lineHeight * scale;
 		std::vector<LineRange> lines;
@@ -137,16 +165,16 @@ namespace aether::ui
 				newLine();
 				continue;
 			}
-			// NextCodepoint only accepts shortest-form UTF-8, so the value gives its encoded length.
-			const std::size_t encodedLength = codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
+			const std::size_t encodedLength = EncodedLength(codepoint);
 
-			const GlyphCurve* glyph = font.Find(codepoint);
+			const FontAsset* glyphFont = nullptr;
+			const GlyphCurve* glyph = FindRunGlyph(font, fontRuns, offset - encodedLength, codepoint, glyphFont);
 			if (glyph == nullptr)
 			{
 				continue;
 			}
 
-			const float advance = glyph->advance * scale;
+			const float advance = glyph->advance * scale + spacing;
 
 			// Wrap before placing a glyph that would overflow the box - but never on the
 			// first glyph of a line, or a box narrower than one character would loop forever.
@@ -186,6 +214,7 @@ namespace aether::ui
 				        static_cast<float>(glyph->bandCountY),
 				        0.f};
 				shaped.byteOffset = static_cast<std::uint32_t>(offset - encodedLength);
+				shaped.font = glyphFont;
 				out.push_back(shaped);
 			}
 

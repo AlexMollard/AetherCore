@@ -4,6 +4,9 @@
 #include <cstring>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <entt/entt.hpp>
 
@@ -392,9 +395,11 @@ AE_SCRIPT_API float aether_ui_measure_text_width(std::uint32_t id, const char* t
 		const aether::Entity entity{id};
 		const std::string* fontName = nullptr;
 		float size = 0.f;
+		float spacing = 0.f;
+		const std::vector<aether::ui::UITextRunFont>* runFonts = nullptr;
 		if (const auto* label = world.TryGet<aether::ui::UIText>(entity))
 		{
-			fontName = &label->fontName; size = label->pixelSize;
+			fontName = &label->fontName; size = label->pixelSize; spacing = label->letterSpacing; runFonts = &label->runFonts;
 		}
 		else if (const auto* box = world.TryGet<aether::ui::UITextBox>(entity))
 		{
@@ -408,14 +413,24 @@ AE_SCRIPT_API float aether_ui_measure_text_width(std::uint32_t id, const char* t
 		{
 			return;
 		}
-		const auto* font = fonts->Get(*fontName);
-		if (!font && aether::io::FileSystem::IsInitialized())
+		const auto load = [&](const std::string& name)
 		{
-			font = fonts->Load(*fontName);
-		}
+			const auto* loaded = fonts->Get(name);
+			return !loaded && aether::io::FileSystem::IsInitialized() ? fonts->Load(name) : loaded;
+		};
+		const auto* font = load(*fontName);
 		if (font)
 		{
-			const float width = aether::ui::MeasureTextWidth(*font, text ? std::string_view(text) : std::string_view{}, size);
+			// Run byte ranges apply to the measured string, so a line measures as it draws.
+			std::vector<aether::ui::TextFontRun> runs;
+			if (runFonts)
+			{
+				for (const aether::ui::UITextRunFont& run: *runFonts)
+				{
+					runs.push_back({run.begin, run.end, load(run.fontName)});
+				}
+			}
+			const float width = aether::ui::MeasureTextWidth(*font, text ? std::string_view(text) : std::string_view{}, size, spacing, runs);
 			if (std::isfinite(width) && width >= 0.f)
 			{
 				result = width;
@@ -439,6 +454,67 @@ AE_SCRIPT_API std::int32_t aether_ui_set_text_line_height(std::uint32_t id, floa
 			return 0;
 		}
 		label->lineHeight = lineHeight;
+		return 1;
+	});
+}
+
+// Tracking in canvas units after every glyph; negative tightens. Text labels only.
+AE_SCRIPT_API std::int32_t aether_ui_set_text_letter_spacing(std::uint32_t id, float spacing)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!g_activeContext || !g_activeContext->world || !std::isfinite(spacing))
+		{
+			return 0;
+		}
+		auto* label = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id});
+		if (!label)
+		{
+			return 0;
+		}
+		label->letterSpacing = spacing;
+		return 1;
+	});
+}
+
+// Matches the run Ui.SetTextRunFonts marshals: UTF-8 byte start and length into the label's
+// text, then the run's font name as a byte range of the shared `names` buffer.
+struct UiTextFontRunAbi
+{
+	std::int32_t start;
+	std::int32_t length;
+	std::int32_t nameStart;
+	std::int32_t nameLength;
+};
+static_assert(sizeof(UiTextFontRunAbi) == 16);
+
+// Replaces the label's font runs; count 0 clears them. Empty ranges, empty names and names
+// outside the buffer are dropped. Returns false for a non-text entity or a malformed call.
+AE_SCRIPT_API std::int32_t aether_ui_set_text_run_fonts(std::uint32_t id, const UiTextFontRunAbi* runs, std::int32_t count, const char* names, std::int32_t namesLength)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!g_activeContext || !g_activeContext->world || count < 0 || namesLength < 0 || (count > 0 && runs == nullptr) || (namesLength > 0 && names == nullptr))
+		{
+			return 0;
+		}
+		auto* text = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id});
+		if (!text)
+		{
+			return 0;
+		}
+		text->runFonts.clear();
+		for (std::int32_t i = 0; i < count; ++i)
+		{
+			const UiTextFontRunAbi& run = runs[i];
+			const bool range = run.start >= 0 && run.length > 0 && run.start <= std::numeric_limits<std::int32_t>::max() - run.length;
+			const bool name = run.nameStart >= 0 && run.nameLength > 0 && run.nameStart <= namesLength - run.nameLength
+			        && std::string_view(names + run.nameStart, static_cast<std::size_t>(run.nameLength)).find('\0') == std::string_view::npos;
+			if (range && name)
+			{
+				text->runFonts.push_back({static_cast<std::uint32_t>(run.start), static_cast<std::uint32_t>(run.start + run.length), std::string(names + run.nameStart, static_cast<std::size_t>(run.nameLength))});
+			}
+		}
 		return 1;
 	});
 }

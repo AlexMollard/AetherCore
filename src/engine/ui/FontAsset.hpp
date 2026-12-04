@@ -86,5 +86,15 @@ namespace aether::ui
 		glm::vec4 bands;
 		// UTF-8 byte offset of the codepoint in the shaped string (per-range text colours).
 		std::uint32_t byteOffset = 0;
+		// The font whose curves `bands` addresses: the shaped font, or a run's font.
+		const FontAsset* font = nullptr;
+	};
+
+	// A byte range of shaped text drawn in another font. End exclusive; later runs win.
+	struct TextFontRun
+	{
+		std::uint32_t begin = 0;
+		std::uint32_t end = 0;
+		const FontAsset* font = nullptr;
 	};
 } // namespace aether::ui

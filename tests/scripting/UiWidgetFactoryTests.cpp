@@ -26,6 +26,13 @@ extern "C" float aether_ui_get_canvas_scale(std::uint32_t);
 extern "C" float aether_ui_get_display_scale();
 extern "C" float aether_ui_measure_text_width(std::uint32_t, const char*);
 extern "C" std::int32_t aether_ui_set_text_line_height(std::uint32_t, float);
+extern "C" std::int32_t aether_ui_set_text_letter_spacing(std::uint32_t, float);
+// Mirrors UiTextFontRunAbi in UiExports.cpp: byte start/length, then the name's range in the buffer.
+struct UiTextFontRunAbiTest
+{
+	std::int32_t start, length, nameStart, nameLength;
+};
+extern "C" std::int32_t aether_ui_set_text_run_fonts(std::uint32_t, const UiTextFontRunAbiTest*, std::int32_t, const char*, std::int32_t);
 extern "C" Vec2 aether_ui_get_canvas_size(std::uint32_t);
 extern "C" Vec2 aether_ui_screen_to_canvas(std::uint32_t, Vec2);
 extern "C" Vec2 aether_ui_canvas_to_screen(std::uint32_t, Vec2);
@@ -166,6 +173,50 @@ TEST_CASE("Ui text metrics use the owning font in authored units with explicit u
 	CHECK(aether_ui_set_text_line_height(entity.id, 0) == 1);
 	CHECK(restored.lineHeight == 0.f);
 	CHECK(aether_ui_set_text_line_height(0, 20) == 0);
+}
+
+TEST_CASE("Ui text letter spacing and font runs validate input and feed measurement")
+{
+	UiFactoryFixture fx;
+	const auto entity = fx.world.Create();
+	CHECK(aether_ui_set_text_letter_spacing(entity.id, 2) == 0);
+	const UiTextFontRunAbiTest none[] = {{0, 1, 0, 4}};
+	CHECK(aether_ui_set_text_run_fonts(entity.id, none, 1, "Bold", 4) == 0);
+	auto& text = fx.world.Emplace<aether::ui::UIText>(entity);
+	text.fontName = "Measured"; text.pixelSize = 10;
+	CHECK(aether_ui_set_text_letter_spacing(entity.id, std::numeric_limits<float>::quiet_NaN()) == 0);
+	CHECK(aether_ui_set_text_letter_spacing(entity.id, -0.5f) == 1);
+	CHECK(text.letterSpacing == -0.5f);
+	CHECK(aether_ui_set_text_letter_spacing(entity.id, 2) == 1);
+
+	// Names are byte ranges of one buffer; empty ranges, out-of-buffer and NUL names are dropped.
+	const char names[] = "BoldX\0Y";
+	const UiTextFontRunAbiTest runs[] = {{1, 1, 0, 4}, {0, 0, 0, 4}, {0, 1, 4, 9}, {0, 1, 4, 3}, {-1, 1, 0, 4}};
+	CHECK(aether_ui_set_text_run_fonts(entity.id, runs, 5, names, 7) == 1);
+	REQUIRE(text.runFonts.size() == 1);
+	CHECK(text.runFonts[0].begin == 1u);
+	CHECK(text.runFonts[0].end == 2u);
+	CHECK(text.runFonts[0].fontName == "Bold");
+	CHECK(aether_ui_set_text_run_fonts(entity.id, nullptr, 1, names, 7) == 0);
+	CHECK(text.runFonts.size() == 1);
+
+	aether::ServiceContainer services;
+	fx.ctx.services = &services;
+	aether::ui::FontRegistry registry;
+	aether::ui::FontAsset font, bold;
+	aether::ui::GlyphCurve glyph{};
+	glyph.advance = 1.f;
+	font.glyphs['W'] = glyph;
+	glyph.advance = 2.f;
+	bold.glyphs['W'] = glyph;
+	registry.InjectForTest("Measured", font);
+	registry.InjectForTest("Bold", bold);
+	services.Register(registry);
+	// "WW": 10px + 20px bold for byte 1, plus 2 units of tracking after each glyph.
+	CHECK(aether_ui_measure_text_width(entity.id, "WW") == 34.f);
+	CHECK(aether_ui_set_text_run_fonts(entity.id, nullptr, 0, nullptr, 0) == 1);
+	CHECK(text.runFonts.empty());
+	CHECK(aether_ui_measure_text_width(entity.id, "WW") == 24.f);
 }
 
 TEST_CASE("Ui.SetCanvasSortBias orders existing canvases independently of creation order")
