@@ -360,6 +360,26 @@ TEST_CASE("Shadow mesh clipping retains off-camera casters inside the light")
 	CHECK(MeshIntersectsShadowPlanes(instance, glm::vec3(-0.1f), glm::vec3(0.1f), light));
 }
 
+TEST_CASE("Grass tile visibility uses the tile sphere plus far-width widening")
+{
+	using namespace aether;
+	using namespace aether::gpu;
+	MeshRenderInstance instance;
+	instance.material.grass = true;
+	instance.grassTile = 3;
+	instance.grassBounds = {1, 0.5f, 2, 1.5f};
+	instance.world = glm::translate(glm::mat4(1.0f), glm::vec3(10, 0, 0));
+	// Mesh bounds are ignored for tiles
+	const auto narrow = MeshWorldVisibilityBounds(instance, glm::vec3(-100), glm::vec3(100));
+	CHECK(narrow.center == glm::vec3(11, 0.5f, 2));
+	CHECK(narrow.extent == glm::vec3(1.5f));
+	instance.material.grassParams = {0.2f, 10, 3, 1};
+	// Half of 0.2 m per side times the far width of 3
+	CHECK(MeshWorldVisibilityBounds(instance, {}, {}).extent.x == doctest::Approx(1.8f));
+	instance.world = glm::scale(instance.world, glm::vec3(2));
+	CHECK(MeshWorldVisibilityBounds(instance, {}, {}).extent.x == doctest::Approx(3.6f));
+}
+
 TEST_CASE("Mesh clipping bounds contain rotated nonuniform mirrored transforms")
 {
 	using namespace aether;
@@ -394,9 +414,11 @@ TEST_CASE("Shadow bounds retain wind and unknown vertex deformations")
 	instance.world = glm::translate(glm::mat4(1.0f), glm::vec3(2, 0, 0.5f));
 	const glm::vec3 minimum(-0.1f, 0, -0.1f), maximum(0.1f, 1, 0.1f);
 	CHECK_FALSE(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
-	instance.material.grass = true;
+	// A grass tile's sphere already includes the blades' wind lean
+	instance.grassTile = 0;
+	instance.grassBounds = {-0.9f, 0.5f, 0, 1.35f};
 	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
-	instance.material.grass = false;
+	instance.grassTile = UINT32_MAX;
 	instance.skinMatrices.emplace_back(1.0f);
 	CHECK(MeshIntersectsShadowPlanes(instance, minimum, maximum, planes));
 	instance.skinMatrices.clear();

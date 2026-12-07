@@ -149,7 +149,7 @@ configure_file("${CMAKE_SOURCE_DIR}/resources/web/exposure.wgsl" "${_assets}/exp
 foreach(_shader IN ITEMS sprite mesh hdr light2d occluder2d billboard ui_shapes_web)
 	set(_shader_entries -entry vertexMain -entry fragmentMain)
 	if(_shader STREQUAL "mesh")
-		list(APPEND _shader_entries -entry shadowMain -entry auxiliaryMain)
+		list(APPEND _shader_entries -entry shadowMain -entry auxiliaryMain -entry grassVertexMain)
 	elseif(_shader STREQUAL "hdr")
 		set(_shader_entries -entry vertexMain -entry backgroundMain -entry compositeMain)
 	endif()

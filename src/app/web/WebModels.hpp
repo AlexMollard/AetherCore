@@ -58,21 +58,25 @@ namespace aether::app::web
 			glm::vec4 localSphere{0.0f};
 			bool grass = false;
 			glm::vec3 origin{0.0f};
-			glm::vec2 grassFade{0.0f};
+			// Grass draws a pooled ring tile (WebGpuDevice::UploadGrassTile) and holds no mesh slot
+			std::uint32_t grassTile = UINT32_MAX;
+			std::uint32_t grassBlades = 0;
+			glm::vec4 grassBounds{0.0f};
 		};
 
-		struct GrassSlot
+		struct GrassTileSlot
 		{
-			std::uint32_t slot;
-			glm::vec3 origin;
-			std::size_t bytes = 0;
+			std::uint32_t slot = UINT32_MAX; // UINT32_MAX for a tile with no blades
+			glm::vec3 origin{0.0f};
+			glm::vec4 bounds{0.0f};
+			std::uint32_t blades = 0;
 		};
 
 		struct GrassResident
 		{
 			MeshGen::GrassField field;
-			std::map<MeshGen::GrassChunkKey, GrassSlot> chunks;
-			std::vector<MeshGen::GrassChunkKey> desired;
+			std::map<MeshGen::GrassTileKey, GrassTileSlot> tiles;
+			std::vector<MeshGen::GrassTileKey> selected, desired;
 			bool streamed = false;
 		};
 
@@ -106,7 +110,8 @@ namespace aether::app::web
 		std::uint32_t m_next_virtual_slot = 1024;
 		std::vector<std::uint32_t> m_free_grass_slots;
 		std::vector<PendingUpload> m_pending_uploads;
-		std::vector<MeshGen::GrassChunkKey> m_selected_grass;
+		std::vector<MeshGen::GrassTileRequest> m_selected_grass;
+		bool m_grass_pool_warned = false;
 		bool m_initial_ready = false;
 		bool m_streaming_pending = false;
 		bool m_budget_blocked = false;

@@ -202,6 +202,7 @@ namespace aether
 		out.foliage = (g.flags & GpuMaterial::kFoliage) != 0;
 		out.grass = (g.flags & GpuMaterial::kGrass) != 0;
 		out.grassWindStrength = g.distanceFade.z;
+		out.grassParams = g.grassParams;
 		out.bakedLighting = (g.flags & GpuMaterial::kBakedLighting) != 0;
 		out.objectLit = (g.flags & GpuMaterial::kObjectLit) != 0;
 		out.sky = (g.flags & GpuMaterial::kSky) != 0;

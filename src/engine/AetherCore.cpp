@@ -257,6 +257,7 @@ namespace aether
 		m_services.Get<AssetSubsystem>().GetAssetManager().GetStreaming().Shutdown();
 
 		m_gpu->WaitIdle();
+		m_grassPool.Release();
 		m_screenshotService.Shutdown();
 
 		m_services.Get<AsyncComputeContext>().Shutdown(*m_gpu);
@@ -376,46 +377,7 @@ namespace aether
 			deferred.retired.clear();
 			deferred.retiredMaterials.clear();
 		}
-		upload.CollectAsyncUploads();
-		std::erase_if(m_grassTransfers, [&](auto& transfer)
-		{
-			if (!upload.IsUploadComplete(transfer.ticket)) return false;
-			transfer.chunk->ready.store(true, std::memory_order_release);
-			return true;
-		});
-		for (auto& request: packet.grassStreaming.uploads)
-		{
-			auto& chunk = *request.chunk;
-			std::uint64_t ticket = 0;
-			if (!request.mesh.vertices.empty() && !request.mesh.indices.empty())
-			{
-				glm::vec3 lo(std::numeric_limits<float>::max());
-				glm::vec3 hi(std::numeric_limits<float>::lowest());
-				float height = 0.0f;
-				for (const auto& vertex: request.mesh.vertices)
-				{
-					lo = glm::min(lo, vertex.position);
-					hi = glm::max(hi, vertex.position);
-					height = std::max(height, vertex.uv2.y);
-				}
-				const float margin = 1.25f * height + 0.05f;
-				chunk.worldDisplacement = margin;
-				lo -= glm::vec3(margin);
-				hi += glm::vec3(margin);
-				const glm::vec3 center = (lo + hi) * 0.5f;
-				chunk.mesh = Mesh::Create(upload, request.mesh.vertices, request.mesh.indices, glm::value_ptr(lo), glm::value_ptr(hi), glm::value_ptr(center), glm::length(hi - center), &ticket);
-				chunk.failed = !chunk.mesh.IsValid() || !chunk.mesh.IsIndexed() || ticket == 0;
-				if (chunk.failed) AE_WARN(LogCategory::Render, "Grass mesh upload failed; retrying.");
-			}
-			if (ticket != 0)
-			{
-				m_grassTransfers.push_back({request.chunk, ticket});
-			}
-			else
-			{
-				chunk.ready.store(true, std::memory_order_release);
-			}
-		}
+		m_grassPool.Update(upload, commands, packet.frameIndex);
 		auto& retiredMaterials = m_retiredGrassMaterials[packet.frameIndex % m_retiredGrassMaterials.size()];
 		for (const auto handle: retiredMaterials) assets.GetMaterialRegistry().Release(handle);
 		retiredMaterials.clear();
@@ -426,18 +388,14 @@ namespace aether
 			pipeline.blendEnable = false;
 			pipeline.depthWriteEnable = true;
 			request.state->pipeline = assets.GetPipelineCache().Acquire(pipeline);
-			for (std::uint32_t lod = 0; lod < 3; ++lod)
-			{
-				request.material.distanceFade = request.fades[lod];
-				request.state->handles[lod] = assets.GetMaterialRegistry().Acquire(request.material);
-				request.state->slots[lod] = assets.GetMaterialRegistry().ResolveSlot(request.state->handles[lod]);
-			}
+			request.state->handle = assets.GetMaterialRegistry().Acquire(request.material);
+			request.state->slot = assets.GetMaterialRegistry().ResolveSlot(request.state->handle);
 			if (request.sourceKeepalive.IsValid()) retiredMaterials.push_back(request.sourceKeepalive);
 			request.state->ready.store(true, std::memory_order_release);
 		}
 		for (const auto& state: packet.grassStreaming.retiredMaterials)
 		{
-			for (const auto handle: state->handles) retiredMaterials.push_back(handle);
+			retiredMaterials.push_back(state->handle);
 		}
 		// Release every packet keepalive on the registry-owning render thread.
 		packet.grassStreaming.uploads.clear();
@@ -451,9 +409,7 @@ namespace aether
 		RenderFramePacket packet;
 		packet.grassStreaming = std::move(m_pendingGrassStreaming);
 		ProcessGrassStreaming(packet);
-		auto& upload = m_services.Get<AssetSubsystem>().GetUploadContext();
-		for (const auto& transfer: m_grassTransfers) upload.WaitForUpload(transfer.ticket);
-		ProcessGrassStreaming(packet);
+		m_grassPool.Flush(m_services.Get<AssetSubsystem>().GetUploadContext());
 		for (auto& handles: m_retiredGrassMaterials)
 		{
 			for (const auto handle: handles) m_services.Get<AssetSubsystem>().GetMaterialRegistry().Release(handle);

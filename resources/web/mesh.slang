@@ -4,6 +4,7 @@
 #include "../../src/shaders/include/MaterialLookMath.slangh"
 #include "../../src/shaders/include/SceneVolumeMath.slangh"
 #include "../../src/shaders/include/FoliageWindMath.slangh"
+#include "../../src/shaders/include/GrassBladeMath.slangh"
 #include "../../src/shaders/include/DistanceFade.slangh"
 #include "../../src/shaders/include/CloudMaterialMath.slangh"
 #include "../../src/shaders/include/LightShaftMath.slangh"
@@ -46,6 +47,7 @@ struct MeshData
 	float4 uvScroll;
 	uint4 metadata;
 	float4 distanceFade;
+	float4 grassParams; // WebMeshRenderer WebMeshInstance: GrassTileMaterialParams
 };
 struct EffectData { float4 tint, params; };
 struct SkinData { float4 c0, c1, c2, c3; };
@@ -57,6 +59,9 @@ struct SkinData { float4 c0, c1, c2, c3; };
 [[vk::binding(5, 0)]] Texture2DArray<float> shadowDepth;
 [[vk::binding(6, 0)]] StructuredBuffer<EffectData> effects;
 [[vk::binding(7, 0)]] StructuredBuffer<uint> lightTiles;
+// WebMeshRenderer grass pool: one MeshGen::kGrassTileBytes slot (header, then blade records) per tile
+[[vk::binding(8, 0)]] StructuredBuffer<uint> grassTiles;
+static const uint kGrassTileWords = 2064;
 [[vk::binding(0, 1)]] Texture2D<float4> albedo;
 [[vk::binding(1, 1)]] Texture2D<float4> emissive;
 [[vk::binding(2, 1)]] SamplerState materialSampler;
@@ -82,6 +87,32 @@ struct VertexOutput
 	float3 prepassNormal : TEXCOORD7;
 	float2 sheet : TEXCOORD8;
 };
+VertexOutput FinishVertex(MeshData mesh, uint instance, float4 world, float3 color, float colorAlpha, float2 uv, float2 uv2, float3 localNormal, float4 localTangent)
+{
+	if ((mesh.metadata.w & 512) != 0) { world.xyz += frame.camera.xyz - mesh.world3.xyz; }
+	VertexOutput output;
+	output.position = float4(dot(frame.clip0, world), dot(frame.clip1, world), dot(frame.clip2, world), dot(frame.clip3, world));
+	output.position.y = -output.position.y;
+	if ((mesh.metadata.w & 512) != 0) { output.position.z = output.position.w; }
+	float3 vertexColor = (mesh.metadata.w & 8) != 0 ? color : float3(1);
+	if (frame.time.y != 0 && (any(vertexColor < float3(0)) || any(vertexColor > float3(1)) || dot(vertexColor, vertexColor) < 0.0025)) { vertexColor = float3(1); }
+	const float vertexOpacity = (mesh.metadata.w & 8) != 0 ? colorAlpha : 1.0;
+	output.color = mesh.color * float4(vertexColor, vertexOpacity);
+	output.uv = uv + frac(mesh.uvScroll.xy * frame.time.x);
+	if ((mesh.metadata.w & 512) != 0 && mesh.factors.x > 0 && (uint(mesh.factors.w) & 1) != 0)
+	{
+		output.uv += frac(float2(0.0015, 0) * (frame.time.x * saturate(frame.shadingParams.w)));
+	}
+	output.rawvertexColor = color;
+	output.rawUv = uv;
+	output.sheet = uv2;
+	output.prepassNormal = mesh.world0.xyz * localNormal.x + mesh.world1.xyz * localNormal.y + mesh.world2.xyz * localNormal.z;
+	output.instance = instance;
+	output.world = world.xyz;
+	output.normal = mesh.normal0.xyz * localNormal.x + mesh.normal1.xyz * localNormal.y + mesh.normal2.xyz * localNormal.z;
+	output.tangent = float4(mesh.world0.xyz * localTangent.x + mesh.world1.xyz * localTangent.y + mesh.world2.xyz * localTangent.z, localTangent.w * ((mesh.metadata.w & 0x80000000) != 0 ? -1 : 1));
+	return output;
+}
 [shader("vertex")]
 VertexOutput vertexMain(float3 position : POSITION, float3 color : COLOR0, float2 uv : TEXCOORD0, uint4 joints : BLENDINDICES, float4 weights : BLENDWEIGHT, float3 normal : NORMAL, float4 tangent : TANGENT, float2 uv2 : TEXCOORD7, float colorAlpha : TEXCOORD8, uint instance : SV_InstanceID)
 {
@@ -104,33 +135,41 @@ VertexOutput vertexMain(float3 position : POSITION, float3 color : COLOR0, float
 		}
 	}
 	float4 world = mesh.world0 * local.x + mesh.world1 * local.y + mesh.world2 * local.z + mesh.world3 * local.w;
-	if ((mesh.metadata.w & 32768) != 0)
-		world.xyz += SharedGrassDisplacement(frame.time.x, saturate(frame.shadingParams.w), world.xyz, uv2.x, uv2.y * length(mesh.world1.xyz), mesh.distanceFade.z, frame.grassBenders, frame.grassBenderParams);
-	else
-		world.xyz += SharedFoliageWindOffset(saturate(frame.shadingParams.w), mesh.metadata.w, frame.time.x, world.xyz, uv2.x);
-	if ((mesh.metadata.w & 512) != 0) { world.xyz += frame.camera.xyz - mesh.world3.xyz; }
-	VertexOutput output;
-	output.position = float4(dot(frame.clip0, world), dot(frame.clip1, world), dot(frame.clip2, world), dot(frame.clip3, world));
-	output.position.y = -output.position.y;
-	if ((mesh.metadata.w & 512) != 0) { output.position.z = output.position.w; }
-	float3 vertexColor = (mesh.metadata.w & 8) != 0 ? color : float3(1);
-	if (frame.time.y != 0 && (any(vertexColor < float3(0)) || any(vertexColor > float3(1)) || dot(vertexColor, vertexColor) < 0.0025)) { vertexColor = float3(1); }
-	const float vertexOpacity = (mesh.metadata.w & 8) != 0 ? colorAlpha : 1.0;
-	output.color = mesh.color * float4(vertexColor, vertexOpacity);
-	output.uv = uv + frac(mesh.uvScroll.xy * frame.time.x);
-	if ((mesh.metadata.w & 512) != 0 && mesh.factors.x > 0 && (uint(mesh.factors.w) & 1) != 0)
+	world.xyz += SharedFoliageWindOffset(saturate(frame.shadingParams.w), mesh.metadata.w, frame.time.x, world.xyz, uv2.x);
+	return FinishVertex(mesh, instance, world, color, colorAlpha, uv, uv2, localNormal, float4(localTangent, tangent.w));
+}
+// Ring tiles have no vertex buffer: vertex 5b + c is corner c of blade b in the tile at pool slot metadata.y.
+[shader("vertex")]
+VertexOutput grassVertexMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceID)
+{
+	MeshData mesh = meshes[instance];
+	const uint base = mesh.metadata.y * kGrassTileWords;
+	GrassTileHeader header;
+	header.baseColor = asfloat(uint3(grassTiles[base], grassTiles[base + 1], grassTiles[base + 2]));
+	header.dryTint = asfloat(grassTiles[base + 3]);
+	header.tipColor = asfloat(uint3(grassTiles[base + 4], grassTiles[base + 5], grassTiles[base + 6]));
+	header.heightMax = asfloat(grassTiles[base + 7]);
+	header.yMin = asfloat(grassTiles[base + 8]);
+	header.yStep = asfloat(grassTiles[base + 9]);
+	header.positionStep = asfloat(grassTiles[base + 10]);
+	header.bladeCount = grassTiles[base + 11];
+	header.fadeStart = asfloat(grassTiles[base + 12]);
+	header.fadeEnd = asfloat(grassTiles[base + 13]);
+	header.ring = grassTiles[base + 14];
+	header.reserved = 0;
+	const uint blade = vertexId / 5u;
+	GrassBladeCorner corner = (GrassBladeCorner)0;
+	corner.side = float3(1, 0, 0);
+	if (blade < header.bladeCount)
 	{
-		output.uv += frac(float2(0.0015, 0) * (frame.time.x * saturate(frame.shadingParams.w)));
+		const uint2 record = uint2(grassTiles[base + 16 + blade * 2], grassTiles[base + 17 + blade * 2]);
+		const float3 root = GrassBladeRoot(header, record);
+		const float3 rootWorld = (mesh.world0 * root.x + mesh.world1 * root.y + mesh.world2 * root.z + mesh.world3).xyz;
+		corner = GrassBladeBuild(header, record, vertexId - blade * 5u, distance(rootWorld, frame.visibilityCamera.xyz), mesh.grassParams);
 	}
-	output.rawvertexColor = color;
-	output.rawUv = uv;
-	output.sheet = uv2;
-	output.prepassNormal = mesh.world0.xyz * localNormal.x + mesh.world1.xyz * localNormal.y + mesh.world2.xyz * localNormal.z;
-	output.instance = instance;
-	output.world = world.xyz;
-	output.normal = mesh.normal0.xyz * localNormal.x + mesh.normal1.xyz * localNormal.y + mesh.normal2.xyz * localNormal.z;
-	output.tangent = float4(mesh.world0.xyz * localTangent.x + mesh.world1.xyz * localTangent.y + mesh.world2.xyz * localTangent.z, tangent.w * ((mesh.metadata.w & 0x80000000) != 0 ? -1 : 1));
-	return output;
+	float4 world = mesh.world0 * corner.position.x + mesh.world1 * corner.position.y + mesh.world2 * corner.position.z + mesh.world3;
+	world.xyz += SharedGrassDisplacement(frame.time.x, saturate(frame.shadingParams.w), world.xyz, corner.uv2.x, corner.uv2.y * length(mesh.world1.xyz), mesh.distanceFade.z, frame.grassBenders, frame.grassBenderParams);
+	return FinishVertex(mesh, instance, world, corner.color, 1, corner.uv, corner.uv2, float3(0, 1, 0), float4(corner.side, 1));
 }
 float4 ProjectWorld(float3 world)
 {
@@ -513,7 +552,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			}
 		}
 		if ((mesh.metadata.w & 32768) != 0)
-			finalColor += SharedGrassBacklight(surface.rgb, V, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, sunVisibility);
+			finalColor += SharedGrassBacklight(surface.rgb, V, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, sunVisibility, mesh.grassParams.w);
 		float fogAmount = frame.skyParams.z > 0 ? 0 : HeightFogAmount(frame.camera.xyz, input.world, frame.fogParams.x, frame.fogParams.y, frame.fogParams.w);
 		if (frame.skyParams.z <= 0 && (mesh.metadata.w & (512 | 1024 | 256)) == 0)
 		{

@@ -36,8 +36,7 @@ float4 DepthVertexTransform(uint vertexId, uint instanceIndex, out float3 worldP
     FrameConstantsData* fc = pc.frame.Ptr();
     DrawInstanceData instance = pc.instanceData.Load(instanceIndex);
 
-    Vertex* verts = (Vertex*)(instance.vertexBufferAddr);
-    Vertex input = verts[vertexId];
+    Vertex input = LoadDrawVertex(fc, instance, vertexId);
 
     uv = input.uv;
     materialIndex = instance.materialIndex;
@@ -85,7 +84,7 @@ float4 DepthVertexTransform(uint vertexId, uint instanceIndex, out float3 worldP
 
     // Scenery foliage sways (Foliage.slangh): the same offset the forward pass adds, so a
     // swaying card's prepass depth and shadow follow it.
-    wPos.xyz += FoliageWindOffset(fc, instance.materialIndex, wPos.xyz, input.uv2, instance.model);
+    wPos.xyz += FoliageWindOffset(fc, instance.materialIndex, wPos.xyz, input.uv, input.uv2, input.tangent.xyz, instance.model);
     worldPos = wPos.xyz;
     return mul(fc->viewProj, wPos);
 }

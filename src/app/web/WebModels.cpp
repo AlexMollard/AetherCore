@@ -20,6 +20,11 @@
 #include "gpu/WebMaterialShader.hpp"
 #include "rendering/SceneEffectExtraction.hpp"
 #include "scene/GrassBenderExtraction.hpp"
+#include "utils/Logger.hpp"
+#include "webgpu/WebMeshRenderer.hpp"
+#include <chrono>
+#include <cstring>
+#include <functional>
 #include <set>
 #include <cctype>
 
@@ -154,6 +159,8 @@ namespace aether::app::web
 				material.doubleSided = true;
 				material.modulateVertexColor = true;
 				material.foliage = false;
+				// Matches native: upright blades shaded with the ground's up normal glint under the default sheen
+				material.roughnessFactor = 1.0f;
 				if (record.material)
 				{
 					AE_TRY(resolved, ResolveMaterial(*record.material));
@@ -407,31 +414,20 @@ namespace aether::app::web
 			(m_budget && m_budget->Bytes(streaming::MemoryClass::GpuRetiring) > 0);
 		if (!resourcesRetiring)
 		{
-			const auto neededSlots = virtualCount > m_free_grass_slots.size() ? virtualCount - m_free_grass_slots.size() : 0;
-			const auto available = m_graphics.AvailableMeshUploadBytes();
-			const auto neededBytes = pendingBytes > available ? pendingBytes - available : 0;
-			std::size_t freedBytes = 0;
-			std::vector<std::uint32_t> slots;
-			for (auto& [key, resident]: m_grass)
-			{
-				for (auto it = resident.chunks.begin(); it != resident.chunks.end() && (slots.size() < neededSlots || freedBytes < neededBytes);)
-				{
-					if (it->second.slot == UINT32_MAX) { ++it; continue; }
-					slots.push_back(it->second.slot);
-					freedBytes += it->second.bytes;
-					it = resident.chunks.erase(it);
-				}
-				if (slots.size() >= neededSlots && freedBytes >= neededBytes) { break; }
-			}
-			if (slots.size() < neededSlots) { AE_UNEXPECTED(AetherError::Asset("Browser model mesh slot capacity exceeded")); }
-			if (freedBytes < neededBytes) { AE_UNEXPECTED(AetherError::Asset("Browser model meshes exceed the configured GPU resource budget")); }
-			RetireGrass(std::move(slots));
+			if (virtualCount > m_free_grass_slots.size()) { AE_UNEXPECTED(AetherError::Asset("Browser model mesh slot capacity exceeded")); }
+			if (pendingBytes > m_graphics.AvailableMeshUploadBytes()) { AE_UNEXPECTED(AetherError::Asset("Browser model meshes exceed the configured GPU resource budget")); }
 		}
 		AE_TRY_VOID(FlushUploads());
 		if (m_pending_uploads.empty()) { m_initial_ready = true; }
-		struct Root { Entity entity; std::uint64_t field; std::vector<MeshGen::GrassChunkKey> chunks; };
+		struct Root { Entity entity; GrassResident* resident; std::vector<MeshGen::GrassTileKey> tiles; };
+		struct Candidate { float distance; GrassResident* resident; MeshGen::GrassTileKey key; };
 		std::vector<Root> roots;
-		for (auto& [key, resident]: m_grass) { resident.desired.clear(); }
+		std::vector<Candidate> candidates;
+		for (auto& [key, resident]: m_grass)
+		{
+			resident.desired.clear();
+			resident.selected.clear();
+		}
 		auto grassView = world.GetRegistry().view<const GrassComponent, const TransformComponent>();
 		for (const auto raw: grassView)
 		{
@@ -444,6 +440,7 @@ namespace aether::app::web
 				MaterialAsset material;
 				material.doubleSided = true;
 				material.modulateVertexColor = true;
+				material.roughnessFactor = 1.0f;
 				world.Emplace<MaterialInstanceComponent>(entity, MaterialInstanceComponent{material});
 			}
 			if (!world.Has<MeshRendererComponent>(entity))
@@ -455,7 +452,7 @@ namespace aether::app::web
 			if (it == m_grass.end())
 			{
 				AE_TRY(field, MeshGen::GrassField::Load(grass));
-				it = m_grass.emplace(key, GrassResident{std::move(*field), {}, {}, world.Has<scene::StreamingRegionOwner>(entity)}).first;
+				it = m_grass.emplace(key, GrassResident{std::move(*field), {}, {}, {}, world.Has<scene::StreamingRegionOwner>(entity)}).first;
 			}
 			const auto& worldMatrix = grassView.get<const TransformComponent>(raw).localToWorld;
 			const auto determinant = glm::determinant(glm::mat3(worldMatrix));
@@ -474,91 +471,119 @@ namespace aether::app::web
 				normSquared = std::max(normSquared, row);
 			}
 			const float localDistanceScale = std::sqrt(normSquared);
-			AE_TRY_VOID(it->second.field.SelectChunks({local.x, local.z}, m_selected_grass, localDistanceScale));
-			roots.push_back({entity, key, m_selected_grass});
-			auto& desired = it->second.desired;
-			desired.insert(desired.end(), m_selected_grass.begin(), m_selected_grass.end());
+			AE_TRY_VOID(it->second.field.SelectTiles(glm::vec3(local), m_selected_grass, localDistanceScale));
+			Root root{entity, &it->second, {}};
+			for (const auto& request: m_selected_grass)
+			{
+				root.tiles.push_back(request.key);
+				it->second.selected.push_back(request.key);
+				candidates.push_back({request.distance / localDistanceScale, &it->second, request.key});
+			}
+			roots.push_back(std::move(root));
 		}
+		// Tiles leave the pool at once: queue writes into a freed slot land after the frames that drew it
 		std::vector<std::uint32_t> retiring;
+		const auto retireExcept = [&retiring](GrassResident& resident, std::vector<MeshGen::GrassTileKey>& keep)
+		{
+			std::ranges::sort(keep);
+			std::erase_if(resident.tiles, [&](const auto& entry)
+			{
+				if (std::ranges::binary_search(keep, entry.first)) { return false; }
+				if (entry.second.slot != UINT32_MAX) { retiring.push_back(entry.second.slot); }
+				return true;
+			});
+		};
 		for (auto it = m_grass.begin(); it != m_grass.end();)
 		{
-			auto& resident = it->second;
-			const std::set<MeshGen::GrassChunkKey> wanted(resident.desired.begin(), resident.desired.end());
-			for (auto chunk = resident.chunks.begin(); chunk != resident.chunks.end();)
-			{
-				if (wanted.contains(chunk->first)) { ++chunk; continue; }
-				if (chunk->second.slot != UINT32_MAX) { retiring.push_back(chunk->second.slot); }
-				chunk = resident.chunks.erase(chunk);
-			}
-			if (resident.desired.empty()) { it = m_grass.erase(it); }
+			retireExcept(it->second, it->second.selected);
+			if (it->second.selected.empty()) { it = m_grass.erase(it); }
 			else { ++it; }
 		}
-		RetireGrass(std::move(retiring));
-		// Upload only a bounded number per frame; existing meshes remain drawable.
-		std::size_t uploaded = 0;
-		if (m_pending_uploads.empty())
+		m_graphics.RetireGrassTiles(retiring);
+		// One pool serves every field like native: the nearest tiles win and the farthest drop first when it is full
+		std::ranges::sort(candidates, [](const auto& a, const auto& b)
 		{
-			for (auto& [key, resident]: m_grass)
-			{
-				for (const auto chunkKey: resident.desired)
-				{
-					if (uploaded >= 4) { break; }
-					if (resident.chunks.contains(chunkKey)) { continue; }
-					++uploaded;
-					AE_TRY(chunk, resident.field.GenerateChunk(chunkKey));
-					if (chunk->mesh.vertices.empty() || chunk->mesh.indices.empty())
-					{
-						resident.chunks.emplace(chunkKey, GrassSlot{UINT32_MAX, chunk->origin});
-						continue;
-					}
-					const auto bytes = chunk->mesh.vertices.size() * sizeof(MeshVertex) + chunk->mesh.indices.size() * sizeof(std::uint32_t);
-					m_graphics.CollectRetiredMeshes(m_free_grass_slots);
-					if (!m_graphics.HasMeshUploadCapacity(bytes))
-					{
-						if (m_graphics.MeshRetirementPending()) { break; }
-						AE_UNEXPECTED(AetherError::Asset("Browser grass desired residency exceeds the configured GPU resource budget"));
-					}
-					if (m_free_grass_slots.empty() && m_next_slot >= 1024)
-					{
-						if (m_graphics.MeshRetirementPending()) { break; }
-						AE_UNEXPECTED(AetherError::Asset("Browser grass desired residency exceeds the 1024 mesh slot limit"));
-					}
-					const auto slot = TakeSlot();
-					if (!m_graphics.UploadMesh(slot, chunk->mesh.vertices, chunk->mesh.indices, m_budget, resident.streamed))
-					{
-						m_free_grass_slots.push_back(slot);
-						if (resident.streamed && (m_graphics.MeshUploadError() == "Streaming GPU budget exceeded" || m_graphics.MeshUploadError() == "Streaming CPU budget exceeded"))
-						{
-							m_budget_blocked = true;
-							break;
-						}
-						AE_UNEXPECTED(AetherError::Asset("Browser grass upload failed: " + m_graphics.MeshUploadError()));
-					}
-					resident.chunks.emplace(chunkKey, GrassSlot{slot, chunk->origin, bytes});
-				}
-				if (uploaded >= 4) { break; }
-			}
-		}
+			return a.resident != b.resident ? std::less<>{}(a.resident, b.resident) : a.key != b.key ? a.key < b.key : a.distance < b.distance;
+		});
+		candidates.erase(std::unique(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.resident == b.resident && a.key == b.key; }), candidates.end());
+		std::ranges::stable_sort(candidates, [](const auto& a, const auto& b) { return a.distance < b.distance; });
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4);
+		bool generating = m_pending_uploads.empty();
+		std::uint32_t used = 0, dropped = 0;
 		m_streaming_pending = false;
-		for (const auto& [key, resident]: m_grass)
+		std::vector<std::byte> tileBytes;
+		for (const auto& candidate: candidates)
 		{
-			for (const auto chunk: resident.desired)
+			auto& resident = *candidate.resident;
+			auto tile = resident.tiles.find(candidate.key);
+			if (tile == resident.tiles.end())
 			{
-				if (!resident.chunks.contains(chunk)) { m_streaming_pending = true; break; }
+				if (used >= webgpu::WebMeshRenderer::kGrassSlots)
+				{
+					++dropped;
+					continue;
+				}
+				if (generating)
+				{
+					AE_TRY(generated, resident.field.GenerateTile(candidate.key));
+					generating = std::chrono::steady_clock::now() < deadline;
+					GrassTileSlot entry{UINT32_MAX, generated->origin, generated->bounds, generated->header.bladeCount};
+					if (entry.blades > 0)
+					{
+						tileBytes.resize(sizeof(MeshGen::GrassTileHeader) + generated->records.size() * sizeof(MeshGen::GrassBladeRecord));
+						std::memcpy(tileBytes.data(), &generated->header, sizeof(MeshGen::GrassTileHeader));
+						std::memcpy(tileBytes.data() + sizeof(MeshGen::GrassTileHeader), generated->records.data(), generated->records.size() * sizeof(MeshGen::GrassBladeRecord));
+						const auto slot = m_graphics.UploadGrassTile(tileBytes);
+						if (slot) { entry.slot = *slot; }
+						else if (m_graphics.MeshUploadError() == "Grass tile pool is full" || (resident.streamed && m_graphics.MeshUploadError() == "Streaming GPU budget exceeded"))
+						{
+							m_budget_blocked = m_budget_blocked || m_graphics.MeshUploadError() != "Grass tile pool is full";
+							generating = false;
+						}
+						else { AE_UNEXPECTED(AetherError::Asset("Browser grass upload failed: " + m_graphics.MeshUploadError())); }
+					}
+					if (entry.blades == 0 || entry.slot != UINT32_MAX) { tile = resident.tiles.emplace(candidate.key, entry).first; }
+				}
+				if (tile == resident.tiles.end())
+				{
+					// Holds its place in the budget so a full pool drops farther resident tiles to make room
+					m_streaming_pending = true;
+					++used;
+					continue;
+				}
 			}
-			if (m_streaming_pending) { break; }
+			if (tile->second.blades > 0)
+			{
+				if (used >= webgpu::WebMeshRenderer::kGrassSlots)
+				{
+					++dropped;
+					continue;
+				}
+				++used;
+			}
+			resident.desired.push_back(candidate.key);
 		}
+		if (dropped > 0 && !m_grass_pool_warned)
+		{
+			m_grass_pool_warned = true;
+			AE_WARN(LogCategory::App, "Browser grass tile pool of {} tiles is full; dropping the {} farthest. Raise spacing or lower lod_distances.x.", webgpu::WebMeshRenderer::kGrassSlots, dropped);
+		}
+		retiring.clear();
+		for (auto& [key, resident]: m_grass) { retireExcept(resident, resident.desired); }
+		m_graphics.RetireGrassTiles(retiring);
+		if (m_grass.empty()) { m_graphics.ReleaseGrassPool(); }
 		for (const auto& root: roots)
 		{
-			const auto& resident = m_grass.at(root.field);
-			for (const auto chunkKey: root.chunks)
+			for (const auto key: root.tiles)
 			{
-				const auto chunk = resident.chunks.find(chunkKey);
-				if (chunk == resident.chunks.end() || chunk->second.slot == UINT32_MAX) { continue; }
-				Binding binding{root.entity, chunk->second.slot};
+				const auto tile = root.resident->tiles.find(key);
+				if (tile == root.resident->tiles.end() || tile->second.slot == UINT32_MAX) { continue; }
+				Binding binding{root.entity, UINT32_MAX};
 				binding.grass = true;
-				binding.origin = chunk->second.origin;
-				binding.grassFade = resident.field.DistanceFade(chunkKey.lod);
+				binding.origin = tile->second.origin;
+				binding.grassTile = tile->second.slot;
+				binding.grassBlades = tile->second.blades;
+				binding.grassBounds = tile->second.bounds;
 				m_bindings.push_back(binding);
 			}
 		}
@@ -606,20 +631,26 @@ namespace aether::app::web
 			draw.material = world.Get<MaterialInstanceComponent>(entity).asset;
 			if (binding.grass)
 			{
+				// The native tile material (ScriptedSceneLayer): blades come from the pooled tile, not a mesh or custom shader
 				const auto& grass = world.Get<GrassComponent>(entity);
+				draw.grassTile = binding.grassTile;
+				draw.grassBlades = binding.grassBlades;
+				draw.grassBounds = binding.grassBounds;
+				draw.material.templateDesc = MaterialAsset{}.templateDesc;
+				draw.material.distanceFade = {};
 				draw.material.grass = true;
 				draw.material.grassWindStrength = grass.windStrength;
+				draw.material.grassParams = MeshGen::GrassTileMaterialParams(grass);
 				draw.material.modulateVertexColor = true;
 				draw.material.doubleSided = true;
-				draw.material.foliage = false;
+				draw.material.foliage = true;
 				draw.material.alphaBlend = false;
 				draw.material.alphaMask = false;
 				draw.material.additiveBlend = false;
-				draw.material.distanceFade = binding.grassFade;
 			}
 			const auto uri = draw.material.templateDesc.shaderVfsPath;
 			draw.proceduralKind = uri == "shaders://plasma.spv" ? 1 : uri == "shaders://molten.spv" ? 2 : 0;
-			if (const auto* effect = world.TryGet<EffectRefComponent>(entity))
+			if (const auto* effect = binding.grass ? nullptr : world.TryGet<EffectRefComponent>(entity))
 			{
 				if (effect->name == "plasma")
 				{
@@ -968,14 +999,17 @@ namespace aether::app::web
 				if (model.cpuCharge) m_budget->Release(streaming::MemoryClass::CpuResident, model.cpuCharge);
 		m_models.clear();
 		m_primitives.clear();
+		std::vector<std::uint32_t> tiles;
 		for (const auto& [key, resident]: m_grass)
 		{
-			for (const auto& [chunk, data]: resident.chunks)
+			for (const auto& [tile, data]: resident.tiles)
 			{
-				if (data.slot != UINT32_MAX) { slots.push_back(data.slot); }
+				if (data.slot != UINT32_MAX) { tiles.push_back(data.slot); }
 			}
 		}
 		m_grass.clear();
+		m_graphics.RetireGrassTiles(tiles);
+		m_graphics.ReleaseGrassPool();
 		RetireGrass(std::move(slots));
 	}
 } // namespace aether::app::web

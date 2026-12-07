@@ -1,0 +1,44 @@
+#ifndef AETHER_GRASS_BLADE_SLANGH
+#define AETHER_GRASS_BLADE_SLANGH
+
+// Native ring tiles (GrassTilePool): a grass draw's vertexBufferAddr is its tile slot.
+// Requires FrameConstants.slangh, RenderContracts.slangh, GpuMaterial.slangh and MeshVertex.slangh.
+#include "GrassBladeMath.slangh"
+
+Vertex GrassBladeVertex(FrameConstantsData* fc, GpuMaterial material, DrawInstanceData instance, uint vertexId)
+{
+    const GrassTileHeader header = *(GrassTileHeader*)(instance.vertexBufferAddr);
+    const uint blade = vertexId / 5u;
+    Vertex v = (Vertex)0;
+    v.normal = float3(0.0f, 1.0f, 0.0f);
+    v.tangent = float4(1.0f, 0.0f, 0.0f, 1.0f);
+    v.colorAlpha = 1.0f;
+    // A draw that ignores its own index count (debug indirect bypass) collapses the blades past the tile
+    if (blade >= header.bladeCount) { return v; }
+
+    const uint2 record = ((uint2*)(instance.vertexBufferAddr + 64uL))[blade];
+    const float distanceToCamera = distance(mul(instance.model, float4(GrassBladeRoot(header, record), 1.0f)).xyz, fc->visibilityCameraWorldPos.xyz);
+    const GrassBladeCorner corner = GrassBladeBuild(header, record, vertexId - blade * 5u, distanceToCamera, material.grassParams);
+    v.position = corner.position;
+    v.tangent = float4(corner.side, 1.0f);
+    v.uv = corner.uv;
+    v.uv2 = corner.uv2;
+    v.color = corner.color;
+    return v;
+}
+
+// Every vertex stage that can draw grass loads through this: a grass draw's address holds records, not mesh vertices.
+Vertex LoadDrawVertex(FrameConstantsData* fc, DrawInstanceData instance, uint vertexId)
+{
+    if (instance.materialIndex != kNoTexture)
+    {
+        const GpuMaterial material = ((GpuMaterial*)(fc->materialBufferAddr))[instance.materialIndex];
+        if ((material.flags & kFlagGrass) != 0u)
+        {
+            return GrassBladeVertex(fc, material, instance, vertexId);
+        }
+    }
+    return ((Vertex*)(instance.vertexBufferAddr))[vertexId];
+}
+
+#endif

@@ -16,6 +16,7 @@
 #include <iterator>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <TextureMips.hpp>
 #include <emscripten.h>
@@ -96,6 +97,7 @@ namespace aether::webgpu
 			streaming::MemoryClass category = streaming::MemoryClass::GpuPending;
 		};
 		std::unordered_map<std::uint32_t, StreamingCharge> meshCharges, textureCharges, fontCharges;
+		StreamingCharge grassCharge;
 		std::shared_ptr<streaming::BudgetLedger> meshBudget = std::make_shared<streaming::BudgetLedger>();
 		struct UploadJob
 		{
@@ -153,6 +155,8 @@ namespace aether::webgpu
 				for (auto& [slot, charge]: meshCharges) charge.ledger->Release(charge.category, charge.bytes);
 				for (auto& [slot, charge]: textureCharges) charge.ledger->Release(charge.category, charge.bytes);
 				for (auto& [slot, charge]: fontCharges) charge.ledger->Release(charge.category, charge.bytes);
+				if (grassCharge.ledger) grassCharge.ledger->Release(grassCharge.category, grassCharge.bytes);
+				grassCharge = {};
 				meshCharges.clear();
 				textureCharges.clear();
 				fontCharges.clear();
@@ -573,7 +577,7 @@ namespace aether::webgpu
 	bool WebGpuDevice::SetMeshBudget(std::shared_ptr<streaming::BudgetLedger> budget)
 	{
 		auto& self = *m_impl;
-		if (!budget || (!self.meshCharges.empty() && budget != self.meshBudget)) { return false; }
+		if (!budget || ((!self.meshCharges.empty() || self.grassCharge.ledger) && budget != self.meshBudget)) { return false; }
 		self.meshBudget = std::move(budget);
 		return true;
 	}
@@ -873,6 +877,70 @@ namespace aether::webgpu
 		auto& completed = m_impl->completedMeshRetirements;
 		slots.insert(slots.end(), completed.begin(), completed.end());
 		completed.clear();
+	}
+
+	std::optional<std::uint32_t> WebGpuDevice::UploadGrassTile(std::span<const std::byte> tile)
+	{
+		auto& self = *m_impl;
+		if (State() != gpu::RenderState::Ready) { self.meshes.error = "Grass upload requires a ready WebGPU device"; return std::nullopt; }
+		if (!self.meshes.HasGrassPool())
+		{
+			const auto bytes = WebMeshRenderer::GrassPoolBytes();
+			if (!self.meshBudget->TryReserve(streaming::MemoryClass::GpuResident, bytes))
+			{
+				self.meshes.error = "Streaming GPU budget exceeded";
+				return std::nullopt;
+			}
+			self.grassCharge = {self.meshBudget, bytes, streaming::MemoryClass::GpuResident};
+		}
+		auto slot = self.meshes.UploadGrassTile(self.device, self.queue, tile);
+		if (!slot && !self.meshes.HasGrassPool() && self.grassCharge.ledger)
+		{
+			self.grassCharge.ledger->Release(self.grassCharge.category, self.grassCharge.bytes);
+			self.grassCharge = {};
+		}
+		return slot;
+	}
+
+	void WebGpuDevice::RetireGrassTiles(std::span<const std::uint32_t> slots)
+	{
+		for (const auto slot: slots) m_impl->meshes.FreeGrassTile(slot);
+	}
+
+	void WebGpuDevice::ReleaseGrassPool()
+	{
+		auto& self = *m_impl;
+		if (!self.meshes.HasGrassPool()) { return; }
+		struct Retirement
+		{
+			Impl* owner;
+			std::array<WGPUBuffer, 2> buffers;
+			Impl::StreamingCharge charge;
+		};
+		auto* retirement = new Retirement{&self, self.meshes.TakeGrassPool(), std::exchange(self.grassCharge, {})};
+		if (auto& charge = retirement->charge; charge.ledger && charge.ledger->Transfer(charge.category, streaming::MemoryClass::GpuRetiring, charge.bytes))
+			charge.category = streaming::MemoryClass::GpuRetiring;
+		++self.callbacks;
+		WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
+		done.mode = WGPUCallbackMode_AllowSpontaneous;
+		done.userdata1 = retirement;
+		done.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView message, void* data, void*)
+		{
+			auto* retirement = static_cast<Retirement*>(data);
+			auto& self = *retirement->owner;
+			for (auto buffer: retirement->buffers)
+				if (buffer)
+				{
+					wgpuBufferDestroy(buffer);
+					wgpuBufferRelease(buffer);
+				}
+			if (auto& charge = retirement->charge; charge.ledger) charge.ledger->Release(charge.category, charge.bytes);
+			--self.callbacks;
+			if (status != WGPUQueueWorkDoneStatus_Success) { self.Fail("WEBGPU_GRASS_RETIRE", message); }
+			delete retirement;
+			self.Release();
+		};
+		wgpuQueueOnSubmittedWorkDone(self.queue, done);
 	}
 
 	bool WebGpuDevice::HasMeshUploadCapacity(std::size_t bytes) const

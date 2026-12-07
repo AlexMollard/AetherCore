@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -84,6 +85,15 @@ namespace aether::webgpu
 		bool Allocate(WGPUDevice device, WGPUQueue queue, std::uint32_t slot, std::span<const MeshVertex> vertices, std::span<const std::uint32_t> indices);
 		void WriteSlice(WGPUQueue queue, std::uint32_t slot, bool indices, std::size_t offset, const void* data, std::size_t bytes);
 		void Release(std::uint32_t slot);
+		// Grass ring tiles (MeshGen::GrassTileHeader + blade records) share one pooled storage buffer and index buffer,
+		// created by the first upload; draws name a slot through MeshRenderInstance::grassTile.
+		static constexpr std::uint32_t kGrassSlots = 1024;
+		[[nodiscard]] static std::uint64_t GrassPoolBytes();
+		[[nodiscard]] std::optional<std::uint32_t> UploadGrassTile(WGPUDevice device, WGPUQueue queue, std::span<const std::byte> tile);
+		void FreeGrassTile(std::uint32_t slot);
+		[[nodiscard]] bool HasGrassPool() const { return m_grass_tiles != nullptr; }
+		// Hands over the pool buffers (tiles, indices) for destruction once queued work completes; every slot must be free
+		[[nodiscard]] std::array<WGPUBuffer, 2> TakeGrassPool();
 		[[nodiscard]] std::expected<std::vector<gpu::MeshGpuInstance>, std::string> Prepare(const RenderFramePacket& packet, std::span<const WGPUTexture> textures) const;
 		void EncodeAuxiliary(WGPUDevice device,
 		        WGPUQueue queue,
@@ -123,8 +133,17 @@ namespace aether::webgpu
 			glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 			std::size_t bytes = 0;
 		};
+		// Grass tiles have no mesh slot, so they read as an empty one here
+		[[nodiscard]] const MeshSlot& Slot(const MeshRenderInstance& instance) const;
+		[[nodiscard]] std::uint32_t Triangles(const MeshRenderInstance& instance) const;
+		void Draw(WGPURenderPassEncoder pass, const MeshRenderInstance& instance, std::uint32_t drawIndex) const;
+		[[nodiscard]] WGPUBuffer GrassTileBinding() const { return m_grass_tiles ? m_grass_tiles : m_grass_fallback; }
 
 		std::vector<MeshSlot> m_meshes;
+		WGPUBuffer m_grass_tiles = nullptr, m_grass_indices = nullptr, m_grass_fallback = nullptr;
+		std::vector<std::uint32_t> m_grass_free;
+		std::array<WGPURenderPipeline, 2> m_grass_pipelines{};
+		WGPURenderPipeline m_grass_shadow_pipeline = nullptr, m_grass_auxiliary_pipeline = nullptr;
 		std::array<WGPURenderPipeline, 18> m_pipelines{};
 		std::vector<std::array<WGPURenderPipeline, 18>> m_custom_pipelines;
 		std::vector<std::array<WGPURenderPipeline, 3>> m_custom_auxiliary;

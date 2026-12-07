@@ -55,7 +55,7 @@ float3 SharedGrassDisplacement(float t, float look, float3 worldPos, float ancho
         interaction += away * (influence * vertical * clamp(benderParams[i].x, 0.0f, 2.0f));
     }
     lean += interaction;
-    // This bound also defines the conservative CPU chunk inflation, including overlapping actors.
+    // This bound also defines the conservative CPU tile bounds (GenerateTile), including overlapping actors.
     const float leanLength = length(lean);
     lean *= min(1.0f, 1.1f / max(leanLength, 0.0001f));
     const float weight = anchor * anchor;
@@ -65,11 +65,11 @@ float3 SharedGrassDisplacement(float t, float look, float3 worldPos, float ancho
 }
 
 float3 SharedGrassBacklight(float3 albedo, float3 viewDirection, float3 towardsSun,
-    float3 sunColor, float sunIntensity, float visibility)
+    float3 sunColor, float sunIntensity, float visibility, float strength)
 {
     const float intoLight = saturate(dot(viewDirection, -towardsSun));
     const float transmission = 0.05f + 0.25f * intoLight * intoLight * intoLight;
-    return albedo * sunColor * (max(sunIntensity, 0.0f) * transmission * saturate(visibility));
+    return albedo * sunColor * (max(sunIntensity, 0.0f) * transmission * saturate(visibility) * max(strength, 0.0f));
 }
 
 

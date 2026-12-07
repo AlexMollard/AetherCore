@@ -49,10 +49,10 @@ TEST_CASE("PackMaterial packs bools into flags") {
     CHECK((g.flags & GpuMaterial::kAlphaBlend) == 0u);
 }
 
-TEST_CASE("PackMaterial resolves handles to heap slots and freezes the 96-byte layout") {
+TEST_CASE("PackMaterial resolves handles to heap slots and freezes the 112-byte layout") {
     FakeTextureSink texSink(8);
     TextureRegistry tex(texSink);
-    static_assert(sizeof(GpuMaterial) == 96);
+    static_assert(sizeof(GpuMaterial) == 112);
     MaterialAsset a;
     a.albedoTex = tex.Acquire("brick.png");
     const std::uint32_t expected = tex.ResolveSlot(a.albedoTex);
@@ -87,4 +87,17 @@ TEST_CASE("PackMaterial carries the UV scroll velocity at the frozen offset") {
     // The shader reads uvScroll where the struct's old padding sat; the Slang mirror
     // must agree or the water scrolls at garbage speed.
     static_assert(offsetof(GpuMaterial, uvScroll) == 72);
+}
+
+TEST_CASE("PackMaterial carries grass params at the frozen offset") {
+    FakeTextureSink texSink(8);
+    TextureRegistry tex(texSink);
+
+    MaterialAsset a;
+    a.grass = true;
+    a.grassParams = {0.035f, 10.0f, 2.0f, 0.5f};
+
+    GpuMaterial g = PackMaterial(a, tex);
+    CHECK(g.grassParams == a.grassParams);
+    static_assert(offsetof(GpuMaterial, grassParams) == 96);
 }

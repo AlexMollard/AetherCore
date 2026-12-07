@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <cstdint>
 #include <string>
@@ -55,6 +56,12 @@ namespace aether::webgpu
 		void CollectRetiredMeshes(std::vector<std::uint32_t>& slots);
 		[[nodiscard]] bool HasMeshUploadCapacity(std::size_t bytes) const;
 		[[nodiscard]] std::size_t AvailableMeshUploadBytes() const;
+		// Grass ring tiles live in one pooled buffer charged to the mesh ledger once, when the first tile arrives;
+		// failures leave the reason in MeshUploadError().
+		[[nodiscard]] std::optional<std::uint32_t> UploadGrassTile(std::span<const std::byte> tile);
+		void RetireGrassTiles(std::span<const std::uint32_t> slots);
+		// Frees the pool and its charge after submitted work completes; retire every tile first.
+		void ReleaseGrassPool();
 		[[nodiscard]] bool UploadShader(std::uint32_t slot, std::string_view wgsl);
 		[[nodiscard]] const std::string& MeshUploadError() const;
 		[[nodiscard]] bool UploadCustomPassShader(std::string_view stem, std::string_view wgsl);

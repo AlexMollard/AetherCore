@@ -1,6 +1,8 @@
 #include "ScriptedSceneLayer.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include <string>
 
 #include "scripting/CSharpScriptingSubsystem.hpp"
@@ -24,6 +26,7 @@
 #include "material/MaterialSystem.hpp"
 #include "material/MaterialRegistry.hpp"
 #include "material/PipelineCache.hpp"
+#include "rendering/GrassTilePool.hpp"
 #include "rendering/RenderingSubsystem.hpp"
 #include "rendering/RenderTargetService.hpp"
 #include "scene/ModelBakeHook.hpp"
@@ -64,6 +67,16 @@ namespace aether::app
 		auto& world = context.Get<World>();
 		m_sceneCtx.engineRuntime->RunExclusive(QuiesceMode::Drain, [&]
 		{
+			// Tiles hand their pool slots back only through retirement
+			GrassStreamingCommands retire;
+			for (const auto& [key, field]: m_sceneCtx.grassMeshes)
+			{
+				for (const auto& [tileKey, tile]: field.tiles)
+				{
+					retire.retired.push_back(tile);
+				}
+			}
+			context.Get<AetherCore>().QueueGrassStreaming(std::move(retire));
 			context.Get<AetherCore>().FlushGrassStreaming();
 			for (const aether::Entity e: m_sceneCtx.sceneEntities)
 			{
@@ -78,10 +91,7 @@ namespace aether::app
 			for (const auto& [id, root]: m_sceneCtx.grassRoots)
 			{
 				if (!root.material || !root.material->ready.load(std::memory_order_acquire)) continue;
-				for (const auto handle: root.material->handles)
-				{
-					assets.GetMaterialRegistry().Release(handle);
-				}
+				assets.GetMaterialRegistry().Release(root.material->handle);
 			}
 			m_sceneCtx.grassRoots.clear();
 			m_sceneCtx.grassMeshes.clear();
@@ -337,9 +347,10 @@ namespace aether::app
 		for (auto& [key, field]: m_sceneCtx.grassMeshes)
 		{
 			field.desired.clear();
-			field.pending.clear();
 			field.active = false;
 		}
+		auto& candidates = m_sceneCtx.grassCandidates;
+		candidates.clear();
 		std::set<std::uint32_t> liveRoots;
 		for (const auto id: grassView)
 		{
@@ -407,14 +418,16 @@ namespace aether::app
 			{
 				const glm::vec3 localCamera = glm::vec3(inverse * glm::vec4(cameraPosition, 1.0f));
 				auto& selected = m_sceneCtx.grassSelectionScratch;
-				if (auto result = field.field.SelectChunks({localCamera.x, localCamera.z}, selected, scale); !result)
+				if (auto result = field.field.SelectTiles(localCamera, selected, scale); !result)
 				{
-					AE_WARN(LogCategory::App, "Grass chunk selection failed: {}", result.error());
+					AE_WARN(LogCategory::App, "Grass tile selection failed: {}", result.error());
 					continue;
 				}
-				runtime.selected.insert(runtime.selected.end(), selected.begin(), selected.end());
-				field.pending.insert(field.pending.end(), selected.begin(), selected.end());
-				field.desired.insert(field.desired.end(), selected.begin(), selected.end());
+				for (const auto& request: selected)
+				{
+					runtime.selected.push_back(request.key);
+					candidates.push_back({request.distance / scale, &field, request.key});
+				}
 			}
 			std::ranges::sort(runtime.selected);
 			runtime.selected.erase(std::unique(runtime.selected.begin(), runtime.selected.end()), runtime.selected.end());
@@ -423,15 +436,21 @@ namespace aether::app
 			auto& root = m_sceneCtx.grassRoots[rootId];
 			const auto* authored = world.TryGet<MaterialComponent>(entity);
 			const auto source = authored ? authored->handle : MaterialHandle{};
-			std::array<glm::vec2, 3> fades;
-			for (std::uint32_t lod = 0; lod < 3; ++lod) fades[lod] = field.field.DistanceFade(lod);
-			if (!(root.source == source) || root.windStrength != grass.windStrength || root.fades != fades || !root.material)
+			const glm::vec4 grassParams = MeshGen::GrassTileMaterialParams(grass);
+			if (!(root.source == source) || root.windStrength != grass.windStrength || root.grassParams != grassParams || !root.material)
 			{
 				MaterialAsset material;
 				const bool held = source.IsValid() && registry.AddRef(source);
 				if (held) registry.TryDescribe(source, material);
+				// Upright blades shaded with the ground's up normal glint at every tip under the default sheen
+				if (!held) material.roughnessFactor = 1.0f;
+				// Blades are built from tile records in gltf_mesh's vertex stage; a custom shader would read them as mesh vertices
+				material.templateDesc = MaterialAsset{}.templateDesc;
+				// Ring fades shrink blades instead of dithering them away
+				material.distanceFade = {};
 				material.grass = true;
 				material.grassWindStrength = grass.windStrength;
+				material.grassParams = grassParams;
 				material.doubleSided = true;
 				material.modulateVertexColor = true;
 				material.alphaMask = false;
@@ -440,17 +459,12 @@ namespace aether::app
 				material.foliage = true;
 				if (root.material) streaming.retiredMaterials.push_back(std::move(root.material));
 				root.material = std::make_shared<GrassMaterialState>();
-				streaming.materials.push_back({root.material, std::move(material), held ? source : MaterialHandle{}, fades});
+				streaming.materials.push_back({root.material, std::move(material), held ? source : MaterialHandle{}});
 				root.source = source;
 				root.windStrength = grass.windStrength;
-				root.fades = fades;
+				root.grassParams = grassParams;
 			}
 			runtime.pipeline = root.material->ready.load(std::memory_order_acquire) ? root.material->pipeline : nullptr;
-		}
-		for (auto& [key, field]: m_sceneCtx.grassMeshes)
-		{
-			std::ranges::sort(field.desired);
-			field.desired.erase(std::unique(field.desired.begin(), field.desired.end()), field.desired.end());
 		}
 		std::erase_if(m_sceneCtx.grassRoots, [&](const auto& entry)
 		{
@@ -458,35 +472,77 @@ namespace aether::app
 			if (entry.second.material) streaming.retiredMaterials.push_back(entry.second.material);
 			return true;
 		});
+		// One pool serves every field: the nearest tiles win and the farthest drop first when it is full
+		std::ranges::sort(candidates, [](const auto& a, const auto& b) { return a.field != b.field ? a.field < b.field : a.key != b.key ? a.key < b.key : a.distance < b.distance; });
+		candidates.erase(std::unique(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.field == b.field && a.key == b.key; }), candidates.end());
+		std::ranges::stable_sort(candidates, [](const auto& a, const auto& b) { return a.distance < b.distance; });
+		constexpr std::uint32_t kTileBudget = GrassTilePool::kSlots - GrassTilePool::kDrainReserve;
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(4);
+		std::uint32_t used = 0, dropped = 0;
+		bool generating = true;
+		for (const auto& candidate: candidates)
+		{
+			auto& field = *candidate.field;
+			auto it = field.tiles.find(candidate.key);
+			if (it == field.tiles.end())
+			{
+				if (used >= kTileBudget)
+				{
+					++dropped;
+					continue;
+				}
+				if (!generating)
+				{
+					continue;
+				}
+				auto generated = field.field.GenerateTile(candidate.key);
+				generating = std::chrono::steady_clock::now() < deadline;
+				if (!generated)
+				{
+					AE_WARN(LogCategory::App, "Grass tile generation failed: {}", generated.error());
+					continue;
+				}
+				auto tile = std::make_shared<GrassRuntimeTile>();
+				tile->origin = generated->origin;
+				tile->bounds = generated->bounds;
+				tile->key = candidate.key;
+				tile->bladeCount = generated->header.bladeCount;
+				it = field.tiles.emplace(candidate.key, tile).first;
+				if (tile->bladeCount > 0)
+				{
+					GrassUpload upload{tile, std::vector<std::byte>(sizeof(MeshGen::GrassTileHeader) + generated->records.size() * sizeof(MeshGen::GrassBladeRecord))};
+					std::memcpy(upload.bytes.data(), &generated->header, sizeof(MeshGen::GrassTileHeader));
+					std::memcpy(upload.bytes.data() + sizeof(MeshGen::GrassTileHeader), generated->records.data(), generated->records.size() * sizeof(MeshGen::GrassBladeRecord));
+					streaming.uploads.push_back(std::move(upload));
+				}
+			}
+			if (it->second->bladeCount > 0)
+			{
+				if (used >= kTileBudget)
+				{
+					++dropped;
+					continue;
+				}
+				++used;
+			}
+			field.desired.push_back(candidate.key);
+		}
+		if (dropped > 0 && !m_sceneCtx.grassPoolWarned)
+		{
+			m_sceneCtx.grassPoolWarned = true;
+			AE_WARN(LogCategory::App, "Grass tile pool budget of {} tiles is full; dropping the {} farthest. Raise spacing or lower lod_distances.x.", kTileBudget, dropped);
+		}
 		for (auto& [key, field]: m_sceneCtx.grassMeshes)
 		{
-			std::erase_if(field.chunks, [&](const auto& chunk)
+			std::ranges::sort(field.desired);
+			std::erase_if(field.tiles, [&](const auto& entry)
 			{
-				if (std::binary_search(field.desired.begin(), field.desired.end(), chunk.first) && !(chunk.second->ready.load(std::memory_order_acquire) && chunk.second->failed)) return false;
-				streaming.retired.push_back(chunk.second);
+				if (std::binary_search(field.desired.begin(), field.desired.end(), entry.first)) return false;
+				if (entry.second->bladeCount > 0) streaming.retired.push_back(entry.second);
 				return true;
 			});
 		}
 		std::erase_if(m_sceneCtx.grassMeshes, [](const auto& entry) { return !entry.second.active; });
-		for (auto& [key, field]: m_sceneCtx.grassMeshes)
-		{
-			for (const auto chunkKey: field.pending)
-			{
-				if (streaming.uploads.size() == 8) break;
-				if (field.chunks.contains(chunkKey)) continue;
-				auto generated = field.field.GenerateChunk(chunkKey);
-				if (!generated)
-				{
-					AE_WARN(LogCategory::App, "Grass chunk generation failed: {}", generated.error());
-					continue;
-				}
-				auto chunk = std::make_shared<GrassRuntimeChunk>();
-				chunk->key = chunkKey;
-				chunk->origin = generated->origin;
-				field.chunks.emplace(chunkKey, chunk);
-				streaming.uploads.push_back({std::move(chunk), std::move(generated->mesh)});
-			}
-		}
 		if (!streaming.uploads.empty() || !streaming.materials.empty() || !streaming.retired.empty() || !streaming.retiredMaterials.empty())
 		{
 			context.Get<AetherCore>().QueueGrassStreaming(std::move(streaming));
@@ -499,12 +555,12 @@ namespace aether::app
 			const auto root = m_sceneCtx.grassRoots.find(static_cast<std::uint32_t>(id));
 			if (field == m_sceneCtx.grassMeshes.end() || root == m_sceneCtx.grassRoots.end()) continue;
 			if (!root->second.material || !root->second.material->ready.load(std::memory_order_acquire)) continue;
-			for (const auto chunkKey: runtime->selected)
+			for (const auto tileKey: runtime->selected)
 			{
-				const auto chunk = field->second.chunks.find(chunkKey);
-				if (chunk != field->second.chunks.end() && chunk->second->ready.load(std::memory_order_acquire) && chunk->second->mesh.IsValid() && chunk->second->mesh.IsIndexed())
+				const auto tile = field->second.tiles.find(tileKey);
+				if (tile != field->second.tiles.end() && tile->second->bladeCount > 0 && tile->second->ready.load(std::memory_order_acquire))
 				{
-					runtime->draws.push_back({chunk->second.get(), root->second.material->slots[chunkKey.lod]});
+					runtime->draws.push_back({tile->second.get(), root->second.material->slot});
 				}
 			}
 		}

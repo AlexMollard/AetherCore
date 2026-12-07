@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <array>
 #include <ShadowCascadeFit.hpp>
 #include <LocalShadowPlan.hpp>
@@ -12,6 +13,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "rendering/RenderFramePacket.hpp"
+#include "mesh/GrassMeshData.hpp"
 
 namespace aether::webgpu
 {
@@ -168,6 +170,17 @@ namespace aether::webgpu
 			Destroy(mesh.indices);
 		}
 		m_meshes.clear();
+		for (auto* buffer: {&m_grass_tiles, &m_grass_indices, &m_grass_fallback})
+		{
+			Destroy(*buffer);
+			*buffer = nullptr;
+		}
+		m_grass_free.clear();
+		for (auto* pipeline: {&m_grass_pipelines[0], &m_grass_pipelines[1], &m_grass_shadow_pipeline, &m_grass_auxiliary_pipeline})
+		{
+			if (*pipeline) { wgpuRenderPipelineRelease(*pipeline); }
+			*pipeline = nullptr;
+		}
 		for (auto& material: m_custom_pipelines)
 		{
 			for (auto pipeline: material) { if (pipeline) { wgpuRenderPipelineRelease(pipeline); } }
@@ -344,8 +357,18 @@ namespace aether::webgpu
 		descriptor.depthStencil = &depth;
 		descriptor.primitive.topology = WGPUPrimitiveTopology_TriangleList;
 		descriptor.primitive.cullMode = WGPUCullMode_None;
+		// The same pipeline state with blades built from the grass pool instead of a vertex buffer
+		const auto grassVariant = [&]
+		{
+			descriptor.vertex.entryPoint = {"grassVertexMain", 15};
+			descriptor.vertex.bufferCount = 0;
+			const auto pipeline = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+			descriptor.vertex.entryPoint = {"vertexMain", 10};
+			descriptor.vertex.bufferCount = 1;
+			return pipeline;
+		};
 		// A shared explicit layout makes every blend/winding variant bind-compatible.
-		std::array<WGPUBindGroupLayoutEntry, 8> frameEntries{};
+		std::array<WGPUBindGroupLayoutEntry, 9> frameEntries{};
 		for (unsigned i = 0; i < 5; ++i)
 		{
 			frameEntries[i].binding = i;
@@ -362,11 +385,16 @@ namespace aether::webgpu
 		frameEntries[7].binding = 7;
 		frameEntries[7].visibility = WGPUShaderStage_Fragment;
 		frameEntries[7].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+		frameEntries[8].binding = 8;
+		frameEntries[8].visibility = WGPUShaderStage_Vertex;
+		frameEntries[8].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
 		WGPUBindGroupLayoutDescriptor layoutDescriptor = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
 		layoutDescriptor.entryCount = frameEntries.size();
 		layoutDescriptor.entries = frameEntries.data();
 		m_frame_layout = wgpuDeviceCreateBindGroupLayout(device, &layoutDescriptor);
-		layoutDescriptor.entryCount = 3;
+		const std::array<WGPUBindGroupLayoutEntry, 4> shadowEntries{frameEntries[0], frameEntries[1], frameEntries[2], frameEntries[8]};
+		layoutDescriptor.entryCount = shadowEntries.size();
+		layoutDescriptor.entries = shadowEntries.data();
 		m_shadow_frame_layout = wgpuDeviceCreateBindGroupLayout(device, &layoutDescriptor);
 		std::array<WGPUBindGroupLayoutEntry, 6> materialEntries{};
 		for (unsigned i = 0; i < 6; ++i)
@@ -425,6 +453,8 @@ namespace aether::webgpu
 					descriptor.primitive.cullMode = winding == 0 ? WGPUCullMode_None : WGPUCullMode_Back;
 					descriptor.primitive.frontFace = winding == 2 ? WGPUFrontFace_CW : WGPUFrontFace_CCW;
 					m_pipelines[target * 9 + blend * 3 + winding] = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+					// Grass is opaque and double sided
+					if (blend == 0 && winding == 0) { m_grass_pipelines[target] = grassVariant(); }
 				}
 			}
 		}
@@ -442,6 +472,7 @@ namespace aether::webgpu
 		descriptor.primitive.frontFace = WGPUFrontFace_CCW;
 		depth.depthCompare = WGPUCompareFunction_Less;
 		m_shadow_pipeline = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+		m_grass_shadow_pipeline = grassVariant();
 
 		fragment.entryPoint = {"auxiliaryMain", 13};
 		std::array<WGPUColorTargetState, 3> auxiliaryTargets{};
@@ -453,6 +484,7 @@ namespace aether::webgpu
 		fragment.targets = auxiliaryTargets.data();
 		depth.depthCompare = WGPUCompareFunction_LessEqual;
 		m_auxiliary_pipeline = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+		m_grass_auxiliary_pipeline = grassVariant();
 		wgpuPipelineLayoutRelease(shadowLayout);
 		wgpuPipelineLayoutRelease(pipelineLayout);
 		WGPUSamplerDescriptor sampler = WGPU_SAMPLER_DESCRIPTOR_INIT;
@@ -479,9 +511,13 @@ namespace aether::webgpu
 		pixelLayout.rowsPerImage = 1;
 		const auto queue = wgpuDeviceGetQueue(device);
 		wgpuQueueWriteTexture(queue, &destination, pixel.data(), pixel.size(), &pixelLayout, &white.size);
+		// Binding 8 stays bound for frames without grass; only grass draws read it
+		m_grass_fallback = Buffer(device, queue, WGPUBufferUsage_Storage, nullptr, 16);
 		wgpuQueueRelease(queue);
 		wgpuShaderModuleRelease(shader);
-		return m_white && m_sampler && m_shadow_pipeline && m_auxiliary_pipeline && std::all_of(m_pipelines.begin(), m_pipelines.end(), [](auto pipeline) { return pipeline != nullptr; });
+		return m_white && m_sampler && m_shadow_pipeline && m_auxiliary_pipeline && m_grass_fallback && m_grass_shadow_pipeline && m_grass_auxiliary_pipeline
+		       && std::all_of(m_pipelines.begin(), m_pipelines.end(), [](auto pipeline) { return pipeline != nullptr; })
+		       && std::all_of(m_grass_pipelines.begin(), m_grass_pipelines.end(), [](auto pipeline) { return pipeline != nullptr; });
 	}
 
 
@@ -734,6 +770,103 @@ namespace aether::webgpu
 		mesh = {};
 	}
 
+	std::uint64_t WebMeshRenderer::GrassPoolBytes()
+	{
+		return std::uint64_t(kGrassSlots) * MeshGen::kGrassTileBytes + std::uint64_t(MeshGen::kGrassTileBlades) * 9 * sizeof(std::uint32_t);
+	}
+
+	std::optional<std::uint32_t> WebMeshRenderer::UploadGrassTile(WGPUDevice device, WGPUQueue queue, std::span<const std::byte> tile)
+	{
+		error.clear();
+		MeshGen::GrassTileHeader header;
+		if (tile.size() < sizeof(header) || tile.size() > MeshGen::kGrassTileBytes)
+		{
+			error = "Invalid grass tile size";
+			return std::nullopt;
+		}
+		std::memcpy(&header, tile.data(), sizeof(header));
+		if (header.bladeCount == 0 || header.bladeCount != (tile.size() - sizeof(header)) / sizeof(MeshGen::GrassBladeRecord) || (tile.size() - sizeof(header)) % sizeof(MeshGen::GrassBladeRecord))
+		{
+			error = "Grass tile blade count does not match its records";
+			return std::nullopt;
+		}
+		if (!m_grass_tiles)
+		{
+			// Every slot draws blade b from vertices 5b..5b+4: base pair, middle pair, tip
+			std::vector<std::uint32_t> indices;
+			indices.reserve(MeshGen::kGrassTileBlades * 9);
+			for (std::uint32_t blade = 0; blade < MeshGen::kGrassTileBlades; ++blade)
+			{
+				const std::uint32_t base = blade * 5;
+				indices.insert(indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4});
+			}
+			m_grass_tiles = Buffer(device, queue, WGPUBufferUsage_Storage, nullptr, std::size_t(kGrassSlots) * MeshGen::kGrassTileBytes);
+			m_grass_indices = Buffer(device, queue, WGPUBufferUsage_Index, indices.data(), indices.size() * sizeof(std::uint32_t));
+			if (!m_grass_tiles || !m_grass_indices)
+			{
+				Destroy(m_grass_tiles);
+				Destroy(m_grass_indices);
+				m_grass_tiles = m_grass_indices = nullptr;
+				error = "Grass tile pool allocation failed";
+				return std::nullopt;
+			}
+			// Low slots go out first
+			m_grass_free.clear();
+			for (std::uint32_t slot = kGrassSlots; slot-- > 0;)
+			{
+				m_grass_free.push_back(slot);
+			}
+		}
+		if (m_grass_free.empty())
+		{
+			error = "Grass tile pool is full";
+			return std::nullopt;
+		}
+		const auto slot = m_grass_free.back();
+		m_grass_free.pop_back();
+		wgpuQueueWriteBuffer(queue, m_grass_tiles, std::uint64_t(slot) * MeshGen::kGrassTileBytes, tile.data(), tile.size());
+		return slot;
+	}
+
+	void WebMeshRenderer::FreeGrassTile(std::uint32_t slot)
+	{
+		// Queue writes land after every earlier submission, so a slot no later frame draws is reusable at once
+		if (m_grass_tiles && slot < kGrassSlots) { m_grass_free.push_back(slot); }
+	}
+
+	std::array<WGPUBuffer, 2> WebMeshRenderer::TakeGrassPool()
+	{
+		const std::array<WGPUBuffer, 2> buffers{m_grass_tiles, m_grass_indices};
+		m_grass_tiles = m_grass_indices = nullptr;
+		m_grass_free.clear();
+		return buffers;
+	}
+
+	const WebMeshRenderer::MeshSlot& WebMeshRenderer::Slot(const MeshRenderInstance& instance) const
+	{
+		static const MeshSlot none;
+		return instance.grassTile != UINT32_MAX ? none : m_meshes[instance.mesh];
+	}
+
+	std::uint32_t WebMeshRenderer::Triangles(const MeshRenderInstance& instance) const
+	{
+		return instance.grassTile != UINT32_MAX ? instance.grassBlades * 3 : Slot(instance).indexCount / 3;
+	}
+
+	void WebMeshRenderer::Draw(WGPURenderPassEncoder pass, const MeshRenderInstance& instance, std::uint32_t drawIndex) const
+	{
+		if (instance.grassTile != UINT32_MAX)
+		{
+			wgpuRenderPassEncoderSetIndexBuffer(pass, m_grass_indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+			wgpuRenderPassEncoderDrawIndexed(pass, instance.grassBlades * 9, 1, 0, 0, drawIndex);
+			return;
+		}
+		const auto& mesh = m_meshes[instance.mesh];
+		wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, WGPU_WHOLE_SIZE);
+		wgpuRenderPassEncoderSetIndexBuffer(pass, mesh.indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+		wgpuRenderPassEncoderDrawIndexed(pass, mesh.indexCount, 1, 0, 0, drawIndex);
+	}
+
 	std::expected<std::vector<gpu::MeshGpuInstance>, std::string> WebMeshRenderer::Prepare(const RenderFramePacket& packet, std::span<const WGPUTexture> textures) const
 	{
 		const auto plan = PlanShadows(packet, m_max_texture_dimension);
@@ -808,9 +941,9 @@ namespace aether::webgpu
 		}
 		for (const auto& mesh: packet.render3D.meshes)
 		{
-			if (mesh.material.grass && !std::isfinite(mesh.material.grassWindStrength))
+			if (mesh.material.grass && (!std::isfinite(mesh.material.grassWindStrength) || !finite(mesh.material.grassParams)))
 			{
-				return std::unexpected("Invalid grass wind strength");
+				return std::unexpected("Invalid grass wind strength or blade parameters");
 			}
 			if (mesh.proceduralKind > 2 || !finite(mesh.effectTint) || !finite(mesh.effectParams))
 			{
@@ -839,7 +972,17 @@ namespace aether::webgpu
 		}
 		for (const auto& instance: packet.render3D.meshes)
 		{
-			if (instance.mesh >= m_meshes.size() || !m_meshes[instance.mesh].vertices)
+			if (instance.grassTile != UINT32_MAX)
+			{
+				// metadata.y carries the slot, so a tile has no skin palette
+				if (instance.grassTile >= kGrassSlots || !m_grass_tiles || instance.grassBlades == 0 || instance.grassBlades > MeshGen::kGrassTileBlades || !instance.skinMatrices.empty()
+				        || instance.customShaderSlot != UINT32_MAX || instance.proceduralKind != 0 || !instance.material.grass
+				        || instance.material.alphaBlend || instance.material.alphaMask || !instance.material.doubleSided || !finite(instance.grassBounds) || instance.grassBounds.w < 0)
+				{
+					return std::unexpected("Grass tile draw references an invalid pool slot, blade count, bounds or material");
+				}
+			}
+			else if (instance.mesh >= m_meshes.size() || !m_meshes[instance.mesh].vertices)
 			{
 				return std::unexpected("Draw references an unregistered mesh");
 			}
@@ -939,13 +1082,14 @@ namespace aether::webgpu
 		distanceVisible.reserve(packet.render3D.meshes.size());
 		for (const auto& instance: packet.render3D.meshes)
 		{
-			const auto& mesh = m_meshes[instance.mesh];
-			frame->submittedTriangles += mesh.indexCount / 3;
+			const auto& mesh = Slot(instance);
+			const auto triangles = Triangles(instance);
+			frame->submittedTriangles += triangles;
 			if (!instance.skinMatrices.empty() || instance.customShaderSlot != UINT32_MAX || instance.proceduralKind != 0 || instance.material.sky)
 			{
 				visible.push_back(true);
 				++frame->cameraVisibleCount;
-				frame->cameraVisibleTriangles += mesh.indexCount / 3;
+				frame->cameraVisibleTriangles += triangles;
 				distanceVisible.push_back(true);
 				continue;
 			}
@@ -959,7 +1103,7 @@ namespace aether::webgpu
 			const bool inside = gpu::MeshBoundsIntersectPlanes(bounds, planes);
 			if (!inRange) { ++frame->distanceCulledCount; }
 			else if (!inside) { ++frame->frustumCulledCount; }
-			else { ++frame->cameraVisibleCount; frame->cameraVisibleTriangles += mesh.indexCount / 3; }
+			else { ++frame->cameraVisibleCount; frame->cameraVisibleTriangles += triangles; }
 			visible.push_back(inside && inRange);
 		}
 
@@ -1160,14 +1304,16 @@ namespace aether::webgpu
 		{
 			gpu::MeshGpuInstance mesh;
 			glm::vec4 distanceFade;
+			glm::vec4 grassParams;
 		};
-		static_assert(sizeof(WebMeshInstance) == 208);
+		static_assert(sizeof(WebMeshInstance) == 224);
 		std::vector<WebMeshInstance> materialInstances(instances.size());
 		for (std::size_t i = 0; i < materialInstances.size(); ++i)
 		{
 			materialInstances[i].mesh = instances[i];
 			const auto& material = packet.render3D.meshes[i].material;
 			materialInstances[i].distanceFade = glm::vec4(material.distanceFade, material.grassWindStrength, 0.0f);
+			materialInstances[i].grassParams = material.grassParams;
 			std::uint32_t textureFlags = 0;
 			for (unsigned map = 0; map < 5; ++map)
 			{
@@ -1177,6 +1323,11 @@ namespace aether::webgpu
 			if (packet.render3D.meshes[i].material.grass)
 			{
 				materialInstances[i].mesh.metadata.w |= 32768;
+			}
+			if (packet.render3D.meshes[i].grassTile != UINT32_MAX)
+			{
+				// grassVertexMain reads its pool slot here
+				materialInstances[i].mesh.metadata.y = packet.render3D.meshes[i].grassTile;
 			}
 		}
 		const auto originalCount = materialInstances.size();
@@ -1206,7 +1357,7 @@ namespace aether::webgpu
 		frame->effects = Buffer(device, queue, WGPUBufferUsage_Storage, effects.data(), effects.size() * sizeof(EffectData));
 
 
-		std::array<WGPUBindGroupEntry, 8> entries{};
+		std::array<WGPUBindGroupEntry, 9> entries{};
 		entries[0].binding = 0;
 		entries[0].buffer = frame->uniform;
 		entries[0].size = sizeof(constants);
@@ -1230,6 +1381,9 @@ namespace aether::webgpu
 		entries[7].binding = 7;
 		entries[7].buffer = frame->lightTiles;
 		entries[7].size = tileBytes;
+		entries[8].binding = 8;
+		entries[8].buffer = GrassTileBinding();
+		entries[8].size = wgpuBufferGetSize(entries[8].buffer);
 		WGPUBindGroupDescriptor bindings = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
 		bindings.layout = m_frame_layout;
 		bindings.entries = entries.data();
@@ -1277,8 +1431,10 @@ namespace aether::webgpu
 				wgpuTextureViewRelease(view);
 			}
 		}
+		const std::array<WGPUBindGroupEntry, 4> auxiliaryEntries{entries[0], entries[1], entries[2], entries[8]};
 		bindings.layout = m_shadow_frame_layout;
-		bindings.entryCount = 3;
+		bindings.entries = auxiliaryEntries.data();
+		bindings.entryCount = auxiliaryEntries.size();
 		frame->auxiliaryBindings = wgpuDeviceCreateBindGroup(device, &bindings);
 	}
 
@@ -1322,12 +1478,10 @@ namespace aether::webgpu
 			const auto& instance = packet.render3D.meshes[i];
 			if (instance.material.alphaBlend || !frame->prepared->cameraVisible[i]) { continue; }
 			const unsigned winding = instance.material.doubleSided ? 0 : ((instances[i].metadata.w & gpu::kMeshMirrored) ? 2 : 1);
-			wgpuRenderPassEncoderSetPipeline(pass, instance.customShaderSlot != ~0u ? m_custom_auxiliary[instance.customShaderSlot][winding] : m_auxiliary_pipeline);
-			const auto& mesh = m_meshes[instance.mesh];
+			wgpuRenderPassEncoderSetPipeline(pass, instance.grassTile != UINT32_MAX ? m_grass_auxiliary_pipeline
+			                                       : instance.customShaderSlot != ~0u ? m_custom_auxiliary[instance.customShaderSlot][winding] : m_auxiliary_pipeline);
 			wgpuRenderPassEncoderSetBindGroup(pass, 1, frame->materials[i], 0, nullptr);
-			wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, WGPU_WHOLE_SIZE);
-			wgpuRenderPassEncoderSetIndexBuffer(pass, mesh.indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-			wgpuRenderPassEncoderDrawIndexed(pass, mesh.indexCount, 1, 0, 0, i);
+			Draw(pass, instance, i);
 		}
 		wgpuRenderPassEncoderEnd(pass);
 		wgpuRenderPassEncoderRelease(pass);
@@ -1385,7 +1539,7 @@ namespace aether::webgpu
 		const auto& constants = frame->prepared->constants;
 		const auto& shadows = frame->prepared->shadows;
 		const auto shadowCount = frame->prepared->shadowCount;
-		std::array<WGPUBindGroupEntry, 3> entries{};
+		std::array<WGPUBindGroupEntry, 4> entries{};
 		entries[0].binding = 0;
 		entries[0].buffer = frame->uniform;
 		entries[0].size = sizeof(FrameConstants);
@@ -1395,9 +1549,12 @@ namespace aether::webgpu
 		entries[2].binding = 2;
 		entries[2].buffer = frame->skin;
 		entries[2].size = wgpuBufferGetSize(frame->skin);
+		entries[3].binding = 8;
+		entries[3].buffer = GrassTileBinding();
+		entries[3].size = wgpuBufferGetSize(entries[3].buffer);
 		WGPUBindGroupDescriptor bindings = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
 		bindings.entries = entries.data();
-		bindings.entryCount = 3;
+		bindings.entryCount = entries.size();
 		for (unsigned layer = 0; layer < shadowCount; ++layer)
 		{
 			auto shadowConstants = constants;
@@ -1413,7 +1570,6 @@ namespace aether::webgpu
 			frame->shadowUniforms.push_back(uniform);
 			entries[0].buffer = uniform;
 			bindings.layout = m_shadow_frame_layout;
-			bindings.entryCount = 3;
 			const auto group = wgpuDeviceCreateBindGroup(device, &bindings);
 			frame->shadowBindings.push_back(group);
 			WGPUTextureViewDescriptor viewDescriptor = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
@@ -1437,7 +1593,6 @@ namespace aether::webgpu
 			passDescriptor.colorAttachmentCount = 1;
 			passDescriptor.colorAttachments = &shadowColor;
 			const auto shadowPass = wgpuCommandEncoderBeginRenderPass(encoder, &passDescriptor);
-			wgpuRenderPassEncoderSetPipeline(shadowPass, m_shadow_pipeline);
 			wgpuRenderPassEncoderSetViewport(shadowPass, data.region.x, data.region.y, data.region.z, data.region.w, 0, 1);
 			wgpuRenderPassEncoderSetScissorRect(shadowPass, unsigned(data.region.x), unsigned(data.region.y), unsigned(data.region.z), unsigned(data.region.w));
 			wgpuRenderPassEncoderSetBindGroup(shadowPass, 0, group, 0, nullptr);
@@ -1448,12 +1603,11 @@ namespace aether::webgpu
 				{
 					continue;
 				}
-				const auto& mesh = m_meshes[instance.mesh];
+				const auto& mesh = Slot(instance);
 				if (!gpu::MeshIntersectsShadowPlanes(instance, mesh.boundsMin, mesh.boundsMax, shadowPlanes)) { continue; }
+				wgpuRenderPassEncoderSetPipeline(shadowPass, instance.grassTile != UINT32_MAX ? m_grass_shadow_pipeline : m_shadow_pipeline);
 				wgpuRenderPassEncoderSetBindGroup(shadowPass, 1, frame->materials[i], 0, nullptr);
-				wgpuRenderPassEncoderSetVertexBuffer(shadowPass, 0, mesh.vertices, 0, WGPU_WHOLE_SIZE);
-				wgpuRenderPassEncoderSetIndexBuffer(shadowPass, mesh.indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-				wgpuRenderPassEncoderDrawIndexed(shadowPass, mesh.indexCount, 1, 0, 0, i);
+				Draw(shadowPass, instance, i);
 			}
 			wgpuRenderPassEncoderEnd(shadowPass);
 			wgpuRenderPassEncoderRelease(shadowPass);
@@ -1502,18 +1656,16 @@ namespace aether::webgpu
 			const bool edge = drawIndex >= instances.size();
 			if (!frame->prepared->cameraVisible[index]) { continue; }
 			const auto& instance = packet.render3D.meshes[index];
-			const auto& mesh = m_meshes[instance.mesh];
 			const auto flags = instances[index].metadata.w;
 			const unsigned blend = edge ? 1 : (instance.material.alphaBlend ? (instance.material.additiveBlend ? 2 : 1) : 0);
 			const unsigned winding = instance.material.doubleSided ? 0 : ((flags & gpu::kMeshMirrored) ? 2 : 1);
 			const auto& pipelines = instance.customShaderSlot != ~0u ? m_custom_pipelines[instance.customShaderSlot] : m_pipelines;
-			wgpuRenderPassEncoderSetPipeline(pass, pipelines[(hdr ? 9 : 0) + blend * 3 + winding]);
+			// Prepare admits tiles only as opaque, double-sided, unmasked grass, so they never take an edge or blend draw
+			wgpuRenderPassEncoderSetPipeline(pass, instance.grassTile != UINT32_MAX ? m_grass_pipelines[hdr ? 1 : 0] : pipelines[(hdr ? 9 : 0) + blend * 3 + winding]);
 			wgpuRenderPassEncoderSetBindGroup(pass, 0, frame->bindings, 0, nullptr);
 			wgpuRenderPassEncoderSetBindGroup(pass, 2, frame->inputBindings, 0, nullptr);
 			wgpuRenderPassEncoderSetBindGroup(pass, 1, frame->materials[index], 0, nullptr);
-			wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mesh.vertices, 0, WGPU_WHOLE_SIZE);
-			wgpuRenderPassEncoderSetIndexBuffer(pass, mesh.indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-			wgpuRenderPassEncoderDrawIndexed(pass, mesh.indexCount, 1, 0, 0, drawIndex);
+			Draw(pass, instance, drawIndex);
 		}
 		wgpuRenderPassEncoderEnd(pass);
 		wgpuRenderPassEncoderRelease(pass);

@@ -83,6 +83,7 @@ namespace aether
 		g.flags = flags;
 		g.uvScroll = a.uvScroll;
 		g.distanceFade = glm::vec4(a.distanceFade, a.grassWindStrength, 0.0f);
+		g.grassParams = a.grassParams;
 
 		auto slotFor = [&textures](const TextureHandle h) -> std::uint32_t
 		{

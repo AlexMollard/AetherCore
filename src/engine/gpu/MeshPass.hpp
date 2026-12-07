@@ -30,6 +30,10 @@ namespace aether
 		std::array<std::uint32_t, 5> textures{UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
 		std::vector<glm::mat4> skinMatrices;
 		bool castShadows = true;
+		// A pooled grass ring tile (WebMeshRenderer) draws instead of `mesh`: pool slot, blade count, tile-local bounding sphere
+		std::uint32_t grassTile = UINT32_MAX;
+		std::uint32_t grassBlades = 0;
+		glm::vec4 grassBounds{0.0f};
 	};
 
 	struct Render3DFrameData
@@ -61,12 +65,20 @@ namespace aether::gpu
 		glm::vec3 center, extent;
 	};
 
+	// Grass tiles ignore minimum/maximum and use their own sphere.
 	[[nodiscard]] inline MeshVisibilityBounds MeshWorldVisibilityBounds(const MeshRenderInstance& instance, glm::vec3 minimum, glm::vec3 maximum)
 	{
+		if (instance.grassTile != UINT32_MAX)
+		{
+			const float horizontal = std::max(glm::length(glm::vec3(instance.world[0])), glm::length(glm::vec3(instance.world[2])));
+			const float scale = std::max(horizontal, glm::length(glm::vec3(instance.world[1])));
+			// The sphere holds the wind lean; blades also widen with distance up to far width times half a blade (GrassBladeMath.slangh)
+			const float radius = instance.grassBounds.w * scale + 0.5f * instance.material.grassParams.x * std::max(instance.material.grassParams.z, 1.0f) * horizontal;
+			return {glm::vec3(instance.world * glm::vec4(glm::vec3(instance.grassBounds), 1.0f)), glm::vec3(radius)};
+		}
 		const auto center = glm::vec3(instance.world * glm::vec4((minimum + maximum) * 0.5f, 1.0f));
 		const auto half = (maximum - minimum) * 0.5f;
-		const auto inflation = instance.material.grass ? 1.25f * (maximum.y - minimum.y) * glm::length(glm::vec3(instance.world[1])) + 0.05f : 0.1f;
-		const auto extent = glm::abs(glm::vec3(instance.world[0])) * half.x + glm::abs(glm::vec3(instance.world[1])) * half.y + glm::abs(glm::vec3(instance.world[2])) * half.z + glm::vec3(inflation);
+		const auto extent = glm::abs(glm::vec3(instance.world[0])) * half.x + glm::abs(glm::vec3(instance.world[1])) * half.y + glm::abs(glm::vec3(instance.world[2])) * half.z + glm::vec3(0.1f);
 		return {center, extent};
 	}
 

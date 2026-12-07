@@ -130,22 +130,29 @@ namespace aether::app::scripting
 		struct GrassFieldCache
 		{
 			aether::MeshGen::GrassField field;
-			std::map<aether::MeshGen::GrassChunkKey, std::shared_ptr<aether::GrassRuntimeChunk>> chunks;
-			std::vector<aether::MeshGen::GrassChunkKey> desired;
+			std::map<aether::MeshGen::GrassTileKey, std::shared_ptr<aether::GrassRuntimeTile>> tiles;
+			std::vector<aether::MeshGen::GrassTileKey> desired;
 			bool active = false;
-			std::vector<aether::MeshGen::GrassChunkKey> pending;
 		};
 		struct GrassRootCache
 		{
 			std::shared_ptr<aether::GrassMaterialState> material;
 			aether::MaterialHandle source{};
 			float windStrength = 0.0f;
-			std::array<glm::vec2, 3> fades{};
+			glm::vec4 grassParams{0.0f};
+		};
+		struct GrassTileCandidate
+		{
+			float distance = 0.0f;
+			GrassFieldCache* field = nullptr;
+			aether::MeshGen::GrassTileKey key;
 		};
 		std::unordered_map<std::uint64_t, GrassFieldCache> grassMeshes;
 		std::unordered_map<std::uint32_t, GrassRootCache> grassRoots;
 		std::vector<glm::vec3> grassCameras;
-		std::vector<aether::MeshGen::GrassChunkKey> grassSelectionScratch;
+		std::vector<aether::MeshGen::GrassTileRequest> grassSelectionScratch;
+		std::vector<GrassTileCandidate> grassCandidates;
+		bool grassPoolWarned = false;
 
 		struct CachedMesh
 		{

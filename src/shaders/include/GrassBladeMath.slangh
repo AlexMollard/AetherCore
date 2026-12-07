@@ -1,0 +1,87 @@
+#ifndef AETHER_GRASS_BLADE_MATH_SLANGH
+#define AETHER_GRASS_BLADE_MATH_SLANGH
+
+// Ring-tile blade construction shared by native GrassBlade.slangh and the web resources/web/mesh.slang.
+// A tile is a 64 B header followed by 8 B blade records (GrassMeshData GenerateTile); vertex 5b + c is corner c of blade b.
+
+// Must match aether::MeshGen::GrassTileHeader (64 bytes).
+struct GrassTileHeader
+{
+    [[vk::offset(0)]]  float3 baseColor;
+    [[vk::offset(12)]] float dryTint;
+    [[vk::offset(16)]] float3 tipColor;
+    [[vk::offset(28)]] float heightMax;
+    [[vk::offset(32)]] float yMin;
+    [[vk::offset(36)]] float yStep;
+    [[vk::offset(40)]] float positionStep;
+    [[vk::offset(44)]] uint bladeCount;
+    [[vk::offset(48)]] float fadeStart;
+    [[vk::offset(52)]] float fadeEnd;
+    [[vk::offset(56)]] uint ring;
+    [[vk::offset(60)]] uint reserved;
+};
+
+struct GrassBladeCorner
+{
+    float3 position;
+    float3 side;
+    float2 uv;
+    float2 uv2;
+    float3 color;
+};
+
+uint GrassBladeHash(uint value)
+{
+    value ^= value >> 16;
+    value *= 0x7feb352du;
+    value ^= value >> 15;
+    value *= 0x846ca68bu;
+    return value ^ (value >> 16);
+}
+
+// Tile-local root; record.x = x16 | z16, record.y = height above yMin 16 | blade height 8 | dryness 8
+float3 GrassBladeRoot(GrassTileHeader header, uint2 record)
+{
+    return float3(float(record.x & 0xffffu) * header.positionStep, header.yMin + float(record.y & 0xffffu) * header.yStep, float(record.x >> 16) * header.positionStep);
+}
+
+// Base pair at uv (0|1, 0) and +-0.5 width, middle pair at uv (0|1, 0.55) and +-0.3 width, tip at uv (0.5, 1);
+// uv2 = (sway anchor, blade height). grassParams: blade width, widening start distance, far width (GrassTileMaterialParams).
+GrassBladeCorner GrassBladeBuild(GrassTileHeader header, uint2 record, uint corner, float distanceToCamera, float4 grassParams)
+{
+    const float dry = float(record.y >> 24) * (1.0f / 255.0f);
+    // Ring fades shrink blades to nothing, so the next ring takes over without dithering or losing early depth
+    const float shrink = 1.0f - smoothstep(header.fadeStart, header.fadeEnd, distanceToCamera);
+    const float height = float((record.y >> 16) & 0xffu) * (1.0f / 255.0f) * header.heightMax * shrink;
+    // Each ring outward halves linear density, so blades widen with distance to hold coverage
+    const float widen = clamp(distanceToCamera / max(grassParams.y, 0.0001f), 1.0f, max(grassParams.z, 1.0f));
+    const float width = grassParams.x * widen * shrink;
+
+    const uint hash = GrassBladeHash(record.x ^ GrassBladeHash(header.ring + 0x9e3779b9u));
+    const float yaw = float(hash & 0xffffu) * (6.28318530718f / 65536.0f);
+    const float3 side = float3(cos(yaw), 0.0f, sin(yaw));
+    const float3 lean = float3(-side.z, 0.0f, side.x);
+    const float bend = height * (0.12f + 0.3f * float(hash >> 16) * (1.0f / 65536.0f));
+
+    const float along = corner < 2u ? 0.0f : (corner < 4u ? 0.55f : 1.0f);
+    const float across = corner == 4u ? 0.5f : float(corner & 1u);
+    const float halfWidth = corner < 2u ? 0.5f : (corner < 4u ? 0.3f : 0.0f);
+    const float leanShare = corner < 2u ? 0.0f : (corner < 4u ? 0.25f : 1.0f);
+
+    const float3 gold = float3(0.75f, 0.63f, 0.25f);
+    const float tint = dry * header.dryTint;
+    const float3 baseColor = lerp(header.baseColor, gold * 0.42f, tint);
+    const float3 tipColor = lerp(header.tipColor, gold, tint);
+    // Far blades lose their root-to-tip gradient so distant grass reads as one carpet rather than specks
+    const float far = smoothstep(grassParams.y, grassParams.y * 4.0f, distanceToCamera);
+
+    GrassBladeCorner result;
+    result.position = GrassBladeRoot(header, record) + side * ((across * 2.0f - 1.0f) * halfWidth * width) + float3(0.0f, height * along, 0.0f) + lean * (bend * leanShare);
+    result.side = side;
+    result.uv = float2(across, along);
+    result.uv2 = float2(along, height);
+    result.color = lerp(baseColor, tipColor, lerp(along, 0.6f, far));
+    return result;
+}
+
+#endif

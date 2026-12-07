@@ -179,6 +179,7 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Targ
     mat.occlusionSlot = kNoTexture;
     mat.emissiveSlot = kNoTexture;
     mat.distanceFade = float4(0.0);
+    mat.grassParams = float4(0.0);
 
     const bool hasMaterial = input.materialIndex != kNoTexture;
     if (hasMaterial)
@@ -728,7 +729,7 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Targ
     }
     if ((mat.flags & kFlagGrass) != 0u)
     {
-        finalColor += SharedGrassBacklight(baseColor.rgb, V, sunDir, sunColor, sunIntensity, sunVisibility);
+        finalColor += SharedGrassBacklight(baseColor.rgb, V, sunDir, sunColor, sunIntensity, sunVisibility, mat.grassParams.w);
     }
 
 

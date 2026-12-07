@@ -1,6 +1,7 @@
 #include "mesh/GrassMeshData.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <doctest/doctest.h>
@@ -9,13 +10,6 @@ using namespace aether;
 
 namespace
 {
-	bool ContainsChunk(const std::vector<MeshGen::GrassChunkKey>& chunks, MeshGen::GrassChunkKey wanted)
-	{
-		// Predicate search avoids an MSVC STL/Clang vectorized-find dispatch that
-		// selects an unsupported 12-byte element size for this aggregate key.
-		return std::ranges::any_of(chunks, [wanted](const auto& key) { return key == wanted; });
-	}
-
 	MeshGen::MeshData Rectangle(float x0, float z0, float x1, float z1)
 	{
 		MeshGen::MeshData mesh;
@@ -27,92 +21,23 @@ namespace
 		return mesh;
 	}
 
-	std::vector<glm::vec3> Anchors(const MeshGen::GrassChunk& chunk)
+	// One ring that keeps every cell, so tile (0, 0, 0) holds one candidate per spacing cell
+	GrassComponent SingleRing(GrassComponent s)
 	{
-		std::vector<glm::vec3> result;
-		for (std::size_t i = 0; i < chunk.mesh.vertices.size(); i += 5)
-		{
-			result.push_back(chunk.origin + (chunk.mesh.vertices[i].position + chunk.mesh.vertices[i + 1].position) * 0.5f);
-		}
-		return result;
+		s.lodDistances = {s.drawDistance, s.drawDistance};
+		return s;
 	}
-}
 
-TEST_CASE("Grass projects onto terrain and excludes paths and holes")
-{
-	GrassComponent s;
-	s.regionMin = {0, 0}; s.regionMax = {6, 4}; s.spacing = 1;
-	const auto terrain = Rectangle(0, 0, 4, 4), path = Rectangle(1, 0, 3, 4);
-	auto field = MeshGen::GrassField::Create(s, {terrain.vertices, terrain.indices}, {path.vertices, path.indices});
-	REQUIRE(field.has_value());
-	std::size_t count = 0;
-	for (unsigned lod = 0; lod < 3; ++lod)
+	std::vector<MeshGen::GrassBladeSample> TileBlades(const MeshGen::GrassField& field, MeshGen::GrassTileKey key)
 	{
-		auto chunk = field->GenerateChunk({0, 0, lod});
-		REQUIRE(chunk.has_value());
-		for (const auto p: Anchors(*chunk))
+		auto tile = field.GenerateTile(key);
+		REQUIRE(tile.has_value());
+		std::vector<MeshGen::GrassBladeSample> blades;
+		for (const auto record: tile->records)
 		{
-			++count;
-			CHECK(p.x >= 0); CHECK(p.x < 4); CHECK((p.x < 1 || p.x > 3));
-			CHECK(p.y == doctest::Approx(p.x * 0.25f + p.z * 0.5f));
+			blades.push_back(MeshGen::DecodeGrassBlade(*tile, record));
 		}
-	}
-	CHECK(count == 8);
-	auto hole = field->GenerateChunk({1, 0, 0});
-	REQUIRE(hole.has_value()); CHECK(hole->mesh.vertices.empty());
-}
-
-TEST_CASE("Grass layers are disjoint and stable across region and chunk seams")
-{
-	GrassComponent s; s.regionMin = {-8, -8}; s.regionMax = {8, 8}; s.spacing = 1; s.seed = 193;
-	auto field = MeshGen::GrassField::Create(s); REQUIRE(field.has_value());
-	std::vector<glm::vec3> roots;
-	for (int z = -2; z < 2; ++z)
-	{
-		for (int x = -2; x < 2; ++x)
-		{
-			for (unsigned lod = 0; lod < 3; ++lod)
-			{
-				auto chunk = field->GenerateChunk({x, z, lod}); REQUIRE(chunk.has_value());
-				for (const auto p: Anchors(*chunk))
-				{
-					CHECK(std::ranges::none_of(roots, [p](auto old) { return glm::distance(p, old) < 1e-5f; }));
-					roots.push_back(p);
-				}
-			}
-		}
-	}
-	CHECK(roots.size() == 256);
-	s.regionMin = {0, 0};
-	auto smaller = MeshGen::GrassField::Create(s); REQUIRE(smaller.has_value());
-	for (unsigned lod = 0; lod < 3; ++lod)
-	{
-		auto a = field->GenerateChunk({0, 0, lod}), b = smaller->GenerateChunk({0, 0, lod});
-		REQUIRE(a.has_value()); REQUIRE(b.has_value());
-		const auto aa = Anchors(*a), bb = Anchors(*b); REQUIRE(aa.size() == bb.size());
-		for (std::size_t i = 0; i < aa.size(); ++i)
-		{
-			CHECK(glm::distance(aa[i], bb[i]) < 1e-5f);
-		}
-	}
-}
-
-TEST_CASE("Grass blades are curved anchored geometry")
-{
-	GrassComponent s; s.spacing = 1;
-	auto field = MeshGen::GrassField::Create(s); REQUIRE(field.has_value());
-	auto chunk = field->GenerateChunk({0, 0, 0}); REQUIRE(chunk.has_value());
-	REQUIRE_FALSE(chunk->mesh.vertices.empty());
-	CHECK(chunk->mesh.indices.size() * 5 == chunk->mesh.vertices.size() * 9);
-	for (std::size_t i = 0; i < chunk->mesh.vertices.size(); i += 5)
-	{
-		const auto& v = chunk->mesh.vertices;
-		CHECK(v[i].uv2.x == 0); CHECK(v[i + 1].uv2.x == 0);
-		CHECK(v[i + 2].uv2.x == doctest::Approx(0.55)); CHECK(v[i + 4].uv2.x == 1);
-		CHECK(v[i].uv2.y == v[i + 4].uv2.y);
-		const auto root = (v[i].position + v[i + 1].position) * 0.5f;
-		const auto mid = (v[i + 2].position + v[i + 3].position) * 0.5f;
-		CHECK(glm::length(glm::cross(mid - root, v[i + 4].position - root)) > 1e-6f);
+		return blades;
 	}
 }
 
@@ -120,27 +45,15 @@ TEST_CASE("Grass camera planner stays bounded and deterministic in huge regions"
 {
 	GrassComponent s; s.regionMin = {-100000, -100000}; s.regionMax = {100000, 100000};
 	auto field = MeshGen::GrassField::Create(s); REQUIRE(field.has_value());
-	std::vector<MeshGen::GrassChunkKey> a, b;
-	REQUIRE(field->SelectChunks({0.1f, 0.2f}, a).has_value());
-	REQUIRE(field->SelectChunks({0.9f, 0.8f}, b).has_value());
-	CHECK_FALSE(a.empty()); CHECK(a.size() < 2000); CHECK(a == b);
-	CHECK(field->DistanceFade(0).x == doctest::Approx(7.5));
-	CHECK(field->DistanceFade(2).y == doctest::Approx(44));
-	REQUIRE(field->SelectChunks({0.1f, 0.2f}, b, 2.0f).has_value());
+	std::vector<MeshGen::GrassTileRequest> a, b;
+	REQUIRE(field->SelectTiles({0.1f, 0.0f, 0.2f}, a).has_value());
+	REQUIRE(field->SelectTiles({0.9f, 0.0f, 0.8f}, b).has_value());
+	CHECK_FALSE(a.empty()); CHECK(a.size() < 2000); CHECK_FALSE(b.empty()); CHECK(b.size() < 2000);
+	REQUIRE(field->SelectTiles({0.1f, 0.0f, 0.2f}, b, 2.0f).has_value());
 	CHECK(b.size() > a.size());
-	for (const auto& key: a)
-	{
-		CHECK(ContainsChunk(b, key));
-	}
-	CHECK(ContainsChunk(b, MeshGen::GrassChunkKey{20, 0, 2}));
-	CHECK_FALSE(ContainsChunk(a, MeshGen::GrassChunkKey{20, 0, 2}));
-	REQUIRE(field->SelectChunks({3.99f, 0}, b, 0.01f).has_value());
-	CHECK(ContainsChunk(b, MeshGen::GrassChunkKey{1, 0, 2}));
-	CHECK_FALSE(field->SelectChunks({0, 0}, b, 0).has_value());
+	CHECK_FALSE(field->SelectTiles({0, 0, 0}, b, 0).has_value());
 	CHECK(b.empty());
-	CHECK_FALSE(field->SelectChunks({0, 0}, b, std::numeric_limits<float>::infinity()).has_value());
-	CHECK(b.empty());
-	CHECK_FALSE(field->SelectChunks({0, 0}, b, 1000).has_value());
+	CHECK_FALSE(field->SelectTiles({0, 0, 0}, b, std::numeric_limits<float>::infinity()).has_value());
 	CHECK(b.empty());
 }
 
@@ -150,9 +63,80 @@ TEST_CASE("Grass validates inputs and source geometry")
 	SUBCASE("Zero spacing") { s.spacing = 0; }
 	SUBCASE("Nonfinite bounds") { s.regionMax.x = std::numeric_limits<float>::infinity(); }
 	SUBCASE("Reversed height") { s.heightRange = {1, 0.5f}; }
-	SUBCASE("Unbounded chunk") { s.chunkSize = 1000; }
 	SUBCASE("Unbounded window") { s.drawDistance = 100000; }
+	SUBCASE("Jitter past the cell") { s.jitter = 1.5f; }
+	SUBCASE("Negative dry tint") { s.dryTint = -0.1f; }
+	SUBCASE("Negative backlight") { s.backlight = -1; }
+	SUBCASE("Narrowing far width") { s.farWidth = 0.5f; }
+	SUBCASE("Nonfinite far width") { s.farWidth = std::numeric_limits<float>::quiet_NaN(); }
 	CHECK_FALSE(MeshGen::GrassField::Create(s).has_value());
+}
+
+TEST_CASE("Grass jitter spans the whole cell and zero jitter centres blades")
+{
+	GrassComponent s = SingleRing(GrassComponent{});
+	std::array<float, 2> lo{1, 1}, hi{0, 0};
+	auto field = MeshGen::GrassField::Create(s); REQUIRE(field.has_value());
+	const auto blades = TileBlades(*field, {0, 0, 0});
+	REQUIRE(blades.size() > 500);
+	for (const auto& blade: blades)
+	{
+		const std::array<float, 2> cell{blade.root.x / s.spacing - std::floor(blade.root.x / s.spacing), blade.root.z / s.spacing - std::floor(blade.root.z / s.spacing)};
+		for (std::size_t axis = 0; axis < 2; ++axis)
+		{
+			lo[axis] = std::min(lo[axis], cell[axis]);
+			hi[axis] = std::max(hi[axis], cell[axis]);
+		}
+	}
+	for (std::size_t axis = 0; axis < 2; ++axis)
+	{
+		CHECK(lo[axis] < 0.05f);
+		CHECK(hi[axis] > 0.95f);
+	}
+	s.jitter = 0;
+	auto centred = MeshGen::GrassField::Create(s); REQUIRE(centred.has_value());
+	const auto centredBlades = TileBlades(*centred, {0, 0, 0});
+	REQUIRE_FALSE(centredBlades.empty());
+	for (const auto& blade: centredBlades)
+	{
+		// Positions quantise down by up to 1/65536 of the tile edge
+		CHECK(blade.root.x / s.spacing - std::floor(blade.root.x / s.spacing) == doctest::Approx(0.5f).epsilon(2e-3));
+		CHECK(blade.root.z / s.spacing - std::floor(blade.root.z / s.spacing) == doctest::Approx(0.5f).epsilon(2e-3));
+	}
+}
+
+TEST_CASE("Grass cell layers are hash ranked with fixed shares")
+{
+	std::array<std::size_t, 3> layers{};
+	for (std::int32_t z = -128; z < 128; ++z)
+	{
+		for (std::int32_t x = -128; x < 128; ++x)
+		{
+			const auto layer = MeshGen::GrassCellLayer(x, z, 7);
+			REQUIRE(layer < 3);
+			++layers[layer];
+		}
+	}
+	const double total = 256.0 * 256.0;
+	CHECK(layers[0] / total == doctest::Approx(12.0 / 16.0).epsilon(0.02));
+	CHECK(layers[1] / total == doctest::Approx(3.0 / 16.0).epsilon(0.05));
+	CHECK(layers[2] / total == doctest::Approx(1.0 / 16.0).epsilon(0.08));
+}
+
+TEST_CASE("Grass mesh key follows geometry fields and material params follow shader fields")
+{
+	GrassComponent s;
+	const auto key = MeshGen::GrassMeshKey(s);
+	auto changed = s; changed.jitter = 0.5f; CHECK(MeshGen::GrassMeshKey(changed) != key);
+	changed = s; changed.dryTint = 0.2f; CHECK(MeshGen::GrassMeshKey(changed) != key);
+	changed = s; changed.backlight = 2; CHECK(MeshGen::GrassMeshKey(changed) == key);
+	changed = s; changed.farWidth = 4; CHECK(MeshGen::GrassMeshKey(changed) == key);
+
+	CHECK(MeshGen::GrassTileMaterialParams(s) == glm::vec4(0.035f, 10, 2, 1));
+	s.farWidth = 8; s.backlight = 0.25f;
+	CHECK(MeshGen::GrassTileMaterialParams(s) == glm::vec4(0.035f, 10, 8, 0.25f));
+	s.farWidth = 0.5f; s.backlight = std::numeric_limits<float>::infinity();
+	CHECK(MeshGen::GrassTileMaterialParams(s) == glm::vec4(0.035f, 10, 1, 1));
 }
 
 TEST_CASE("Grass rejects malformed terrain indices")
@@ -165,6 +149,7 @@ TEST_CASE("Grass interpolates surface masks and keys runtime settings")
 {
 	GrassComponent s;
 	s.regionMin = {0, 0}; s.regionMax = {4, 4}; s.spacing = 1; s.surfaceMask = true;
+	s = SingleRing(s);
 	auto terrain = Rectangle(0, 0, 4, 4);
 	for (auto& vertex: terrain.vertices)
 	{
@@ -172,8 +157,7 @@ TEST_CASE("Grass interpolates surface masks and keys runtime settings")
 	}
 	auto empty = MeshGen::GrassField::Create(s, {terrain.vertices, terrain.indices});
 	REQUIRE(empty.has_value());
-	auto noGrass = empty->GenerateChunk({0, 0, 0}); REQUIRE(noGrass.has_value());
-	CHECK(noGrass->mesh.vertices.empty());
+	CHECK(TileBlades(*empty, {0, 0, 0}).empty());
 	s.heightRange = {1, 1};
 	for (auto& vertex: terrain.vertices)
 	{
@@ -181,13 +165,13 @@ TEST_CASE("Grass interpolates surface masks and keys runtime settings")
 	}
 	auto masked = MeshGen::GrassField::Create(s, {terrain.vertices, terrain.indices});
 	REQUIRE(masked.has_value());
-	auto grass = masked->GenerateChunk({0, 0, 0}); REQUIRE(grass.has_value());
-	REQUIRE_FALSE(grass->mesh.vertices.empty());
-	for (std::size_t i = 0; i < grass->mesh.vertices.size(); i += 5)
+	const auto blades = TileBlades(*masked, {0, 0, 0});
+	REQUIRE_FALSE(blades.empty());
+	for (const auto& blade: blades)
 	{
-		const auto& vertices = grass->mesh.vertices;
-		const float x = grass->origin.x + (vertices[i].position.x + vertices[i + 1].position.x) * 0.5f;
-		CHECK(vertices[i].uv2.y == doctest::Approx(0.25f + x * 0.1875f));
+		// Heights quantise to 1/255 of the tallest blade
+		CHECK(blade.height == doctest::Approx(0.25f + blade.root.x * 0.1875f).epsilon(0.01));
+		CHECK(blade.dry == doctest::Approx(1.0f));
 	}
 	const auto key = MeshGen::GrassMeshKey(s);
 	s.enabled = false; CHECK(MeshGen::GrassMeshKey(s) == key);

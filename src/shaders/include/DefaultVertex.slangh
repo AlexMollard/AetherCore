@@ -10,8 +10,13 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     FrameConstantsData* fc = pc.frame.Ptr();
     DrawInstanceData instance = pc.instanceData.Load(startInstance);
 
+#ifdef AETHER_VS_FOLIAGE_WIND
+    // Foliage.slangh brings in GrassBlade.slangh; only these pipelines draw grass tiles
+    Vertex input = LoadDrawVertex(fc, instance, vertexId);
+#else
     Vertex* verts = (Vertex*)(instance.vertexBufferAddr);
     Vertex input = verts[vertexId];
+#endif
 
     float4 worldPos;
     float3 worldNormal;
@@ -76,7 +81,7 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
 #ifdef AETHER_VS_FOLIAGE_WIND
     // Scenery foliage sways (Foliage.slangh); the depth passes add the same offset, so the
     // prepass depth and the cascades agree with what this draws. Needs Foliage.slangh.
-    worldPos.xyz += FoliageWindOffset(fc, instance.materialIndex, worldPos.xyz, input.uv2, instance.model);
+    worldPos.xyz += FoliageWindOffset(fc, instance.materialIndex, worldPos.xyz, input.uv, input.uv2, input.tangent.xyz, instance.model);
 #endif
 
     VSOutput o;

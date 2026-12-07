@@ -18,6 +18,7 @@
 #include "platform/Window.hpp"
 #include "rendering/IUiOverlay.hpp"
 #include "rendering/RenderFramePacket.hpp"
+#include "rendering/GrassTilePool.hpp"
 #include "rendering/CustomPassRegistry.hpp"
 #include "rendering/Light2DSubmission.hpp"
 #include "rendering/RenderThread.hpp"
@@ -366,12 +367,8 @@ namespace aether
 
 		ServiceContainer m_services;
 		GrassStreamingCommands m_pendingGrassStreaming;
-		struct PendingGrassTransfer
-		{
-			std::shared_ptr<GrassRuntimeChunk> chunk;
-			std::uint64_t ticket = 0;
-		};
-		std::vector<PendingGrassTransfer> m_grassTransfers;
+		// Released explicitly before the GPU shuts down; members declared earlier are destroyed after it
+		GrassTilePool m_grassPool{Swapchain::kMaxFramesInFlight};
 		std::mutex m_grassDeferredMutex;
 		GrassStreamingCommands m_deferredGrassStreaming;
 		std::array<std::vector<MaterialHandle>, Swapchain::kMaxFramesInFlight> m_retiredGrassMaterials;

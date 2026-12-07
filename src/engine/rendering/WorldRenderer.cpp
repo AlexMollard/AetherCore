@@ -205,22 +205,25 @@ namespace aether
 				continue;
 			}
 			const auto* effect = world.GetRegistry().try_get<EffectParamsComponent>(entity);
+			// Blades widen with distance in the vertex shader (GrassBlade.slangh) beyond the tile bounds.
+			const glm::vec4 grassParams = MeshGen::GrassTileMaterialParams(grass);
+			const float widening = 0.5f * grassParams.x * grassParams.z * std::max(glm::length(glm::vec3(transform.localToWorld[0])), glm::length(glm::vec3(transform.localToWorld[2])));
 			for (const auto& draw: runtime.draws)
 			{
-				const auto& chunk = *draw.chunk;
-				const glm::mat4 model = glm::translate(transform.localToWorld, chunk.origin);
-				glm::vec4 sphere = TransformBoundingSphere(chunk.mesh.GetBoundingSphere(), model);
-				sphere.w += chunk.worldDisplacement;
+				const auto& tile = *draw.tile;
+				const glm::mat4 model = glm::translate(transform.localToWorld, tile.origin);
+				glm::vec4 sphere = TransformBoundingSphere(tile.bounds, model);
+				sphere.w += widening;
 				const glm::vec3 delta = glm::vec3(sphere) - eyeWorldPos;
 				const float depth = glm::dot(delta, delta);
 				queue.Submit({
 				        .pipeline = pipeline,
-				        .mesh = &chunk.mesh,
+				        .mesh = &tile.mesh,
 				        .modelMatrix = model,
 				        .materialIndex = draw.materialSlot,
 				        .effectParamIndex = effect ? effect->paramSlot : 0xFFFFFFFFu,
 				        .worldBoundingSphere = sphere,
-				        .meshGeneration = chunk.mesh.GetGeneration(),
+				        .meshGeneration = tile.mesh.GetGeneration(),
 				        .blended = false,
 				        .viewDepthSq = depth,
 				});

@@ -227,13 +227,37 @@ wind_strength = 1.0
 seed = 1
 ```
 
-Spacing, chunk size, height and width use local-space metres. LOD and draw
-distances use world-space metres. Camera-local chunks contain deterministic,
-curved, opaque blades with vertex-tinted roots and tips. Three disjoint density
-layers fade gradually instead of replacing whole patches. Chunks retain
-ordinary camera-frustum culling, conservative wind bounds and terrain materials
-under the distant fade. Prepared surface/exclusion data and unchanged chunks
-are reused; outgoing GPU resources retire only after submitted work completes.
+Spacing, height and width use local-space metres. LOD and draw distances use
+world-space metres. Blades are deterministic, curved and opaque, with
+vertex-tinted roots and tips. Prepared surface/exclusion data and unchanged
+tiles are reused; outgoing GPU resources retire only after submitted work
+completes.
+
+Native (Vulkan) and Web (WebGPU) builds draw the same camera-centred rings
+instead of meshes, with the same blade maths in the vertex shader. Ring `k`
+places one candidate per cell of spacing `spacing * 2^k` and reaches
+`lod_distances.x * 2^k`; the last ring reaches `draw_distance` (at most eight
+rings). Each ring keeps three quarters of its cells and the outermost keeps all,
+so near the camera the rings add up to exactly one blade per `spacing` cell and
+each ring further out halves the linear density. Tiles hold 32 x 32 cells as an
+8-byte record per blade (position, ground height, blade height, dryness) in one
+pooled 8 MiB GPU buffer of 1,024 tiles; the vertex shader builds the blades. A
+ring shrinks its blades away over its last quarter instead of dithering, blades
+widen with camera distance from `lod_distances.x` up to `far_width` times
+`blade_width`, and far blades lose their root-to-tip gradient. When the pool is
+full the farthest tiles are dropped first and the log says so once.
+`chunk_size` and `lod_distances.y` are ignored; a grass entity's own material
+keeps its colour and texture settings but always draws with the built-in mesh
+shader. Without one, grass is fully matte (roughness 1), because upright blades
+lit with the ground's normal would otherwise glint at every tip. Each tile is
+frustum culled by its bounds widened for `far_width`.
+
+On the Web, tiles live in a read-only storage buffer (frame binding 8, vertex
+stage) and draw with no vertex buffers from one shared index buffer, one draw
+per tile. They take no mesh slots, and the pool is charged once to the mesh
+GPU budget when the first tile arrives. Tiles are generated on the main thread
+for up to 4 ms per frame, nearest first, and wait while model uploads are
+pending. Only the main camera selects tiles.
 
 Set `surface_mask = true` to paint growth through the surface model's vertex
 colours: red controls density, green scales height, blue blends toward dry gold.
@@ -252,10 +276,11 @@ strength = 0.8
 
 The nearest eight enabled benders per view bend nearby blades away with smooth
 radial falloff; roots remain planted. Wind and bending use the same displacement
-in colour, depth and shadow passes. The browser's 64 MiB resident mesh budget and
-1,024 mesh-slot limit include ordinary models as well as grass. Tune density and
-view distances for the rest of the scene; scene changes release old model,
-primitive and grass GPU residency rather than retaining historical worlds.
+in colour, depth and shadow passes. The browser's 64 MiB resident mesh budget
+includes the grass pool as well as ordinary models; the 1,024 mesh-slot limit
+covers models and primitives only. Tune density and view distances for the rest
+of the scene; scene changes release old model, primitive and grass GPU
+residency rather than retaining historical worlds.
 
 ## Frame timing diagnostics
 

@@ -55,6 +55,8 @@ namespace aether
 		// Runtime-only generated grass settings; authored material fields remain unchanged.
 		bool grass = false;
 		float grassWindStrength = 0.0f;
+		// Blade width, widening start distance, far width multiplier, backlight (MeshGen::GrassTileMaterialParams).
+		glm::vec4 grassParams{0.0f};
 
 		// UV scroll velocity in UV units per second (Twinsanity sea, waterfalls, sky).
 		glm::vec2 uvScroll{0.0f, 0.0f};
