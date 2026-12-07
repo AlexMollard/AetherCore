@@ -117,6 +117,40 @@ TEST_CASE("Camera render roots isolate nested meshes without mutating world visi
 	CHECK_FALSE(ecs::CameraIncludesEntity(world, destroyed, sibling));
 }
 
+TEST_CASE("A camera render texture is live only on an enabled, active camera with a supported size")
+{
+	World world;
+	const Entity camera = world.Create(), parent = world.Create(), plain = world.Create();
+	CHECK(ecs::ActiveCameraRenderTexture(world, {}) == nullptr);
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	auto& target = world.Emplace<CameraRenderTextureComponent>(camera);
+	target.width = 128;
+	target.height = 64;
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr); // Not a camera yet.
+	world.Emplace<CameraComponent>(camera);
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == &target);
+	target.height = 0;
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	target.height = CameraRenderTextureComponent::kMaxSize + 1;
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	CHECK(ecs::RequestedCameraRenderTexture(world, camera) == nullptr); // Bad sizes own nothing.
+	target.height = 64;
+	target.active = false;
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	CHECK(ecs::RequestedCameraRenderTexture(world, camera) == &target); // Paused keeps its texture.
+	target.active = true;
+	REQUIRE(ecs::SetParent(world, camera, parent));
+	world.Emplace<DisabledComponent>(parent);
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	CHECK(ecs::RequestedCameraRenderTexture(world, camera) == &target);
+	world.GetRegistry().remove<DisabledComponent>(World::ToEntt(parent));
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) != nullptr);
+	world.Destroy(camera);
+	CHECK(ecs::ActiveCameraRenderTexture(world, camera) == nullptr);
+	CHECK(ecs::RequestedCameraRenderTexture(world, camera) == nullptr);
+	CHECK(ecs::ActiveCameraRenderTexture(world, plain) == nullptr);
+}
+
 TEST_CASE("Camera render-root ancestry rejects corrupt cycles and invalid entity handles")
 {
 	World world;

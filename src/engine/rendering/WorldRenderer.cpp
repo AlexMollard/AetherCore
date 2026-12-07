@@ -37,14 +37,14 @@ namespace aether
 
 	} // namespace
 
-	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot)
+	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot, bool isolateSky)
 	{
 		AE_PROFILE_ZONE();
 		auto view = world.GetRegistry().view<const PipelineComponent, const MeshComponent, const TransformComponent>();
 		for (auto enttEntity: view)
 		{
 			const auto& pipelineComp = view.get<const PipelineComponent>(enttEntity);
-			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky)) { continue; }
+			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky && !isolateSky)) { continue; }
 			if (!pipelineComp.sky && !ecs::LodIncludesEntity(world, World::FromEntt(enttEntity), eyeWorldPos)) { continue; }
 			const auto& meshComp = view.get<const MeshComponent>(enttEntity);
 			const auto& transformComp = view.get<const TransformComponent>(enttEntity);

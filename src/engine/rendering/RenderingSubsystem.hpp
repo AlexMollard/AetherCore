@@ -127,7 +127,7 @@ namespace aether
 		// Non-consuming peek: true when a gate wants targets created or released.
 		[[nodiscard]] bool IsLazyTargetRebuildPending() const
 		{
-			return m_lazyTargetRebuildPending.load(std::memory_order_acquire);
+			return m_lazyTargetRebuildPending.load(std::memory_order_acquire) || m_renderTargetService.IsRebuildPending();
 		}
 
 		// Consumes the pending request and commits the gates. Returns true when the

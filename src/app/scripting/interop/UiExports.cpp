@@ -784,6 +784,22 @@ AE_SCRIPT_API void aether_ui_set_image_texture(std::uint32_t id, const char* pat
 	});
 }
 
+// Shows a camera's render texture (aether_camera_set_render_texture) in the image; 0 goes back
+// to the image's own texture or fill. Shared by both runtimes: each renderer publishes its slot
+// on the camera, and the draw builder resolves it every frame.
+AE_SCRIPT_API void aether_ui_set_image_camera(std::uint32_t id, std::uint32_t camera)
+{
+	SafeExport([&] -> void
+	{
+	auto* img = ActiveWorld().TryGet<aether::ui::UIImage>(aether::Entity{id});
+	if (img == nullptr || (camera != 0 && !EntityAlive(camera)))
+	{
+		return;
+	}
+	img->camera = aether::Entity{camera};
+	});
+}
+
 // ── UI selection / focus (driven by UiNavigationSystem) ─────────────────────────
 AE_SCRIPT_API std::int32_t aether_ui_is_focused(std::uint32_t id)
 {

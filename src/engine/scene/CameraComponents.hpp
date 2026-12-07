@@ -87,6 +87,29 @@ namespace aether
 		bool dummy = true;
 	};
 
+	// Renders the camera into an offscreen texture that a UIImage can show (Ui.SetImageCamera).
+	// Runtime only, never serialized. Cleared to transparent; with a render root the sky is left
+	// out too, so only the root's subtree covers the texture.
+	struct CameraRenderTextureComponent
+	{
+		static constexpr std::uint32_t kMaxSize = 4096u;
+		static constexpr std::uint32_t kNoSlot = 0xFFFFFFFFu;
+
+		std::uint32_t width = 0;
+		std::uint32_t height = 0;
+		// Inactive views keep their texture but do no GPU work, so pausing and resuming is free.
+		// Only creating, resizing or removing the texture rebuilds the frame graph (native).
+		bool active = true;
+		// Published by the renderer on the game thread: the slot UI draws sample (bindless on
+		// Vulkan, texture slot on WebGPU), or kNoSlot while inactive or until the texture exists.
+		std::uint32_t textureSlot = kNoSlot;
+		// Also published: the main view's tonemap, which the UI applies when it shows the
+		// texture's linear HDR, so the subject looks as it does in the world.
+		std::uint32_t tonemapMode = 0;
+		float exposure = 1.0f;
+		glm::vec4 grade{1.0f, 1.0f, 0.0f, 0.0f}; // contrast, saturation, temperature, tint
+	};
+
 	namespace ecs
 	{
 		inline Entity CameraRenderRoot(const World& world, Entity camera)
@@ -109,6 +132,35 @@ namespace aether
 		inline bool CameraIncludesEntity(const World& world, Entity root, Entity entity, bool sky = false)
 		{
 			return sky || !root.IsValid() || IsAncestor(world, entity, root);
+		}
+
+		// The render texture a renderer should keep allocated for this camera, active or paused, or
+		// null when it should own nothing: no request, a bad size, or a missing camera.
+		inline const CameraRenderTextureComponent* RequestedCameraRenderTexture(const World& world, Entity camera)
+		{
+			if (!camera.IsValid() || !world.GetRegistry().valid(World::ToEntt(camera)))
+			{
+				return nullptr;
+			}
+			const auto* target = world.TryGet<CameraRenderTextureComponent>(camera);
+			if (target == nullptr || target->width == 0 || target->height == 0 || target->width > CameraRenderTextureComponent::kMaxSize
+			        || target->height > CameraRenderTextureComponent::kMaxSize || world.TryGet<CameraComponent>(camera) == nullptr)
+			{
+				return nullptr;
+			}
+			return target;
+		}
+
+		// The render texture a renderer should draw into this frame: requested, active, and on an
+		// enabled camera. A paused or disabled camera keeps its texture but renders nothing.
+		inline const CameraRenderTextureComponent* ActiveCameraRenderTexture(const World& world, Entity camera)
+		{
+			const auto* target = RequestedCameraRenderTexture(world, camera);
+			if (target == nullptr || !target->active || world.Has<DisabledComponent>(camera) || HasDisabledAncestor(world, camera))
+			{
+				return nullptr;
+			}
+			return target;
 		}
 
 		inline glm::mat4 CameraAimMatrix(const glm::vec3& position, const glm::vec3& direction)

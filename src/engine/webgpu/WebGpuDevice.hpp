@@ -37,6 +37,8 @@ namespace aether::webgpu
 		[[nodiscard]] bool Draw(const RenderFramePacket& packet, bool capture = false);
 		[[nodiscard]] bool UploadTexture(std::uint32_t slot, std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba, bool srgb = false, bool mipmapped = false, std::shared_ptr<streaming::BudgetLedger> budget = {});
 		[[nodiscard]] bool UploadPreparedTexture(std::uint32_t slot, std::span<const std::byte> data, bool srgb, std::shared_ptr<streaming::BudgetLedger> budget);
+		// An RGBA16Float texture the mesh renderer draws into each frame (camera render textures). Retire like any slot.
+		[[nodiscard]] bool CreateRenderTexture(std::uint32_t slot, std::uint32_t width, std::uint32_t height);
 		[[nodiscard]] const std::string& TextureUploadError() const;
 		void RetireTextures(std::vector<std::uint32_t> slots);
 		[[nodiscard]] bool TextureRetirementPending() const;

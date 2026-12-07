@@ -6,6 +6,7 @@
 
 #include <glm/gtc/packing.hpp>
 
+#include "scene/CameraComponents.hpp"
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
 #include "scene/Hierarchy.hpp"
@@ -68,10 +69,12 @@ namespace aether::ui
 		return shape;
 	}
 
-	static void EmitImage(const UIRect& rect, const UIImage& img, const UIImageStyle* style, const TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out)
+	// cameraTarget: the live render texture a camera image shows, or null for an ordinary image.
+	static void EmitImage(const UIRect& rect, const UIImage& img, const UIImageStyle* style, const TextureRegistry* textures, const CameraRenderTextureComponent* cameraTarget, int& layer, std::vector<UiDrawCommand>& out)
 	{
 		const bool styled = style != nullptr && !IsPlainStyle(*style);
-		if (styled && !img.texture.IsValid())
+		const bool textured = img.texture.IsValid() || cameraTarget != nullptr;
+		if (styled && !textured)
 		{
 			EmitShapeSdf(StyledShape(rect, img, *style), layer, out);
 			return;
@@ -93,20 +96,39 @@ namespace aether::ui
 		cmd.data0 = rect.resolvedRect;
 		cmd.color = img.color;
 		cmd.layer = layer++;
-		if (img.texture.IsValid())
+		if (textured)
 		{
 			cmd.type = kShapeTexturedRect;
 			cmd.data1 = {0.f, 0.f, 1.f, 1.f};
-			cmd.textureSlot = textures != nullptr ? textures->ResolveSlot(img.texture) : 0xFFFFFFFFu;
 			cmd.flags = img.pixelArt ? 1u : 0u;
+			if (cameraTarget != nullptr)
+			{
+				// The texture is linear HDR: shade it with the main view's look (see kFlagTonemap).
+				cmd.textureSlot = cameraTarget->textureSlot;
+				cmd.flags |= kFlagTonemap;
+				cmd.data2.w = std::bit_cast<std::uint32_t>(cameraTarget->exposure);
+				cmd.data3.x = glm::packHalf2x16({cameraTarget->grade.x, cameraTarget->grade.y});
+				cmd.data3.y = glm::packHalf2x16({cameraTarget->grade.z, cameraTarget->grade.w});
+				cmd.data3.z = cameraTarget->tonemapMode;
+			}
+			else
+			{
+				cmd.textureSlot = textures != nullptr ? textures->ResolveSlot(img.texture) : 0xFFFFFFFFu;
+			}
 			// Images round their corners too (radius 0 leaves them square, as before). A textured
-			// image takes one radius: a circle shape is a full one, other shapes keep cornerRadius.
+			// image takes one radius: a circle shape is a full one, other shapes keep cornerRadius;
+			// a polygon clips to the same regular n-gon its shadow and stroke use.
 			float radius = img.cornerRadius * rect.resolvedScale;
 			if (styled && style->shape == UIImageStyle::Shape::Circle)
 			{
 				radius = 0.5f * std::min(rect.resolvedRect.z, rect.resolvedRect.w);
 			}
 			cmd.data2.x = std::bit_cast<std::uint32_t>(radius);
+			if (styled && style->shape == UIImageStyle::Shape::Polygon)
+			{
+				cmd.data2.y = static_cast<std::uint32_t>(std::clamp(std::round(shape.sides), 3.f, 64.f));
+				cmd.data2.z = std::bit_cast<std::uint32_t>(shape.rotation);
+			}
 		}
 		else
 		{
@@ -504,7 +526,21 @@ namespace aether::ui
 					img->texture = img->texturePath.empty() ? TextureHandle{} : textures->Acquire(img->texturePath);
 					img->textureDirty = false;
 				}
-				EmitImage(*rect, *img, world.TryGet<UIImageStyle>(entity), textures, layer, out);
+				// A camera image draws nothing until its view has a texture: a solid fill would
+				// flash the image colour for the frame or two the renderer needs to build it.
+				const CameraRenderTextureComponent* cameraTarget = nullptr;
+				if (img->camera.IsValid())
+				{
+					cameraTarget = ecs::ActiveCameraRenderTexture(world, img->camera);
+					if (cameraTarget != nullptr && cameraTarget->textureSlot == CameraRenderTextureComponent::kNoSlot)
+					{
+						cameraTarget = nullptr;
+					}
+				}
+				if (!img->camera.IsValid() || cameraTarget != nullptr)
+				{
+					EmitImage(*rect, *img, world.TryGet<UIImageStyle>(entity), textures, cameraTarget, layer, out);
+				}
 			}
 			if (fonts != nullptr)
 			{

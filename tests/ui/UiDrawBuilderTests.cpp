@@ -1,11 +1,13 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <glm/gtc/packing.hpp>
 #include <vector>
 
+#include "scene/CameraComponents.hpp"
 #include "scene/Components.hpp"
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
@@ -253,6 +255,107 @@ TEST_CASE("Builder emits a rect command for a UIImage child, none for the canvas
 	CHECK(cmds[0].data0.z == doctest::Approx(200));
 	CHECK(cmds[0].color.r == doctest::Approx(1));
 	CHECK(cmds[0].layer == 0);
+}
+
+TEST_CASE("A camera image draws the camera's published render texture and nothing until it is ready")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	Entity portrait = w.Create();
+	w.Emplace<ui::UIRect>(portrait).resolvedRect = {10, 20, 128, 128};
+	w.Emplace<HierarchyComponent>(portrait);
+	ecs::SetParent(w, portrait, canvas);
+	const Entity camera = w.Create();
+	w.Emplace<CameraComponent>(camera);
+	w.Emplace<ui::UIImage>(portrait).camera = camera;
+	std::vector<ui::UiDrawCommand> cmds;
+
+	ui::BuildDrawCommands(w, cmds);
+	CHECK(cmds.empty()); // No render texture requested.
+
+	auto& target = w.Emplace<CameraRenderTextureComponent>(camera);
+	target.width = target.height = 256;
+	ui::BuildDrawCommands(w, cmds);
+	CHECK(cmds.empty()); // Requested, but the renderer has not published a slot yet.
+
+	target.textureSlot = 9u;
+	target.tonemapMode = 2u;
+	target.exposure = 0.9f;
+	target.grade = {1.05f, 0.95f, 0.02f, 0.f};
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(cmds.size() == 1);
+	CHECK(cmds[0].type == ui::kShapeTexturedRect);
+	CHECK(cmds[0].textureSlot == 9u);
+	CHECK(cmds[0].data0.x == doctest::Approx(10));
+	// Shaded with the main view's look, published on the camera by the renderer.
+	CHECK((cmds[0].flags & ui::kFlagTonemap) != 0u);
+	CHECK(std::bit_cast<float>(cmds[0].data2.w) == doctest::Approx(0.9f));
+	CHECK(glm::unpackHalf2x16(cmds[0].data3.x).x == doctest::Approx(1.05f).epsilon(0.001));
+	CHECK(glm::unpackHalf2x16(cmds[0].data3.x).y == doctest::Approx(0.95f).epsilon(0.001));
+	CHECK(glm::unpackHalf2x16(cmds[0].data3.y).x == doctest::Approx(0.02f).epsilon(0.01));
+	CHECK(cmds[0].data3.z == 2u);
+
+	w.Get<CameraRenderTextureComponent>(camera).active = false;
+	ui::BuildDrawCommands(w, cmds);
+	CHECK(cmds.empty());
+
+	w.Get<CameraRenderTextureComponent>(camera).active = true;
+	w.Destroy(camera);
+	ui::BuildDrawCommands(w, cmds);
+	CHECK(cmds.empty());
+}
+
+TEST_CASE("A polygon-shaped textured image clips its texture to that regular polygon")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	Entity portrait = w.Create();
+	w.Emplace<ui::UIRect>(portrait).resolvedRect = {10, 20, 128, 128};
+	w.Emplace<HierarchyComponent>(portrait);
+	ecs::SetParent(w, portrait, canvas);
+	const Entity camera = w.Create();
+	w.Emplace<CameraComponent>(camera);
+	auto& target = w.Emplace<CameraRenderTextureComponent>(camera);
+	target.width = target.height = 256;
+	target.textureSlot = 9u;
+	w.Emplace<ui::UIImage>(portrait).camera = camera;
+	std::vector<ui::UiDrawCommand> cmds;
+	const auto textured = [&]() -> const ui::UiDrawCommand*
+	{
+		const auto it = std::ranges::find(cmds, ui::kShapeTexturedRect, &ui::UiDrawCommand::type);
+		return it == cmds.end() ? nullptr : &*it;
+	};
+
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(textured() != nullptr);
+	CHECK(textured()->data2.y == 0u); // Unstyled: no polygon clip, as before.
+
+	auto& style = w.Emplace<ui::UIImageStyle>(portrait);
+	style.shape = ui::UIImageStyle::Shape::Polygon;
+	style.sides = 8.f;
+	style.shapeRotation = 22.5f;
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(textured() != nullptr);
+	CHECK(textured()->textureSlot == 9u);
+	CHECK(textured()->data2.y == 8u);
+	CHECK(std::bit_cast<float>(textured()->data2.z) == doctest::Approx(glm::radians(22.5f)));
+
+	style.sides = 200.f; // Clamped to the scripting API's 3..64 range.
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(textured() != nullptr);
+	CHECK(textured()->data2.y == 64u);
+
+	style.shape = ui::UIImageStyle::Shape::Circle;
+	ui::BuildDrawCommands(w, cmds);
+	REQUIRE(textured() != nullptr);
+	CHECK(textured()->data2.y == 0u);
+	CHECK(std::bit_cast<float>(textured()->data2.x) == doctest::Approx(64.f));
 }
 
 TEST_CASE("Builder emits glyph commands for UIText")
@@ -831,6 +934,7 @@ TEST_CASE("Existing shapes leave the new command words zero; textured images car
 	CHECK(cmds[1].type == ui::kShapeTexturedRect);
 	CHECK(std::bit_cast<float>(cmds[1].data2.x) == doctest::Approx(12.f)); // scaled like the rect radius
 	CHECK(cmds[1].data3 == glm::uvec4(0u));
+	CHECK((cmds[1].flags & ui::kFlagTonemap) == 0u); // An ordinary texture is already display-referred.
 	CHECK(cmds[2].data2 == glm::uvec4(0u)); // radius 0: the same command bytes as before
 }
 

@@ -28,6 +28,7 @@
     "lighting-pbr-maps",
     "lighting-2d-alpha",
     "lighting-nonfinite",
+    "render-texture",
     "lighting-budget",
     "lighting-shadow-sun",
     "lighting-shadow-point",

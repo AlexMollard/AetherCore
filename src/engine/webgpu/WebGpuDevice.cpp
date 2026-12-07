@@ -358,6 +358,7 @@ namespace aether::webgpu
 			WGPUBuffer uniform = nullptr, displayUniform = nullptr, instances = nullptr, readback = nullptr;
 			std::vector<WGPUBindGroup> bindings;
 			std::unique_ptr<WebMeshFrame> meshes;
+			std::vector<std::unique_ptr<WebMeshFrame>> renderTextureMeshes;
 			std::unique_ptr<WebHdrFrame> hdr;
 			std::unique_ptr<WebLight2DFrame> lights2D;
 			std::unique_ptr<WebPostFrame> post;
@@ -379,6 +380,7 @@ namespace aether::webgpu
 				billboards.reset();
 				customPasses.reset();
 				meshes.reset();
+				renderTextureMeshes.clear();
 				lights2D.reset();
 				hdr.reset();
 				for (auto binding: bindings)
@@ -1002,6 +1004,27 @@ namespace aether::webgpu
 		return m_impl->customPasses.UploadShader(m_impl->device, stem, wgsl);
 	}
 
+	bool WebGpuDevice::CreateRenderTexture(std::uint32_t slot, std::uint32_t width, std::uint32_t height)
+	{
+		auto& self = *m_impl;
+		const std::size_t bytes = std::size_t(width) * height * 8;
+		if (State() != gpu::RenderState::Ready || slot > 255 || !width || !height || width > 4096 || height > 4096 || (slot < self.textures.size() && self.textures[slot])
+		        || self.textureBytes + bytes > 256ull * 1024 * 1024)
+		{
+			return false;
+		}
+		WGPUTextureDescriptor descriptor = WGPU_TEXTURE_DESCRIPTOR_INIT;
+		descriptor.dimension = WGPUTextureDimension_2D;
+		descriptor.size = {width, height, 1};
+		descriptor.format = WGPUTextureFormat_RGBA16Float;
+		descriptor.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
+		auto texture = wgpuDeviceCreateTexture(self.device, &descriptor);
+		if (!texture) return false;
+		if (self.textures.size() <= slot) { self.textures.resize(slot + 1); self.textureSizes.resize(slot + 1); }
+		self.textures[slot] = texture; self.textureSizes[slot] = bytes; self.textureBytes += bytes;
+		return true;
+	}
+
 	bool WebGpuDevice::UploadTexture(unsigned slot, unsigned width, unsigned height, std::span<const std::uint8_t> rgba, bool srgb, bool mipmapped, std::shared_ptr<streaming::BudgetLedger> streamBudget)
 	{
 		auto& self = *m_impl;
@@ -1393,6 +1416,51 @@ namespace aether::webgpu
 			}
 			meshInstances = std::move(*meshPlan);
 		}
+		// Camera render textures: the scene's sun, sky ambient and object lights through the lit HDR
+		// mesh path, without shadows or local lights, into a transparent RGBA16Float slot.
+		std::vector<RenderFramePacket> textureViews(packet.renderTextures.size());
+		std::vector<std::vector<gpu::MeshGpuInstance>> textureInstances(packet.renderTextures.size());
+		for (std::size_t i = 0; i < packet.renderTextures.size(); ++i)
+		{
+			const auto& source = packet.renderTextures[i];
+			auto& target = textureViews[i];
+			target.view = source.view;
+			target.proj = source.proj;
+			target.cameraWorldPos = source.cameraWorldPos;
+			target.cameraNearPlane = source.cameraNearPlane;
+			target.render3D = source.render3D;
+			target.renderLightingEnabled = true;
+			target.sunDirectionIntensity = packet.sunDirectionIntensity;
+			target.sunColor = packet.sunColor;
+			target.ambientColor = packet.ambientColor;
+			target.skyHorizonColor = packet.skyHorizonColor;
+			target.skyZenithColor = packet.skyZenithColor;
+			target.skyVoidColor = packet.skyVoidColor;
+			target.fogParams = packet.fogParams;
+			target.skyParams = packet.skyParams;
+			target.shadingParams = packet.shadingParams;
+			target.objectAmbient = packet.objectAmbient;
+			target.objectLight0Direction = packet.objectLight0Direction;
+			target.objectLight0Color = packet.objectLight0Color;
+			target.objectLight1Direction = packet.objectLight1Direction;
+			target.objectLight1Color = packet.objectLight1Color;
+			target.blobShadows = packet.blobShadows;
+			target.blobCharacterCount = packet.blobCharacterCount;
+			target.darknessVolumes = packet.darknessVolumes;
+			target.grassBenders = packet.grassBenders;
+			target.postEffects = packet.postEffects;
+			target.anisotropy = packet.anisotropy;
+			target.mipLodBias = packet.mipLodBias;
+			target.elapsedTime = packet.elapsedTime;
+			if (target.render3D.meshes.empty()) continue;
+			auto prepared = self.meshes.Prepare(target, self.textures);
+			if (!prepared)
+			{
+				self.Fail("WEBGPU_RENDER_TEXTURE", Text(prepared.error().c_str()));
+				return false;
+			}
+			textureInstances[i] = std::move(*prepared);
+		}
 		if (!self.lifecycle.Submit())
 		{
 			return false;
@@ -1411,6 +1479,7 @@ namespace aether::webgpu
 		        plan->instances.size(),
 		        packet.render3D.meshes.size());
 		EM_ASM({ aetherRuntime.customPassDraws = $0; }, packet.renderCustom.passes.size());
+		EM_ASM({ aetherRuntime.renderTextures = $0; }, packet.renderTextures.size());
 		auto* frame = new Impl::Frame{.owner = &self, .width = self.width, .height = self.height, .row = ((self.width * 4 + 255) / 256) * 256};
 		frame->frameIndex = packet.frameIndex;
 		frame->temporalFrameIndex = packet.temporalFrameIndex == UINT64_MAX ? packet.frameIndex : packet.temporalFrameIndex;
@@ -1633,6 +1702,38 @@ namespace aether::webgpu
 			wgpuTextureRelease(current.texture);
 			frame->Finish();
 			return false;
+		}
+		frame->renderTextureMeshes.resize(textureViews.size());
+		for (std::size_t i = 0; i < textureViews.size(); ++i)
+		{
+			const auto& source = packet.renderTextures[i];
+			if (source.slot >= self.textures.size() || !self.textures[source.slot]) continue;
+			const auto targetView = wgpuTextureCreateView(self.textures[source.slot], nullptr);
+			WGPURenderPassColorAttachment clear = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+			clear.view = targetView;
+			clear.loadOp = WGPULoadOp_Clear;
+			clear.storeOp = WGPUStoreOp_Store;
+			clear.clearValue = {0, 0, 0, 0};
+			WGPURenderPassDescriptor clearPass = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+			clearPass.colorAttachmentCount = 1;
+			clearPass.colorAttachments = &clear;
+			const auto clearEncoder = wgpuCommandEncoderBeginRenderPass(encoder, &clearPass);
+			wgpuRenderPassEncoderEnd(clearEncoder);
+			wgpuRenderPassEncoderRelease(clearEncoder);
+			if (!textureInstances[i].empty())
+			{
+				self.meshes.Encode(self.device, self.queue, encoder, targetView, source.width, source.height, textureViews[i], textureInstances[i], self.textures, frame->renderTextureMeshes[i], true);
+			}
+			wgpuTextureViewRelease(targetView);
+			if (!textureInstances[i].empty() && !frame->renderTextureMeshes[i])
+			{
+				self.Fail("WEBGPU_RENDER_TEXTURE", Text(self.meshes.error.c_str()));
+				wgpuCommandEncoderRelease(encoder);
+				wgpuTextureViewRelease(view);
+				wgpuTextureRelease(current.texture);
+				frame->Finish();
+				return false;
+			}
 		}
 		if (!self.ui.Encode(self.device, self.queue, encoder, view, self.width, self.height, packet.renderUi, self.textures, self.sampler, frame->ui))
 		{

@@ -16,6 +16,7 @@
 #include "rendering/IUiOverlay.hpp"
 #include "ui/UiFrameData.hpp"
 #include "rendering/Renderer.hpp"
+#include "scene/Entity.hpp"
 #include "scene/SceneKind.hpp"
 #include "scene/GrassBenderComponent.hpp"
 #if !defined(AETHERCORE_WEB_RUNTIME)
@@ -69,6 +70,23 @@ namespace aether
 	{
 		std::vector<CustomPassDraw> passes;
 	};
+
+#if defined(AETHERCORE_WEB_RUNTIME)
+	// One camera render texture for the browser renderer: its own eye and the subset of the
+	// frame's meshes under its render root, drawn lit into `slot` before the UI samples it.
+	struct RenderTextureView
+	{
+		std::uint32_t slot = 0;
+		std::uint32_t width = 0;
+		std::uint32_t height = 0;
+		Entity root{};
+		glm::mat4 view{1.0f};
+		glm::mat4 proj{1.0f};
+		glm::vec4 cameraWorldPos{0.0f};
+		float cameraNearPlane = 0.1f;
+		Render3DFrameData render3D;
+	};
+#endif
 
 	struct TexturePreviewRequest
 	{
@@ -190,6 +208,9 @@ namespace aether
 
 		Render2DFrameData render2D;
 		Render3DFrameData render3D;
+#if defined(AETHERCORE_WEB_RUNTIME)
+		std::vector<RenderTextureView> renderTextures;
+#endif
 		RenderCustomPassData renderCustom;
 		ui::UiFrameData renderUi;
 

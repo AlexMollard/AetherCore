@@ -573,7 +573,13 @@ namespace aether::app::web
 			}
 			const auto entity = binding.entity;
 			const bool sky = renderRoot.IsValid() && !binding.grass && world.Get<MaterialInstanceComponent>(entity).asset.sky;
-			if (!ecs::CameraIncludesEntity(world, renderRoot, entity, sky)) { continue; }
+			const bool mainView = ecs::CameraIncludesEntity(world, renderRoot, entity, sky);
+			// Camera render textures share this draw; a rooted one leaves the sky out as native does.
+			const bool anyTextureView = std::any_of(packet.renderTextures.begin(), packet.renderTextures.end(), [&](const RenderTextureView& target)
+			{
+				return ecs::CameraIncludesEntity(world, target.root, entity);
+			});
+			if (!mainView && !anyTextureView) { continue; }
 			if (!world.Get<MaterialInstanceComponent>(entity).asset.sky && !ecs::LodIncludesEntity(world, entity, glm::vec3(packet.cameraWorldPos))) { continue; }
 			if (binding.grass && !world.Get<GrassComponent>(entity).enabled)
 			{
@@ -639,7 +645,7 @@ namespace aether::app::web
 			}
 			AE_TRY(shader, ResolveShader(draw.material.templateDesc.shaderVfsPath));
 			draw.customShaderSlot = *shader;
-			if (!binding.grass && draw.material.objectLit && !draw.material.alphaBlend)
+			if (mainView && !binding.grass && draw.material.objectLit && !draw.material.alphaBlend)
 			{
 				const auto* hierarchy = world.TryGet<HierarchyComponent>(entity);
 				const auto actor = hierarchy && hierarchy->parent.IsValid() ? hierarchy->parent : entity;
@@ -659,7 +665,11 @@ namespace aether::app::web
 				AE_TRY(poseIndex, poseCache.FindOrEvaluate(binding.model->data, skin));
 				draw.skinMatrices = poseCache.GetPose(*poseIndex).skins[binding.skin];
 			}
-			packet.render3D.meshes.push_back(std::move(draw));
+			for (auto& target: packet.renderTextures)
+			{
+				if (ecs::CameraIncludesEntity(world, target.root, entity)) { target.render3D.meshes.push_back(draw); }
+			}
+			if (mainView) { packet.render3D.meshes.push_back(std::move(draw)); }
 		}
 		packet.hasSceneDraws = packet.hasSceneDraws || !packet.render3D.meshes.empty();
 		packet.blobCharacterCount = static_cast<std::uint32_t>(ExtractBlobShadows(blobs, glm::vec3(packet.cameraWorldPos), 64, packet.blobShadows));

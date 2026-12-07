@@ -236,6 +236,23 @@ namespace aether::app::web
 		m_graphics.RetireTextures(std::move(slots));
 	}
 
+	Expected<std::uint32_t> WebTextureSink::CreateRenderTexture(std::uint32_t width, std::uint32_t height)
+	{
+		m_graphics.CollectRetiredTextures(m_free_slots);
+		if (m_free_slots.empty() && m_next_slot >= Capacity())
+		{
+			AE_UNEXPECTED(AetherError::Asset("WEB_RENDER_TEXTURE: browser texture capacity exceeded"));
+		}
+		const auto slot = m_free_slots.empty() ? m_next_slot : m_free_slots.back();
+		if (!m_graphics.CreateRenderTexture(slot, width, height))
+		{
+			AE_UNEXPECTED(AetherError::Asset("WEB_RENDER_TEXTURE: could not create a " + std::to_string(width) + "x" + std::to_string(height) + " render texture"));
+		}
+		if (m_free_slots.empty()) ++m_next_slot;
+		else m_free_slots.pop_back();
+		return slot;
+	}
+
 	WebScene::WebScene(World& sourceWorld, webgpu::WebGpuDevice& graphics)
 	      : world(sourceWorld), m_sink(graphics), m_textures(m_sink), m_model_textures(m_sink), m_models(graphics, m_model_textures, m_sink), m_graphics(graphics)
 	{
@@ -277,6 +294,9 @@ namespace aether::app::web
 		ManagedBrowserSceneContext().debugVertices = nullptr;
 #endif
 		UiImageSystem::DisconnectLifecycle(world);
+		std::vector<std::uint32_t> renderTextures;
+		for (const auto& [camera, target]: m_render_textures) renderTextures.push_back(target.slot);
+		if (!renderTextures.empty()) m_sink.Retire(std::move(renderTextures));
 		world.UnregisterSystem("ParticleSystem");
 		world.UnregisterSystem("AnimationSystem");
 		world.UnregisterSystem("WebScriptSystem");
@@ -1463,6 +1483,7 @@ namespace aether::app::web
 		packet.shadingParams.x = packet.postEffects.specularFilter;
 		packet.shadingParams.w = packet.postEffects.foliageSkyLook;
 		m_sprite_system.Extract(world, packet.render2D);
+		AE_TRY_VOID(ExtractRenderTextures(packet));
 		AE_TRY_VOID(m_models.Extract(world, packet));
 		const auto beforeTiles = packet.render2D.sprites.size();
 		m_tile_system.Extract(world, {}, elapsed, packet.render2D);
@@ -1485,6 +1506,67 @@ namespace aether::app::web
 		if (!m_sink.error.empty())
 		{
 			AE_UNEXPECTED(AetherError::Asset(m_sink.error));
+		}
+		return {};
+	}
+
+	// Mirrors native RenderTargetService: a texture exists while its camera asks for one, paused or
+	// not, and is rendered only while active. The slot and the main view's tonemap are published on
+	// the camera for the UI draw builder in the same frame.
+	Expected<void> WebScene::ExtractRenderTextures(RenderFramePacket& packet)
+	{
+		std::vector<std::uint32_t> retired;
+		for (auto it = m_render_textures.begin(); it != m_render_textures.end();)
+		{
+			const auto* target = ecs::RequestedCameraRenderTexture(world, Entity{it->first});
+			if (target != nullptr && target->width == it->second.width && target->height == it->second.height)
+			{
+				++it;
+				continue;
+			}
+			retired.push_back(it->second.slot);
+			it = m_render_textures.erase(it);
+		}
+		if (!retired.empty()) m_sink.Retire(std::move(retired));
+
+		for (auto&& [raw, target, camera, transform]: world.View<CameraRenderTextureComponent, CameraComponent, TransformComponent>().each())
+		{
+			const Entity entity = World::FromEntt(raw);
+			target.textureSlot = CameraRenderTextureComponent::kNoSlot;
+			target.tonemapMode = packet.tonemapMode;
+			target.exposure = packet.tonemapExposure;
+			target.grade = {packet.postEffects.gradeContrast, packet.postEffects.gradeSaturation, packet.postEffects.gradeTemperature, packet.postEffects.gradeTint};
+			if (ecs::RequestedCameraRenderTexture(world, entity) == nullptr || camera.nearPlane <= 0 || camera.farPlane <= camera.nearPlane || camera.fovDegrees <= 0 || camera.fovDegrees >= 180
+			        || camera.orthographicHeight <= 0)
+			{
+				continue;
+			}
+			auto it = m_render_textures.find(entity.id);
+			if (it == m_render_textures.end())
+			{
+				AE_TRY(slot, m_sink.CreateRenderTexture(target.width, target.height));
+				it = m_render_textures.emplace(entity.id, RenderTextureSlot{*slot, target.width, target.height}).first;
+			}
+			if (ecs::ActiveCameraRenderTexture(world, entity) == nullptr)
+			{
+				continue; // Paused: the texture stays, nothing renders and the UI shows nothing.
+			}
+			target.textureSlot = it->second.slot;
+			const float aspect = float(target.width) / float(target.height);
+			const float halfHeight = camera.orthographicHeight * 0.5f;
+			RenderTextureView view;
+			view.slot = it->second.slot;
+			view.width = target.width;
+			view.height = target.height;
+			view.root = ecs::CameraRenderRoot(world, entity);
+			view.proj = camera.projection == CameraProjection::Orthographic
+			        ? glm::orthoRH_ZO(-halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight, camera.nearPlane, camera.farPlane)
+			        : glm::perspectiveRH_ZO(glm::radians(camera.fovDegrees), aspect, camera.nearPlane, camera.farPlane);
+			view.proj[1][1] *= -1;
+			view.view = glm::inverse(transform.localToWorld);
+			view.cameraWorldPos = glm::vec4(glm::vec3(transform.localToWorld[3]), 1.0f);
+			view.cameraNearPlane = camera.nearPlane;
+			packet.renderTextures.push_back(std::move(view));
 		}
 		return {};
 	}

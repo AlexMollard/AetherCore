@@ -15,6 +15,7 @@
 
 #include "include/FullScreenTriangle.slangh"
 #include "include/ShadowSampling.slangh"
+#include "include/Tonemap/ColorGrade.slangh"
 
 // Push constants.
 struct TonemapPush
@@ -83,43 +84,19 @@ bool GradeIsIdentity()
         && pc.gradeTemperature == 0.0f && pc.gradeTint == 0.0f;
 }
 
+// The terms (in include/Tonemap/ColorGrade.slangh, shared with the UI):
+// - White balance. Temperature trades red against blue, tint trades green against magenta - the
+//   two axes a camera actually exposes. The result is renormalised by its own luminance so that
+//   warming an image does not also brighten it; without that the control doubles as an exposure
+//   slider and stops being usable.
+// - Saturation about the pixel's own luminance. Values above 1 extrapolate, which can push a
+//   channel negative on already-saturated colours, so clamp at zero.
+// - Contrast about middle grey. The pivot has to be a scene-referred mid-tone rather than 0.5:
+//   in linear space 0.5 is nearly two stops above middle grey, so pivoting there darkens the
+//   entire image the moment contrast is raised.
 float3 ApplyGrade(float3 color)
 {
-    // Luminance weights, used by both the white balance and the saturation term.
-    const float3 kLuma = float3(0.2126f, 0.7152f, 0.0722f);
-
-    // White balance. Temperature trades red against blue, tint trades green against
-    // magenta - the two axes a camera actually exposes. The result is renormalised by its
-    // own luminance so that warming an image does not also brighten it; without that the
-    // control doubles as an exposure slider and stops being usable.
-    if (pc.gradeTemperature != 0.0f || pc.gradeTint != 0.0f)
-    {
-        float3 balance = float3(1.0f + pc.gradeTemperature,
-                                1.0f + pc.gradeTint,
-                                1.0f - pc.gradeTemperature);
-        balance = max(balance, float3(0.0f, 0.0f, 0.0f));
-        const float norm = max(dot(balance, kLuma), 1e-4f);
-        color *= balance / norm;
-    }
-
-    // Saturation about the pixel's own luminance. Values above 1 extrapolate, which can
-    // push a channel negative on already-saturated colours, so clamp at zero.
-    if (pc.gradeSaturation != 1.0f)
-    {
-        const float luma = dot(color, kLuma);
-        color = max(lerp(float3(luma, luma, luma), color, pc.gradeSaturation), 0.0f);
-    }
-
-    // Contrast about middle grey. The pivot has to be a scene-referred mid-tone rather
-    // than 0.5: in linear space 0.5 is nearly two stops above middle grey, so pivoting
-    // there darkens the entire image the moment contrast is raised.
-    if (pc.gradeContrast != 1.0f)
-    {
-        const float kPivot = 0.18f;
-        color = kPivot * pow(max(color, 1e-6f) / kPivot, pc.gradeContrast);
-    }
-
-    return color;
+    return ApplyColorGrade(color, pc.gradeContrast, pc.gradeSaturation, pc.gradeTemperature, pc.gradeTint);
 }
 
 // Lens vignette: the falloff a real lens has toward the edge of its image circle.

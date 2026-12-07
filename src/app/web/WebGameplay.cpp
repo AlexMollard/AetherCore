@@ -20,6 +20,8 @@
 #include "physics2d/Physics2DSystem.hpp"
 #include "io/FileSystem.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiEntities.hpp"
+#include "scene/CameraComponents.hpp"
 #include "ui/UiLayoutSystem.hpp"
 #include "ui/UiNavigationSystem.hpp"
 #include "ui/UiTextBoxSystem.hpp"
@@ -397,12 +399,12 @@ namespace aether::app::web
 		m_services->Register(m_scene->Fonts());
 		// Bootstrap and streamed regions must use one resource ledger for their lifetime.
 		EngineSettings::Streaming resourceConfig;
-		resourceConfig.cpuBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.cpuBudgetMiB ?? $0; }, resourceConfig.cpuBudgetMiB);
-		resourceConfig.gpuBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.gpuBudgetMiB ?? $0; }, resourceConfig.gpuBudgetMiB);
-		resourceConfig.stagingBudgetMiB = EM_ASM_INT({ return aetherProject.streaming?.stagingBudgetMiB ?? $0; }, resourceConfig.stagingBudgetMiB);
-		resourceConfig.uploadBudgetKiBPerFrame = EM_ASM_INT({ return aetherProject.streaming?.uploadBudgetKiBPerFrame ?? $0; }, resourceConfig.uploadBudgetKiBPerFrame);
-		resourceConfig.maxPendingRequests = EM_ASM_INT({ return aetherProject.streaming?.maxPendingRequests ?? $0; }, resourceConfig.maxPendingRequests);
-		resourceConfig.activationEntitiesPerFrame = EM_ASM_INT({ return aetherProject.streaming?.activationEntitiesPerFrame ?? $0; }, resourceConfig.activationEntitiesPerFrame);
+		resourceConfig.cpuBudgetMiB = EM_ASM_INT({ return aetherProject?.streaming?.cpuBudgetMiB ?? $0; }, resourceConfig.cpuBudgetMiB);
+		resourceConfig.gpuBudgetMiB = EM_ASM_INT({ return aetherProject?.streaming?.gpuBudgetMiB ?? $0; }, resourceConfig.gpuBudgetMiB);
+		resourceConfig.stagingBudgetMiB = EM_ASM_INT({ return aetherProject?.streaming?.stagingBudgetMiB ?? $0; }, resourceConfig.stagingBudgetMiB);
+		resourceConfig.uploadBudgetKiBPerFrame = EM_ASM_INT({ return aetherProject?.streaming?.uploadBudgetKiBPerFrame ?? $0; }, resourceConfig.uploadBudgetKiBPerFrame);
+		resourceConfig.maxPendingRequests = EM_ASM_INT({ return aetherProject?.streaming?.maxPendingRequests ?? $0; }, resourceConfig.maxPendingRequests);
+		resourceConfig.activationEntitiesPerFrame = EM_ASM_INT({ return aetherProject?.streaming?.activationEntitiesPerFrame ?? $0; }, resourceConfig.activationEntitiesPerFrame);
 		const auto resourceBudgets = StreamingBudgetsFromSettings(resourceConfig);
 		if (!resourceBudgets) { AE_UNEXPECTED(AetherError::Asset("Invalid browser resource budgets")); }
 		m_streaming_budget = std::make_shared<streaming::BudgetLedger>();
@@ -602,6 +604,43 @@ namespace aether::app::web
 		{
 			AE_TRY_VOID(StartScripts(*records));
 		}
+#if AE_WEB_TEST_BRIDGE
+		// `renderTexture`: a copy of the main camera, rooted at the scene's first mesh, renders into a
+		// 48x48 texture that a top-left, octagon-clipped UI image shows (the browser half of
+		// Camera.SetRenderTexture and a polygon-shaped textured image).
+		if (EM_ASM_INT({ return new URLSearchParams(location.search).has('renderTexture'); }))
+		{
+			const Entity main = ecs::GetMainCameraEntity(m_world);
+			Entity root{};
+			for (const auto raw: m_world.View<MeshRendererComponent>())
+			{
+				root = World::FromEntt(raw);
+				break;
+			}
+			if (!main.IsValid() || !root.IsValid())
+			{
+				AE_UNEXPECTED(AetherError::Engine("renderTexture fixture needs a main camera and a mesh"));
+			}
+			const glm::mat4 pose = m_world.Get<TransformComponent>(main).localToWorld;
+			CameraComponent copy = m_world.Get<CameraComponent>(main);
+			copy.renderRoot = root;
+			const Entity camera = ecs::CreateCameraEntity(m_world, glm::vec3(pose[3]), -glm::vec3(pose[2]), copy, "RenderTextureCamera");
+			auto& target = m_world.Emplace<CameraRenderTextureComponent>(camera);
+			target.width = target.height = 48;
+			const Entity canvas = ui::CreateCanvasEntity(m_world);
+			const Entity image = ui::CreateImageEntity(m_world, canvas);
+			auto& rect = m_world.Get<ui::UIRect>(image);
+			rect.anchorMin = rect.anchorMax = {0, 0};
+			rect.offsetMin = {0, 0};
+			rect.offsetMax = {48, 48};
+			auto& picture = m_world.Get<ui::UIImage>(image);
+			picture.color = glm::vec4(1.0f);
+			picture.camera = camera;
+			auto& octagon = m_world.Emplace<ui::UIImageStyle>(image);
+			octagon.shape = ui::UIImageStyle::Shape::Polygon;
+			octagon.sides = 8.f;
+		}
+#endif
 		EM_ASM({ aetherRuntime.scene = UTF8ToString($0); }, name.c_str());
 		m_previous = m_accumulator = 0;
 		return {};

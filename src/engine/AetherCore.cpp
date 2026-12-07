@@ -1384,7 +1384,13 @@ namespace aether
 			WorldRenderer::Flush(world, renderQueue, eyeWorldPos, false, renderRoot);
 		}
 
-		rttService.PrepareQueues(drawSlot, world);
+		{
+			// Camera render textures carry the main view's tonemap to the UI that shows them.
+			const auto& post = m_rendering->GetPostProcessStack();
+			const float exposure = post.GetExposure() * (post.IsAutoExposureEnabled() ? post.GetAutoExposureValue() : 1.0f);
+			const glm::vec4 grade{post.GetGradeContrast(), post.GetGradeSaturation(), post.GetGradeTemperature(), post.GetGradeTint()};
+			rttService.PrepareQueues(drawSlot, world, static_cast<std::uint32_t>(post.GetTonemapMode()), exposure, grade);
+		}
 
 		const glm::vec4 sunDirIntensity = renderer.GetDirectionalLightVector();
 		const bool directionalShadowEnabled = sunDirIntensity.w > 0.001f;

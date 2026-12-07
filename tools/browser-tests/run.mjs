@@ -107,7 +107,8 @@ async function serve() {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 }
 async function snapshot(page) {
-    return page.evaluate(() => globalThis.aetherTest ? aetherTest.snapshot() : structuredClone(aetherRuntime));
+    // readFrameTimings is a function, which structuredClone rejects.
+    return page.evaluate(() => globalThis.aetherTest ? aetherTest.snapshot() : structuredClone({...aetherRuntime, readFrameTimings : undefined}));
 }
 try {
     await mkdir(artifactRoot, {recursive : true});

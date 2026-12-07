@@ -1,0 +1,27 @@
+#pragma once
+
+// The colour grade, in LINEAR space and BEFORE the tonemap curve. Shared by the main tonemap
+// pass and the UI (a camera render texture is shaded with the main view's look), so there is
+// one definition of it. See tonemap.slang's ApplyGrade for why each term is written this way.
+float3 ApplyColorGrade(float3 color, float contrast, float saturation, float temperature, float tint)
+{
+    const float3 kLuma = float3(0.2126f, 0.7152f, 0.0722f);
+    if (temperature != 0.0f || tint != 0.0f)
+    {
+        float3 balance = float3(1.0f + temperature, 1.0f + tint, 1.0f - temperature);
+        balance = max(balance, float3(0.0f, 0.0f, 0.0f));
+        const float norm = max(dot(balance, kLuma), 1e-4f);
+        color *= balance / norm;
+    }
+    if (saturation != 1.0f)
+    {
+        const float luma = dot(color, kLuma);
+        color = max(lerp(float3(luma, luma, luma), color, saturation), 0.0f);
+    }
+    if (contrast != 1.0f)
+    {
+        const float kPivot = 0.18f;
+        color = kPivot * pow(max(color, 1e-6f) / kPivot, contrast);
+    }
+    return color;
+}

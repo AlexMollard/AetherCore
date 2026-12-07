@@ -10,6 +10,7 @@
 #include "platform/PlatformSubsystem.hpp"
 #include "utils/ServiceContainer.hpp"
 
+#include "scene/CameraComponents.hpp"
 #include "scene/World.hpp"
 #include "scripting/SceneContext.hpp"
 #include "scripting/interop/InteropCommon.hpp"
@@ -51,6 +52,10 @@ extern "C" void aether_ui_set_toggle(std::uint32_t id, std::int32_t on);
 extern "C" std::uint32_t aether_ui_create_progress_bar(std::uint32_t canvasId);
 extern "C" void aether_ui_set_progress(std::uint32_t id, float value);
 extern "C" float aether_ui_get_progress(std::uint32_t id);
+extern "C" void aether_ui_set_image_camera(std::uint32_t id, std::uint32_t camera);
+extern "C" std::int32_t aether_camera_set_render_texture(std::uint32_t id, std::int32_t width, std::int32_t height);
+extern "C" void aether_camera_set_render_texture_active(std::uint32_t id, std::int32_t active);
+extern "C" std::int32_t aether_camera_is_render_texture_ready(std::uint32_t id);
 
 namespace
 {
@@ -336,4 +341,46 @@ TEST_CASE("Ui.SetClip is a no-op on an entity with no UIRect - never clips again
 
 	aether_ui_set_clip(bare.id, 1, 0.0f);
 	CHECK(fx.world.TryGet<aether::ui::UIMask>(bare) == nullptr);
+}
+
+TEST_CASE("Camera render textures are requested, paused and freed through the camera, and shown by an image")
+{
+	UiFactoryFixture fx;
+	const aether::Entity camera = fx.world.Create();
+	fx.world.Emplace<aether::CameraComponent>(camera);
+	const aether::Entity bare = fx.world.Create();
+	CHECK(aether_camera_set_render_texture(bare.id, 64, 64) == 0);
+	CHECK(fx.world.TryGet<aether::CameraRenderTextureComponent>(bare) == nullptr);
+	CHECK(aether_camera_set_render_texture(camera.id, 0, 64) == 0);
+	CHECK(aether_camera_set_render_texture(camera.id, 4097, 64) == 0);
+	CHECK(aether_camera_set_render_texture(camera.id, -1, 64) == 0);
+	CHECK(fx.world.TryGet<aether::CameraRenderTextureComponent>(camera) == nullptr);
+
+	REQUIRE(aether_camera_set_render_texture(camera.id, 256, 128) == 1);
+	auto* target = fx.world.TryGet<aether::CameraRenderTextureComponent>(camera);
+	REQUIRE(target != nullptr);
+	CHECK(target->width == 256u);
+	CHECK(target->height == 128u);
+	CHECK(target->active);
+	CHECK(aether_camera_is_render_texture_ready(camera.id) == 0);
+	target->textureSlot = 5u; // What the renderer publishes once the target is built.
+	CHECK(aether_camera_is_render_texture_ready(camera.id) == 1);
+	aether_camera_set_render_texture_active(camera.id, 0);
+	CHECK_FALSE(fx.world.Get<aether::CameraRenderTextureComponent>(camera).active);
+	CHECK(aether_camera_is_render_texture_ready(camera.id) == 0);
+	aether_camera_set_render_texture_active(camera.id, 1);
+	CHECK(aether_camera_is_render_texture_ready(camera.id) == 1);
+
+	const std::uint32_t canvas = aether_ui_create_canvas();
+	const std::uint32_t image = aether_ui_create_image(canvas);
+	aether_ui_set_image_camera(image, camera.id);
+	CHECK(fx.world.Get<aether::ui::UIImage>(aether::Entity{image}).camera == camera);
+	aether_ui_set_image_camera(image, 999999u); // Dead entity: ignored.
+	CHECK(fx.world.Get<aether::ui::UIImage>(aether::Entity{image}).camera == camera);
+	aether_ui_set_image_camera(image, 0);
+	CHECK_FALSE(fx.world.Get<aether::ui::UIImage>(aether::Entity{image}).camera.IsValid());
+
+	CHECK(aether_camera_set_render_texture(camera.id, 0, 0) == 1);
+	CHECK(fx.world.TryGet<aether::CameraRenderTextureComponent>(camera) == nullptr);
+	CHECK(aether_camera_is_render_texture_ready(camera.id) == 0);
 }

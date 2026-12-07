@@ -19,7 +19,8 @@ namespace aether
 		// know about cameras - it sorts on a key it is handed - so the caller, which is the
 		// only thing that knows which view it is rendering, supplies it. A shadow pass may
 		// pass anything: depth-only rendering does not blend, so the order cannot matter.
-		void Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass = false, Entity renderRoot = {});
+		// isolateSky drops the sky from a rooted view too, so only the root's subtree draws.
+		void Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass = false, Entity renderRoot = {}, bool isolateSky = false);
 
 		// Contact blob shadows: one per object-lit actor (its visible object-lit primitives
 		// merged under their shared parent), nearest the eye first, capped at kMaxBlobShadows.

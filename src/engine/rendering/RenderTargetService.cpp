@@ -1,23 +1,22 @@
 #include "RenderTargetService.hpp"
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <glm/glm.hpp>
 #include <stdexcept>
 #include <string>
 #include "gpu/GpuEnums.hpp"
 #include "gpu/GpuTypes.hpp"
 #include "gpu/BindlessManager.hpp"
+#include "gpu/ResourceRegistry.hpp"
 #include "camera/CameraManager.hpp"
 #include "passes/CullPass.hpp"
-#include "rendering/LightingManager.hpp"
-#include "material/MaterialBuffer.hpp"
-#include "material/EffectParamBuffer.hpp"
+#include "rendering/GpuContracts.hpp"
 #include "rendering/Renderer.hpp"
 #include "rendering/WorldRenderer.hpp"
 #include "scene/CameraComponents.hpp"
 #include "utils/Assert.hpp"
 #include "utils/Expected.hpp"
-#include "vulkan/GpuEnumConversions.hpp"
-#include "vulkan/Swapchain.hpp"
 #include "vulkan/VulkanContext.hpp"
 #include "scene/World.hpp"
 #include "scene/GrassBenderExtraction.hpp"
@@ -31,6 +30,24 @@ namespace aether
 		AE_PROFILE_ZONE();
 		m_context = &context;
 		m_sharedPipelines = &pipelines;
+
+		const gpu::MappedBufferDesc desc{
+		        .size = sizeof(ResourceEntry) * kFrameResourceCount,
+		        .usage = gpu::BufferUsage::Storage | gpu::BufferUsage::ShaderDeviceAddress,
+		        .memoryUsage = gpu::MappedMemoryUsage::CpuToGpu,
+		        .debugName = "RenderTarget.NullResourceTable",
+		};
+		m_nullResourceTable = gpu::ResourceRegistry::CreateMappedBuffer(desc);
+		if (!m_nullResourceTable.IsValid())
+		{
+			Throw(AetherError::Engine("RenderTargetService: null resource table CreateMappedBuffer failed"));
+		}
+		const auto view = gpu::ResourceRegistry::ResolveMappedBuffer(m_nullResourceTable);
+		std::array<ResourceEntry, kFrameResourceCount> entries{};
+		entries.fill(ResourceEntry{});
+		std::memcpy(view.mappedPtr, entries.data(), sizeof(entries));
+		gpu::ResourceRegistry::FlushMappedBuffer(m_nullResourceTable, 0, static_cast<gpu::DeviceSize>(sizeof(entries)));
+		m_nullResourceTableAddress = view.deviceAddress;
 	}
 
 	void RenderTargetService::Shutdown()
@@ -39,13 +56,16 @@ namespace aether
 		for (auto& [id, rt]: m_targets)
 		{
 			(void) id;
-			rt.renderQueue->Shutdown();
-			if (rt.constants)
-			{
-				rt.constants->Shutdown();
-			}
+			DestroyEntry(rt);
 		}
 		m_targets.clear();
+		m_requests.clear();
+		if (m_nullResourceTable.IsValid())
+		{
+			gpu::ResourceRegistry::Destroy(m_nullResourceTable);
+		}
+		m_nullResourceTable = {};
+		m_nullResourceTableAddress = 0;
 	}
 
 	void RenderTargetService::BindRuntime(const FrameContext& frame)
@@ -54,22 +74,15 @@ namespace aether
 		AE_ASSERT(frame.graph != nullptr, "RenderTargetService::BindRuntime: frame.graph is null");
 		AE_ASSERT(frame.bindless != nullptr, "RenderTargetService::BindRuntime: frame.bindless is null");
 		AE_ASSERT(frame.cameras != nullptr, "RenderTargetService::BindRuntime: frame.cameras is null");
-		AE_ASSERT(frame.lighting != nullptr, "RenderTargetService::BindRuntime: frame.lighting is null");
 		AE_ASSERT(frame.renderer != nullptr, "RenderTargetService::BindRuntime: frame.renderer is null");
-		AE_ASSERT(frame.materials != nullptr, "RenderTargetService::BindRuntime: frame.materials is null");
 		AE_ASSERT(frame.cullPass != nullptr, "RenderTargetService::BindRuntime: frame.cullPass is null");
-		AE_ASSERT(frame.frameIndex, "RenderTargetService::BindRuntime: frame.frameIndex is empty");
 		AE_ASSERT(m_context != nullptr, "RenderTargetService::BindRuntime: Initialize() was not called");
 
 		m_graph = frame.graph;
 		m_bindlessManager = frame.bindless;
 		m_cameraManager = frame.cameras;
-		m_lightingManager = frame.lighting;
 		m_renderer = frame.renderer;
-		m_materialBuffer = frame.materials;
-		m_effectParamBuffer = frame.effectParams;
 		m_cullPass = frame.cullPass;
-		m_getFrameIndex = frame.frameIndex;
 		m_device = static_cast<gpu::Device>(m_context->GetDevice().device);
 		m_depthFormat = frame.depthFormat;
 		m_forwardColorFormat = frame.colorFormat;
@@ -87,16 +100,82 @@ namespace aether
 			return;
 		}
 
+		// Every rebuild runs quiesced with the GPU idle, so this is the one place targets are
+		// created and freed. A request raised after the rebuild started is picked up by the next.
+		(void) ConsumeRebuildPending();
+		ReconcileTargets();
+
 		for (auto& [id, rt]: m_targets)
 		{
-			rt.rgColor = m_graph->CreateTransientColor(m_forwardColorFormat, gpu::Extent2D{rt.extent.width, rt.extent.height}, gpu::ImageUsage::Sampled);
-			const std::uint32_t slot = m_graph->EnsureBindlessSampled(rt.rgColor);
-			if (slot == 0xFFFFFFFFu)
-			{
-				Throw(AetherError::Engine("RenderTargetService: failed to bindless-register transient RTT color for target id=" + std::to_string(id)));
-			}
-			rt.rgDepth = m_graph->CreateTransientDepth(m_depthFormat, gpu::Extent2D{rt.extent.width, rt.extent.height});
+			(void) id;
+			rt.rgColor = m_graph->RegisterImage(gpu::ResourceRegistry::ResolveTextureImage(rt.colorTexture), gpu::ResourceRegistry::ResolveTexture(rt.colorTexture).view, gpu::ImageAspect::Color);
+			rt.rgDepth = m_graph->CreateTransientDepth(m_depthFormat, rt.extent);
 		}
+	}
+
+	void RenderTargetService::ReconcileTargets()
+	{
+		for (auto it = m_targets.begin(); it != m_targets.end();)
+		{
+			const auto wanted = std::ranges::find_if(m_requests, [&](const Request& request) { return request.camera.id == it->first && request.extent.width == it->second.extent.width && request.extent.height == it->second.extent.height; });
+			if (wanted != m_requests.end())
+			{
+				++it;
+				continue;
+			}
+			DestroyEntry(it->second);
+			it = m_targets.erase(it);
+		}
+
+		for (const Request& request: m_requests)
+		{
+			if (m_targets.contains(request.camera.id))
+			{
+				continue;
+			}
+			Entry rt{};
+			rt.camera = request.camera;
+			rt.extent = request.extent;
+			rt.debugName = "CameraRT_" + std::to_string(request.camera.id);
+			rt.colorTexture = gpu::ResourceRegistry::CreateTexture({
+			        .format = m_forwardColorFormat,
+			        .extent = request.extent,
+			        .usage = gpu::ImageUsage::ColorAttachment | gpu::ImageUsage::Sampled,
+			        .aspect = gpu::ImageAspect::Color,
+			        .debugName = "CameraRT.Color",
+			});
+			if (!rt.colorTexture.IsValid())
+			{
+				AE_ERROR(LogCategory::Engine, "RenderTargetService: could not create a {}x{} render texture for camera {}.", request.extent.width, request.extent.height, request.camera.id);
+				continue;
+			}
+			gpu::ResourceRegistry::EnsureBindlessSampled(rt.colorTexture);
+			rt.colorSlot = gpu::ResourceRegistry::GetBindlessSampledSlot(rt.colorTexture);
+			rt.constants = std::make_unique<FrameConstantsBuffer>();
+			rt.constants->Initialize();
+			rt.renderQueue = std::make_unique<RenderQueue>();
+			rt.renderQueue->Initialize(*m_sharedPipelines, RenderQueueConfig{.debugName = rt.debugName.c_str()});
+			m_targets.emplace(request.camera.id, std::move(rt));
+		}
+	}
+
+	void RenderTargetService::DestroyEntry(Entry& entry)
+	{
+		if (entry.renderQueue)
+		{
+			entry.renderQueue->DiscardAllPending();
+			entry.renderQueue->Shutdown();
+		}
+		if (entry.constants)
+		{
+			entry.constants->Shutdown();
+		}
+		if (entry.colorTexture.IsValid())
+		{
+			gpu::ResourceRegistry::Destroy(entry.colorTexture);
+		}
+		entry.colorTexture = {};
+		entry.colorSlot = 0xFFFFFFFFu;
 	}
 
 	void RenderTargetService::RegisterPasses()
@@ -111,18 +190,29 @@ namespace aether
 
 	void RenderTargetService::SetGrassFrame(const FrameConstants& frame, const std::vector<GrassTargetFrame>& targets)
 	{
-		m_grassElapsedTime = frame.elapsedTime;
+		m_mainFrame = frame;
 		m_grassBenders.clear();
 		for (const auto& target: targets) m_grassBenders.push_back({target.targetId, target.benders});
+	}
+
+	const Camera* RenderTargetService::ResolveCamera(const World& world, const Entity camera) const
+	{
+		if (m_cameraManager == nullptr || !world.GetRegistry().valid(World::ToEntt(camera)))
+		{
+			return nullptr;
+		}
+		const auto* component = world.TryGet<CameraComponent>(camera);
+		// The backing camera is created by CameraSystem on a later tick than the entity.
+		return component != nullptr && component->backingCamera != 0 ? m_cameraManager->TryGet(CameraHandle{component->backingCamera}) : nullptr;
 	}
 
 	void RenderTargetService::ExtractGrassFrames(const World& world, std::vector<GrassTargetFrame>& targets) const
 	{
 		targets.clear();
-		if (!m_cameraManager) return;
 		for (const auto& [id, target]: m_targets)
 		{
-			if (const auto* camera = m_cameraManager->TryGet(CameraHandle{target.cameraHandleRaw}))
+			const auto* camera = ResolveCamera(world, target.camera);
+			if (camera != nullptr && ecs::ActiveCameraRenderTexture(world, target.camera) != nullptr)
 			{
 				targets.push_back({id, ExtractGrassBenders(world, camera->GetPosition())});
 			}
@@ -131,27 +221,65 @@ namespace aether
 
 	void RenderTargetService::AppendCameraPositions(std::vector<glm::vec3>& positions) const
 	{
-		if (m_cameraManager == nullptr) return;
 		for (const auto& [id, target]: m_targets)
 		{
-			if (const auto* camera = m_cameraManager->TryGet(CameraHandle{target.cameraHandleRaw}))
-			{
-				positions.push_back(camera->GetPosition());
-			}
+			(void) id;
+			positions.push_back(target.lastPosition);
 		}
 	}
 
-	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world)
+	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world, const std::uint32_t tonemapMode, const float exposure, const glm::vec4& grade)
 	{
 		AE_PROFILE_ZONE();
+		std::vector<Request> requests;
+		for (auto&& [raw, target]: world.GetRegistry().view<CameraRenderTextureComponent>().each())
+		{
+			const Entity camera = World::FromEntt(raw);
+			const auto* active = ecs::ActiveCameraRenderTexture(world, camera);
+			const auto built = m_targets.find(camera.id);
+			const bool live = active != nullptr && built != m_targets.end() && built->second.extent.width == target.width && built->second.extent.height == target.height;
+			// Published before any rebuild: an image must never be handed a slot the rebuild frees.
+			target.textureSlot = live ? built->second.colorSlot : CameraRenderTextureComponent::kNoSlot;
+			target.tonemapMode = tonemapMode;
+			target.exposure = exposure;
+			target.grade = grade;
+			// A paused view keeps its texture, so resuming it needs no rebuild.
+			if (ecs::RequestedCameraRenderTexture(world, camera) != nullptr)
+			{
+				requests.push_back({camera, gpu::Extent2D{target.width, target.height}});
+			}
+		}
+		const bool changed = requests.size() != m_targets.size() || std::ranges::any_of(requests, [&](const Request& request)
+		{
+			const auto it = m_targets.find(request.camera.id);
+			return it == m_targets.end() || it->second.extent.width != request.extent.width || it->second.extent.height != request.extent.height;
+		});
+		if (changed)
+		{
+			m_requests = std::move(requests);
+			m_rebuildPending.store(true, std::memory_order_release);
+		}
+
 		for (auto& [_, rt]: m_targets)
 		{
 			rt.renderQueue->SetWriteSlot(drawSlot);
 			rt.renderQueue->Clear(drawSlot);
+			LatchedView& latched = rt.views[drawSlot % kMaxFramesInFlight];
+			latched.valid = false;
+			const Camera* const cam = ResolveCamera(world, rt.camera);
+			if (cam == nullptr || ecs::ActiveCameraRenderTexture(world, rt.camera) == nullptr)
+			{
+				continue;
+			}
+			latched.view = cam->GetViewMatrix();
+			latched.proj = cam->GetProjectionMatrix(static_cast<float>(rt.extent.width) / static_cast<float>(rt.extent.height));
+			latched.position = cam->GetPosition();
+			latched.root = ecs::CameraRenderRoot(world, rt.camera);
+			latched.valid = true;
+			rt.lastPosition = latched.position;
 			// Each target has its own camera, and transparent geometry has to be ordered
 			// against the eye that will actually see it rather than the main view's.
-			const Camera* const cam = (m_cameraManager != nullptr) ? m_cameraManager->TryGet(CameraHandle{rt.cameraHandleRaw}) : nullptr;
-			WorldRenderer::Flush(world, *rt.renderQueue, cam ? cam->GetPosition() : glm::vec3(0.0f), false, ecs::CameraRenderRootForBacking(world, rt.cameraHandleRaw));
+			WorldRenderer::Flush(world, *rt.renderQueue, latched.position, false, latched.root, /*isolateSky*/ true);
 		}
 	}
 
@@ -198,113 +326,15 @@ namespace aether
 		}
 	}
 
-	Expected<std::uint32_t> RenderTargetService::CreateCameraRenderTarget(const std::uint32_t cameraHandleRaw, const gpu::Extent2D extent)
-	{
-		AE_PROFILE_ZONE();
-		AE_ASSERT_ALWAYS(m_context && m_graph && m_bindlessManager, "RenderTargetService: runtime dependencies not bound before CreateCameraRenderTarget.");
-		// Extent is external input (script layer); a zero dimension would otherwise feed a
-		// divide-by-zero aspect into the RTT cull pass's projection every frame.
-		if (extent.width == 0u || extent.height == 0u)
-		{
-			AE_UNEXPECTED(AetherError::Engine("RenderTargetService: camera render target extent must be non-zero (got " + std::to_string(extent.width) + "x" + std::to_string(extent.height) + ")"));
-		}
-
-		const std::uint32_t id = m_nextId++;
-		Entry rt{};
-		rt.cameraHandleRaw = cameraHandleRaw;
-		rt.extent = extent;
-		rt.debugName = "CameraRT_" + std::to_string(id);
-
-		rt.rgColor = m_graph->CreateTransientColor(m_forwardColorFormat, extent, gpu::ImageUsage::Sampled);
-		const std::uint32_t slot = m_graph->EnsureBindlessSampled(rt.rgColor);
-		if (slot == 0xFFFFFFFFu)
-		{
-			AE_UNEXPECTED(AetherError::Engine("failed to register transient color image as bindless sampled"));
-		}
-		rt.rgDepth = m_graph->CreateTransientDepth(m_depthFormat, extent);
-
-		rt.constants = std::make_unique<FrameConstantsBuffer>();
-		rt.constants->Initialize();
-		rt.renderQueue = std::make_unique<RenderQueue>();
-		rt.renderQueue->Initialize(*m_sharedPipelines, RenderQueueConfig{.debugName = rt.debugName.c_str()});
-
-		m_targets.emplace(id, std::move(rt));
-		RegisterPassFor(id);
-		return id;
-	}
-
-	void RenderTargetService::DestroyCameraRenderTarget(const std::uint32_t id)
-	{
-		AE_PROFILE_ZONE();
-		if (id == 0 || m_graph == nullptr)
-		{
-			return;
-		}
-
-		auto it = m_targets.find(id);
-		if (it == m_targets.end())
-		{
-			return;
-		}
-		if (m_lightingManager != nullptr && it->second.lightViewId != kInvalidLightView)
-		{
-			m_lightingManager->UnregisterView(it->second.lightViewId);
-			it->second.lightViewId = kInvalidLightView;
-		}
-
-		m_graph->RemovePass("$CameraRT_" + std::to_string(id));
-		m_graph->RemovePass("$CullDraws_RTT_" + std::to_string(id));
-		m_graph->RemovePreparedDrawList(it->second.drawList);
-		m_graph->ReleaseImage(it->second.rgColor);
-		m_graph->ReleaseImage(it->second.rgDepth);
-
-		it->second.renderQueue->Shutdown();
-		if (it->second.constants)
-		{
-			it->second.constants->Shutdown();
-		}
-
-		m_targets.erase(it);
-	}
-
-	RGImage RenderTargetService::GetRenderTargetColorImage(const std::uint32_t id) const
-	{
-		auto it = m_targets.find(id);
-		if (it == m_targets.end())
-		{
-			return {};
-		}
-		return it->second.rgColor;
-	}
-
-	std::uint32_t RenderTargetService::GetRenderTargetBindlessSlot(const std::uint32_t id) const
-	{
-		if (m_graph == nullptr)
-		{
-			return 0xFFFFFFFFu;
-		}
-		auto it = m_targets.find(id);
-		if (it == m_targets.end())
-		{
-			return 0xFFFFFFFFu;
-		}
-		return m_graph->GetBindlessSampledSlot(it->second.rgColor);
-	}
-
-	bool RenderTargetService::HasTarget(const std::uint32_t id) const
-	{
-		return m_targets.contains(id);
-	}
-
 	void RenderTargetService::RegisterPassFor(const std::uint32_t id)
 	{
-		if (m_graph == nullptr || m_cameraManager == nullptr || m_lightingManager == nullptr || m_renderer == nullptr || m_materialBuffer == nullptr || m_cullPass == nullptr || m_bindlessManager == nullptr)
+		if (m_graph == nullptr || m_renderer == nullptr || m_cullPass == nullptr || m_bindlessManager == nullptr)
 		{
 			return;
 		}
 
 		auto it = m_targets.find(id);
-		if (it == m_targets.end())
+		if (it == m_targets.end() || !it->second.rgColor.IsValid())
 		{
 			return;
 		}
@@ -327,23 +357,29 @@ namespace aether
 			                {
 				                return;
 			                }
-
-			                const Camera* cam = m_cameraManager->TryGet(CameraHandle{rit->second.cameraHandleRaw});
-			                if (cam == nullptr || !rit->second.constants)
+			                const LatchedView& latched = rit->second.views[ctx.frameSlot % kMaxFramesInFlight];
+			                if (!latched.valid || !rit->second.constants)
 			                {
 				                rit->second.renderQueue->DiscardPending(ctx.frameSlot);
 				                return;
 			                }
 
-			                const float aspect = static_cast<float>(rit->second.extent.width) / static_cast<float>(rit->second.extent.height);
-
-			                FrameConstants fc{};
-			                fc.view = cam->GetViewMatrix();
-			                fc.proj = cam->GetProjectionMatrix(aspect);
+			                // The main view's constants carry the scene's sun, sky, fog, materials and
+			                // time; only the eye and what it may sample change. Local lights are left
+			                // out (no tile grid for this view) and so are the shadow cascades: a
+			                // portrait is lit by the sun, sky ambient and the object lights.
+			                FrameConstants fc = m_mainFrame;
+			                fc.view = latched.view;
+			                fc.proj = latched.proj;
 			                fc.viewProj = fc.proj * fc.view;
-			                fc.cameraWorldPos = glm::vec4(cam->GetPosition(), 1.0f);
+			                fc.prevViewProj = fc.viewProj;
+			                fc.cameraWorldPos = glm::vec4(latched.position, 1.0f);
 			                fc.visibilityCameraWorldPos = fc.cameraWorldPos;
-			                fc.elapsedTime = m_grassElapsedTime;
+			                fc.tiledLightGridInfo = glm::uvec4(0u);
+			                fc.tiledLightBufferOffsets = glm::uvec4(0u);
+			                fc.shadowParams.z = 0.0f;
+			                fc.shadowLightCount = 0;
+			                fc.resourceTableAddr = static_cast<std::uint64_t>(m_nullResourceTableAddress);
 			                if (const auto benders = std::ranges::find_if(m_grassBenders, [id](const auto& entry) { return entry.id == id; }); benders != m_grassBenders.end())
 			                {
 				                for (std::size_t i = 0; i < benders->frame.positions.size(); ++i)
@@ -352,36 +388,11 @@ namespace aether
 					                fc.grassBenderParams[i] = benders->frame.parameters[i];
 				                }
 			                }
-			                fc.materialBufferAddr = m_materialBuffer->GetDeviceAddressU64();
-			                fc.effectParamBufferAddr = (m_effectParamBuffer != nullptr) ? m_effectParamBuffer->GetDeviceAddressU64() : 0;
-			                fc.sunDirectionIntensity = m_renderer->GetDirectionalLightVector();
-			                fc.ambientColor = m_renderer->GetAmbientLightVector();
-			                fc.sunColor = m_renderer->GetSunColorVector();
-			                fc.skyHorizonColor = m_renderer->GetSkyHorizonColorVector();
-			                fc.skyZenithColor = m_renderer->GetSkyZenithColorVector();
-			                fc.skyVoidColor = m_renderer->GetSkyVoidColorVector();
-			                fc.fogParams = m_renderer->GetFogParams();
-			                fc.skyParams = m_renderer->GetSkyParams();
-			                fc.shadingParams = m_renderer->GetShadingParams();
-			                fc.objectAmbient = m_renderer->GetObjectAmbientVector();
-			                fc.objectLight0Direction = m_renderer->GetObjectLight0DirectionVector();
-			                fc.objectLight0Color = m_renderer->GetObjectLight0ColorVector();
-			                fc.objectLight1Direction = m_renderer->GetObjectLight1DirectionVector();
-			                fc.objectLight1Color = m_renderer->GetObjectLight1ColorVector();
+			                fc.RefreshDerived();
 
 			                const auto frameIdx = ctx.frameSlot;
-			                if (rit->second.lightViewId == kInvalidLightView)
-			                {
-				                rit->second.lightViewId = m_lightingManager->RegisterView(rit->second.debugName);
-			                }
-			                const bool lit = rit->second.lightViewId != kInvalidLightView && m_lightingManager->PrepareView(rit->second.lightViewId, frameIdx, fc.view, fc.proj, cam->GetNearPlane(), gpu::Extent2D(rit->second.extent), fc);
 			                rit->second.constants->Write(frameIdx, fc);
 			                const gpu::DeviceAddress frameAddr = rit->second.constants->GetDeviceAddress(frameIdx);
-
-			                if (lit)
-			                {
-				                m_lightingManager->RecordBinLights(rit->second.lightViewId, frameIdx, ctx.recorder.View());
-			                }
 			                rit->second.renderQueue->PrepareAndDispatch(ctx.recorder, frameAddr, cullPipeline, ctx.frameSlot);
 		                })
 		        .OnDebugDisabled(
@@ -393,30 +404,30 @@ namespace aether
 			                }
 		                });
 
+		// Cleared to transparent: the forward pass writes coverage into alpha, so the UI shows
+		// only what the camera's root actually covers.
 		m_graph->AddPass("$CameraRT_" + idStr)
 		        .ConsumesDrawList(it->second.drawList)
-		        .WriteColor(color, gpu::LoadOp::Clear, gpu::StoreOp::Store, ClearColorValue(0.02f, 0.02f, 0.03f, 1.0f))
+		        .WriteColor(color, gpu::LoadOp::Clear, gpu::StoreOp::Store, ClearColorValue(0.0f, 0.0f, 0.0f, 0.0f))
 		        .WriteDepth(depth, gpu::LoadOp::Clear, gpu::StoreOp::DontCare, ClearDepthValue(1.0f))
 		        .SetExtent(gpu::Extent2D{extent.width, extent.height})
 		        .Execute(
 		                [this, id](PassContext& ctx)
 		                {
 			                auto rit = m_targets.find(id);
-			                if (rit == m_targets.end())
+			                if (rit == m_targets.end() || !rit->second.views[ctx.frameSlot % kMaxFramesInFlight].valid)
 			                {
 				                return;
 			                }
-			                if (!rit->second.constants)
-			                {
-				                return;
-			                }
-
-			                const auto frameIdx = ctx.frameSlot;
-			                auto lightingAddr = m_lightingManager && rit->second.lightViewId != kInvalidLightView ? m_lightingManager->GetLightingAddresses(rit->second.lightViewId, frameIdx) : DrawContracts::LightingAddresses{};
 			                gpu::CommandList cmd = ctx.recorder.View();
 			                m_bindlessManager->CmdBindGlobalResources(cmd);
 			                const std::optional<gpu::CullMode> cullMode = m_renderer->GetCullMode();
-			                rit->second.renderQueue->FlushDrawPush(cmd, ctx.frameSlot, lightingAddr, nullptr, 0, cullMode ? &*cullMode : nullptr);
+			                rit->second.renderQueue->FlushDrawPush(cmd, ctx.frameSlot, DrawContracts::LightingAddresses{}, nullptr, 0, cullMode ? &*cullMode : nullptr);
 		                });
+
+		// The UI samples the texture through its bindless slot, which the graph cannot see. This
+		// declared read is what leaves it shader-readable, and registering it ahead of the UI pass
+		// is what orders it before $UiOverlay.
+		m_graph->AddPass("$CameraRTReady_" + idStr).ReadTexture(color).Execute([](PassContext&) {});
 	}
 } // namespace aether

@@ -225,11 +225,13 @@ namespace aether
 
 	bool RenderingSubsystem::CommitPendingLazyTargets()
 	{
+		// Camera render textures ride the same quiesced rebuild; OnRenderGraphReset consumes the flag.
+		const bool renderTargets = m_renderTargetService.IsRebuildPending();
 		if (!m_lazyTargetRebuildPending.exchange(false, std::memory_order_acq_rel))
 		{
-			return false;
+			return renderTargets;
 		}
-		return m_lazyGates.Commit();
+		return m_lazyGates.Commit() || renderTargets;
 	}
 
 	void RenderingSubsystem::ApplyLazyTargetState(ServiceContainer& services)

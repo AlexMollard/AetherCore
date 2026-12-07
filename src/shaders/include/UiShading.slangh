@@ -12,6 +12,12 @@
 // Written WebGPU-style: every derivative is taken in uniform control flow, before the clip
 // discard and the type dispatch. UiHostImageUv is called there too, so it must not sample.
 
+#include "Tonemap/TonemapOperators.slangh"
+#include "Tonemap/ColorGrade.slangh"
+
+// Mirrors aether::ui::kFlagTonemap: a camera render texture shaded with the main view's look.
+static const uint kUiFlagTonemap = 1u << 3;
+
 // Mirror aether::ui::kShape* in src/engine/ui/UiDrawCommand.hpp.
 static const uint kShapeRect         = 0;
 static const uint kShapeCircle       = 1;
@@ -425,8 +431,30 @@ float4 UiShadeFragmentBody(VSOutput input)
         // writes straight to a UNORM target holding display-encoded values (input.color is one too).
         // Re-encode, or every mid-tone is drawn gamma-darkened: the Twinsanity hint glyphs' orange
         // (disc texel G 150) came out at G 57 against the PS2's 105 (logs/tutorialfinal/hint_colour.md).
-        float4 color = float4(LinearToSrgbUi(texColor.rgb), texColor.a) * input.color;
-        if (input.cornerRadius > 0.5)
+        float3 display;
+        if ((input.flags & kUiFlagTonemap) != 0u)
+        {
+            // A camera's linear HDR: exposure, grade, operator and gamma exactly as tonemap.slang
+            // shades the main view (no lens effects: bloom, vignette and grain belong to that view).
+            const float2 contrastSaturation = UiUnpackHalf2(input.data3.x);
+            const float2 temperatureTint = UiUnpackHalf2(input.data3.y);
+            const float3 graded = ApplyColorGrade(max(texColor.rgb, 0.0) * asfloat(input.data2.w), contrastSaturation.x, contrastSaturation.y, temperatureTint.x, temperatureTint.y);
+            display = pow(max(TonemapByIndex(input.data3.z, graded), float3(0.0, 0.0, 0.0)), float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
+        }
+        else
+        {
+            display = LinearToSrgbUi(texColor.rgb);
+        }
+        float4 color = float4(display, texColor.a) * input.color;
+        if (input.data2.y >= 3u)
+        {
+            // Regular polygon clip (data2.y sides, data2.z rotation), the ShapeSdf polygon itself.
+            const float alpha = UiCoverage(UiSdPolygon(sdfPos, min(halfSize.x, halfSize.y), float(input.data2.y), asfloat(input.data2.z)), max(sdfAa, 0.001));
+            if (alpha <= 0.001)
+                discard;
+            color.a *= alpha;
+        }
+        else if (input.cornerRadius > 0.5)
         {
             const float alpha = saturate(0.5 - signedDist / aa);
             if (alpha <= 0.001)

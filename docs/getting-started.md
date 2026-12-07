@@ -384,6 +384,35 @@ roots are rejected, and a root destroyed after assignment no longer includes
 unrelated world geometry. This runtime setting is not saved into scenes. Restore
 the previous root on every exit path, clearing it if that entity has disappeared.
 
+To show such a view inside the UI (a portrait, an inventory model), give a
+second camera a render texture and point an image at it:
+
+```csharp
+Entity portraitCamera = Camera.CreateFree(npc.Position + new Vector3(0, 1.6f, 1.2f), 30);
+Camera.SetRenderRoot(portraitCamera, npc);
+Camera.SetRenderTexture(portraitCamera, 256, 256);   // once, e.g. while loading
+Camera.SetRenderTextureActive(portraitCamera, false); // paused until a dialogue opens
+Ui.SetImageColor(image, Vector4.One); // CreateImage starts with a red tint
+Ui.SetImageShape(image, UiImageShape.Polygon, new Vector4(8, 0, 0, 0)); // optional: flat-topped octagon
+Ui.SetImageCamera(image, portraitCamera);
+// Dialogue open/close: Camera.SetRenderTextureActive(portraitCamera, true/false). Done: Camera.ClearRenderTexture(portraitCamera).
+```
+
+The texture is cleared to transparent every frame and lit by the scene's sun,
+sky ambient and object lights, without shadows or local lights. The image shades
+it with the main view's exposure, colour grade and tonemap, so the subject looks
+as it does in the world (the main view's bloom and vignette are not applied).
+With a render root the sky is left out as well. The image draws nothing while
+the texture is paused or not yet built
+([`Camera.IsRenderTextureReady`](../managed/AetherCore/Camera.cs)). A paused
+texture keeps its memory (8 bytes a pixel, 512 KB at 256²) but adds no GPU work,
+and pausing or resuming it is free. Creating, resizing or freeing one rebuilds
+the native Vulkan frame graph once, a one-frame stall of 50 to 60 ms, so create
+it while loading rather than when a dialogue opens. Like any textured image, it
+clips to a rect, circle or regular polygon. The same calls work on native Vulkan
+and in the browser. Example:
+[PortraitDemo.cs](../projects/TestingProject/scripts/PortraitDemo.cs).
+
 ### Working examples and agent loop
 
 - **Small C# behaviour:** [EntityFollowerExample.cs](../projects/TestingProject/scripts/EntityFollowerExample.cs).

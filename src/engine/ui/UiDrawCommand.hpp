@@ -58,6 +58,10 @@ namespace aether::ui
 	// Clip rect in pixels, honoured only when this bit is set. A flag rather than a sentinel
 	// so a zero-size clip legitimately hides content instead of reading as "unclipped".
 	inline constexpr std::uint32_t kFlagClip = 1u << 2;
+	// TexturedRect sampling a camera's linear HDR render texture: the fragment stage applies the
+	// main view's exposure, grade and tonemap. data2.w = exposure (float bits), data3.x = half2
+	// (contrast, saturation), data3.y = half2 (temperature, tint), data3.z = tonemap operator.
+	inline constexpr std::uint32_t kFlagTonemap = 1u << 3;
 	inline constexpr std::uint32_t kShaderIdShift = 8u;
 	inline constexpr std::uint32_t kShaderIdMask = 0xFFu;
 
@@ -97,7 +101,9 @@ namespace aether::ui
 		std::uint32_t flags = 0;
 		// Packed per-type extras, uint lanes because they carry RGBA8 colours and half pairs, which a
 		// float lane could turn into NaN or flush as a denormal. TexturedRect: data2.x = corner radius
-		// (float bits). ShapeSdf: see EmitShapeSdf. data3.w is shared by every type (see above).
+		// (float bits); data2.y = polygon clip sides (0 = none), data2.z = its rotation rad (float bits);
+		// with kFlagTonemap, data2.w and data3.xyz carry the tonemap (see kFlagTonemap).
+		// ShapeSdf: see EmitShapeSdf. data3.w is shared by every type (see above).
 		glm::uvec4 data2{0u};
 		glm::uvec4 data3{0u};
 	};

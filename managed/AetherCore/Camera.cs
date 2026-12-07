@@ -46,6 +46,31 @@ public static class Camera
 
     public static Entity GetRenderRoot(Entity camera) => new(Native.aether_camera_get_render_root(camera.Id));
 
+    /// <summary>Render this camera into an offscreen <paramref name="width"/> x <paramref name="height"/>
+    /// texture (1..4096 px) cleared to transparent, for <see cref="Ui.SetImageCamera"/> to show.
+    /// Lit by the scene's sun, sky ambient and object lights, without shadows or local lights.
+    /// Pair with <see cref="SetRenderRoot"/> to draw only one subtree (the sky is left out too).
+    /// The image showing it applies the main view's exposure, grade and tonemap, so the subject
+    /// looks as it does in the world. Creating, resizing or freeing the texture rebuilds the frame
+    /// graph once (a stall of tens of milliseconds on Vulkan), so create it early, for example at
+    /// load, paused with <see cref="SetRenderTextureActive"/>, and only toggle it afterwards.
+    /// Returns false for a non-camera entity or an unsupported size.</summary>
+    public static bool SetRenderTexture(Entity camera, int width, int height)
+        => Native.aether_camera_set_render_texture(camera.Id, width, height) != 0;
+
+    /// <summary>Free the camera's render texture. Destroying the camera entity frees it too.</summary>
+    public static void ClearRenderTexture(Entity camera) => Native.aether_camera_set_render_texture(camera.Id, 0, 0);
+
+    /// <summary>Pause or resume the camera's render texture. A paused texture keeps its memory but
+    /// is not rendered, so pausing and resuming cost nothing; images showing it draw nothing until
+    /// it is active again.</summary>
+    public static void SetRenderTextureActive(Entity camera, bool active)
+        => Native.aether_camera_set_render_texture_active(camera.Id, active ? 1 : 0);
+
+    /// <summary>True once the renderer has built the camera's active render texture, so an image
+    /// showing it draws.</summary>
+    public static bool IsRenderTextureReady(Entity camera) => Native.aether_camera_is_render_texture_ready(camera.Id) != 0;
+
     public static void SetMode(Entity camera, CameraMode mode) => Native.aether_camera_set_mode(camera.Id, (int)mode);
 
     public static void SetPerspective(Entity camera, float fovDegrees) => Native.aether_camera_set_perspective(camera.Id, fovDegrees);

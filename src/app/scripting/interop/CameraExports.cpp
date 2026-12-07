@@ -78,6 +78,68 @@ AE_SCRIPT_API std::uint32_t aether_camera_get_render_root(std::uint32_t id)
 	return SafeExport([&] -> std::uint32_t { return aether::ecs::CameraRenderRoot(ActiveWorld(), aether::Entity{id}).id; });
 }
 
+// Renders the camera into a width x height texture (0 x 0 frees it). Returns 0 for a size the
+// renderer cannot allocate or an entity that is not a camera, leaving any existing texture as is.
+AE_SCRIPT_API std::int32_t aether_camera_set_render_texture(std::uint32_t id, std::int32_t width, std::int32_t height)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		auto& world = ActiveWorld();
+		const aether::Entity camera{id};
+		if (!EntityAlive(id) || world.TryGet<aether::CameraComponent>(camera) == nullptr)
+		{
+			return 0;
+		}
+		if (width == 0 && height == 0)
+		{
+			world.GetRegistry().remove<aether::CameraRenderTextureComponent>(aether::World::ToEntt(camera));
+			return 1;
+		}
+		constexpr auto kMax = static_cast<std::int32_t>(aether::CameraRenderTextureComponent::kMaxSize);
+		if (width <= 0 || height <= 0 || width > kMax || height > kMax)
+		{
+			return 0;
+		}
+		auto* target = world.TryGet<aether::CameraRenderTextureComponent>(camera);
+		if (target == nullptr)
+		{
+			target = &world.Emplace<aether::CameraRenderTextureComponent>(camera);
+		}
+		target->width = static_cast<std::uint32_t>(width);
+		target->height = static_cast<std::uint32_t>(height);
+		return 1;
+	});
+}
+
+AE_SCRIPT_API void aether_camera_set_render_texture_active(std::uint32_t id, std::int32_t active)
+{
+	SafeExport([&] -> void
+	{
+		if (!EntityAlive(id))
+		{
+			return;
+		}
+		if (auto* target = ActiveWorld().TryGet<aether::CameraRenderTextureComponent>(aether::Entity{id}))
+		{
+			target->active = active != 0;
+		}
+	});
+}
+
+// 1 once the renderer has published the camera's texture, so a UIImage showing it draws.
+AE_SCRIPT_API std::int32_t aether_camera_is_render_texture_ready(std::uint32_t id)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!EntityAlive(id))
+		{
+			return 0;
+		}
+		const auto* target = aether::ecs::ActiveCameraRenderTexture(ActiveWorld(), aether::Entity{id});
+		return target != nullptr && target->textureSlot != aether::CameraRenderTextureComponent::kNoSlot ? 1 : 0;
+	});
+}
+
 AE_SCRIPT_API std::uint32_t aether_camera_get_main()
 { return SafeExport([&] -> std::uint32_t { return aether::ecs::GetMainCameraEntity(ActiveWorld()).id; }); }
 

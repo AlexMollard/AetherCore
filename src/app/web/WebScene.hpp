@@ -35,6 +35,8 @@ namespace aether::app::web
 		Expected<TextureResource> Load(std::string_view path, TextureColorSpace colorSpace) override;
 		void SetStreamingBudget(std::shared_ptr<streaming::BudgetLedger> budget) { m_budget = std::move(budget); }
 		void Retire(std::vector<std::uint32_t> slots);
+		// A slot holding a renderer-written colour texture (camera render textures). Hand it back with Retire.
+		Expected<std::uint32_t> CreateRenderTexture(std::uint32_t width, std::uint32_t height);
 
 		std::uint32_t Capacity() const override
 		{
@@ -210,5 +212,14 @@ namespace aether::app::web
 		std::vector<DebugVertex> m_debug_vertices;
 		std::uint64_t m_scene_generation = 0;
 		Expected<void> ExtractUi(RenderFramePacket& packet, unsigned width, unsigned height);
+		// Camera render textures by camera entity id: the texture slot each owns and its size.
+		struct RenderTextureSlot
+		{
+			std::uint32_t slot = 0;
+			std::uint32_t width = 0;
+			std::uint32_t height = 0;
+		};
+		std::unordered_map<std::uint32_t, RenderTextureSlot> m_render_textures;
+		Expected<void> ExtractRenderTextures(RenderFramePacket& packet);
 	};
 } // namespace aether::app::web

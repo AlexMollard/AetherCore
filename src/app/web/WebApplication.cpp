@@ -13,6 +13,7 @@
 #include "rendering/RenderFramePacket.hpp"
 #include "scene/World.hpp"
 #include "scene/Hierarchy.hpp"
+#include "scene/CameraComponents.hpp"
 #include "scripting/GameplayAccess.hpp"
 #if defined(AE_WEB_MANAGED)
 #include "BrowserManaged.hpp"
@@ -640,6 +641,16 @@ extern "C"
 	EMSCRIPTEN_KEEPALIVE void aether_web_lose_device()
 	{
 		BrowserApplication::Get().graphics.LoseDeviceForTest();
+	}
+
+	// Pauses or resumes every camera render texture, as Camera.SetRenderTextureActive does.
+	EMSCRIPTEN_KEEPALIVE void aether_web_set_render_textures_active(int active)
+	{
+		for (auto&& [raw, target]: BrowserApplication::Get().world.View<aether::CameraRenderTextureComponent>().each())
+		{
+			(void) raw;
+			target.active = active != 0;
+		}
 	}
 #endif
 }

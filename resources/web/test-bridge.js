@@ -8,7 +8,7 @@
     let pending = null;
     let fault = false;
     const snapshot = () => {
-	const {capture, ...state} = aetherRuntime;
+	const {capture, readFrameTimings, ...state} = aetherRuntime; // functions cannot be structured-cloned
 	return structuredClone({...state, bridgeVersion : 1});
     };
     const fail = message => {

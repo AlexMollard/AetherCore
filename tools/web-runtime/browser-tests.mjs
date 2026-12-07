@@ -215,6 +215,8 @@ try {
 		query = '?reference=1&scene=' + lightingScenes[name] + '&automation=1';
 	    if (effectScenes[name])
 		query = '?reference=1&scene=' + effectScenes[name] + '&automation=1';
+	    if (name === 'render-texture')
+		query = '?reference=1&scene=BrowserSun&automation=1&renderTexture=1&frameTimings=1';
 	    if (name === 'browser-features' || name === 'browser-gamepad' || name === 'browser-ui-order')
 		query = '?reference=1&scene=BrowserFeatures';
 	    if (name === 'audio-source')
@@ -285,6 +287,84 @@ try {
 		}
 		item.scope='Fixed authored camera, seed where applicable, ten explicit simulation ticks; actual GPU effect/control readback and clean retirement';
 		item.status='passed';
+		continue;
+	    }
+	    if (name === 'render-texture') {
+		// The bridge copies the main camera into a 48x48 lit render texture of the first mesh, shown top-left.
+		const readFrame = async () => {
+		    await page.waitForFunction(() => aetherRuntime.scene === 'BrowserSun' || aetherRuntime.status === 'failed');
+		    assert.notEqual(await page.evaluate(() => aetherRuntime.status), 'failed', JSON.stringify(await page.evaluate(() => aetherRuntime.diagnostics)));
+		    await page.locator('#start').click();
+		    await page.locator('#canvas').focus();
+		    await page.waitForFunction(() => aetherRuntime.frames > 2 || aetherRuntime.status === 'failed');
+		    assert.notEqual(await page.evaluate(() => aetherRuntime.status), 'failed', JSON.stringify(await page.evaluate(() => aetherRuntime.diagnostics)));
+		    await page.evaluate(() => aetherTest.step(1));
+		    return page.evaluate(() => aetherTest.capture());
+		};
+		const on = await readFrame();
+		assert.equal(await page.evaluate(() => aetherRuntime.renderTextures), 1, 'One render-texture view per frame');
+		await page.locator('#canvas').screenshot({path : path.join(path.dirname(reportPath), name + '-on.png')});
+		// Pause and resume as Camera.SetRenderTextureActive does: the texture is kept, so neither
+		// needs new GPU resources. The last accepted frame's CPU timings are recorded around each.
+		const lastTiming = async () => page.evaluate(() => {
+		    const samples = aetherRuntime.readFrameTimings().samples.filter(s => s.outcome === 'accepted');
+		    const last = samples[samples.length - 1];
+		    const median = key => samples.map(s => s[key]).sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+		    return {totalMs : last.totalMs, drawMs : last.drawMs, medianTotalMs : median('totalMs'), medianDrawMs : median('drawMs'), samples : samples.length};
+		});
+		const toggle = async active => {
+		    await page.evaluate(active => Module._aether_web_set_render_textures_active(active ? 1 : 0), active);
+		    await page.evaluate(() => aetherTest.step(1));
+		    return {image : await page.evaluate(() => aetherTest.capture()), views : await page.evaluate(() => aetherRuntime.renderTextures), timing : await lastTiming()};
+		};
+		const paused = await toggle(false);
+		const resumed = await toggle(true);
+		assert.equal(paused.views, 0, 'A paused render texture renders nothing');
+		assert.equal(resumed.views, 1, 'A resumed render texture renders again');
+		assert.deepEqual(await page.evaluate(() => aetherRuntime.diagnostics), []);
+		await page.evaluate(() => aetherTest.stop());
+		await page.waitForFunction(() => aetherRuntime.state === 'stopped' && aetherRuntime.inFlight === 0);
+		await page.goto(`http://127.0.0.1:${server.address().port}/?reference=1&scene=BrowserSun&automation=1&test=1`);
+		const off = await readFrame();
+		assert.equal(await page.evaluate(() => aetherRuntime.renderTextures), 0, 'No render-texture work without a requesting camera');
+		await page.locator('#canvas').screenshot({path : path.join(path.dirname(reportPath), name + '-off.png')});
+		await page.evaluate(() => aetherTest.stop());
+		await page.waitForFunction(() => aetherRuntime.state === 'stopped' && aetherRuntime.inFlight === 0);
+		await writeFile(path.join(path.dirname(reportPath), name + '-readback.json'), JSON.stringify({on, off, paused : paused.image, resumed : resumed.image}));
+		const regionDelta = (a, b) => {
+		    let worst = 0;
+		    for (let y = 0; y < 48; y++)
+			for (let x = 0; x < 48; x++)
+			    worst = Math.max(worst, ...pixel(a, x, y).slice(0, 3).map((v, c) => Math.abs(v - pixel(b, x, y)[c])));
+		    return worst;
+		};
+		assert.ok(regionDelta(paused.image, off) <= 2, `A paused portrait draws nothing: ${regionDelta(paused.image, off)}`);
+		assert.ok(regionDelta(resumed.image, on) <= 2, `A resumed portrait draws as before, with no rebuild: ${regionDelta(resumed.image, on)}`);
+		let changed = 0, outsideChanged = 0, peak = 0;
+		for (let y = 0; y < on.height; y++)
+		    for (let x = 0; x < on.width; x++) {
+			const delta = Math.max(...pixel(on, x, y).slice(0, 3).map((v, c) => Math.abs(v - pixel(off, x, y)[c])));
+			if (x < 48 && y < 48) {
+			    if (delta > 3) changed++;
+			    peak = Math.max(peak, delta);
+			} else if (delta > 3)
+			    outsideChanged++;
+		    }
+		assert.equal(outsideChanged, 0, 'The main view outside the image is unchanged');
+		// The portrait is a 48/64 copy of the main view: its square spans about 6..41 of the image
+		// where the main view's starts at 8, so the band at x 7 is portrait only.
+		const same = (x, y) => Math.max(...pixel(on, x, y).slice(0, 3).map((v, c) => Math.abs(v - pixel(off, x, y)[c])));
+		assert.ok(pixel(on, 7, 24)[0] > 100 && pixel(off, 7, 24)[0] < 10, `The portrait draws its subject: ${pixel(on, 7, 24)} over ${pixel(off, 7, 24)}`);
+		// Same surface, same sun, shaded with the main view's exposure, grade and operator.
+		assert.ok(same(24, 24) <= 4, `The portrait matches the main view's tonemap: ${pixel(on, 24, 24)} vs ${pixel(off, 24, 24)}`);
+		// The flat-topped octagon (apothem ~22px about 24,24) cuts the square's corners away but keeps its top-edge middle.
+		for (const [x, y] of [[6, 6], [7, 7], [41, 41]])
+		    assert.ok(same(x, y) <= 3, `Octagon clip removes the texture at corner ${x},${y}: ${pixel(on, x, y)} vs ${pixel(off, x, y)}`);
+		assert.ok(same(24, 7) > 15, `Octagon keeps the flat top edge: ${pixel(on, 24, 7)} vs ${pixel(off, 24, 7)}`);
+		item.renderTexture = {changedPixels : changed, peakDifference : peak, inside : pixel(on, 24, 24), control : pixel(off, 24, 24), clippedCorner : pixel(on, 7, 7), topEdge : pixel(on, 24, 7),
+				      pauseTiming : paused.timing, resumeTiming : resumed.timing};
+		item.scope = 'Test-bridge camera with renderRoot and a 48x48 CameraRenderTextureComponent shown by an octagon-clipped, main-view-tonemapped UI image, paused and resumed, against the same scene without it; actual GPU readback. C# P/Invoke path not covered';
+		item.status = 'passed';
 		continue;
 	    }
 	    if (lightingScenes[name]) {

@@ -252,6 +252,9 @@ internal static unsafe partial class Native
     internal static partial void aether_ui_set_image_texture(uint id, string path);
 
     [LibraryImport(Lib)]
+    internal static partial void aether_ui_set_image_camera(uint id, uint camera);
+
+    [LibraryImport(Lib)]
     internal static partial void aether_ui_set_image_pixel_art(uint id, int enabled);
 
     [LibraryImport(Lib)]
@@ -639,6 +642,15 @@ internal static unsafe partial class Native
 
     [LibraryImport(Lib)]
     internal static partial uint aether_camera_get_render_root(uint id);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_camera_set_render_texture(uint id, int width, int height);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_camera_set_render_texture_active(uint id, int active);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_camera_is_render_texture_ready(uint id);
 
     [LibraryImport(Lib)]
     internal static partial void aether_camera_set_mode(uint id, int mode);

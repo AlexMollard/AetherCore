@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include "material/TextureHandle.hpp"
+#include "scene/Entity.hpp"
 #include "ui/UiTextEdit.hpp"
 
 namespace aether::ui
@@ -60,6 +61,9 @@ namespace aether::ui
 		bool textureDirty = false;
 		// Pixel-art sampling: the UI shader snaps UVs to texel centres.
 		bool pixelArt = false;
+		// Shows this camera's render texture (CameraRenderTextureComponent) instead of `texture`.
+		// Runtime only; draws nothing until the renderer has published the texture.
+		Entity camera{};
 	};
 
 	// Optional SDF styling for the UIImage on the same entity (shape, gradient, stroke, shadows).

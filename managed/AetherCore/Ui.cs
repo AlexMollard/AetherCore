@@ -268,6 +268,12 @@ public static class Ui
     /// pass an empty string to clear back to a solid colour fill.</summary>
     public static void SetImageTexture(Entity e, string path) => Native.aether_ui_set_image_texture(e.Id, path);
 
+    /// <summary>Show a camera's live render texture (<see cref="Camera.SetRenderTexture"/>) on a
+    /// UI image, every frame while the camera's texture is active. The image draws nothing until
+    /// the renderer has built the texture, a frame or two after it is requested. Pass
+    /// <c>default</c> to go back to the image's own texture or fill.</summary>
+    public static void SetImageCamera(Entity e, Entity camera = default) => Native.aether_ui_set_image_camera(e.Id, camera.Id);
+
     /// <summary>Sample this image's texture nearest-neighbour rather than linear. Pixel art
     /// scaled up under a linear sampler blurs; this keeps the texels square.</summary>
     public static void SetImagePixelArt(Entity e, bool enabled)
@@ -302,7 +308,8 @@ public static class Ui
     /// <item><see cref="UiImageShape.Polygon"/>: (sides, rotation degrees clockwise); 0 puts a flat edge at the bottom.</item>
     /// <item><see cref="UiImageShape.Ring"/>: (thickness, start degrees clockwise from 12 o'clock, sweep degrees); a 360 sweep is a full ring.</item>
     /// </list>
-    /// Textured images clip to a rect or circle only.
+    /// Textured images (including a camera's render texture) clip to a rect, circle or polygon, e.g.
+    /// (8, 0) for a flat-topped octagon portrait frame; a ring clips them to the rect.
     /// </summary>
     public static void SetImageShape(Entity e, UiImageShape shape, Vector4 parameters = default)
         => Native.aether_ui_set_image_shape(e.Id, (int)shape, parameters);
