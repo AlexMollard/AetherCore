@@ -59,6 +59,6 @@ try {
     for ($i = 0; $i -lt $values.Count; ++$i) {
         if ($actual[$i] -cne $values[$i]) { throw "Argument $i was changed by launch quoting." }
     }
-    Write-Output 'Pog Champ, agent ownership tests passed (PID reuse, wrong PID/project/name/mode/autosave/port, script syntax).'
+    Write-Output 'Agent ownership tests passed (PID reuse, wrong PID/project/name/mode/autosave/port, script syntax).'
 }
 finally { $socket.Dispose() }

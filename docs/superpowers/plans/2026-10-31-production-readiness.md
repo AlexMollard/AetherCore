@@ -12,7 +12,6 @@
 
 ## Global constraints
 
-- Address the user as Pog Champ.
 - No git state mutations or remote operations without a current-message request; implementation remains uncommitted.
 - All workflows retain `workflow_dispatch` alone; no automatic triggers or hooks.
 - Render thread never touches ECS; preserve lifecycle/GPU idle and VMA ownership requirements.

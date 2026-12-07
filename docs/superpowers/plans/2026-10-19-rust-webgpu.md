@@ -15,7 +15,7 @@
 - User-selected sequence: Rust browser first; C# browser follows. Desktop C# remains supported throughout.
 - One gameplay language per project initially. Missing language metadata means csharp. Unknown explicit values fail validation.
 - CI remains workflow_dispatch-only. No git hooks, scheduled runs or paid hosted browser testing are introduced.
-- No git mutation or remote operation unless Pog Champ asks in that message. No task below implicitly authorizes a commit, branch, fetch or push.
+- No git mutation or remote operation unless the user asks in that message. No task below implicitly authorizes a commit, branch, fetch or push.
 - Keep Windows/Linux desktop and VS/Rider/CLion + CMake working. Native backend remains Vulkan. Engine lifecycle changes require dependency analysis for Full and UiShell.
 - Preserve render-thread ECS isolation, descriptor-set conventions on Vulkan, GPU/resource lifetime rules and runtime-safe interop boundaries.
 - Do not modify generated build output or third-party sources. Runtime logs/reports go under logs/ or other ignored output. Regenerate clangd after source/CMake changes during implementation.
@@ -246,7 +246,7 @@ Verification: native full gauntlet 1,462/1,462 with Editor/GameRuntime builds an
 - [x] Run native C# regression, desktop Rust and browser suites. Extend the existing gauntlet report or aggregate it without changing the meaning of full native verification. Do not automatically install toolchains/browsers or trigger hosted CI.
 - [x] Measure ZIP download bytes, uncached first interactive frame, warm startup, memory, p95 frame time and edit-to-ready. Report measured values with machine/test details; set numerical budgets from this baseline before expanding content scope.
 - [x] Qualify real-GPU Chromium/Windows first; record named browser/OS versions for Firefox/macOS/Safari checks and explicit unsupported combinations. Test iframe WebGPU permission policy, audio gesture, keyboard capture and reload behavior.
-- [ ] Prepare an itch.io-compatible package and instructions. Exercise an actual draft/test upload only when Pog Champ authorizes the upload or provides an existing authorized destination. Local iframe success does not substitute for host qualification. Missing authorization blocks only this external qualification step, not local verification.
+- [ ] Prepare an itch.io-compatible package and instructions. Exercise an actual draft/test upload only when the user authorizes the upload or provides an existing authorized destination. Local iframe success does not substitute for host qualification. Missing authorization blocks only this external qualification step, not local verification.
 - [x] Document supported capabilities, deferred features, troubleshooting codes, example commands, dependency pins and how agents reproduce failures. Correct affected stale feature claims rather than adding contradictory docs.
 
 **Gate:** M5 passes unattended local acceptance. Mark host qualification separately pending/passed with a URL and evidence. No first-release claim of broad browser support without recorded qualification.
@@ -257,7 +257,7 @@ measured hardware direct/iframe behavior, full native 1462/1462 plus GPU smokes 
 41/41 browser cases. Windows Chrome 155.0.8059.85 / NVIDIA hardware observed; other
 browser/OS combinations remain explicitly unqualified. Chrome did not recognize a
 `webgpu` permissions-policy token, recorded as unknown rather than claimed enforced.
-External-host qualification remains pending by Pog Champ's explicit choice.
+External-host qualification remains pending by explicit user choice.
 
 User-facing follow-up: the player uses the actual editor PNG and Night Amber colors,
 explains file:// local serving, and focuses the canvas on Play. Empty development URLs

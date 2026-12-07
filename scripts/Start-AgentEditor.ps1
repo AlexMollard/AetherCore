@@ -12,16 +12,16 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AgentEditor.Common.ps1')
 $projectRoot = (Resolve-Path -LiteralPath $Project).ProviderPath
 if (!(Test-Path -LiteralPath (Join-Path $projectRoot 'ProjectSettings.toml') -PathType Leaf)) {
-    throw 'Pog Champ, Project must be an existing project root containing ProjectSettings.toml.'
+    throw 'Project must be an existing project root containing ProjectSettings.toml.'
 }
 $buildRoot = (Resolve-Path -LiteralPath $BuildDir).ProviderPath
 $editor = Join-Path $buildRoot 'src/app/RelWithDebInfo/Editor.exe'
 $client = Join-Path $buildRoot 'tools/control-client/RelWithDebInfo/aether-ctl.exe'
 if (!(Test-Path -LiteralPath $editor) -or !(Test-Path -LiteralPath $client)) {
-    throw 'Pog Champ, build Editor and aether-ctl (RelWithDebInfo) before launching.'
+    throw 'Build Editor and aether-ctl (RelWithDebInfo) before launching.'
 }
 if (@(Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue).Count -gt 0) {
-    throw "Pog Champ, UDP port $Port is already owned; choose a free port."
+    throw "UDP port $Port is already owned; choose a free port."
 }
 $launchId = [guid]::NewGuid().ToString('N')
 $logRoot = Join-Path $PSScriptRoot "../logs/agent-editor/$launchId"
@@ -43,7 +43,7 @@ $receipt = [ordered]@{
     title = $null; background = !$Visible; visible = $false; autosaveEnabled = $false; ready = $false
     logs = @{ stdout = $stdout; stderr = $stderr }; receiptPath = $receiptPath
     cleanupRequired = $true
-    cleanupInstructions = "Pog Champ, close this owned editor when work finishes: & '$(Join-Path $PSScriptRoot 'Stop-AgentEditor.ps1')' -Receipt '$receiptPath'"
+    cleanupInstructions = "Close this owned editor when work finishes: & '$(Join-Path $PSScriptRoot 'Stop-AgentEditor.ps1')' -Receipt '$receiptPath'"
 }
 $receipt | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $receiptPath -Encoding utf8
 $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -58,10 +58,10 @@ while ([datetime]::UtcNow -lt $deadline) {
         $receipt.title = $info.windowTitle
         $receipt.visible = [bool]$info.windowVisible
         if ($receipt.background -ne [bool]$info.background -or ($receipt.background -and $receipt.visible)) {
-            throw 'Pog Champ, the editor background/visibility policy does not match the launch.'
+            throw 'The editor background/visibility policy does not match the launch.'
         }
         if ([string]::IsNullOrWhiteSpace($receipt.title) -or !$receipt.title.Contains("[agent: $Name]")) {
-            throw 'Pog Champ, the owned editor window is not yet named.'
+            throw 'The owned editor window is not yet named.'
         }
         $receipt.ready = $true
         $receipt | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $receiptPath -Encoding utf8
@@ -77,4 +77,4 @@ try {
     $null = & (Join-Path $PSScriptRoot 'Stop-AgentEditor.ps1') -Receipt $receiptPath -TimeoutSeconds 15
 }
 catch { $lastError += " Cleanup failed: $($_.Exception.Message)" }
-throw "Pog Champ, agent editor did not become ready: $lastError. Ownership receipt: $receiptPath. $($receipt.cleanupInstructions)"
+throw "Agent editor did not become ready: $lastError. Ownership receipt: $receiptPath. $($receipt.cleanupInstructions)"

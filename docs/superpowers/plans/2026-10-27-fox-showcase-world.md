@@ -7,7 +7,7 @@ Tracking: session todo list plus the checkboxes below; no separate bead dependen
 
 ## 1. User contract — retain every item after compaction
 
-The user is Pog Champ. Requests accumulated in this order; later refinements override earlier visual choices, not the feature coverage:
+Requests accumulated in this order; later refinements override earlier visual choices, not the feature coverage:
 
 - Create a browser project using the default animated fox from TestingProject.
 - User explicitly chose the FULL supported 3D-effects showcase, not a simple scene reproduction.

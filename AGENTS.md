@@ -2,7 +2,6 @@
 
 ## MUST DO
 
-- Address the user as "Pog Champ" in all communications.
 - Never run a git command that mutates state or talks to the remote - `commit`, `add`,
   `push`, `tag`, `merge`, `rebase`, `reset` - unless the user asks for it in that message.
   Reading (`status`, `log`, `diff`) is fine.

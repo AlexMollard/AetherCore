@@ -19,7 +19,7 @@ if ($null -eq $process) {
 $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
 function Invoke-OwnedControl([string]$Method, $Parameters = @{}) {
     $remaining = [int]($deadline - [datetime]::UtcNow).TotalMilliseconds
-    if ($remaining -le 0) { throw 'Pog Champ, graceful close exceeded its timeout; the editor remains owned and requires cleanup.' }
+    if ($remaining -le 0) { throw 'Graceful close exceeded its timeout; the editor remains owned and requires cleanup.' }
     Invoke-AgentEditorControl $Receipt $Method $Parameters ([Math]::Min(5000, $remaining))
 }
 $info = Invoke-OwnedControl 'info'
@@ -32,7 +32,7 @@ if ($info.playState -in @('playing', 'paused', 'compiling')) {
         if ($info.playState -eq 'editing') { break }
         Start-Sleep -Milliseconds 100
     } while ([datetime]::UtcNow -lt $deadline)
-    if ($info.playState -ne 'editing') { throw 'Pog Champ, Play or compilation did not stop; cleanup remains required.' }
+    if ($info.playState -ne 'editing') { throw 'Play or compilation did not stop; cleanup remains required.' }
 }
 try { $null = Invoke-OwnedControl 'app.quit' }
 catch {
@@ -65,4 +65,4 @@ while ([datetime]::UtcNow -lt $deadline) {
     }
     Start-Sleep -Milliseconds 100
 }
-throw "Pog Champ, the editor did not close. Saving may need a scene name or have failed; inspect the owned window and logs. Cleanup remains required for PID $($Receipt.pid)."
+throw "The editor did not close. Saving may need a scene name or have failed; inspect the owned window and logs. Cleanup remains required for PID $($Receipt.pid)."

@@ -38,4 +38,4 @@ $fixtureReceipt = Join-Path $fixture 'receipt.json'
 $order = @(Get-Content -LiteralPath $transitions)
 if (($order -join ',') -ne 'info,engine.stop,info,info,app.quit') { throw "Unexpected compilation cleanup order: $order" }
 if ((Get-Content -LiteralPath $fixtureReceipt -Raw | ConvertFrom-Json).cleanupRequired) { throw 'Compilation cleanup left its receipt open.' }
-Write-Output 'Pog Champ, compiling cleanup stops compilation, waits for editing, and quits.'
+Write-Output 'Compiling cleanup stops compilation, waits for editing, and quits.'

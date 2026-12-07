@@ -17,8 +17,7 @@
 - **ABI struct parity:** `ManagedScriptApi` exists in BOTH `managed/AetherCore.Interop/Abi.cs` and `src/engine/scripting/ManagedInterop.hpp`; `Bootstrap.Init` asserts `sizeof` equality. Any field added must be appended to BOTH at the same position.
 - New interop `.cpp` needs a `cmake -S . -B build/vs2022-msvc` reconfigure or the Editor omits it (`EntryPointNotFoundException`).
 - Managed csprojs are SDK-style (glob `**/*.cs`) — new `.cs` needs no csproj edit.
-- Verify in-editor via the aethercore MCP; **never** desktop control. Finish by fast-forward merge + push to `master`. Address the user as "Pog Champ".
-
+- Verify in-editor via the aethercore MCP; **never** desktop control. Finish by fast-forward merge + push to `master`.
 ## Reference patterns (verified)
 
 - **ABI field wiring:** `Abi.cs` `struct ManagedScriptApi` (fields are `delegate* unmanaged<...>`), mirrored in `ManagedInterop.hpp` (`ReturnType (*Name)(args) = nullptr;`), filled in `Bootstrap.Init` (`outApi->InvokeUpdate = &ScriptRegistry.InvokeUpdate;`).

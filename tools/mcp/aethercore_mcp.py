@@ -223,26 +223,26 @@ def _agent_editor_helper(script: str, params: list[str], timeout: float) -> dict
                                      stdout=output, stderr=errors, text=True, encoding='utf-8', timeout=timeout, cwd=str(REPO),
                                      creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0, env=child_environment())
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return {'error': f'Pog Champ, owned editor helper failed: {exc}. Close any successfully launched editor with agent_editor_close using its receiptPath.'}
+        return {'error': f'Owned editor helper failed: {exc}. Close any successfully launched editor with agent_editor_close using its receiptPath.'}
     try:
         stdout = (helper_logs / 'stdout.log').read_text(encoding='utf-8-sig')
         stderr = (helper_logs / 'stderr.log').read_text(encoding='utf-8-sig')
     except (OSError, UnicodeError) as exc:
-        return {'error': f'Pog Champ, could not read owned editor helper JSON: {exc}. Logs: {helper_logs}. Use the launch receipt with agent_editor_close for any editor requiring cleanup.'}
+        return {'error': f'Could not read owned editor helper JSON: {exc}. Logs: {helper_logs}. Use the launch receipt with agent_editor_close for any editor requiring cleanup.'}
     try:
         payload = json.loads(stdout)
     except json.JSONDecodeError:
-        message = (stderr or stdout or 'Pog Champ, owned editor helper produced no JSON receipt.').strip()
-        return {'error': message + '\nPog Champ, use the launch receipt with agent_editor_close for any editor that still requires cleanup.'}
+        message = (stderr or stdout or 'Owned editor helper produced no JSON receipt.').strip()
+        return {'error': message + '\nUse the launch receipt with agent_editor_close for any editor that still requires cleanup.'}
     if not isinstance(payload, dict):
-        return {'error': 'Pog Champ, owned editor helper returned an invalid JSON object.'}
+        return {'error': 'Owned editor helper returned an invalid JSON object.'}
     if '-Receipt' in params:
         payload.setdefault('receiptPath', params[params.index('-Receipt') + 1])
-    payload.setdefault('cleanupInstructions', 'Pog Champ, close this owned editor with agent_editor_close using its receiptPath when finished.'
-                       if payload.get('cleanupRequired', True) else 'Pog Champ, this owned editor is closed; no cleanup remains.')
+    payload.setdefault('cleanupInstructions', 'Close this owned editor with agent_editor_close using its receiptPath when finished.'
+                       if payload.get('cleanupRequired', True) else 'This owned editor is closed; no cleanup remains.')
     response = {'result': payload}
     if process.returncode != 0 or payload.get('ok') is False:
-        response['error'] = payload.get('message') or (stderr.strip() if stderr else 'Pog Champ, owned editor operation failed.')
+        response['error'] = payload.get('message') or (stderr.strip() if stderr else 'Owned editor operation failed.')
     return response
 
 
@@ -250,7 +250,7 @@ def _agent_editor(name: str, arguments: dict) -> dict:
     if name == 'agent_editor_launch':
         port = arguments.get('port')
         if type(port) is not int or not 1 <= port <= 65535:
-            raise ValueError('Pog Champ, port must be an integer from 1 through 65535.')
+            raise ValueError('Port must be an integer from 1 through 65535.')
         timeout = arguments.get('timeoutSeconds', 90)
         params = ['-Project', arguments.get('project', ''), '-Name', arguments.get('name', ''), '-Port', str(port), '-TimeoutSeconds', str(timeout)]
         if arguments.get('buildDir'):
@@ -315,7 +315,7 @@ RUN_BROWSER_GAUNTLET = {
 def _run_browser_gauntlet(arguments: dict) -> dict:
     seconds = arguments.get('timeoutSeconds', 240)
     if type(seconds) is not int or not 1 <= seconds <= 1200:
-        raise ValueError('Pog Champ, timeoutSeconds must be 1..1200')
+        raise ValueError('TimeoutSeconds must be 1..1200')
     report = Path(arguments.get('reportPath', 'logs/browser-report.json'))
     if not report.is_absolute():
         report = REPO / report
@@ -344,17 +344,17 @@ def _run_browser_gauntlet(arguments: dict) -> dict:
             process.wait(timeout=30)
             return {'result': {'schemaVersion': 1, 'status': 'cancelled', 'target': 'web', 'phase': 'timeout',
                                'diagnostics': [{'code': 'BROWSER_TIMEOUT', 'message': 'Owned browser process tree exceeded its bound'}]},
-                    'error': 'Pog Champ, browser verification timed out'}
+                    'error': 'Browser verification timed out'}
     try:
         payload = json.loads(response_text)
     except (OSError, ValueError) as exc:
-        return {'error': f'Pog Champ, browser runner produced no readable report: {exc}'}
+        return {'error': f'Browser runner produced no readable report: {exc}'}
     if code != 0 and payload.get('status') == 'passed':
         payload['status'] = 'failed'
         payload.setdefault('diagnostics', []).append({'code': 'BROWSER_PROCESS_EXIT', 'message': 'Browser process exited unsuccessfully'})
     result = {'result': payload}
     if code != 0 or payload.get('status') != 'passed':
-        result['error'] = 'Pog Champ, browser verification ' + str(payload.get('status', 'failed'))
+        result['error'] = 'Browser verification ' + str(payload.get('status', 'failed'))
     return result
 
 

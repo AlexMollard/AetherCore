@@ -19,7 +19,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Cases -and ($Operation -ne 'test' -or $Target -ne 'desktop')) { throw 'Pog Champ, -Cases requires -Operation test -Target desktop.' }
+if ($Cases -and ($Operation -ne 'test' -or $Target -ne 'desktop')) { throw '-Cases requires -Operation test -Target desktop.' }
 if ($Target -eq 'web' -and !$PSBoundParameters.ContainsKey('TimeoutMs')) { $TimeoutMs = 600000 }
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $python = if ($env:AETHER_PYTHON) { $env:AETHER_PYTHON } else { 'python' }
@@ -31,13 +31,13 @@ $arguments.Add($repoRoot)
 
 if ($JobId -and !$PSBoundParameters.ContainsKey('Operation')) { $Operation = 'status' }
 if ($Operation -in @('status', 'cancel')) {
-    if ([string]::IsNullOrWhiteSpace($JobId)) { throw 'Pog Champ, status and cancel require -JobId.' }
+    if ([string]::IsNullOrWhiteSpace($JobId)) { throw 'Status and cancel require -JobId.' }
     $arguments.Add($Operation)
     $arguments.Add($JobId)
 }
 else {
-    if ([string]::IsNullOrWhiteSpace($Project)) { throw 'Pog Champ, this operation requires -Project.' }
-    if ($JobId) { throw 'Pog Champ, -JobId is only valid for status or cancel.' }
+    if ([string]::IsNullOrWhiteSpace($Project)) { throw 'This operation requires -Project.' }
+    if ($JobId) { throw '-JobId is only valid for status or cancel.' }
     $request = [ordered]@{
         project = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Project)
         operation = $Operation
@@ -51,12 +51,12 @@ else {
     }
     if ($LaunchConfig) {
         $config = Get-Content -LiteralPath $LaunchConfig -Raw | ConvertFrom-Json -AsHashtable
-        if ($config -isnot [System.Collections.IDictionary]) { throw 'Pog Champ, -LaunchConfig must contain a JSON object.' }
+        if ($config -isnot [System.Collections.IDictionary]) { throw '-LaunchConfig must contain a JSON object.' }
         $request.launchConfig = $config
     }
     if ($Cases) {
         $suite = Get-Content -LiteralPath $Cases -Raw | ConvertFrom-Json -AsHashtable -NoEnumerate
-        if ($suite -isnot [array] -or $suite.Count -lt 1 -or $suite.Count -gt 32) { throw 'Pog Champ, -Cases must contain a JSON array with 1..32 named test cases.' }
+        if ($suite -isnot [array] -or $suite.Count -lt 1 -or $suite.Count -gt 32) { throw '-Cases must contain a JSON array with 1..32 named test cases.' }
         $request.cases = $suite
     }
     $requestDirectory = Join-Path $repoRoot 'logs/gameplay-requests'

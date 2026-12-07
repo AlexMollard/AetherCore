@@ -5,7 +5,7 @@ Status: proposed design and implementation scope; no product implementation auth
 
 ## Intent and agreed scope
 
-Pog Champ wants Rust alongside C# and WebGPU browser exports, with agent-driven development as the primary workflow. Some games must be developable, verified and packaged without a human operating the editor.
+The user wants Rust alongside C# and WebGPU browser exports, with agent-driven development as the primary workflow. Some games must be developable, verified and packaged without a human operating the editor.
 
 The user selected Rust browser exports first, preserving desktop C#, with C# browser exports following as a separate milestone. This is not a C# removal or engine rewrite project. WebGPU is the selected browser graphics API.
 
@@ -94,7 +94,7 @@ First browser release means M0-M5. Desktop Rust does not claim full C# feature p
 
 ## Constraints and non-goals
 
-- No git mutation or remote operation unless Pog Champ asks in that message. Planning adds only these documents; no commits are part of this request.
+- No git mutation or remote operation unless the user asks in that message. Planning adds only these documents; no commits are part of this request.
 - CI remains workflow_dispatch-only. No git hooks, scheduled runs or paid hosted browser testing are introduced. Verification is local/manual-invoked automation.
 - Keep Windows/Linux desktop and VS/Rider/CLion + CMake working. Native backend remains Vulkan. Engine lifecycle changes require dependency analysis for Full and UiShell.
 - Preserve render-thread ECS isolation, descriptor-set conventions on Vulkan, GPU/resource lifetime rules and runtime-safe interop boundaries.

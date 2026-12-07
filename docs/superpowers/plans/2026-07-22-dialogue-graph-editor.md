@@ -11,8 +11,7 @@
 - All editor logic in `projects/INKBOUND/scripts/`; the only engine/SDK touch is generic `Assets.WriteText` (Task 1).
 - Round-trip must preserve the runtime dialogue schema exactly (the runner keeps parsing it). Edit RAW text (tags intact).
 - Verify in-editor via aethercore MCP `screenshot` + reading saved files on disk; never desktop control.
-- New interop `.cpp` → cmake reconfigure. SDK-style csprojs auto-glob `.cs`. Finish by merge+push to master. Address the user as "Pog Champ".
-
+- New interop `.cpp` → cmake reconfigure. SDK-style csprojs auto-glob `.cs`. Finish by merge+push to master.
 ## Task 1: Generic `Assets.WriteText`
 
 **Files:** `src/app/scripting/interop/AssetsExports.cpp` (add fn), `managed/AetherCore/Internal/Native.cs`, `managed/AetherCore/Assets.cs`.

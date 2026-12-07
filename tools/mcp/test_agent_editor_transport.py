@@ -36,7 +36,7 @@ class AgentEditorTransportTests(unittest.TestCase):
         self.assertTrue({'agent_editor_launch', 'agent_editor_call', 'agent_editor_close'}.issubset(names))
 
     def test_launch_defaults_to_background_and_preserves_unicode_identity(self):
-        receipt = dict(receiptPath='logs/launch.json', pid=123, name='Pog Champ café & 世界', port=8891)
+        receipt = dict(receiptPath='logs/launch.json', pid=123, name='Editor café & 世界', port=8891)
         result, call = self.call('agent_editor_launch', dict(project='project & 世界', name=receipt['name'], port=8891), receipt)
         self.assertFalse(result['isError'])
         self.assertEqual(result['structuredContent']['receiptPath'], receipt['receiptPath'])
@@ -89,7 +89,7 @@ class AgentEditorInvokeScriptTests(unittest.TestCase):
             (root / 'AgentEditor.Common.ps1').write_text(r'''
 function Get-AgentEditorProcess($Receipt) { return @{ Id = 123 } }
 function Assert-AgentEditorIdentity($Receipt, $Info) {
-    if ($Receipt.rejectIdentity) { throw 'Pog Champ, ownership mismatch.' }
+    if ($Receipt.rejectIdentity) { throw 'Ownership mismatch.' }
 }
 function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{}, [int]$TimeoutMs = 5000, [switch]$AllowStructuredFailure) {
     Add-Content -LiteralPath $Receipt.tracePath -Value $Method
@@ -100,7 +100,7 @@ function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{},
 }
 ''', encoding='utf-8')
             receipt = dict(port=8891, rejectIdentity=reject, failCall=failure,
-                           tracePath=str(root / 'calls.txt'), cleanupInstructions='Pog Champ, close this owned editor.')
+                           tracePath=str(root / 'calls.txt'), cleanupInstructions='Close this owned editor.')
             (root / 'receipt.json').write_text(json.dumps(receipt), encoding='utf-8')
             parameters = dict(name='世界\u0000 café', literal='& | $(hello)')
             (root / 'params.json').write_text(json.dumps(parameters, ensure_ascii=False), encoding='utf-8')

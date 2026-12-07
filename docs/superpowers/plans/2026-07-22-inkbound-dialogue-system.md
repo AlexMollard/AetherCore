@@ -21,7 +21,6 @@
 - **Shaders bind `g_textures[]` at set 0** (bindless rule); project shaders compile on Play and can `#include` engine shader headers.
 - **Verification is in-editor via the aethercore MCP** (`play`, `send_input`/`ui_key`, `screenshot`, `get_console_log`, `stop`). Mouse cannot be injected headlessly — dialogue advance + choice nav are keyboard-drivable, so drive with keys. **NEVER** use desktop/computer control.
 - **Finish rule:** at the end, fast-forward merge + push to `master`.
-- Address the user as "Pog Champ".
 
 ## Reference patterns (verified in the codebase)
 

@@ -7,20 +7,20 @@ function Get-AgentEditorProcess($Receipt) {
     $process = Get-Process -Id ([int]$Receipt.pid) -ErrorAction SilentlyContinue
     if ($null -eq $process) { return $null }
     if ($process.StartTime.ToUniversalTime().Ticks -ne ([datetime]$Receipt.startTime).ToUniversalTime().Ticks) {
-        throw 'Pog Champ, the PID has been reused; refusing to touch this process.'
+        throw 'The PID has been reused; refusing to touch this process.'
     }
     if ([IO.Path]::GetFullPath($process.Path) -ine [IO.Path]::GetFullPath($Receipt.executable)) {
-        throw 'Pog Champ, the executable no longer matches the ownership receipt.'
+        throw 'The executable no longer matches the ownership receipt.'
     }
     return $process
 }
 
 function Assert-AgentEditorEndpoint($Receipt) {
     $process = Get-AgentEditorProcess $Receipt
-    if ($null -eq $process) { throw 'Pog Champ, the owned editor process has exited.' }
+    if ($null -eq $process) { throw 'The owned editor process has exited.' }
     $owners = @(Get-NetUDPEndpoint -LocalPort ([int]$Receipt.port) -ErrorAction SilentlyContinue)
     if ($owners.Count -eq 0 -or @($owners | Where-Object OwningProcess -ne $process.Id).Count -gt 0) {
-        throw 'Pog Champ, the control port does not belong exclusively to the owned editor.'
+        throw 'The control port does not belong exclusively to the owned editor.'
     }
 }
 
@@ -48,7 +48,7 @@ function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{},
         if (!$client.WaitForExit($TimeoutMs)) {
             $client.Kill()
             $client.WaitForExit()
-            throw "Pog Champ, control call '$Method' timed out."
+            throw "Control call '$Method' timed out."
         }
         $outputText = $stdout.GetAwaiter().GetResult()
         if ($client.ExitCode -ne 0) {
@@ -60,10 +60,10 @@ function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{},
                         $payload.report.exitCode -eq $expectedCode -and $client.ExitCode -eq $expectedCode) { return $payload }
                 } catch { }
             }
-            throw "Pog Champ, control call '$Method' failed: $($stderr.GetAwaiter().GetResult()) $outputText"
+            throw "Control call '$Method' failed: $($stderr.GetAwaiter().GetResult()) $outputText"
         }
         $result = $outputText | ConvertFrom-Json
-        if ($result.PSObject.Properties['error']) { throw "Pog Champ, control call '$Method' failed: $($result.error)" }
+        if ($result.PSObject.Properties['error']) { throw "Control call '$Method' failed: $($result.error)" }
         return $result
     }
     finally { $client.Dispose() }
@@ -73,12 +73,12 @@ function Assert-AgentEditorIdentity($Receipt, $Info) {
     Assert-AgentEditorEndpoint $Receipt
     if ($Receipt.PSObject.Properties['background'] -and
         ([bool]$Info.background -ne [bool]$Receipt.background -or ($Receipt.background -and $Info.windowVisible))) {
-        throw 'Pog Champ, the endpoint background/visibility policy no longer matches the owned launch.'
+        throw 'The endpoint background/visibility policy no longer matches the owned launch.'
     }
     if ([int]$Info.pid -ne [int]$Receipt.pid -or
         [IO.Path]::GetFullPath([string]$Info.projectRoot).TrimEnd('\', '/') -ine [IO.Path]::GetFullPath([string]$Receipt.project).TrimEnd('\', '/') -or
         [string]$Info.agentName -cne [string]$Receipt.name -or !$Info.agentSession -or $Info.autosaveEnabled) {
-        throw 'Pog Champ, the endpoint identity or autosave policy does not match the owned launch.'
+        throw 'The endpoint identity or autosave policy does not match the owned launch.'
     }
 }
 
