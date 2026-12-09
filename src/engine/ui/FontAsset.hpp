@@ -88,6 +88,9 @@ namespace aether::ui
 		std::uint32_t byteOffset = 0;
 		// The font whose curves `bands` addresses: the shaped font, or a run's font.
 		const FontAsset* font = nullptr;
+		// An inline image instead of a glyph: its index in the shaped inline-image table, and
+		// `rect` is the image's square. -1 for a glyph.
+		std::int32_t image = -1;
 	};
 
 	// A byte range of shaped text drawn in another font. End exclusive; later runs win.

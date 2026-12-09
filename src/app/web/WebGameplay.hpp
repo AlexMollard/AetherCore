@@ -34,6 +34,10 @@ namespace aether::app::web
 		void Stop();
 		std::uint64_t GetInstanceHandle(Entity entity, std::uint32_t scriptIndex) const;
 		scripting::GameplayHost& Host() { return m_host; }
+#if AE_WEB_TEST_BRIDGE
+		// The inline image codepoint under a canvas point in any active label, or 0 (Ui.TextInlineImageAt).
+		std::uint32_t InlineImageAtForTest(glm::vec2 point);
+#endif
 
 
 		void ResetTiming()

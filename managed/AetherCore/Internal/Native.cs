@@ -291,6 +291,12 @@ internal static unsafe partial class Native
     internal static partial int aether_ui_set_text_letter_spacing(uint id, float spacing);
 
     [LibraryImport(Lib)]
+    internal static unsafe partial int aether_ui_set_text_inline_images(uint id, TextInlineImageAbi* images, int count, byte* paths, int pathsLength);
+
+    [LibraryImport(Lib)]
+    internal static partial uint aether_ui_text_inline_image_at(uint id, Vector2 pt);
+
+    [LibraryImport(Lib)]
     internal static partial int aether_ui_contains_point(uint id, Vector2 pt);
 
     [LibraryImport(Lib)]

@@ -176,6 +176,47 @@ TEST_CASE("Letter spacing and font runs move shaping and measurement together")
 	CHECK(wrapped[1].rect.y > wrapped[0].rect.y);
 }
 
+TEST_CASE("Inline images shape and measure as one glyph-box square that wraps with its word")
+{
+	const auto font = MakeMonoFont();
+	// U+F100 is in no font: listed, it draws as image 0 instead of being skipped.
+	const std::uint32_t images[] = {0xF100};
+	const char* text = "A\xef\x84\x80"
+	                   "B";
+	CHECK(MeasureTextWidth(font, text, 48.f) == doctest::Approx(48.f));
+	// At 48px the glyph box is 40 + 10: the image is 50px square from the ascender top.
+	CHECK(MeasureTextWidth(font, text, 48.f, 0.f, {}, images) == doctest::Approx(24.f + 50.f + 24.f));
+	const auto shaped = ShapeText(font, text, 48.f, {0, 0, 1000, 100}, false, 0, 0, 0.f, 0.f, {}, images);
+	REQUIRE(shaped.size() == 3);
+	CHECK(shaped[0].image == -1);
+	CHECK(shaped[1].image == 0);
+	CHECK(shaped[1].byteOffset == 1u);
+	const auto sameRect = [](glm::vec4 a, glm::vec4 b) { return glm::all(glm::lessThan(glm::abs(a - b), glm::vec4(1e-3f))); };
+	CHECK(sameRect(shaped[1].rect, {24.f, 0.f, 50.f, 50.f}));
+	CHECK(shaped[2].rect.x == doctest::Approx(74.f));
+
+	// A tighter explicit line height shrinks the square, centred in the glyph box, and
+	// measurement given the same line height agrees.
+	CHECK(MeasureTextWidth(font, text, 48.f, 0.f, {}, images, 30.f) == doctest::Approx(24.f + 30.f + 24.f));
+	const auto tight = ShapeText(font, text, 48.f, {0, 0, 1000, 100}, false, 0, 0, 30.f, 0.f, {}, images);
+	CHECK(sameRect(tight[1].rect, {24.f, 10.f, 30.f, 30.f}));
+	CHECK(tight[2].rect.x == doctest::Approx(54.f));
+
+	// "AB <image>C" in 100px: the image would cross the edge, so its word moves down whole.
+	const auto wrapped = ShapeText(font, "AB \xef\x84\x80"
+	                                     "C",
+	        48.f, {0, 0, 100, 200}, true, 0, 0, 0.f, 0.f, {}, images);
+	REQUIRE(wrapped.size() == 4);
+	CHECK(wrapped[2].image == 0);
+	CHECK(wrapped[2].rect.x == doctest::Approx(0.f));
+	CHECK(wrapped[2].rect.y == doctest::Approx(50.f));
+	CHECK(wrapped[3].rect.x == doctest::Approx(50.f));
+	// Centred lines count the image's width.
+	const auto centred = ShapeText(font, "\xef\x84\x80", 48.f, {0, 0, 150, 100}, false, 1, 0, 0.f, 0.f, {}, images);
+	REQUIRE(centred.size() == 1);
+	CHECK(centred[0].rect.x == doctest::Approx(50.f));
+}
+
 TEST_CASE("Font curve parser rejects truncated and overflowing headers") {
     FontCurveHeader header{};
     header.magic = kFontCurveMagic;

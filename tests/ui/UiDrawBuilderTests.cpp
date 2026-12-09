@@ -17,7 +17,10 @@
 #include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextBoxSystem.hpp"
 #include "material/TextureHandle.hpp"
+#include "material/TextureRegistry.hpp"
+#include "ui/UiImageSystem.hpp"
 #include "platform/Input.hpp"
+#include "../material/FakeTextureSink.hpp"
 
 using namespace aether;
 
@@ -1331,6 +1334,74 @@ TEST_CASE("Font runs draw their glyphs from the run's font and letter spacing sc
 	CHECK(cmds[1].data1.x == doctest::Approx(19.f));
 	// 'A' advances by its own width at 48px plus 3 units of tracking at scale 2.
 	CHECK(cmds[1].data0.x - cmds[0].data0.x == doctest::Approx(MakeMonoFont().glyphs.at('A').advance * 48.f + 6.f));
+}
+
+TEST_CASE("Inline text images draw in place without the shadow pass, hit-test and release their textures")
+{
+	World w;
+	Entity canvas = w.Create();
+	w.Emplace<ui::UICanvas>(canvas);
+	w.Emplace<ui::UIRect>(canvas).resolvedRect = {0, 0, 1000, 800};
+	w.Emplace<HierarchyComponent>(canvas);
+	Entity label = w.Create();
+	auto& lr = w.Emplace<ui::UIRect>(label);
+	lr.resolvedRect = {10, 20, 500, 100};
+	auto& text = w.Emplace<ui::UIText>(label);
+	text.text = "A\xef\x84\x80"
+	            "B";
+	text.fontName = "mono";
+	text.pixelSize = 48.f;
+	text.color = {1.f, 0.f, 0.f, 0.5f};
+	text.shadowColor = {0.f, 0.f, 0.f, 1.f};
+	text.shadowOffset = {2.f, 2.f};
+	text.runColors = {{0, 4, {0.f, 1.f, 0.f, 1.f}}}; // colour runs never tint a picture
+	// Two codepoints on one path hold one reference between them.
+	text.inlineImages = {{0xF100, "icon.png", true}, {0xF101, "icon.png", false}};
+	text.inlineImagesDirty = true;
+	w.Emplace<HierarchyComponent>(label);
+	ecs::SetParent(w, label, canvas);
+	ui::FontRegistry fonts;
+	fonts.InjectForTest("mono", MakeMonoFont());
+	FakeTextureSink sink;
+	TextureRegistry textures(sink);
+	UiImageSystem::ConnectLifecycle(w, textures);
+
+	std::vector<ui::UiDrawCommand> cmds;
+	ui::BuildDrawCommands(w, cmds, &fonts, &textures);
+	// Shadows of A and B, then A, the image and B in text order.
+	REQUIRE(cmds.size() == 5);
+	CHECK(cmds[0].type == ui::kShapeGlyph);
+	CHECK(cmds[1].type == ui::kShapeGlyph);
+	CHECK(cmds[1].data0.x == doctest::Approx(86.f));
+	CHECK(cmds[3].type == ui::kShapeTexturedRect);
+	CHECK(cmds[3].data0.x == doctest::Approx(34.f));
+	CHECK(cmds[3].data0.y == doctest::Approx(20.f));
+	CHECK(cmds[3].data0.z == doctest::Approx(50.f));
+	CHECK(cmds[3].data0.w == doctest::Approx(50.f));
+	CHECK(cmds[3].color == glm::vec4(1.f, 1.f, 1.f, 0.5f)); // fades with the text, keeps its colours
+	CHECK(cmds[3].flags == 1u);                             // pixel-art sampling
+	REQUIRE(text.inlineTextures.size() == 1);
+	CHECK(cmds[3].textureSlot == textures.ResolveSlot(text.inlineTextures[0].second));
+	CHECK(sink.loadCount == 1);
+	CHECK(cmds[4].data0.x == doctest::Approx(84.f));
+
+	CHECK(ui::TextInlineImageAt(lr, text, fonts, {40.f, 40.f}) == 0xF100u);
+	CHECK(ui::TextInlineImageAt(lr, text, fonts, {15.f, 40.f}) == 0u); // over the A
+	CHECK(ui::TextInlineImageAt(lr, text, fonts, {40.f, 90.f}) == 0u); // under the line
+
+	// A new table releases the path it no longer names; destroying the label releases the rest.
+	const TextureHandle first = text.inlineTextures[0].second;
+	text.inlineImages = {{0xF100, "other.png", false}};
+	text.inlineImagesDirty = true;
+	ui::BuildDrawCommands(w, cmds, &fonts, &textures);
+	std::string path;
+	CHECK_FALSE(textures.TryGetPath(first, path));
+	REQUIRE(text.inlineTextures.size() == 1);
+	const TextureHandle second = text.inlineTextures[0].second;
+	CHECK(textures.TryGetPath(second, path));
+	w.Destroy(label);
+	CHECK_FALSE(textures.TryGetPath(second, path));
+	UiImageSystem::DisconnectLifecycle(w);
 }
 
 TEST_CASE("Image styles draw through ShapeSdf; a default style draws exactly as before")

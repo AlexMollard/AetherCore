@@ -652,6 +652,13 @@ extern "C"
 			target.active = active != 0;
 		}
 	}
+
+	// The inline text image codepoint under a canvas pixel, as Ui.TextInlineImageAt reports it.
+	EMSCRIPTEN_KEEPALIVE std::uint32_t aether_web_inline_image_at(float x, float y)
+	{
+		auto& app = BrowserApplication::Get();
+		return app.game ? app.game->InlineImageAtForTest({x, y}) : 0u;
+	}
 #endif
 }
 

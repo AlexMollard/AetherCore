@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 #include <glm/glm.hpp>
 
@@ -144,6 +145,19 @@ namespace aether::ui
 		std::string fontName;
 	};
 
+	// An image drawn inline in a UIText wherever `codepoint` appears in its text (an item icon in a
+	// sentence): a square the height of the glyph box that wraps, measures and aligns as one glyph.
+	// The codepoint lives in the text itself, so substrings, pages and truncation keep their icons.
+	// Pick private-use codepoints; the table wins over the font.
+	struct UITextInlineImage
+	{
+		std::uint32_t codepoint = 0;
+		std::string texturePath;
+		bool pixelArt = false; // snap UVs to texel centres, as UIImage::pixelArt
+
+		bool operator==(const UITextInlineImage&) const = default;
+	};
+
 	struct UIText
 	{
 		enum class HAlign : std::uint8_t
@@ -181,6 +195,12 @@ namespace aether::ui
 		// Per-range fonts over `fontName` (a weight change mid-line). Later runs win where they
 		// overlap; shaping and measurement use each glyph's own font.
 		std::vector<UITextRunFont> runFonts;
+		// Codepoints that draw as images instead of glyphs. Set inlineImagesDirty after changing
+		// it; the draw builder then re-resolves inlineTextures.
+		std::vector<UITextInlineImage> inlineImages;
+		// Runtime: one registry ref per distinct inline image path, released on destroy.
+		std::vector<std::pair<std::string, TextureHandle>> inlineTextures;
+		bool inlineImagesDirty = false;
 	};
 
 	// Interactive horizontal slider. One entity; the draw builder renders track+fill+handle

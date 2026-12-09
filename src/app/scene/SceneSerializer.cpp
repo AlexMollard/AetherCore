@@ -670,6 +670,8 @@ namespace aether::app::scene
 		{
 			retarget(component.fontName);
 			for (ui::UITextRunFont& run: component.runFonts) retarget(run.fontName);
+			for (ui::UITextInlineImage& image: component.inlineImages)
+				if (retarget(image.texturePath)) component.inlineImagesDirty = true;
 		}
 		for (auto&& [entity, component]: registry.view<ui::UIButton>().each()) retarget(component.fontName);
 		for (auto&& [entity, component]: registry.view<ui::UITextBox>().each()) retarget(component.fontName);

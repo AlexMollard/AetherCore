@@ -70,9 +70,22 @@ namespace aether::ui
 			// NextCodepoint only accepts shortest-form UTF-8, so the value gives its encoded length.
 			return codepoint < 0x80 ? 1 : codepoint < 0x800 ? 2 : codepoint < 0x10000 ? 3 : 4;
 		}
+
+		// Index of the inline image `codepoint` draws as, or -1. Shared by shaping and measurement.
+		std::int32_t FindInlineImage(std::span<const std::uint32_t> images, std::uint32_t codepoint)
+		{
+			const auto it = std::find(images.begin(), images.end(), codepoint);
+			return it == images.end() ? -1 : static_cast<std::int32_t>(it - images.begin());
+		}
 	} // namespace
 
-	float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing, std::span<const TextFontRun> fontRuns)
+	float InlineImageSize(const FontAsset& font, float pixelSize, float lineHeight)
+	{
+		const float box = std::max((font.ascent + font.descent) * pixelSize, 0.f);
+		return std::isfinite(lineHeight) && lineHeight > 0.f ? std::min(box, lineHeight) : box;
+	}
+
+	float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing, std::span<const TextFontRun> fontRuns, std::span<const std::uint32_t> inlineImages, float lineHeight)
 	{
 		if (!std::isfinite(pixelSize) || pixelSize <= 0.f)
 		{
@@ -90,6 +103,10 @@ namespace aether::ui
 				width = std::max(width, line);
 				line = 0.f;
 			}
+			else if (FindInlineImage(inlineImages, codepoint) >= 0)
+			{
+				line += InlineImageSize(font, pixelSize, lineHeight) + spacing;
+			}
 			else if (const auto* glyph = FindRunGlyph(font, fontRuns, offset - EncodedLength(codepoint), codepoint, glyphFont))
 			{
 				line += glyph->advance * pixelSize + spacing;
@@ -98,7 +115,7 @@ namespace aether::ui
 		return std::max(width, line);
 	}
 
-	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight, float letterSpacing, std::span<const TextFontRun> fontRuns)
+	std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight, float letterSpacing, std::span<const TextFontRun> fontRuns, std::span<const std::uint32_t> inlineImages)
 	{
 		std::vector<ShapedGlyph> out;
 		if (pixelSize <= 0.f || text.empty())
@@ -168,13 +185,15 @@ namespace aether::ui
 			const std::size_t encodedLength = EncodedLength(codepoint);
 
 			const FontAsset* glyphFont = nullptr;
-			const GlyphCurve* glyph = FindRunGlyph(font, fontRuns, offset - encodedLength, codepoint, glyphFont);
-			if (glyph == nullptr)
+			const std::int32_t image = FindInlineImage(inlineImages, codepoint);
+			const GlyphCurve* glyph = image < 0 ? FindRunGlyph(font, fontRuns, offset - encodedLength, codepoint, glyphFont) : nullptr;
+			if (image < 0 && glyph == nullptr)
 			{
 				continue;
 			}
 
-			const float advance = glyph->advance * scale + spacing;
+			const float imageSize = InlineImageSize(font, scale, lineHeight);
+			const float advance = (image >= 0 ? imageSize : glyph->advance * scale) + spacing;
 
 			// Wrap before placing a glyph that would overflow the box - but never on the
 			// first glyph of a line, or a box narrower than one character would loop forever.
@@ -196,9 +215,22 @@ namespace aether::ui
 			const float baseline = boxRect.y + (explicitLineHeight ? font.ascent * scale + static_cast<float>(line) * lineAdvance
 			        : (font.ascent + static_cast<float>(line) * font.lineHeight) * scale);
 
+			// An inline image fills the glyph box, ascender top to descender bottom, so it never
+			// reaches past the line the way a taller square would; a tighter line height shrinks
+			// it, centred in the box, so it never overlaps the next line either.
+			if (image >= 0)
+			{
+				ShapedGlyph shaped;
+				const float top = baseline - font.ascent * scale + ((font.ascent + font.descent) * scale - imageSize) * 0.5f;
+				shaped.rect = {pen.x, top, imageSize, imageSize};
+				shaped.bands = glm::vec4(0.f);
+				shaped.byteOffset = static_cast<std::uint32_t>(offset - encodedLength);
+				shaped.image = image;
+				out.push_back(shaped);
+			}
 			// A blank glyph (a space) has no outline: it advances the pen and emits nothing,
 			// so no degenerate quad ever reaches the shader.
-			if (glyph->bandCountX > 0)
+			else if (glyph->bandCountX > 0)
 			{
 				ShapedGlyph shaped;
 				// The quad IS the outline box, which is what lets the shader read its own

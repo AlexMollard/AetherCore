@@ -2815,6 +2815,7 @@ TEST_CASE("UI text run colours round-trip through scene TOML") {
     text.outlineWidth = 1.5f;
     text.letterSpacing = 1.25f;
     text.runFonts = {{0, 7, "Family-Bold"}};
+    text.inlineImages = {{0xF100, "project://assets/ui/items/coins.png", true}};
 
     const auto reparsed = ParseToml(WriteToml(CaptureScene(world, mreg, treg)));
     REQUIRE(reparsed.has_value());
@@ -2834,4 +2835,9 @@ TEST_CASE("UI text run colours round-trip through scene TOML") {
     REQUIRE(loaded.runFonts.size() == 1);
     CHECK(loaded.runFonts[0].end == 7u);
     CHECK(loaded.runFonts[0].fontName == "Family-Bold");
+    REQUIRE(loaded.inlineImages.size() == 1);
+    CHECK(loaded.inlineImages[0].codepoint == 0xF100u);
+    CHECK(loaded.inlineImages[0].texturePath == "project://assets/ui/items/coins.png");
+    CHECK(loaded.inlineImages[0].pixelArt);
+    CHECK(loaded.inlineImagesDirty);
 }

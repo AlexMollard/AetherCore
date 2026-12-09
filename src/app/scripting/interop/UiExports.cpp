@@ -19,8 +19,10 @@
 #include "material/TextureHandle.hpp"
 #include "material/TextureRegistry.hpp"
 #include "scene/World.hpp"
+#include "scene/Hierarchy.hpp"
 #include "ui/UiComponents.hpp"
 #include "ui/CursorService.hpp"
+#include "ui/UiDrawBuilder.hpp"
 #include "ui/UiEntities.hpp"
 #include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextEdit.hpp"
@@ -396,10 +398,16 @@ AE_SCRIPT_API float aether_ui_measure_text_width(std::uint32_t id, const char* t
 		const std::string* fontName = nullptr;
 		float size = 0.f;
 		float spacing = 0.f;
+		float lineHeight = 0.f;
 		const std::vector<aether::ui::UITextRunFont>* runFonts = nullptr;
+		std::vector<std::uint32_t> images;
 		if (const auto* label = world.TryGet<aether::ui::UIText>(entity))
 		{
-			fontName = &label->fontName; size = label->pixelSize; spacing = label->letterSpacing; runFonts = &label->runFonts;
+			fontName = &label->fontName; size = label->pixelSize; spacing = label->letterSpacing; runFonts = &label->runFonts; lineHeight = label->lineHeight;
+			for (const aether::ui::UITextInlineImage& image: label->inlineImages)
+			{
+				images.push_back(image.codepoint);
+			}
 		}
 		else if (const auto* box = world.TryGet<aether::ui::UITextBox>(entity))
 		{
@@ -430,7 +438,7 @@ AE_SCRIPT_API float aether_ui_measure_text_width(std::uint32_t id, const char* t
 					runs.push_back({run.begin, run.end, load(run.fontName)});
 				}
 			}
-			const float width = aether::ui::MeasureTextWidth(*font, text ? std::string_view(text) : std::string_view{}, size, spacing, runs);
+			const float width = aether::ui::MeasureTextWidth(*font, text ? std::string_view(text) : std::string_view{}, size, spacing, runs, images, lineHeight);
 			if (std::isfinite(width) && width >= 0.f)
 			{
 				result = width;
@@ -516,6 +524,79 @@ AE_SCRIPT_API std::int32_t aether_ui_set_text_run_fonts(std::uint32_t id, const 
 			}
 		}
 		return 1;
+	});
+}
+
+// Matches TextInlineImageAbi in managed/AetherCore/Ui.cs: the codepoint that draws as the image,
+// its texture path as a byte range of the shared `paths` buffer, and pixel-art sampling.
+struct UiTextInlineImageAbi
+{
+	std::int32_t codepoint;
+	std::int32_t pathStart;
+	std::int32_t pathLength;
+	std::int32_t pixelArt;
+};
+static_assert(sizeof(UiTextInlineImageAbi) == 16);
+
+// Replaces the label's inline image table; count 0 clears it. Entries with a control, space,
+// surrogate or out-of-range codepoint, or an empty or out-of-buffer path, are dropped; a later
+// entry for the same codepoint wins. The draw builder acquires the textures (both runtimes).
+AE_SCRIPT_API std::int32_t aether_ui_set_text_inline_images(std::uint32_t id, const UiTextInlineImageAbi* images, std::int32_t count, const char* paths, std::int32_t pathsLength)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!g_activeContext || !g_activeContext->world || count < 0 || pathsLength < 0 || (count > 0 && images == nullptr) || (pathsLength > 0 && paths == nullptr))
+		{
+			return 0;
+		}
+		auto* text = ActiveWorld().TryGet<aether::ui::UIText>(aether::Entity{id});
+		if (!text)
+		{
+			return 0;
+		}
+		std::vector<aether::ui::UITextInlineImage> table;
+		for (std::int32_t i = 0; i < count; ++i)
+		{
+			const UiTextInlineImageAbi& image = images[i];
+			const bool codepoint = image.codepoint > 0x20 && image.codepoint <= 0x10FFFF && (image.codepoint < 0xD800 || image.codepoint > 0xDFFF);
+			const bool path = image.pathStart >= 0 && image.pathLength > 0 && image.pathStart <= pathsLength - image.pathLength
+			        && std::string_view(paths + image.pathStart, static_cast<std::size_t>(image.pathLength)).find('\0') == std::string_view::npos;
+			if (!codepoint || !path)
+			{
+				continue;
+			}
+			std::erase_if(table, [&](const aether::ui::UITextInlineImage& held) { return held.codepoint == static_cast<std::uint32_t>(image.codepoint); });
+			table.push_back({static_cast<std::uint32_t>(image.codepoint), std::string(paths + image.pathStart, static_cast<std::size_t>(image.pathLength)), image.pixelArt != 0});
+		}
+		// Labels re-apply their table freely; only a real change re-resolves textures.
+		if (table != text->inlineImages)
+		{
+			text->inlineImages = std::move(table);
+			text->inlineImagesDirty = true;
+		}
+		return 1;
+	});
+}
+
+// The codepoint of the inline image under a screen point (the space Ui.Contains takes), or 0.
+AE_SCRIPT_API std::uint32_t aether_ui_text_inline_image_at(std::uint32_t id, Vec2 pt)
+{
+	return SafeExport([&] -> std::uint32_t
+	{
+		if (!g_activeContext || !g_activeContext->world || !g_activeContext->services)
+		{
+			return 0u;
+		}
+		auto* fonts = g_activeContext->services->TryGet<aether::ui::FontRegistry>();
+		const auto& world = *g_activeContext->world;
+		const auto* rect = world.TryGet<aether::ui::UIRect>(aether::Entity{id});
+		const auto* text = world.TryGet<aether::ui::UIText>(aether::Entity{id});
+		// A hidden label draws no icons, so it reports none.
+		if (fonts == nullptr || rect == nullptr || text == nullptr || !aether::ecs::IsActiveInHierarchy(world, aether::Entity{id}))
+		{
+			return 0u;
+		}
+		return aether::ui::TextInlineImageAt(*rect, *text, *fonts, {pt.x, pt.y});
 	});
 }
 

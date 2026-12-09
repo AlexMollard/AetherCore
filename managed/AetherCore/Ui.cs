@@ -63,6 +63,34 @@ internal struct TextFontRunAbi
     public int NameLength;
 }
 
+/// <summary>An image a text label draws inline wherever <see cref="Codepoint"/> appears in its
+/// text (an item icon in a sentence): a square the height of the font's glyph box (capped by the
+/// label's line height) that wraps, measures and aligns as one glyph. Use private-use codepoints
+/// (U+E000-U+F8FF) no font of the label needs; <see cref="Texture"/> is a texture path as
+/// <see cref="Ui.SetImageTexture"/> takes it.</summary>
+public readonly struct TextInlineImage
+{
+    public readonly int Codepoint;
+    public readonly string Texture;
+    public readonly bool PixelArt;
+
+    public TextInlineImage(int codepoint, string texture, bool pixelArt = false)
+    {
+        Codepoint = codepoint;
+        Texture = texture;
+        PixelArt = pixelArt;
+    }
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+internal struct TextInlineImageAbi
+{
+    public int Codepoint;
+    public int PathStart;
+    public int PathLength;
+    public int PixelArt;
+}
+
 /// <summary>
 /// In-game UI (Canvas) control from scripts. UI is built as entities - a Canvas
 /// with Image / Text children - laid out with anchors, offsets and a pivot (the
@@ -258,6 +286,40 @@ public static class Ui
     /// false for non-text entities or nonfinite values.</summary>
     public static bool SetTextLetterSpacing(Entity text, float spacing)
         => Native.aether_ui_set_text_letter_spacing(text.Id, spacing) != 0;
+
+    /// <summary>Replace a text label's inline image table: each listed codepoint in its text draws as
+    /// that image instead of a glyph, anywhere it appears, so substrings, wrapped lines and pages keep
+    /// their images. <see cref="MeasureTextWidth"/> on the label counts them. Re-applying the same
+    /// table is free. An empty span clears it. Returns false for a non-text entity.</summary>
+    public static unsafe bool SetTextInlineImages(Entity text, ReadOnlySpan<TextInlineImage> images)
+    {
+        int pathBytes = 0;
+        foreach (TextInlineImage image in images)
+        {
+            pathBytes += Encoding.UTF8.GetByteCount(image.Texture ?? string.Empty);
+        }
+        byte[] paths = new byte[pathBytes];
+        TextInlineImageAbi[] abi = new TextInlineImageAbi[images.Length];
+        int cursor = 0;
+        for (int i = 0; i < images.Length; i++)
+        {
+            string path = images[i].Texture ?? string.Empty;
+            int written = Encoding.UTF8.GetBytes(path, 0, path.Length, paths, cursor);
+            abi[i] = new TextInlineImageAbi { Codepoint = images[i].Codepoint, PathStart = cursor, PathLength = written, PixelArt = images[i].PixelArt ? 1 : 0 };
+            cursor += written;
+        }
+        fixed (TextInlineImageAbi* imagePointer = abi)
+        fixed (byte* pathPointer = paths)
+        {
+            return Native.aether_ui_set_text_inline_images(text.Id, imagePointer, abi.Length, pathPointer, paths.Length) != 0;
+        }
+    }
+
+    /// <summary>The codepoint of the inline image (<see cref="SetTextInlineImages"/>) drawn under
+    /// <paramref name="point"/> (screen px, as <see cref="Contains"/>), or 0 when there is none or the
+    /// label is hidden. It follows the label's wrapping, alignment, rotation and clip, so a hover
+    /// tooltip can name the image: <c>Ui.TextInlineImageAt(label, Input.MousePosition)</c>.</summary>
+    public static int TextInlineImageAt(Entity text, Vector2 point) => (int)Native.aether_ui_text_inline_image_at(text.Id, point);
 
     // ── Image style ───────────────────────────────────────────────────────────────
 

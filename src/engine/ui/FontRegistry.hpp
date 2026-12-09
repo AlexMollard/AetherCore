@@ -18,8 +18,16 @@ namespace aether::ui
 	// letterSpacing is in the same pixels as pixelSize and follows every glyph, as CSS does.
 	// A run's font supplies a glyph's advance and outline; a codepoint it lacks falls back to
 	// `font`. Line metrics always come from `font`.
-	[[nodiscard]] float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {});
-	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight = 0.f, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {});
+	// inlineImages lists codepoints that draw as an inline image instead of a glyph (checked
+	// before any font): a square InlineImageSize wide and tall in the glyph box, which wraps and
+	// aligns as one glyph. ShapeText emits it with ShapedGlyph::image set to its index in the
+	// list. Measure with the label's lineHeight, which can shrink the square.
+	[[nodiscard]] float MeasureTextWidth(const FontAsset& font, std::string_view text, float pixelSize, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {}, std::span<const std::uint32_t> inlineImages = {}, float lineHeight = 0.f);
+	[[nodiscard]] std::vector<ShapedGlyph> ShapeText(const FontAsset& font, std::string_view text, float pixelSize, glm::vec4 boxRect, bool wrap, int hAlign, int vAlign, float lineHeight = 0.f, float letterSpacing = 0.f, std::span<const TextFontRun> fontRuns = {}, std::span<const std::uint32_t> inlineImages = {});
+	// An inline image's side: the font's glyph box (ascent + descent) at this size, capped by an
+	// explicit line height (0 = the font's own) so it never overlaps the next line. It depends
+	// only on the label's font, size and line height, so a measuring label matches the drawing one.
+	[[nodiscard]] float InlineImageSize(const FontAsset& font, float pixelSize, float lineHeight = 0.f);
 
 	class FontRegistry
 	{

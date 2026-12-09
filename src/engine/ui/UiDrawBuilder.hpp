@@ -60,6 +60,14 @@ namespace aether::ui
 	// of UiShapeVertex, for tests and for anything that must know a glow's painted extent.
 	glm::vec4 ShapeSdfDrawQuad(const UiDrawCommand& cmd);
 
+	struct UIRect;
+	struct UIText;
+
+	// The codepoint of the inline image (UIText::inlineImages) drawn under `point` (output px, the
+	// space of UIRect::resolvedRect), or 0 when none is. Shapes the label exactly as the draw
+	// builder does, so it follows wrapping, alignment, rotation and clipping.
+	std::uint32_t TextInlineImageAt(const UIRect& rect, const UIText& text, FontRegistry& fonts, glm::vec2 point);
+
 	// Convenience overload for callers that don't need the per-element material table.
 	inline void BuildDrawCommands(World& world, std::vector<UiDrawCommand>& out, FontRegistry* fonts = nullptr, TextureRegistry* textures = nullptr)
 	{

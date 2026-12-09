@@ -76,7 +76,7 @@ try
         $required += 'lighting-shadow-no-cast'
         $required += 'effects-object-lights', 'effects-baked', 'effects-gem', 'effects-sheen', 'effects-character', 'effects-fog', 'effects-clouds', 'effects-physical-sky', 'effects-darkness', 'effects-dof', 'effects-particles-2d', 'effects-particles-3d'
         $required += 'invalid-particle-rate', 'invalid-particle-capacity'
-        $required += 'render-texture'
+        $required += 'render-texture', 'inline-icons'
         foreach ($case in $required)
         {
             $matches = @($report.browser.cases | Where-Object { $_.name -eq $case -and $_.status -eq 'passed' })

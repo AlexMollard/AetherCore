@@ -29,6 +29,7 @@
     "lighting-2d-alpha",
     "lighting-nonfinite",
     "render-texture",
+    "inline-icons",
     "lighting-budget",
     "lighting-shadow-sun",
     "lighting-shadow-point",

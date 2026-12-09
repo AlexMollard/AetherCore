@@ -20,6 +20,7 @@
 #include "physics2d/Physics2DSystem.hpp"
 #include "io/FileSystem.hpp"
 #include "ui/UiComponents.hpp"
+#include "ui/UiDrawBuilder.hpp"
 #include "ui/UiEntities.hpp"
 #include "scene/CameraComponents.hpp"
 #include "ui/UiLayoutSystem.hpp"
@@ -189,6 +190,22 @@ namespace aether::app::web
 			}
 		}
 	} // namespace
+
+	std::uint32_t WebGameplay::InlineImageAtForTest(glm::vec2 point)
+	{
+		for (auto&& [raw, rect, text]: m_world.View<ui::UIRect, ui::UIText>().each())
+		{
+			if (!ecs::IsActiveInHierarchy(m_world, World::FromEntt(raw)))
+			{
+				continue;
+			}
+			if (const std::uint32_t codepoint = ui::TextInlineImageAt(rect, text, m_scene->Fonts(), point))
+			{
+				return codepoint;
+			}
+		}
+		return 0;
+	}
 
 	// Mirrors the native WriteGameplayState entity records (script properties and $engine
 	// exists/position/localToWorld/uiText) so a harness can diff the two backends tick by tick.
@@ -639,6 +656,28 @@ namespace aether::app::web
 			auto& octagon = m_world.Emplace<ui::UIImageStyle>(image);
 			octagon.shape = ui::UIImageStyle::Shape::Polygon;
 			octagon.sides = 8.f;
+		}
+		// `inlineIcons`: a top-left label whose private-use codepoint draws the UV-stripes texture
+		// inline before a glyph, with a glyph shadow that must not fall under the picture (the
+		// browser half of Ui.SetTextInlineImages; Ui.TextInlineImageAt via aether_web_inline_image_at).
+		if (EM_ASM_INT({ return new URLSearchParams(location.search).has('inlineIcons'); }))
+		{
+			const Entity canvas = ui::CreateCanvasEntity(m_world);
+			const Entity label = ui::CreateTextEntity(m_world, canvas);
+			auto& rect = m_world.Get<ui::UIRect>(label);
+			rect.anchorMin = rect.anchorMax = {0, 0};
+			rect.offsetMin = {0, 0};
+			rect.offsetMax = {160, 48};
+			auto& text = m_world.Get<ui::UIText>(label);
+			text.text = "\xef\x84\x80W";
+			text.pixelSize = 32.f;
+			text.color = glm::vec4(1.0f);
+			text.hAlign = ui::UIText::HAlign::Left;
+			text.vAlign = ui::UIText::VAlign::Top;
+			text.shadowColor = {0.f, 0.f, 0.f, 1.f};
+			text.shadowOffset = {3.f, 3.f};
+			text.inlineImages = {{0xF100, "project://assets/textures/browser-uv-stripes.png", true}};
+			text.inlineImagesDirty = true;
 		}
 #endif
 		EM_ASM({ aetherRuntime.scene = UTF8ToString($0); }, name.c_str());

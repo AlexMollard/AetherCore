@@ -413,6 +413,28 @@ clips to a rect, circle or regular polygon. The same calls work on native Vulkan
 and in the browser. Example:
 [PortraitDemo.cs](../projects/TestingProject/scripts/PortraitDemo.cs).
 
+A text label can draw small pictures inside its sentences, such as an item icon in
+"Use [axe] -> Wren". Pick private-use codepoints that no font of the label needs,
+give the label a table that maps each one to a texture, and write the codepoint
+into the text wherever the picture belongs:
+
+```csharp
+const char Axe = '';
+Ui.SetTextInlineImages(label, [new TextInlineImage(Axe, "project://assets/ui/items/bronze_axe.png", pixelArt: true)]);
+Ui.SetText(label, $"Use {Axe} -> Wren");
+// Hover: which picture is under the pointer, 0 for none.
+if (Ui.TextInlineImageAt(label, Input.MousePosition) == Axe) ShowTooltip("Bronze axe");
+```
+
+Each picture is a square the height of the font's glyph box, capped by the
+label's line height. It wraps, aligns and measures as one glyph
+(`Ui.MeasureTextWidth` counts it), so substrings, wrapped lines, pages and
+typewriter reveals keep their pictures. Pictures keep their own colours and fade
+with the text colour's alpha; shadows, outlines and colour runs leave them alone.
+Set the table once when you create the label. Setting the same table again does
+nothing, and an empty table clears it. The same calls work on native Vulkan and
+in the browser.
+
 ### Working examples and agent loop
 
 - **Small C# behaviour:** [EntityFollowerExample.cs](../projects/TestingProject/scripts/EntityFollowerExample.cs).

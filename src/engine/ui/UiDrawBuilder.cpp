@@ -146,6 +146,13 @@ namespace aether::ui
 		}
 	}
 
+	// How one inline image draws: its bindless slot (0xFFFFFFFF while not resident) and sampling.
+	struct InlineImageDraw
+	{
+		std::uint32_t slot = 0xFFFFFFFFu;
+		bool pixelArt = false;
+	};
+
 	// Optional extras for a run of glyphs; the default draws plain text.
 	struct TextRunStyle
 	{
@@ -156,6 +163,8 @@ namespace aether::ui
 		const std::vector<UITextRunColor>* runs = nullptr;
 		float letterSpacing = 0.f; // px
 		std::span<const TextFontRun> fontRuns;
+		std::span<const std::uint32_t> inlineImages; // codepoints, parallel to imageDraws
+		std::span<const InlineImageDraw> imageDraws;
 	};
 
 	static void EmitTextRun(const glm::vec4& rect, const std::string& text, const std::string& fontName, float pixelSize, const glm::vec4& color, UIText::HAlign hAlign, UIText::VAlign vAlign, bool wrap, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out, float lineHeight = 0.f, const TextRunStyle& style = {})
@@ -167,7 +176,27 @@ namespace aether::ui
 		}
 
 		// Shaped once: the shadow is the same glyphs again, offset and recoloured, drawn first.
-		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight, style.letterSpacing, style.fontRuns);
+		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text, pixelSize, rect, wrap, static_cast<int>(hAlign), static_cast<int>(vAlign), lineHeight, style.letterSpacing, style.fontRuns, style.inlineImages);
+		// An inline image keeps its own colours and fades with the text. It skips the shadow and
+		// outline passes and colour runs, which would tint the whole picture, not its silhouette. One
+		// not resident yet keeps its space and draws once it is.
+		const auto emitImage = [&](const ShapedGlyph& glyph)
+		{
+			const InlineImageDraw draw = static_cast<std::size_t>(glyph.image) < style.imageDraws.size() ? style.imageDraws[static_cast<std::size_t>(glyph.image)] : InlineImageDraw{};
+			if (draw.slot == 0xFFFFFFFFu)
+			{
+				return;
+			}
+			UiDrawCommand cmd;
+			cmd.type = kShapeTexturedRect;
+			cmd.data0 = glyph.rect;
+			cmd.data1 = {0.f, 0.f, 1.f, 1.f};
+			cmd.color = {1.f, 1.f, 1.f, color.a};
+			cmd.flags = draw.pixelArt ? 1u : 0u;
+			cmd.textureSlot = draw.slot;
+			cmd.layer = layer++;
+			out.push_back(cmd);
+		};
 		const auto emit = [&](const ShapedGlyph& glyph, glm::vec2 offset, const glm::vec4& glyphColor, bool outline)
 		{
 			UiDrawCommand cmd;
@@ -189,12 +218,20 @@ namespace aether::ui
 		{
 			for (const ShapedGlyph& glyph: glyphs)
 			{
-				emit(glyph, style.shadowOffset, style.shadowColor, false);
+				if (glyph.image < 0)
+				{
+					emit(glyph, style.shadowOffset, style.shadowColor, false);
+				}
 			}
 		}
 		const bool outline = style.outlineWidth > 0.f && style.outlineColor.a > 0.f;
 		for (const ShapedGlyph& glyph: glyphs)
 		{
+			if (glyph.image >= 0)
+			{
+				emitImage(glyph);
+				continue;
+			}
 			glm::vec4 glyphColor = color;
 			if (style.runs != nullptr)
 			{
@@ -210,7 +247,58 @@ namespace aether::ui
 		}
 	}
 
-	static void EmitText(const UIRect& rect, const UIText& text, FontRegistry& fonts, int& layer, std::vector<UiDrawCommand>& out)
+	// A label's run fonts that are resident (one that is not yet draws in the label's font until it
+	// is) and its inline image codepoints. Shared by drawing and the inline image hit test.
+	static void CollectTextRuns(const UIText& text, const FontRegistry& fonts, std::vector<TextFontRun>& fontRuns, std::vector<std::uint32_t>& images)
+	{
+		for (const UITextRunFont& run: text.runFonts)
+		{
+			const FontAsset* runFont = fonts.Get(run.fontName);
+			if (runFont != nullptr && runFont->curveBindlessSlot != 0xFFFFFFFFu)
+			{
+				fontRuns.push_back({run.begin, run.end, runFont});
+			}
+		}
+		for (const UITextInlineImage& image: text.inlineImages)
+		{
+			images.push_back(image.codepoint);
+		}
+	}
+
+	// The label holds one registry ref per distinct inline image path: keep the refs its table
+	// still names, acquire new paths, and hand back the rest.
+	static void ResolveInlineImages(UIText& text, TextureRegistry& textures)
+	{
+		std::vector<std::pair<std::string, TextureHandle>> kept;
+		for (const UITextInlineImage& image: text.inlineImages)
+		{
+			if (image.texturePath.empty() || std::ranges::any_of(kept, [&](const auto& held) { return held.first == image.texturePath; }))
+			{
+				continue;
+			}
+			const auto it = std::ranges::find_if(text.inlineTextures, [&](const auto& held) { return held.first == image.texturePath && held.second.IsValid(); });
+			if (it != text.inlineTextures.end())
+			{
+				kept.emplace_back(image.texturePath, it->second);
+				it->second = TextureHandle{};
+			}
+			else
+			{
+				kept.emplace_back(image.texturePath, textures.Acquire(image.texturePath));
+			}
+		}
+		for (const auto& [path, handle]: text.inlineTextures)
+		{
+			if (handle.IsValid())
+			{
+				textures.Release(handle);
+			}
+		}
+		text.inlineTextures = std::move(kept);
+		text.inlineImagesDirty = false;
+	}
+
+	static void EmitText(const UIRect& rect, const UIText& text, FontRegistry& fonts, const TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out)
 	{
 		const float scale = rect.resolvedScale;
 		TextRunStyle style;
@@ -220,18 +308,53 @@ namespace aether::ui
 		style.outlineColor = text.outlineColor;
 		style.runs = &text.runColors;
 		style.letterSpacing = text.letterSpacing * scale;
-		// A run whose font is not resident yet draws in the label's font until it is.
 		std::vector<TextFontRun> fontRuns;
-		for (const UITextRunFont& run: text.runFonts)
+		std::vector<std::uint32_t> images;
+		CollectTextRuns(text, fonts, fontRuns, images);
+		std::vector<InlineImageDraw> imageDraws;
+		for (const UITextInlineImage& image: text.inlineImages)
 		{
-			const FontAsset* runFont = fonts.Get(run.fontName);
-			if (runFont != nullptr && runFont->curveBindlessSlot != 0xFFFFFFFFu)
+			InlineImageDraw draw{.pixelArt = image.pixelArt};
+			const auto it = std::ranges::find_if(text.inlineTextures, [&](const auto& held) { return held.first == image.texturePath; });
+			if (textures != nullptr && it != text.inlineTextures.end() && it->second.IsValid())
 			{
-				fontRuns.push_back({run.begin, run.end, runFont});
+				draw.slot = textures->ResolveSlot(it->second);
 			}
+			imageDraws.push_back(draw);
 		}
 		style.fontRuns = fontRuns;
+		style.inlineImages = images;
+		style.imageDraws = imageDraws;
 		EmitTextRun(rect.resolvedRect, text.text, text.fontName, text.pixelSize * scale, text.color, text.hAlign, text.vAlign, text.wrap, fonts, layer, out, text.lineHeight * scale, style);
+	}
+
+	std::uint32_t TextInlineImageAt(const UIRect& rect, const UIText& text, FontRegistry& fonts, glm::vec2 point)
+	{
+		if (text.inlineImages.empty() || !UiHitTest(rect, point))
+		{
+			return 0;
+		}
+		const FontAsset* font = fonts.Load(text.fontName);
+		if (font == nullptr)
+		{
+			return 0;
+		}
+		// Into the label's unturned frame: shaping places glyphs before RotateCommands turns them.
+		point = UiScreenToLocal(rect, point);
+		const float scale = rect.resolvedScale;
+		std::vector<TextFontRun> fontRuns;
+		std::vector<std::uint32_t> images;
+		CollectTextRuns(text, fonts, fontRuns, images);
+		const std::vector<ShapedGlyph> glyphs = ShapeText(*font, text.text, text.pixelSize * scale, rect.resolvedRect, text.wrap, static_cast<int>(text.hAlign), static_cast<int>(text.vAlign),
+		        text.lineHeight * scale, text.letterSpacing * scale, fontRuns, images);
+		for (const ShapedGlyph& glyph: glyphs)
+		{
+			if (glyph.image >= 0 && point.x >= glyph.rect.x && point.x < glyph.rect.x + glyph.rect.z && point.y >= glyph.rect.y && point.y < glyph.rect.y + glyph.rect.w)
+			{
+				return images[static_cast<std::size_t>(glyph.image)];
+			}
+		}
+		return 0;
 	}
 
 	static bool WidgetFocused(World& world, Entity e)
@@ -544,9 +667,13 @@ namespace aether::ui
 			}
 			if (fonts != nullptr)
 			{
-				if (const auto* text = world.TryGet<UIText>(entity))
+				if (auto* text = world.TryGet<UIText>(entity))
 				{
-					EmitText(*rect, *text, *fonts, layer, out);
+					if (text->inlineImagesDirty && textures != nullptr)
+					{
+						ResolveInlineImages(*text, *textures);
+					}
+					EmitText(*rect, *text, *fonts, textures, layer, out);
 				}
 			}
 			if (const auto* slider = world.TryGet<UISlider>(entity))

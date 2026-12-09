@@ -11,6 +11,7 @@
 #include "utils/ServiceContainer.hpp"
 
 #include "scene/CameraComponents.hpp"
+#include "scene/Components.hpp"
 #include "scene/World.hpp"
 #include "scripting/SceneContext.hpp"
 #include "scripting/interop/InteropCommon.hpp"
@@ -34,6 +35,13 @@ struct UiTextFontRunAbiTest
 	std::int32_t start, length, nameStart, nameLength;
 };
 extern "C" std::int32_t aether_ui_set_text_run_fonts(std::uint32_t, const UiTextFontRunAbiTest*, std::int32_t, const char*, std::int32_t);
+// Mirrors UiTextInlineImageAbi in UiExports.cpp: the codepoint, its path's range in the buffer, pixel art.
+struct UiTextInlineImageAbiTest
+{
+	std::int32_t codepoint, pathStart, pathLength, pixelArt;
+};
+extern "C" std::int32_t aether_ui_set_text_inline_images(std::uint32_t, const UiTextInlineImageAbiTest*, std::int32_t, const char*, std::int32_t);
+extern "C" std::uint32_t aether_ui_text_inline_image_at(std::uint32_t, Vec2);
 extern "C" Vec2 aether_ui_get_canvas_size(std::uint32_t);
 extern "C" Vec2 aether_ui_screen_to_canvas(std::uint32_t, Vec2);
 extern "C" Vec2 aether_ui_canvas_to_screen(std::uint32_t, Vec2);
@@ -222,6 +230,68 @@ TEST_CASE("Ui text letter spacing and font runs validate input and feed measurem
 	CHECK(aether_ui_set_text_run_fonts(entity.id, nullptr, 0, nullptr, 0) == 1);
 	CHECK(text.runFonts.empty());
 	CHECK(aether_ui_measure_text_width(entity.id, "WW") == 24.f);
+}
+
+TEST_CASE("Ui text inline images validate their table and feed measurement and hit tests")
+{
+	UiFactoryFixture fx;
+	const auto entity = fx.world.Create();
+	const char paths[] = "a.pngb.png\0x";
+	const UiTextInlineImageAbiTest one[] = {{0xF100, 0, 5, 1}};
+	CHECK(aether_ui_set_text_inline_images(entity.id, one, 1, paths, 12) == 0); // not a label
+	auto& text = fx.world.Emplace<aether::ui::UIText>(entity);
+	text.fontName = "Measured";
+	text.pixelSize = 10;
+
+	// Control, surrogate and out-of-range codepoints, empty, out-of-buffer and NUL paths are
+	// dropped; a later entry for the same codepoint wins.
+	const UiTextInlineImageAbiTest table[] = {{0xF100, 0, 5, 1}, {'\n', 0, 5, 0}, {0xD800, 0, 5, 0}, {0x110000, 0, 5, 0}, {0xF101, 0, 0, 0}, {0xF101, 8, 9, 0},
+	        {0xF101, 9, 3, 0}, {0xF100, 5, 5, 0}};
+	CHECK(aether_ui_set_text_inline_images(entity.id, table, 8, paths, 12) == 1);
+	REQUIRE(text.inlineImages.size() == 1);
+	CHECK(text.inlineImages[0].codepoint == 0xF100u);
+	CHECK(text.inlineImages[0].texturePath == "b.png");
+	CHECK_FALSE(text.inlineImages[0].pixelArt);
+	CHECK(text.inlineImagesDirty);
+	// Re-applying the same table leaves the resolved textures alone.
+	text.inlineImagesDirty = false;
+	const UiTextInlineImageAbiTest same[] = {{0xF100, 5, 5, 0}};
+	CHECK(aether_ui_set_text_inline_images(entity.id, same, 1, paths, 12) == 1);
+	CHECK_FALSE(text.inlineImagesDirty);
+	CHECK(aether_ui_set_text_inline_images(entity.id, nullptr, 1, paths, 12) == 0);
+	CHECK(aether_ui_set_text_inline_images(entity.id, same, 1, nullptr, 12) == 0);
+
+	aether::ServiceContainer services;
+	fx.ctx.services = &services;
+	aether::ui::FontRegistry registry;
+	aether::ui::FontAsset font;
+	font.ascent = 0.8f;
+	font.descent = 0.2f;
+	font.lineHeight = 1.f;
+	aether::ui::GlyphCurve glyph{};
+	glyph.advance = 1.f;
+	font.glyphs['W'] = glyph;
+	registry.InjectForTest("Measured", font);
+	services.Register(registry);
+	// "W<icon>W" at 10px: the icon is the 10px glyph box; an explicit 6px line height shrinks it.
+	CHECK(aether_ui_measure_text_width(entity.id, "W\xef\x84\x80W") == doctest::Approx(30.f));
+	text.lineHeight = 6.f;
+	CHECK(aether_ui_measure_text_width(entity.id, "W\xef\x84\x80W") == doctest::Approx(26.f));
+	text.lineHeight = 0.f;
+
+	auto& rect = fx.world.Emplace<aether::ui::UIRect>(entity);
+	rect.resolvedRect = {100, 50, 200, 40};
+	text.text = "W\xef\x84\x80W";
+	CHECK(aether_ui_text_inline_image_at(entity.id, {115, 55}) == 0xF100u);
+	CHECK(aether_ui_text_inline_image_at(entity.id, {105, 55}) == 0u);
+	fx.world.Emplace<aether::DisabledComponent>(entity);
+	CHECK(aether_ui_text_inline_image_at(entity.id, {115, 55}) == 0u); // hidden labels hold no icons
+	fx.world.Remove<aether::DisabledComponent>(entity);
+	CHECK(aether_ui_text_inline_image_at(entity.id, {115, 55}) == 0xF100u);
+	CHECK(aether_ui_set_text_inline_images(entity.id, nullptr, 0, nullptr, 0) == 1);
+	CHECK(text.inlineImages.empty());
+	CHECK(aether_ui_text_inline_image_at(entity.id, {115, 55}) == 0u);
+	CHECK(aether_ui_measure_text_width(entity.id, "W\xef\x84\x80W") == doctest::Approx(20.f));
 }
 
 TEST_CASE("Ui.SetCanvasSortBias orders existing canvases independently of creation order")

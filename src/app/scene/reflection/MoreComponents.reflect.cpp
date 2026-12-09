@@ -454,6 +454,47 @@ b.MeasureLast([](const void* comp, std::size_t& bytes, std::size_t& rows)
 	rows = static_cast<const UiTextComponent*>(comp)->runFonts.size();
 	return true;
 });
+b.CustomListField(
+        "inline_images",
+        {{"codepoint", reflect::FieldType::UInt}, {"texture", reflect::FieldType::String}, {"pixel_art", reflect::FieldType::Bool}},
+        [](const void* comp) -> reflect::FieldValue
+        {
+	        reflect::FieldValue v;
+	        v.type = reflect::FieldType::List;
+	        for (const aether::ui::UITextInlineImage& image: static_cast<const UiTextComponent*>(comp)->inlineImages)
+	        {
+		        reflect::FieldValue codepoint, texture, pixelArt;
+		        codepoint.type = reflect::FieldType::UInt;
+		        codepoint.num = image.codepoint;
+		        texture.type = reflect::FieldType::String;
+		        texture.str = image.texturePath;
+		        pixelArt.type = reflect::FieldType::Bool;
+		        pixelArt.boolean = image.pixelArt;
+		        v.list.push_back({codepoint, texture, pixelArt});
+	        }
+	        return v;
+        },
+        [](void* comp, const reflect::FieldValue& v)
+        {
+	        auto* text = static_cast<UiTextComponent*>(comp);
+	        text->inlineImages.clear();
+	        for (const auto& row: v.list)
+	        {
+		        if (row.size() >= 3 && row[0].num > 32.0 && row[0].num <= 1114111.0 && (row[0].num < 55296.0 || row[0].num > 57343.0) && !row[1].str.empty())
+		        {
+			        text->inlineImages.push_back({static_cast<std::uint32_t>(row[0].num), row[1].str, row[2].boolean});
+		        }
+	        }
+	        text->inlineImagesDirty = true;
+        },
+        reflect::FieldMeta{.tooltip = "Codepoints in the text drawn as inline images (a glyph-box square) instead of glyphs. Use private-use codepoints."});
+b.MeasureLast([](const void* comp, std::size_t& bytes, std::size_t& rows)
+{
+	bytes = 0;
+	for (const aether::ui::UITextInlineImage& image: static_cast<const UiTextComponent*>(comp)->inlineImages) bytes += image.texturePath.size();
+	rows = static_cast<const UiTextComponent*>(comp)->inlineImages.size();
+	return true;
+});
 AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 

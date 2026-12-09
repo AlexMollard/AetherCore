@@ -217,6 +217,8 @@ try {
 		query = '?reference=1&scene=' + effectScenes[name] + '&automation=1';
 	    if (name === 'render-texture')
 		query = '?reference=1&scene=BrowserSun&automation=1&renderTexture=1&frameTimings=1';
+	    if (name === 'inline-icons')
+		query = '?reference=1&scene=BrowserSun&automation=1&inlineIcons=1';
 	    if (name === 'browser-features' || name === 'browser-gamepad' || name === 'browser-ui-order')
 		query = '?reference=1&scene=BrowserFeatures';
 	    if (name === 'audio-source')
@@ -287,6 +289,54 @@ try {
 		}
 		item.scope='Fixed authored camera, seed where applicable, ten explicit simulation ticks; actual GPU effect/control readback and clean retirement';
 		item.status='passed';
+		continue;
+	    }
+	    if (name === 'inline-icons') {
+		// The bridge draws "<icon>W" top-left at 32px: the UV-stripes texture inline in the glyph
+		// box (about 37px square from the origin), then a white W with a 3px black shadow.
+		const readFrame = async () => {
+		    await page.waitForFunction(() => aetherRuntime.scene === 'BrowserSun' || aetherRuntime.status === 'failed');
+		    assert.notEqual(await page.evaluate(() => aetherRuntime.status), 'failed', JSON.stringify(await page.evaluate(() => aetherRuntime.diagnostics)));
+		    await page.locator('#start').click();
+		    await page.locator('#canvas').focus();
+		    await page.waitForFunction(() => aetherRuntime.frames > 2 || aetherRuntime.status === 'failed');
+		    assert.notEqual(await page.evaluate(() => aetherRuntime.status), 'failed', JSON.stringify(await page.evaluate(() => aetherRuntime.diagnostics)));
+		    await page.evaluate(() => aetherTest.step(2));
+		    return page.evaluate(() => aetherTest.capture());
+		};
+		const on = await readFrame();
+		const hits = await page.evaluate(() => [[12, 18], [12, 44], [60, 18]].map(([x, y]) => Module._aether_web_inline_image_at(x, y)));
+		assert.deepEqual(await page.evaluate(() => aetherRuntime.diagnostics), []);
+		await page.locator('#canvas').screenshot({path : path.join(path.dirname(reportPath), name + '-on.png')});
+		await page.evaluate(() => aetherTest.stop());
+		await page.waitForFunction(() => aetherRuntime.state === 'stopped' && aetherRuntime.inFlight === 0);
+		await page.goto(`http://127.0.0.1:${server.address().port}/?reference=1&scene=BrowserSun&automation=1&test=1`);
+		const off = await readFrame();
+		await page.evaluate(() => aetherTest.stop());
+		await page.waitForFunction(() => aetherRuntime.state === 'stopped' && aetherRuntime.inFlight === 0);
+		await writeFile(path.join(path.dirname(reportPath), name + '-readback.json'), JSON.stringify({on, off, hits}));
+		assert.deepEqual(hits, [0xF100, 0, 0], 'The hit test finds the icon, and nothing under it or over the W');
+		const delta = (x, y) => Math.max(...pixel(on, x, y).slice(0, 3).map((v, c) => Math.abs(v - pixel(off, x, y)[c])));
+		let covered = 0;
+		const colours = new Set();
+		for (let y = 4; y < 34; y += 2)
+		    for (let x = 4; x < 34; x += 2) {
+			if (delta(x, y) > 20) covered++;
+			colours.add(pixel(on, x, y).slice(0, 3).map(v => v >> 5).join(','));
+		    }
+		assert.ok(covered >= 200, `The icon covers its glyph box: ${covered} of 225 samples changed`);
+		assert.ok(colours.size >= 3, `The icon shows its texture's stripes, not a flat tint: ${colours.size} colours`);
+		// The glyph shadow pass skips pictures: no dark band 3px below the icon.
+		for (let x = 6; x < 31; x += 4)
+		    assert.ok(delta(x, 39) <= 4, `No shadow under the icon at ${x},39: ${pixel(on, x, 39)} vs ${pixel(off, x, 39)}`);
+		let glyph = 0;
+		for (let y = 4; y < 34; y++)
+		    for (let x = 40; x < 70; x++)
+			if (delta(x, y) > 20) glyph++;
+		assert.ok(glyph > 30, `The W after the icon still draws: ${glyph} changed pixels`);
+		item.inlineIcons = {coveredSamples : covered, colours : colours.size, glyphPixels : glyph, hits, iconCentre : pixel(on, 18, 18), control : pixel(off, 18, 18)};
+		item.scope = 'Test-bridge label with one inline image (UV-stripes) and a shadowed glyph against the same scene without it, plus the bridge hit test; actual GPU readback. C# P/Invoke path not covered';
+		item.status = 'passed';
 		continue;
 	    }
 	    if (name === 'render-texture') {
