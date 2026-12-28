@@ -8,6 +8,7 @@
 #include <BinaryFormats.hpp>
 
 #include "MaterialProcessor.hpp"
+#include "material/AnimeMaterial.hpp"
 #include "utils/BinaryReader.hpp"
 
 using namespace aether;
@@ -89,6 +90,32 @@ TEST_CASE("MaterialProcessor leaves the shader override empty when properties.to
 	REQUIRE_FALSE(blob.empty());
 
 	CHECK(DecodeShaderVfsPath(blob).empty());
+}
+
+TEST_CASE("MaterialProcessor bakes anime controls behind the optional trailer")
+{
+	const std::string toml =
+	        "[material]\n"
+	        "baseColorFactor = [1.0, 1.0, 1.0, 1.0]\n"
+	        "[anime]\n"
+	        "role = 'face'\n"
+	        "shadow_threshold = 0.6\n"
+	        "outline_width = 2.5\n"
+	        "face_shadow = true\n";
+
+	const assetpipeline::ByteBuffer blob = assetpipeline::MaterialProcessor::Process(ToBytes(toml), "materials/face.material/properties.toml", "materials");
+	REQUIRE_FALSE(blob.empty());
+	BinaryReader reader(blob);
+	const auto header = reader.Read<MaterialHeaderDisk>();
+	REQUIRE(header.version == 3);
+	reader.ReadString();
+	REQUIRE(reader.Read<std::uint8_t>() == 1);
+	const auto anime = reader.Read<AnimeMaterialDisk>();
+	CHECK(anime.role == 2);
+	CHECK(anime.shadowThreshold == doctest::Approx(0.6f));
+	CHECK(anime.outlineWidthPixels == doctest::Approx(2.5f));
+	CHECK((anime.flags & GpuAnimeMaterial::kFaceShadow) != 0u);
+	CHECK_FALSE(reader.Remaining());
 }
 
 TEST_CASE("MaterialProcessor round-trips a shader override alongside texture entries")

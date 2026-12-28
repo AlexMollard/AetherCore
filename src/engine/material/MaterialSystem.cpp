@@ -55,6 +55,11 @@ namespace aether
 		}
 
 		MaterialTemplate tmpl = asset.templateDesc;
+		const bool anime = asset.anime.has_value();
+		if (anime && tmpl.shaderVfsPath == "shaders://gltf_mesh.spv")
+		{
+			tmpl.shaderVfsPath = "shaders://anime_mesh.spv";
+		}
 		tmpl.cullMode = asset.doubleSided ? gpu::CullMode::None : gpu::CullMode::Back;
 		// Scenery foliage (FoliageSkyLook, logs/look/FoliageSkyLook/README.md): PS2 prelit cutout
 		// cards draw twice. `pipeline` is the plain cutout, with the opaque geometry, writing depth:
@@ -85,6 +90,15 @@ namespace aether
 			edge.blendMode = gpu::BlendMode::Alpha;
 			edge.depthWriteEnable = false;
 			edgePipeline = pipelineCache.Acquire(edge);
+		}
+		else if (anime)
+		{
+			MaterialTemplate outline = tmpl;
+			outline.shaderVfsPath = "shaders://anime_outline.spv";
+			outline.cullMode = gpu::CullMode::Front;
+			outline.blendEnable = false;
+			outline.depthWriteEnable = false;
+			edgePipeline = pipelineCache.Acquire(outline);
 		}
 		r.emplace_or_replace<PipelineComponent>(e, PipelineComponent{.pipeline = pipeline, .blended = asset.alphaBlend, .sky = asset.sky, .edgePipeline = edgePipeline});
 	}

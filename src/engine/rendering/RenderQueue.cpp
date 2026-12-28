@@ -1302,6 +1302,7 @@ namespace aether
 		        .lightDataAddr = lighting ? lighting->lightDataAddr : gpu::DeviceAddress{0},
 		        .tileHeadersAddr = lighting ? lighting->tileHeadersAddr : gpu::DeviceAddress{0},
 		        .tileLightIndicesAddr = lighting ? lighting->tileLightIndicesAddr : gpu::DeviceAddress{0},
+		        .moduleDataAddr = m_moduleDataAddr,
 		};
 		AE_VERBOSE(LogCategory::Render, "FlushDraw: frameAddr=0x{:x}, instanceDataAddr=0x{:x}, skinPaletteAddr=0x{:x}, batches={}", frameAddr, prepared.instanceDataAddr, prepared.skinPaletteAddr, prepared.batchRenderInfos.size());
 

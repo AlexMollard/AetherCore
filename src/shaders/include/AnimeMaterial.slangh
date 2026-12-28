@@ -1,0 +1,45 @@
+#ifndef AETHER_ANIME_MATERIAL_SLANGH
+#define AETHER_ANIME_MATERIAL_SLANGH
+
+static const uint kAnimeRoleGeneric = 0u;
+static const uint kAnimeRoleSkin = 1u;
+static const uint kAnimeRoleFace = 2u;
+static const uint kAnimeRoleHair = 3u;
+static const uint kAnimeRoleClothing = 4u;
+static const uint kAnimeRoleEyes = 5u;
+static const uint kAnimeRoleAccessories = 6u;
+static const uint kAnimeFlagFaceShadow = 1u;
+
+struct GpuAnimeMaterial
+{
+    [[vk::offset(0)]] float4 shadowParams;
+    [[vk::offset(16)]] float4 shadowColor;
+    [[vk::offset(32)]] float4 outlineColor;
+    [[vk::offset(48)]] float4 rimColor;
+    [[vk::offset(64)]] float4 styleParams;
+    [[vk::offset(80)]] uint role;
+    [[vk::offset(84)]] uint flags;
+    [[vk::offset(88)]] uint padding0;
+    [[vk::offset(92)]] uint padding1;
+};
+
+static const uint kAnimeFrameEnabled = 1u;
+static const uint kAnimeFrameOutlines = 2u;
+static const uint kAnimeFrameRimLighting = 4u;
+
+struct GpuAnimeFrameSettings
+{
+    [[vk::offset(0)]] float4 scales;
+    [[vk::offset(16)]] uint flags;
+    [[vk::offset(20)]] uint padding0;
+    [[vk::offset(24)]] uint padding1;
+    [[vk::offset(28)]] uint padding2;
+};
+
+struct GpuAnimeModuleData
+{
+    [[vk::offset(0)]] GpuAnimeFrameSettings settings;
+    [[vk::offset(32)]] GpuAnimeMaterial materials[4096];
+};
+
+#endif

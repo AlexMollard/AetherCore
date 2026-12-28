@@ -10,6 +10,7 @@
 #include "utils/EngineSettings.hpp"
 
 using namespace aether::app;
+using aether::RenderingProfile;
 
 namespace
 {
@@ -104,6 +105,7 @@ TEST_CASE("Rust project scaffolding remains Rust only and round trips metadata")
 	REQUIRE(descriptor);
 	CHECK(descriptor->language == GameplayLanguage::Rust);
 	CHECK(descriptor->kind == ProjectKind::Scene2D);
+	CHECK(descriptor->renderingProfile == RenderingProfile::Sprite2D);
 	CHECK(std::filesystem::exists(fixture.root / "scripts/Cargo.toml"));
 	CHECK(std::filesystem::exists(fixture.root / "scripts/src/lib.rs"));
 	CHECK_FALSE(std::filesystem::exists(fixture.root / "scripts/AetherGame.csproj"));
@@ -142,6 +144,39 @@ TEST_CASE("CSharp project scaffolding remains the default with legacy script ass
 	fixture.Write("ProjectSettings.toml", "[project]\nname = 'legacy'\n[paths]\nscripts = 'scripts'");
 	REQUIRE(project::ReadProjectDescriptor(fixture.root));
 	CHECK(project::ReadProjectDescriptor(fixture.root)->language == GameplayLanguage::CSharp);
+	CHECK(project::ReadProjectDescriptor(fixture.root)->renderingProfile == RenderingProfile::Pbr);
+}
+
+TEST_CASE("Project descriptors round trip rendering profiles and legacy files default to PBR")
+{
+	ProjectFixture fixture;
+	std::string error;
+	REQUIRE(project::WriteProjectDescriptor(fixture.root, "Anime", error, project::ProjectTemplate::Blank3D, GameplayLanguage::CSharp, RenderingProfile::AnimeNpr));
+	REQUIRE(project::ReadProjectDescriptor(fixture.root)->renderingProfile == RenderingProfile::AnimeNpr);
+
+	fixture.Write("ProjectSettings.toml", "[project]\nname = 'legacy'\n[scripting]\nlanguage = 'csharp'\n");
+	const auto legacy = project::ReadProjectDescriptor(fixture.root);
+	REQUIRE(legacy);
+	CHECK(legacy->renderingProfile == RenderingProfile::Pbr);
+}
+
+TEST_CASE("Anime 3D template selects NPR and seeds a mixed rendering scene")
+{
+	ProjectFixture fixture;
+	std::string error;
+	REQUIRE(project::WriteProjectDescriptor(fixture.root, "Anime slice", error, project::ProjectTemplate::Anime3D, GameplayLanguage::CSharp));
+	const auto descriptor = project::ReadProjectDescriptor(fixture.root);
+	REQUIRE(descriptor);
+	CHECK(descriptor->renderingProfile == RenderingProfile::AnimeNpr);
+	CHECK(project::TemplateName(project::ProjectTemplate::Anime3D) == "anime_3d");
+
+	const auto sceneText = aether::io::file_util::ReadText(fixture.root / "scenes/default.scene.toml");
+	REQUIRE(sceneText);
+	CHECK(sceneText->find("'anime_npr'") != std::string::npos);
+	CHECK(sceneText->find("[entities.material.anime]") != std::string::npos);
+	CHECK(sceneText->find("[entities.anime_rendering]") != std::string::npos);
+	CHECK(sceneText->find("[entities.sprite]") != std::string::npos);
+	CHECK(sceneText->find("[entities.ui_text]") != std::string::npos);
 }
 
 TEST_CASE("Project descriptor validation honors configured scripts path")
@@ -166,6 +201,7 @@ TEST_CASE("Rust blank3d project retains the starter scene type and round trips")
 	REQUIRE(descriptor);
 	CHECK(descriptor->kind == ProjectKind::Scene3D);
 	CHECK(descriptor->language == GameplayLanguage::Rust);
+	CHECK(descriptor->renderingProfile == RenderingProfile::Pbr);
 	const auto scene = aether::io::file_util::ReadText(fixture.root / "scenes/default.scene.toml");
 	REQUIRE(scene);
 	CHECK(scene->find("type = 'Player'") != std::string::npos);

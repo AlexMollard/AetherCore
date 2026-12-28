@@ -909,6 +909,95 @@ namespace aether::app::project
 					error = "Could not copy project template scene: " + copyResult.error().message;
 					return false;
 				}
+				if (projectTemplate == ProjectTemplate::Anime3D)
+				{
+					auto authored = io::file_util::ReadText(seedScene);
+					if (!authored)
+					{
+						error = "Could not author the Anime / NPR starter scene: " + authored.error().message;
+						return false;
+					}
+					const std::string oldFeatures = "features = [ 'meshes_3d', 'lighting_3d', 'navigation', 'physics_3d' ]";
+					if (const auto features = authored->find(oldFeatures); features != std::string::npos)
+					{
+						authored->replace(features, oldFeatures.size(),
+						        "features = [ 'sprites', 'meshes_3d', 'lighting_3d', 'navigation', 'physics_3d', 'anime_npr' ]");
+					}
+					const auto playerVisual = authored->find("name = 'Player Visual'");
+					const auto playerMesh = playerVisual != std::string::npos ? authored->find("\n    [entities.mesh]", playerVisual) : std::string::npos;
+					if (playerMesh != std::string::npos)
+					{
+						authored->insert(playerMesh,
+						        "\n    [entities.material.anime]\n"
+						        "    role = 'clothing'\n"
+						        "    shadow_threshold = 0.42\n"
+						        "    shadow_threshold2 = 0.18\n"
+						        "    shadow_softness = 0.04\n"
+						        "    shadow_color = [ 0.18, 0.22, 0.38 ]\n"
+						        "    outline_color = [ 0.025, 0.035, 0.06 ]\n"
+						        "    outline_width = 1.5\n"
+						        "    rim_color = [ 0.55, 0.72, 1.0 ]\n"
+						        "    rim_intensity = 0.45\n"
+						        "    rim_power = 3.0\n"
+						        "    normal_strength = 0.65\n"
+						        "    face_shadow = false\n"
+						        "    face_shadow_strength = 0.5\n");
+					}
+					*authored +=
+					        "\n[[entities]]\n"
+					        "name = 'Anime Rendering'\n"
+					        "position = [ 0.0, 0.0, 0.0 ]\n"
+					        "scale = [ 1.0, 1.0, 1.0 ]\n"
+					        "[entities.anime_rendering]\n"
+					        "enabled = true\n"
+					        "outlines = true\n"
+					        "rim_lighting = true\n"
+					        "outline_scale = 1.0\n"
+					        "shading_strength = 1.0\n"
+					        "face_shadow_strength = 1.0\n"
+					        "\n[[entities]]\n"
+					        "name = '2D Badge'\n"
+					        "position = [ -2.5, 1.2, -1.0 ]\n"
+					        "scale = [ 1.0, 1.0, 1.0 ]\n"
+					        "[entities.sprite]\n"
+					        "texture = ''\n"
+					        "atlas = ''\n"
+					        "tint = [ 0.2, 0.85, 1.0, 1.0 ]\n"
+					        "uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]\n"
+					        "pixel_size = [ 16.0, 16.0 ]\n"
+					        "pixels_per_unit = 16.0\n"
+					        "pivot = [ 0.5, 0.5 ]\n"
+					        "sorting_layer = 0\n"
+					        "order_in_layer = 0\n"
+					        "blend_mode = 'alpha'\n"
+					        "flip_x = false\n"
+					        "flip_y = false\n"
+					        "visible = true\n"
+					        "pixel_art = false\n"
+					        "pixel_snap = false\n"
+					        "\n[[entities]]\n"
+					        "name = 'Rendering Profile'\n"
+					        "position = [ 0.0, 0.0, 0.0 ]\n"
+					        "scale = [ 1.0, 1.0, 1.0 ]\n"
+					        "[entities.ui_canvas]\n"
+					        "reference = [ 1280.0, 720.0 ]\n"
+					        "scale_mode = 'scale_with_reference'\n"
+					        "[entities.ui_rect]\n"
+					        "anchor_min = [ 0.0, 1.0 ]\n"
+					        "anchor_max = [ 0.0, 1.0 ]\n"
+					        "offset_min = [ 20.0, -76.0 ]\n"
+					        "offset_max = [ 420.0, -20.0 ]\n"
+					        "[entities.ui_text]\n"
+					        "text = 'PBR + Anime NPR + Sprite + UI'\n"
+					        "font = 'Roboto'\n"
+					        "size = 24.0\n"
+					        "color = [ 1.0, 1.0, 1.0, 1.0 ]\n";
+					if (auto written = io::file_util::WriteText(seedScene, *authored); !written)
+					{
+						error = "Could not write the Anime / NPR starter scene: " + written.error().message;
+						return false;
+					}
+				}
 			}
 
 			if (isMultiplayer)
@@ -1061,6 +1150,13 @@ namespace aether::app::project
 				        else if (entry.fullKey == "project.kind")
 				        {
 					        project.kind = text::StripQuotes(entry.value) == "2d" ? ProjectKind::Scene2D : ProjectKind::Scene3D;
+				        }
+				        else if (entry.fullKey == "project.rendering_profile")
+				        {
+					        if (const auto parsedProfile = RenderingProfileFromString(text::StripQuotes(entry.value)))
+					        {
+						        project.renderingProfile = *parsedProfile;
+					        }
 				        }
 				        else if (entry.fullKey == "editor.flavor")
 				        {
@@ -1247,6 +1343,8 @@ namespace aether::app::project
 		{
 			case ProjectTemplate::Blank2D:
 				return "blank_2d";
+			case ProjectTemplate::Anime3D:
+				return "anime_3d";
 			case ProjectTemplate::Multiplayer2D:
 				return "multiplayer_2d";
 			case ProjectTemplate::Multiplayer3D:
@@ -1269,7 +1367,7 @@ namespace aether::app::project
 		return std::nullopt;
 	}
 
-	bool WriteProjectDescriptor(const std::filesystem::path& root, std::string_view name, std::string& error, ProjectTemplate projectTemplate, GameplayLanguage language)
+	bool WriteProjectDescriptor(const std::filesystem::path& root, std::string_view name, std::string& error, ProjectTemplate projectTemplate, GameplayLanguage language, const std::optional<RenderingProfile> renderingProfile)
 	{
 		if (GameplayLanguageName(language).empty() || std::ranges::none_of(kProjectTemplates, [projectTemplate](const ProjectTemplateInfo& info) { return info.value == projectTemplate; }))
 		{
@@ -1321,9 +1419,10 @@ namespace aether::app::project
 		}
 
 		const bool is2D = ProjectKindForTemplate(projectTemplate) == ProjectKind::Scene2D;
+		const RenderingProfile selectedRenderingProfile = renderingProfile.value_or(RenderingProfileForTemplate(projectTemplate));
 		const std::string descriptor = "# AetherCore project file.\n\n"
 		                               "[project]\nversion = 2\nname = \""
-		                               + EscapeTomlString(name) + "\"\nkind = \"" + (is2D ? "2d" : "3d") + "\"\ntemplate = \"" + std::string(TemplateName(projectTemplate)) + "\"\n\n[scripting]\nlanguage = \""
+		                               + EscapeTomlString(name) + "\"\nkind = \"" + (is2D ? "2d" : "3d") + "\"\nrendering_profile = \"" + std::string(ToString(selectedRenderingProfile)) + "\"\ntemplate = \"" + std::string(TemplateName(projectTemplate)) + "\"\n\n[scripting]\nlanguage = \""
 		                               + std::string(GameplayLanguageName(language))
 		                               + "\"\n\n"
 		                                 "[paths]\nassets = \"assets\"\nscenes = \"scenes\"\nprefabs = \"assets/prefabs\"\nscripts = \"scripts\"\n\n"

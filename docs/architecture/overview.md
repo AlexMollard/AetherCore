@@ -41,7 +41,7 @@ flowchart LR
     VFS --> Engine
 ```
 
-The frame pipeline follows an extract-and-consume model: the producer thread gathers render data into an immutable `RenderFramePacket`, then the render thread consumes that packet without reading mutable ECS state. See [Render-frame extraction](render-frame-extraction.md).
+The frame pipeline follows an extract-and-consume model: the producer thread gathers render data into an immutable `RenderFramePacket`, then the render thread consumes that packet without reading mutable ECS state. See [Render-frame extraction](render-frame-extraction.md) and [Modular rendering and Anime/NPR](rendering-modules.md).
 
 ### Main native areas
 

@@ -46,7 +46,12 @@ namespace aether
 		// The template is part of the cache identity: two materials with the same
 		// GPU state but different shaders must not share a slot, because the slot
 		// is also where TryDescribe reads the template back from.
-		const std::uint64_t hash = utils::Fnv1a(&packed, sizeof(packed)) ^ HashMaterialTemplate(asset.templateDesc);
+		std::uint64_t hash = utils::Fnv1a(&packed, sizeof(packed)) ^ HashMaterialTemplate(asset.templateDesc);
+		if (asset.anime.has_value())
+		{
+			const GpuAnimeMaterial anime = PackAnimeMaterial(*asset.anime);
+			hash ^= utils::Fnv1a(&anime, sizeof(anime));
+		}
 
 		const std::scoped_lock lock(m_mutex);
 
@@ -55,7 +60,7 @@ namespace aether
 		{
 			const std::uint32_t slot = it->second;
 			SlotEntry& e = m_slots[slot];
-			if (e.alive && e.packed == packed)
+			if (e.alive && e.packed == packed && e.templateDesc == asset.templateDesc && e.anime == asset.anime)
 			{
 				++e.refcount;
 				return MaterialHandle{slot, e.generation};
@@ -76,6 +81,11 @@ namespace aether
 		e.refcount = 1;
 		e.alive = true;
 		e.templateDesc = asset.templateDesc;
+		e.anime = asset.anime;
+		if (asset.anime.has_value())
+		{
+			++m_animeGeneration;
+		}
 		const TextureHandle assetTextures[5] = {asset.albedoTex, asset.normalTex, asset.metallicRoughnessTex, asset.occlusionTex, asset.emissiveTex};
 		for (int i = 0; i < 5; ++i)
 		{
@@ -143,6 +153,11 @@ namespace aether
 			}
 		}
 		e.alive = false;
+		if (e.anime.has_value())
+		{
+			++m_animeGeneration;
+		}
+		e.anime.reset();
 		++e.generation;
 		m_sink.FreeSlot(handle.index);
 	}
@@ -222,6 +237,24 @@ namespace aether
 		out.occlusionTex = e.textures[3];
 		out.emissiveTex = e.textures[4];
 		out.templateDesc = e.templateDesc;
+		out.anime = e.anime;
 		return true;
+	}
+
+	bool MaterialRegistry::TryGetAnimeMaterial(const std::uint32_t slot, AnimeMaterialSettings& out) const
+	{
+		const std::scoped_lock lock(m_mutex);
+		if (slot >= m_slots.size() || !m_slots[slot].alive || !m_slots[slot].anime.has_value())
+		{
+			return false;
+		}
+		out = *m_slots[slot].anime;
+		return true;
+	}
+
+	std::uint64_t MaterialRegistry::GetAnimeGeneration() const
+	{
+		const std::scoped_lock lock(m_mutex);
+		return m_animeGeneration;
 	}
 } // namespace aether

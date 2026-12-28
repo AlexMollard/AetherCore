@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -57,6 +59,70 @@ namespace
 		}
 		FAIL("no generated material named " << name);
 		return false;
+	}
+
+	std::vector<std::byte> EmbeddedTextureGlb()
+	{
+		static constexpr std::array<std::uint8_t, 8> kPngSignature{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
+		std::vector<std::byte> binary(44 + kPngSignature.size());
+		const float positions[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+		const std::uint16_t indices[3] = {0, 1, 2};
+		std::memcpy(binary.data(), positions, sizeof(positions));
+		std::memcpy(binary.data() + 36, indices, sizeof(indices));
+		std::memcpy(binary.data() + 44, kPngSignature.data(), kPngSignature.size());
+		while (binary.size() % 4 != 0)
+			binary.push_back(std::byte{0});
+
+		const std::string json = R"({
+  "asset":{"version":"2.0"},
+  "scene":0,
+  "scenes":[{"nodes":[0]}],
+  "nodes":[{"mesh":0}],
+  "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],
+  "materials":[{"name":"embedded","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+  "textures":[{"source":0}],
+  "images":[{"bufferView":2,"mimeType":"image/png"}],
+  "accessors":[
+    {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+    {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}
+  ],
+  "bufferViews":[
+    {"buffer":0,"byteOffset":0,"byteLength":36},
+    {"buffer":0,"byteOffset":36,"byteLength":6},
+    {"buffer":0,"byteOffset":44,"byteLength":8}
+  ],
+  "buffers":[{"byteLength":52}]
+})";
+		std::vector<std::byte> jsonBytes;
+		jsonBytes.reserve((json.size() + 3) & ~std::size_t{3});
+		jsonBytes.insert(jsonBytes.end(), reinterpret_cast<const std::byte*>(json.data()), reinterpret_cast<const std::byte*>(json.data()) + json.size());
+		while (jsonBytes.size() % 4 != 0)
+			jsonBytes.push_back(std::byte{' '});
+
+		std::vector<std::byte> glb(12 + 8 + jsonBytes.size() + 8 + binary.size());
+		std::size_t offset = 0;
+		const auto append = [&glb, &offset](const void* data, const std::size_t bytes)
+		{
+			std::memcpy(glb.data() + offset, data, bytes);
+			offset += bytes;
+		};
+		const std::uint32_t magic = 0x46546c67;
+		const std::uint32_t version = 2;
+		const auto totalSize = static_cast<std::uint32_t>(glb.size());
+		const auto jsonSize = static_cast<std::uint32_t>(jsonBytes.size());
+		const std::uint32_t jsonType = 0x4e4f534a;
+		const auto binarySize = static_cast<std::uint32_t>(binary.size());
+		const std::uint32_t binaryType = 0x004e4942;
+		append(&magic, sizeof(magic));
+		append(&version, sizeof(version));
+		append(&totalSize, sizeof(totalSize));
+		append(&jsonSize, sizeof(jsonSize));
+		append(&jsonType, sizeof(jsonType));
+		append(jsonBytes.data(), jsonBytes.size());
+		append(&binarySize, sizeof(binarySize));
+		append(&binaryType, sizeof(binaryType));
+		append(binary.data(), binary.size());
+		return glb;
 	}
 }
 
@@ -156,4 +222,22 @@ TEST_CASE("Baked glTF materials modulate by vertex colour exactly where a primit
 		CHECK(vertex.colorAlpha == 1.0f);
 	}
 	std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Baked GLB extracts embedded material textures")
+{
+	const std::vector<std::byte> glb = EmbeddedTextureGlb();
+	const auto result = assetpipeline::MeshProcessor::Process(glb, "embedded.glb", "assets/models/embedded.glb", std::filesystem::temp_directory_path());
+	REQUIRE(result.error.empty());
+	REQUIRE(result.textureFiles.size() == 1);
+	CHECK(result.textureFiles.front().first == "assets/models/textures/embedded_embedded_0.png");
+	CHECK(result.textureFiles.front().second.size() == 8);
+
+	REQUIRE(result.materialFiles.size() == 1);
+	BinaryReader reader(result.materialFiles.front().second);
+	const auto header = reader.Read<MaterialHeaderDisk>();
+	REQUIRE(CheckMagic(header));
+	CHECK(header.texturePathCount == 1);
+	CHECK(reader.Read<std::uint8_t>() == static_cast<std::uint8_t>(TextureTypeDisk::BaseColor));
+	CHECK(reader.ReadString() == "assets/models/textures/embedded_embedded_0.png");
 }

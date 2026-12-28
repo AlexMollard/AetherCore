@@ -235,6 +235,21 @@ namespace aether::gpu
 			{
 				return std::unexpected("Invalid mesh material factors or blend mode");
 			}
+			if (material.anime.has_value())
+			{
+				const AnimeMaterialSettings& anime = *material.anime;
+				const auto finiteColor = [](const glm::vec3& value)
+				{
+					return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+				};
+				if (!std::isfinite(anime.shadowThreshold) || !std::isfinite(anime.shadowThreshold2) || !std::isfinite(anime.shadowSoftness)
+				        || !std::isfinite(anime.outlineWidthPixels) || anime.outlineWidthPixels < 0.0f || !std::isfinite(anime.rimIntensity)
+				        || !std::isfinite(anime.rimPower) || anime.rimPower <= 0.0f || !std::isfinite(anime.normalStrength)
+				        || !std::isfinite(anime.faceShadowStrength) || !finiteColor(anime.shadowColor) || !finiteColor(anime.outlineColor) || !finiteColor(anime.rimColor))
+				{
+					return std::unexpected("Invalid anime mesh material settings");
+				}
+			}
 			for (int column = 0; column < 4; ++column)
 			{
 				for (int row = 0; row < 4; ++row)
@@ -273,7 +288,8 @@ namespace aether::gpu
 			                            | (material.alphaBlend ? GpuMaterial::kAlphaBlend : 0u) | (material.additiveBlend ? GpuMaterial::kAdditiveBlend : 0u) | (material.doubleSided ? GpuMaterial::kDoubleSided : 0u)
 			                            | (!material.receiveShadows ? GpuMaterial::kNoReceiveShadows : 0u) | (material.foliage ? GpuMaterial::kFoliage : 0u) | (material.bakedLighting ? GpuMaterial::kBakedLighting : 0u)
 			                            | (material.sky ? GpuMaterial::kSky : 0u) | (material.lightShaft ? GpuMaterial::kLightShaft : 0u) | (material.objectLit ? GpuMaterial::kObjectLit : 0u) | (material.gem ? GpuMaterial::kGem : 0u)
-			                            | (material.sheen ? GpuMaterial::kSheen : 0u) | (material.water ? GpuMaterial::kWater : 0u) | (material.character ? GpuMaterial::kCharacter : 0u);
+			                            | (material.sheen ? GpuMaterial::kSheen : 0u) | (material.water ? GpuMaterial::kWater : 0u) | (material.character ? GpuMaterial::kCharacter : 0u)
+			                            | (material.anime.has_value() ? GpuMaterial::kAnime : 0u);
 			instances.push_back({mesh.world,
 			        glm::vec4(normal[0], 0),
 			        glm::vec4(normal[1], 0),

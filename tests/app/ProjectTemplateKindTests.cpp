@@ -33,9 +33,10 @@ TEST_CASE("ProjectKindForTemplate reports 3D for both the blank and multiplayer 
 {
 	CHECK(ProjectKindForTemplate(ProjectTemplate::Blank3D) == ProjectKind::Scene3D);
 	CHECK(ProjectKindForTemplate(ProjectTemplate::Multiplayer3D) == ProjectKind::Scene3D);
+	CHECK(ProjectKindForTemplate(ProjectTemplate::Anime3D) == ProjectKind::Scene3D);
 }
 
-TEST_CASE("kProjectTemplates lists exactly the four templates this batch shipped")
+TEST_CASE("kProjectTemplates lists exactly the five supported templates")
 {
-	CHECK(kProjectTemplates.size() == 4);
+	CHECK(kProjectTemplates.size() == 5);
 }

@@ -140,3 +140,34 @@ TEST_CASE("Buffer-full Acquire does not corrupt the default material") {
     // Default must still be intact after releasing the fallback handle:
     CHECK(reg.ResolveSlot(reg.DefaultHandle()) == reg.DefaultHandle().index);
 }
+
+TEST_CASE("Anime material settings participate in identity and round trip")
+{
+    FakeSlotSink sink(8);
+    FakeTextureSink tsink;
+    TextureRegistry textures(tsink);
+    MaterialRegistry registry(sink, textures);
+
+    MaterialAsset skin;
+    skin.anime = AnimeMaterialSettings{.role = AnimeMaterialRole::Skin, .rimIntensity = 0.2f};
+    MaterialAsset hair = skin;
+    hair.anime->role = AnimeMaterialRole::Hair;
+
+    const MaterialHandle skinHandle = registry.Acquire(skin);
+    const MaterialHandle duplicate = registry.Acquire(skin);
+    const MaterialHandle hairHandle = registry.Acquire(hair);
+
+    CHECK(skinHandle == duplicate);
+    CHECK(skinHandle != hairHandle);
+    CHECK((registry.GetFlags(skinHandle) & GpuMaterial::kAnime) != 0u);
+
+    MaterialAsset described;
+    REQUIRE(registry.TryDescribe(skinHandle, described));
+    REQUIRE(described.anime.has_value());
+    CHECK(described.anime->role == AnimeMaterialRole::Skin);
+    CHECK(described.anime->rimIntensity == doctest::Approx(0.2f));
+
+    AnimeMaterialSettings bySlot;
+    REQUIRE(registry.TryGetAnimeMaterial(skinHandle.index, bySlot));
+    CHECK(bySlot.role == AnimeMaterialRole::Skin);
+}

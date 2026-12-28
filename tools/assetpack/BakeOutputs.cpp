@@ -319,6 +319,13 @@ namespace aether::assetpipeline
 				outputs.emplace_back(projectRoot / Utf8Path(name), &bytes);
 			}
 		}
+		for (const auto& [name, bytes] : baked.textureFiles)
+		{
+			if (!bytes.empty())
+			{
+				outputs.emplace_back(projectRoot / Utf8Path(name), &bytes);
+			}
+		}
 
 		// Complete preflight precedes ALL mutations.
 		for (const auto& [path, bytes] : outputs)

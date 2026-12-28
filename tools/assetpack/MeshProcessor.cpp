@@ -594,6 +594,7 @@ namespace aether::assetpipeline
 				std::string vfsPath;
 				std::vector<std::byte> data;
 			};
+			using EmbeddedImagePaths = std::unordered_map<const cgltf_image*, std::string>;
 
 			// glTF multiplies base colour by COLOR_0 wherever a primitive has one. Material flags are
 			// per material, so the flag goes on when any primitive drawing with it carries colours.
@@ -613,7 +614,7 @@ namespace aether::assetpipeline
 				return false;
 			}
 
-			GltfMatResult GenerateGlTFMaterialData(const cgltf_material& mat, const cgltf_data& data, const std::string& gltfVfsPath)
+			GltfMatResult GenerateGlTFMaterialData(const cgltf_material& mat, const cgltf_data& data, const std::string& gltfVfsPath, const EmbeddedImagePaths& embeddedImagePaths)
 			{
 				const std::string matName = GetMaterialName(data, static_cast<int32_t>(&mat - data.materials));
 
@@ -749,7 +750,15 @@ namespace aether::assetpipeline
 
 				auto imageVfsPath = [&](const cgltf_image* img) -> std::string
 				{
-					if (!img || !img->uri)
+					if (!img)
+					{
+						return {};
+					}
+					if (const auto embedded = embeddedImagePaths.find(img); embedded != embeddedImagePaths.end())
+					{
+						return embedded->second;
+					}
+					if (!img->uri || std::string_view(img->uri).starts_with("data:"))
 					{
 						return {};
 					}
@@ -767,7 +776,7 @@ namespace aether::assetpipeline
 				hdr.texturePathCount = 0;
 				for (const auto& slot: slots)
 				{
-					if (slot.view.texture && slot.view.texture->image && slot.view.texture->image->uri)
+					if (slot.view.texture && slot.view.texture->image && !imageVfsPath(slot.view.texture->image).empty())
 					{
 						++hdr.texturePathCount;
 					}
@@ -777,7 +786,7 @@ namespace aether::assetpipeline
 
 				for (const auto& slot: slots)
 				{
-					if (!slot.view.texture || !slot.view.texture->image || !slot.view.texture->image->uri)
+					if (!slot.view.texture || !slot.view.texture->image)
 					{
 						continue;
 					}
@@ -1771,6 +1780,48 @@ namespace aether::assetpipeline
 
 			ProcessedResult result;
 
+			EmbeddedImagePaths embeddedImagePaths;
+			for (cgltf_size i = 0; i < data->images_count; ++i)
+			{
+				const cgltf_image& image = data->images[i];
+				const bool embeddedUri = image.uri != nullptr && std::string_view(image.uri).starts_with("data:");
+				if ((!embeddedUri && image.uri != nullptr) || image.buffer_view == nullptr || image.buffer_view->buffer == nullptr || image.buffer_view->buffer->data == nullptr)
+				{
+					continue;
+				}
+				const cgltf_buffer_view& view = *image.buffer_view;
+				if (view.offset > view.buffer->size || view.size > view.buffer->size - view.offset)
+				{
+					cgltf_free(data);
+					return {.error = "embedded image " + std::to_string(i) + " has an invalid buffer range"};
+				}
+
+				std::string extension;
+				const std::string_view mime = image.mime_type ? std::string_view(image.mime_type) : std::string_view{};
+				const auto* begin = static_cast<const std::byte*>(view.buffer->data) + view.offset;
+				if (mime == "image/png")
+					extension = ".png";
+				else if (mime == "image/jpeg")
+					extension = ".jpg";
+				else if (view.size >= 8 && std::to_integer<std::uint8_t>(begin[0]) == 0x89 && std::to_integer<std::uint8_t>(begin[1]) == 0x50 &&
+				         std::to_integer<std::uint8_t>(begin[2]) == 0x4e && std::to_integer<std::uint8_t>(begin[3]) == 0x47)
+					extension = ".png";
+				else if (view.size >= 2 && std::to_integer<std::uint8_t>(begin[0]) == 0xff && std::to_integer<std::uint8_t>(begin[1]) == 0xd8)
+					extension = ".jpg";
+				else
+				{
+					cgltf_free(data);
+					return {.error = "embedded image " + std::to_string(i) + " is not PNG or JPEG"};
+				}
+
+				const fs::path modelRel(virtualPath);
+				const std::string stem = SanitizeFileNameComponent(modelRel.stem().string());
+				const fs::path texturePath = modelRel.parent_path() / "textures" / (stem + "_embedded_" + std::to_string(i) + extension);
+				const std::string textureVfsPath = texturePath.generic_string();
+				result.textureFiles.emplace_back(textureVfsPath, ByteBuffer(begin, begin + view.size));
+				embeddedImagePaths.emplace(&image, textureVfsPath);
+			}
+
 			auto skel = ProcessSkeleton(data, sourcePath.string());
 			if (skel.valid)
 			{
@@ -1800,7 +1851,7 @@ namespace aether::assetpipeline
 					{
 						continue;
 					}
-					auto gen = GenerateGlTFMaterialData(data->materials[mi], *data, virtualPath);
+					auto gen = GenerateGlTFMaterialData(data->materials[mi], *data, virtualPath, embeddedImagePaths);
 					if (!gen.data.empty())
 					{
 						materialPaths.push_back(gen.vfsPath);

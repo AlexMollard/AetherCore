@@ -106,6 +106,35 @@ TEST_CASE("Vertex-colour modulation and shadow receipt survive the round trip")
 	CHECK(parsed.material.receiveShadows == false);
 }
 
+TEST_CASE("Anime material controls survive authored round trips")
+{
+	MaterialPresetSpec original;
+	original.material.anime = AnimeMaterialSettings{
+	        .role = AnimeMaterialRole::Face,
+	        .shadowThreshold = 0.6f,
+	        .shadowThreshold2 = 0.3f,
+	        .shadowSoftness = 0.08f,
+	        .shadowColor = {0.2f, 0.25f, 0.45f},
+	        .outlineColor = {0.01f, 0.02f, 0.04f},
+	        .outlineWidthPixels = 2.5f,
+	        .rimColor = {0.7f, 0.8f, 1.0f},
+	        .rimIntensity = 0.6f,
+	        .rimPower = 4.0f,
+	        .normalStrength = 0.25f,
+	        .faceShadow = true,
+	        .faceShadowStrength = 0.75f,
+	};
+
+	const MaterialPresetSpec parsed = MaterialSerializer::Parse("project://assets/face.material.toml", MaterialSerializer::ToToml(original));
+	REQUIRE(parsed.material.anime.has_value());
+	CHECK(parsed.material.anime->role == AnimeMaterialRole::Face);
+	CHECK(parsed.material.anime->shadowThreshold == doctest::Approx(0.6f));
+	CHECK(parsed.material.anime->shadowSoftness == doctest::Approx(0.08f));
+	CHECK(parsed.material.anime->outlineWidthPixels == doctest::Approx(2.5f));
+	CHECK(parsed.material.anime->faceShadow);
+	CHECK(parsed.material.anime->faceShadowStrength == doctest::Approx(0.75f));
+}
+
 TEST_CASE("Texture slots round trip by path")
 {
 	const MaterialPresetSpec original = MakeNonDefaultSpec();

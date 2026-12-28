@@ -24,6 +24,7 @@ namespace aether
 		Lighting3D = 1u << 4u,
 		Navigation = 1u << 5u,
 		Physics3D = 1u << 6u,
+		AnimeNpr = 1u << 7u,
 	};
 
 	[[nodiscard]] constexpr SceneFeatureFlags operator|(SceneFeatureFlags lhs, SceneFeatureFlags rhs) noexcept

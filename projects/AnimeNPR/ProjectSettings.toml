@@ -1,0 +1,21 @@
+# AetherCore project file.
+
+[app]
+startupscene = 'default'
+
+[paths]
+assets = 'assets'
+prefabs = 'assets/prefabs'
+scenes = 'scenes'
+scripts = 'scripts'
+
+[project]
+kind = '3d'
+name = 'Anime NPR Slice'
+rendering_profile = 'anime_npr'
+template = 'anime_3d'
+version = 2
+
+[publish]
+platformname = 'Windows'
+productname = 'AnimeNPR'

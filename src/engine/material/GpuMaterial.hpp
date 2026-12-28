@@ -46,6 +46,7 @@ namespace aether
 		// top of the object lighting. Mirrors kFlagCharacter in GpuMaterial.slangh.
 		static constexpr std::uint32_t kCharacter = 1u << 14;
 		static constexpr std::uint32_t kGrass = 1u << 15;
+		static constexpr std::uint32_t kAnime = 1u << 16;
 
 		glm::vec4 baseColorFactor{1.0f};
 		float metallicFactor{1.0f};

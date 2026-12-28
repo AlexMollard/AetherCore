@@ -30,6 +30,7 @@
 #include "rendering/RenderGraph.hpp"
 #include "rendering/RenderFramePacket.hpp"
 #include "rendering/RenderQueue.hpp"
+#include "rendering/RenderingModule.hpp"
 #include "rendering/RenderTargetService.hpp"
 #include "rendering/ShadowService.hpp"
 #include "scene/SceneKind.hpp"
@@ -334,6 +335,8 @@ namespace aether
 		void WriteResourceTable(std::uint32_t frameIndex, std::span<const ResourceEntry> entries);
 		// Visits all main, shadow, preview and render-target queues.
 		void ForEachRenderQueue(const std::function<void(RenderQueue&)>& fn);
+		void ExtractRenderingModules(RenderFramePacket& packet, std::uint32_t frameSlot);
+		void BeginRenderingModules(const RenderFramePacket& packet, std::uint32_t frameSlot);
 
 		[[nodiscard]] gpu::DeviceAddress PublishFrameResourceTable(std::uint32_t frameIndex);
 
@@ -437,6 +440,7 @@ namespace aether
 		std::atomic_bool m_sceneViewportRebuildPending = false;
 		std::atomic_bool m_lazyTargetRebuildPending = false;
 		LazyTargetGates m_lazyGates;
+		RenderingModuleRegistry m_renderingModules;
 		mutable std::mutex m_sceneViewportMutex;
 		bool m_sceneViewportEnabled = false;
 		float m_renderScale = 1.0f;

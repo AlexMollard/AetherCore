@@ -25,6 +25,7 @@ namespace aether::app::project
 	enum class ProjectTemplate
 	{
 		Blank3D,
+		Anime3D,
 		Blank2D,
 		Multiplayer2D,
 		Multiplayer3D,
@@ -38,8 +39,9 @@ namespace aether::app::project
 		std::string_view description;
 	};
 
-	inline constexpr std::array<ProjectTemplateInfo, 4> kProjectTemplates{{
+	inline constexpr std::array<ProjectTemplateInfo, 5> kProjectTemplates{{
 	        {ProjectTemplate::Blank3D, ProjectKind::Scene3D, "Blank 3D", "Perspective camera and the standard 3D starter scene."},
+	        {ProjectTemplate::Anime3D, ProjectKind::Scene3D, "Anime / NPR 3D", "A mixed rendering starter with PBR, anime materials, a sprite, and UI."},
 	        {ProjectTemplate::Blank2D, ProjectKind::Scene2D, "Blank 2D", "Orthographic camera and an empty XY-plane scene."},
 	        {ProjectTemplate::Multiplayer2D, ProjectKind::Scene2D, "Multiplayer 2D", "Orthographic camera with room-code hosting and joining - no port forwarding needed."},
 	        {ProjectTemplate::Multiplayer3D, ProjectKind::Scene3D, "Multiplayer 3D", "Perspective camera with room-code hosting and joining - no port forwarding needed."},
@@ -58,6 +60,15 @@ namespace aether::app::project
 			}
 		}
 		return ProjectKind::Scene3D;
+	}
+
+	[[nodiscard]] constexpr RenderingProfile RenderingProfileForTemplate(ProjectTemplate projectTemplate)
+	{
+		if (projectTemplate == ProjectTemplate::Anime3D)
+		{
+			return RenderingProfile::AnimeNpr;
+		}
+		return ProjectKindForTemplate(projectTemplate) == ProjectKind::Scene2D ? RenderingProfile::Sprite2D : RenderingProfile::Pbr;
 	}
 
 	// The [project].template string a template is written/read under (e.g. "blank_3d",
@@ -79,7 +90,7 @@ namespace aether::app::project
 	[[nodiscard]] Expected<EditorProjectContext> ReadProjectDescriptor(const std::filesystem::path& root);
 	[[nodiscard]] std::string ReadProjectName(const std::filesystem::path& root);
 
-	[[nodiscard]] bool WriteProjectDescriptor(const std::filesystem::path& root, std::string_view name, std::string& error, ProjectTemplate projectTemplate = ProjectTemplate::Blank3D, GameplayLanguage language = GameplayLanguage::CSharp);
+	[[nodiscard]] bool WriteProjectDescriptor(const std::filesystem::path& root, std::string_view name, std::string& error, ProjectTemplate projectTemplate = ProjectTemplate::Blank3D, GameplayLanguage language = GameplayLanguage::CSharp, std::optional<RenderingProfile> renderingProfile = std::nullopt);
 	[[nodiscard]] std::string MakeProjectScriptCsprojText(const std::filesystem::path& managedSdkProject);
 
 	// A per-project Visual Studio solution (.slnx) that pairs the game scripts

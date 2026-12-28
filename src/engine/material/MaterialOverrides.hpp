@@ -109,6 +109,10 @@ namespace aether
 			{
 				onto.distanceFade = from.distanceFade;
 			}
+			else if (key == "anime")
+			{
+				onto.anime = from.anime;
+			}
 		}
 	}
 } // namespace aether

@@ -160,7 +160,7 @@ namespace aether
 			        .fadeTime = fadeTime,
 			        .fadeWeight = fadeWeight,
 			        .worldBoundingSphere = worldSphere,
-			        .ragdollOverrides = std::move(ragdollOverrides),
+			        .ragdollOverrides = pipelineComp.edgePipeline != nullptr ? ragdollOverrides : std::move(ragdollOverrides),
 			        .animDb = animDb,
 			        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
 			        .meshGeneration = meshGeneration,
@@ -172,7 +172,7 @@ namespace aether
 			// Scenery foliage's soft fringe (MaterialSystem softCutout): colour only, so shadows skip it.
 			// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
 			// same, so the cost is only the extra foliage geometry there.
-			if (pipelineComp.edgePipeline != nullptr && !shadowPass && skinIndex < 0)
+			if (pipelineComp.edgePipeline != nullptr && !shadowPass)
 			{
 				queue.Submit({
 				        .pipeline = pipelineComp.edgePipeline,
@@ -180,7 +180,17 @@ namespace aether
 				        .modelMatrix = transformComp.localToWorld,
 				        .materialIndex = materialIndex,
 				        .effectParamIndex = effectParamIndex,
+				        .skinIndex = skinIndex,
+				        .skinJointCount = skinJointCount,
+				        .animClipIndex = animClipIndex,
+				        .animTime = animTime,
+				        .fadeClipIndex = fadeClipIndex,
+				        .fadeTime = fadeTime,
+				        .fadeWeight = fadeWeight,
 				        .worldBoundingSphere = worldSphere,
+				        .ragdollOverrides = std::move(ragdollOverrides),
+				        .animDb = animDb,
+				        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
 				        .meshGeneration = meshGeneration,
 				        .blended = true,
 				        .viewDepthSq = viewDepthSq,

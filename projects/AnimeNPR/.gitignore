@@ -1,0 +1,10 @@
+/.aether/
+/Builds/
+/scripts/bin/
+/scripts/obj/
+/assets/models/*.mesh
+/assets/models/*.skel
+/assets/models/*.animset
+/assets/models/materials/*.material
+/assets/models/textures/
+/scenes/*.scene.bin

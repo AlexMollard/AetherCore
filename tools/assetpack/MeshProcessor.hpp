@@ -19,6 +19,7 @@ namespace aether::assetpipeline
 			ByteBuffer animsetData;
 			std::vector<std::pair<std::string, ByteBuffer>> animFiles;
 			std::vector<std::pair<std::string, ByteBuffer>> materialFiles;
+			std::vector<std::pair<std::string, ByteBuffer>> textureFiles;
 			std::string skeletonHash;
 			std::string error;
 		};

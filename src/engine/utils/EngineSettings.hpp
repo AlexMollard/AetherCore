@@ -108,7 +108,7 @@ namespace aether
 			float gtaoStrength = 1.35f;
 			float specularFilter = 1.0f;
 			float foliageSkyLook = 1.0f;
-			float bloomStrength = 0.05f;
+			float bloomStrength = 0.015f;
 			float bloomRadius = 1.0f;
 			bool autoExposure = true;
 			float exposureKey = 0.18f;

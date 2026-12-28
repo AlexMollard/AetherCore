@@ -165,6 +165,17 @@ b.RequiresFeature(SceneFeatureFlags::Lighting3D);
 AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 
+AE_COMPONENT(AnimeRenderingSettingsComponent, "Anime Rendering", "Rendering", ICON_FA_PENCIL)
+AE_FIELD_NT("enabled", enabled, Bool, "Enable Anime/NPR banded shading. Off keeps anime materials present but renders their directional response continuously.")
+AE_FIELD_NT("outlines", outlines, Bool, "Draw the inverted-hull outline pass.")
+AE_FIELD_NT("rim_lighting", rimLighting, Bool, "Apply the authored view-dependent rim color.")
+AE_FIELD_NT("outline_scale", outlineScale, Float, "Global pixel-width multiplier applied to each anime material outline.")
+AE_FIELD_NT("shading_strength", shadingStrength, Float, "Blend from continuous directional shading to the authored three-band look.")
+AE_FIELD_NT("face_shadow_strength", faceShadowStrength, Float, "Global multiplier for the face-shadow foundation on Face-role materials.")
+b.RequiresFeature(SceneFeatureFlags::AnimeNpr);
+AE_GENERIC_SERIALIZE()
+AE_COMPONENT_END()
+
 AE_COMPONENT(DarknessVolumeComponent, "Darkness Volume", "Rendering", ICON_FA_MOON)
 AE_FIELD_NT("fade_depth", fadeDepth, Float, "World units below the box's top face over which what is seen inside it fades to black. The box is the entity's transform (a unit cube: position, scale, yaw).")
 b.RequiresFeature(SceneFeatureFlags::Lighting3D);

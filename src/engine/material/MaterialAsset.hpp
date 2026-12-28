@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <glm/glm.hpp>
 
+#include "material/AnimeMaterial.hpp"
 #include "material/MaterialTemplate.hpp"
 #include "material/TextureHandle.hpp"
 
@@ -70,5 +72,8 @@ namespace aether
 		TextureHandle emissiveTex{};
 
 		MaterialTemplate templateDesc{.shaderVfsPath = "shaders://gltf_mesh.spv"};
+		// Present only for materials that should enter the Anime/NPR module. Keeping this
+		// separate from GpuMaterial preserves the 112-byte PBR/legacy GPU layout.
+		std::optional<AnimeMaterialSettings> anime;
 	};
 } // namespace aether

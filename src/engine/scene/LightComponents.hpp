@@ -60,6 +60,18 @@ namespace aether
 		float shaftNoise = 0.0f;
 	};
 
+	// Optional per-scene controls for the Anime/NPR rendering module. Material settings remain
+	// per-surface; these are global multipliers and feature toggles for the selected scene.
+	struct AnimeRenderingSettingsComponent
+	{
+		bool enabled = true;
+		bool outlines = true;
+		bool rimLighting = true;
+		float outlineScale = 1.0f;
+		float shadingStrength = 1.0f;
+		float faceShadowStrength = 1.0f;
+	};
+
 	// Animated sun/sky environment driver. Scene content, not a global: the
 	// DayNightSystem drives the renderer from the first enabled instance and
 	// leaves the authored environment untouched when no entity carries one, so

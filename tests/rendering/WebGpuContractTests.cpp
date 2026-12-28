@@ -227,6 +227,14 @@ TEST_CASE("Portable mesh materials retain factors and owned skin palette bounds"
 	CHECK(plan->at(0).uvScroll.y == -1);
 	CHECK(plan->at(0).uvScroll.z == 28);
 	CHECK(plan->at(0).uvScroll.w == 45);
+	mesh.material.anime.emplace();
+	mesh.material.anime->role = AnimeMaterialRole::Hair;
+	plan = gpu::PlanMeshPass(Render3DFrameData{.meshes = {mesh}});
+	REQUIRE(plan);
+	CHECK((plan->at(0).metadata.w & GpuMaterial::kAnime) != 0u);
+	mesh.material.anime->outlineWidthPixels = -1.0f;
+	CHECK_FALSE(gpu::PlanMeshPass(Render3DFrameData{.meshes = {mesh}}));
+	mesh.material.anime->outlineWidthPixels = 1.25f;
 	CHECK(frame.meshes[0].textures[0] == UINT32_MAX);
 	CHECK(gpu::ValidMeshSkinInfluences({0, 1, 0, 0}, {0.25f, 0.75f, 0, 0}, 2));
 	CHECK(gpu::ValidMeshSkinInfluences({0, UINT32_MAX, 0, 0}, {1, 0, 0, 0}, 2));

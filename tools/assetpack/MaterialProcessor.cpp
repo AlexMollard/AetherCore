@@ -172,6 +172,38 @@ namespace aether::assetpipeline
 				}
 			}
 
+			std::optional<AnimeMaterialDisk> anime;
+			if (const auto* table = tbl["anime"].as_table())
+			{
+				anime.emplace();
+				auto* const role = table->get("role");
+				const auto roleText = role != nullptr && role->is_string() ? role->as_string()->get() : std::string_view{"generic"};
+				auto roleIndex = [](std::string_view name) -> uint32_t
+				{
+					if (name == "skin") return 1;
+					if (name == "face") return 2;
+					if (name == "hair") return 3;
+					if (name == "clothing") return 4;
+					if (name == "eyes") return 5;
+					if (name == "accessories") return 6;
+					return 0;
+				};
+				anime->role = roleIndex(roleText);
+				auto* const faceShadow = (*table)["face_shadow"].as_boolean();
+				anime->flags = faceShadow != nullptr && faceShadow->get() ? 1u : 0u;
+				readFloats("anime", "shadow_color", anime->shadowColor, 3, {0.28, 0.34, 0.52});
+				readFloats("anime", "outline_color", anime->outlineColor, 3, {0.035, 0.045, 0.07});
+				readFloats("anime", "rim_color", anime->rimColor, 3, {0.55, 0.72, 1.0});
+				readNumber((*table)["shadow_threshold"].node(), anime->shadowThreshold);
+				readNumber((*table)["shadow_threshold2"].node(), anime->shadowThreshold2);
+				readNumber((*table)["shadow_softness"].node(), anime->shadowSoftness);
+				readNumber((*table)["outline_width"].node(), anime->outlineWidthPixels);
+				readNumber((*table)["rim_intensity"].node(), anime->rimIntensity);
+				readNumber((*table)["rim_power"].node(), anime->rimPower);
+				readNumber((*table)["normal_strength"].node(), anime->normalStrength);
+				readNumber((*table)["face_shadow_strength"].node(), anime->faceShadowStrength);
+			}
+
 			struct TexEntry
 			{
 				uint8_t type;
@@ -235,6 +267,12 @@ namespace aether::assetpipeline
 				{
 					append(shaderVfsPath.data(), shaderVfsPath.size());
 				}
+			}
+			const uint8_t hasAnime = anime.has_value() ? 1 : 0;
+			append(&hasAnime, sizeof(hasAnime));
+			if (anime.has_value())
+			{
+				append(&*anime, sizeof(*anime));
 			}
 
 			return out;

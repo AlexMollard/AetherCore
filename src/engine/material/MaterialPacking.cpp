@@ -80,6 +80,10 @@ namespace aether
 		{
 			flags |= GpuMaterial::kGrass;
 		}
+		if (a.anime.has_value())
+		{
+			flags |= GpuMaterial::kAnime;
+		}
 		g.flags = flags;
 		g.uvScroll = a.uvScroll;
 		g.distanceFade = glm::vec4(a.distanceFade, a.grassWindStrength, 0.0f);

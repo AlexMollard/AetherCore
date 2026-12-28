@@ -16,6 +16,7 @@
 #include "../../src/shaders/include/WaterMath.slangh"
 #include "../../src/shaders/include/ContactShadowMath.slangh"
 #include "../../src/shaders/include/ProceduralMaterialMath.slangh"
+#include "../../src/shaders/include/AnimeMaterial.slangh"
 struct FrameData
 {
 	float4 clip0, clip1, clip2, clip3;
@@ -48,6 +49,8 @@ struct MeshData
 	uint4 metadata;
 	float4 distanceFade;
 	float4 grassParams; // WebMeshRenderer WebMeshInstance: GrassTileMaterialParams
+	GpuAnimeFrameSettings animeFrame;
+	GpuAnimeMaterial anime;
 };
 struct EffectData { float4 tint, params; };
 struct SkinData { float4 c0, c1, c2, c3; };
@@ -373,7 +376,8 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			float3 tn = tangentNormal;
 			float len = saturate(length(tn));
 			variance = max(0, 1 - len - 0.04) / max(len, 1e-3);
-			N = SafeNormal(lerp(N, SafeNormal(T * tn.x + B * tn.y + N * tn.z, N), 0.60), N);
+			const float normalStrength = (mesh.metadata.w & 65536u) != 0u ? mesh.anime.styleParams.w : 0.60;
+			N = SafeNormal(lerp(N, SafeNormal(T * tn.x + B * tn.y + N * tn.z, N), normalStrength), N);
 		}
 		float3 orm = metallicRoughness.SampleGrad(materialSampler, input.uv, uvDx * exp2(frame.time.z), uvDy * exp2(frame.time.z)).xyz;
 		float roughness = clamp(mesh.emissiveRoughness.w * orm.g, 0.04, 1);
@@ -420,6 +424,28 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			? SharedContactShadow(input.world, Ngeom, L, float4x4(frame.clip0, frame.clip1, frame.clip2, frame.clip3), float4x4(frame.invClip0, frame.invClip1, frame.invClip2, frame.invClip3), sceneDepth, input.position.xy) : 1;
 		float cloudShadow = receives ? CloudSunVisibility(input.world, L, frame.shadingParams.y, frame.shadingParams.z, frame.time.x) : 1;
 		sunVisibility = receives && frame.counts.y != 0 ? min(min(sunVisibility, contact), cloudShadow) : 1;
+		if ((mesh.metadata.w & 65536u) != 0u)
+		{
+			float ndotl = saturate(dot(N, L) * sunVisibility);
+			float softness = max(mesh.anime.shadowParams.z, 0.001);
+			float darkBand = smoothstep(mesh.anime.shadowParams.y - softness, mesh.anime.shadowParams.y + softness, ndotl);
+			float midBand = smoothstep(mesh.anime.shadowParams.x - softness, mesh.anime.shadowParams.x + softness, ndotl);
+			float3 toon = lerp(mesh.anime.shadowColor.rgb, surface.rgb * 0.65, darkBand);
+			toon = lerp(toon, surface.rgb, midBand);
+			toon = lerp(surface.rgb * (0.25 + ndotl * 0.75), toon, mesh.animeFrame.scales.y);
+			if (mesh.anime.role == 2u && (mesh.anime.flags & 1u) != 0u)
+			{
+				float faceFill = saturate(dot(N, V));
+				float strength = saturate(mesh.anime.shadowParams.w * mesh.animeFrame.scales.z);
+				toon = lerp(surface.rgb * 0.62, toon, faceFill * strength + (1.0 - strength));
+			}
+			if ((mesh.animeFrame.flags & 4u) != 0u)
+			{
+				float rim = pow(1.0 - saturate(dot(N, V)), mesh.anime.styleParams.z);
+				toon += mesh.anime.rimColor.rgb * rim * mesh.anime.styleParams.y;
+			}
+			return float4(max(toon + emission, float3(0)), surface.a);
+		}
 		float3 sunRadiance = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
 		lit = (Brdf(N, V, L, surface.rgb, metallic, roughness, 1, foliage) * sunVisibility
 			+ Brdf(N, V, L, surface.rgb, metallic, roughness, 0, foliage) * (max(sunVisibility, 0.08) - sunVisibility)) * sunRadiance;

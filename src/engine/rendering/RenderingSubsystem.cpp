@@ -19,6 +19,7 @@
 #include "gpu/PushConstantsBytes.hpp"
 #include "material/MaterialBuffer.hpp"
 #include "material/EffectParamBuffer.hpp"
+#include "rendering/BuiltInRenderingModules.hpp"
 #include "vulkan/Swapchain.hpp"
 #include "vulkan/VulkanContext.hpp"
 #include "vulkan/DiagnosticEngine.hpp"
@@ -198,6 +199,16 @@ namespace aether
 		fn(m_modelPreview.GetRenderQueue());
 		fn(m_materialThumbnailBaker.GetRenderQueue());
 		m_renderTargetService.ForEachRenderQueue(fn);
+	}
+
+	void RenderingSubsystem::ExtractRenderingModules(RenderFramePacket& packet, const std::uint32_t frameSlot)
+	{
+		m_renderingModules.ExtractFrame(packet, frameSlot);
+	}
+
+	void RenderingSubsystem::BeginRenderingModules(const RenderFramePacket& packet, const std::uint32_t frameSlot)
+	{
+		m_renderingModules.BeginFrame(packet, frameSlot);
 	}
 
 	bool RenderingSubsystem::HasSkinnedDrawsQueued(const std::uint32_t drawSlot)
@@ -593,6 +604,13 @@ namespace aether
 		});
 
 		m_physicsDebug.Init(gpu, swapchain.GetImageFormat(), swapchain.GetDepthFormat());
+		AE_EXPECT_OR_THROW_VOID(RegisterBuiltInRenderingModules(m_renderingModules));
+		AE_EXPECT_OR_THROW_VOID(m_renderingModules.Initialize({
+		        .services = &services,
+		        .subsystem = this,
+		        .runtimeProfile = m_profile,
+		        .backend = RenderingBackend::Native,
+		}));
 	}
 
 	void RenderingSubsystem::Shutdown(ServiceContainer& services)
@@ -602,6 +620,7 @@ namespace aether
 		// Registered non-owning in Init and it lives inside m_uiRenderer, which is torn down at
 		// the end of this function - so the container must not go on handing out a pointer to it.
 		services.Unregister<ui::FontRegistry>();
+		m_renderingModules.Shutdown();
 
 		// were never initialized, so their Destroy/Shutdown must be skipped - several
 		if (m_profile == RuntimeProfile::Full)
@@ -1415,7 +1434,14 @@ namespace aether
 		// scene HDR colour). BehindScene2D runs before sprites/tiles, OverScene2D after.
 		constexpr gpu::Format kSceneColorFormat = PostProcessStack::GetForwardColorFormat();
 		m_customPassRenderer.RegisterPass(m_renderGraph, CustomPassStage::BehindScene2D, hdrColor, sceneExtent, kSceneColorFormat, bindless, "$CustomPassBehind2D");
-		m_renderer2D.RegisterPass(m_renderGraph, hdrColor, sceneExtent, bindless);
+		m_renderingModules.RegisterPasses({
+		        .graph = &m_renderGraph,
+		        .queue = &m_renderQueue,
+		        .subsystem = this,
+		        .bindless = &bindless,
+		        .sceneColor = hdrColor,
+		        .sceneExtent = sceneExtent,
+		});
 		m_customPassRenderer.RegisterPass(m_renderGraph, CustomPassStage::OverScene2D, hdrColor, sceneExtent, kSceneColorFormat, bindless, "$CustomPassOver2D");
 		// Screen-space 2D light map: multiplies the sprite/tile layer by (ambient + point/spot lights).
 		// Self-skips on non-2D scenes and unlit 2D scenes (BeginFrame records zero lights there).

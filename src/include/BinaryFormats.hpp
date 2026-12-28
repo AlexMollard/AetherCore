@@ -120,7 +120,8 @@ struct AnimSetHeaderDisk
 inline constexpr char MATL_MAGIC[4] = {'M', 'A', 'T', 'L'};
 // 2: alphaBlend == 2 means additive. The header has no pad bytes left, so the blend mode rides on
 // the byte that already said "blends". Version 1 files only ever wrote 0/1 and stay valid.
-inline constexpr uint32_t MATL_VERSION = 2;
+// 3: optional AnimeMaterialDisk trailer follows the shader string.
+inline constexpr uint32_t MATL_VERSION = 3;
 // MaterialHeaderDisk::bakedLighting bits (see there).
 inline constexpr uint8_t kMaterialDiskBaked = 1;
 inline constexpr uint8_t kMaterialDiskSky = 2;
@@ -183,6 +184,23 @@ struct MaterialHeaderDisk
 	float uvScroll[2] = {0, 0};
 };
 
+struct AnimeMaterialDisk
+{
+	uint32_t role = 0;
+	uint32_t flags = 0;
+	float shadowThreshold = 0.42f;
+	float shadowThreshold2 = 0.18f;
+	float shadowSoftness = 0.04f;
+	float shadowColor[3] = {0.28f, 0.34f, 0.52f};
+	float outlineColor[3] = {0.035f, 0.045f, 0.07f};
+	float outlineWidthPixels = 1.25f;
+	float rimColor[3] = {0.55f, 0.72f, 1.0f};
+	float rimIntensity = 0.35f;
+	float rimPower = 3.0f;
+	float normalStrength = 0.6f;
+	float faceShadowStrength = 0.5f;
+};
+
 // which only governs the fixed header layout above):
 
 #pragma pack(pop)
@@ -195,6 +213,7 @@ static_assert(sizeof(AnimHeaderDisk) == 16);
 static_assert(sizeof(ChannelHeaderDisk) == 12);
 static_assert(sizeof(AnimSetHeaderDisk) == 24);
 static_assert(sizeof(MaterialHeaderDisk) == 64);
+static_assert(sizeof(AnimeMaterialDisk) == 76);
 
 inline bool CheckMagic(const SkelHeaderDisk& h)
 {
@@ -218,5 +237,5 @@ inline bool CheckMagic(const AnimSetHeaderDisk& h)
 
 inline bool CheckMagic(const MaterialHeaderDisk& h)
 {
-	return h.magic[0] == 'M' && h.magic[1] == 'A' && h.magic[2] == 'T' && h.magic[3] == 'L' && (h.version == MATL_VERSION || h.version == 1);
+	return h.magic[0] == 'M' && h.magic[1] == 'A' && h.magic[2] == 'T' && h.magic[3] == 'L' && h.version >= 1 && h.version <= MATL_VERSION;
 }

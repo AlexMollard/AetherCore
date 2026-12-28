@@ -118,3 +118,32 @@ TEST_CASE("Soft-cutout scenery foliage writes depth as a cutout and blends only 
     CHECK(pw.pipeline == cache.Acquire(noWrite));
     CHECK(pw.edgePipeline == nullptr);
 }
+
+TEST_CASE("Anime materials acquire an NPR surface and front-culled outline pipeline")
+{
+    FakeSlotSink sink(8);
+    FakeTextureSink textureSink;
+    TextureRegistry textures(textureSink);
+    MaterialRegistry registry(sink, textures);
+    PipelineCache cache;
+    FakePipelineFactory pipelineFactory;
+    cache.Initialize({}, std::ref(pipelineFactory), {}, {}, {}, ReadFakeLegacyShader);
+    World world;
+    Entity entity = world.Create();
+
+    MaterialAsset asset;
+    asset.anime.emplace();
+    MaterialSystem::AssignMaterial(world, entity, registry, cache, asset);
+
+    MaterialTemplate surface = asset.templateDesc;
+    surface.shaderVfsPath = "shaders://anime_mesh.spv";
+    surface.cullMode = gpu::CullMode::Back;
+    MaterialTemplate outline = surface;
+    outline.shaderVfsPath = "shaders://anime_outline.spv";
+    outline.cullMode = gpu::CullMode::Front;
+    outline.depthWriteEnable = false;
+    const PipelineComponent& component = world.Get<PipelineComponent>(entity);
+    CHECK(component.pipeline == cache.Acquire(surface));
+    CHECK(component.edgePipeline == cache.Acquire(outline));
+    CHECK_FALSE(component.blended);
+}

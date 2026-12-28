@@ -1481,6 +1481,18 @@ namespace aether
 			break;
 		}
 
+		for (const auto e: world.GetRegistry().view<AnimeRenderingSettingsComponent>())
+		{
+			const auto& settings = world.GetRegistry().get<AnimeRenderingSettingsComponent>(e);
+			packet.renderAnimeMaterials.enabled = settings.enabled;
+			packet.renderAnimeMaterials.outlines = settings.outlines;
+			packet.renderAnimeMaterials.rimLighting = settings.rimLighting;
+			packet.renderAnimeMaterials.outlineScale = std::max(settings.outlineScale, 0.0f);
+			packet.renderAnimeMaterials.shadingStrength = std::clamp(settings.shadingStrength, 0.0f, 1.0f);
+			packet.renderAnimeMaterials.faceShadowStrength = std::clamp(settings.faceShadowStrength, 0.0f, 1.0f);
+			break;
+		}
+
 		packet.sunColor = renderer.GetSunColorVector();
 		packet.objectAmbient = renderer.GetObjectAmbientVector();
 		packet.objectLight0Direction = renderer.GetObjectLight0DirectionVector();
@@ -1586,6 +1598,7 @@ namespace aether
 		        // two shadow services, both previews and the render-to-texture targets above.
 		        .skinnedDraws = m_rendering->HasSkinnedDrawsQueued(drawSlot),
 		});
+		m_rendering->ExtractRenderingModules(packet, drawSlot);
 
 		return packet;
 	}
@@ -1617,7 +1630,7 @@ namespace aether
 			debugRenderer.SetFrameDebugEnabled(packet.debugRenderingEnabled);
 			if (m_profile == RuntimeProfile::Full)
 			{
-				m_rendering->GetRenderer2D().BeginFrame(packet.render2D, packet.drawSlot);
+				m_rendering->BeginRenderingModules(packet, packet.drawSlot);
 				m_rendering->GetBillboardParticles().BeginFrame(packet.render2D, glm::vec3(packet.cameraWorldPos), packet.drawSlot);
 				m_rendering->GetCustomPassRenderer().BeginFrame(packet.renderCustom, packet.drawSlot);
 				m_rendering->GetLight2DCompositor().BeginFrame(packet, packet.drawSlot);

@@ -104,6 +104,22 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
 #else
     o.svPosition  = mul(fc->viewProj, worldPos);
 #endif
+#ifdef AETHER_VS_ANIME_OUTLINE
+    if (pc.moduleData.addr != 0uL && instance.materialIndex != kNoTexture)
+    {
+        GpuAnimeModuleData* animeModule = (GpuAnimeModuleData*)pc.moduleData.Ptr();
+        GpuAnimeMaterial anime = animeModule->materials[instance.materialIndex];
+        const float4 normalClip = mul(fc->viewProj, float4(worldPos.xyz + normalize(worldNormal) * 0.05, 1.0));
+        const float2 from = o.svPosition.xy / max(o.svPosition.w, 1e-5);
+        const float2 to = normalClip.xy / max(normalClip.w, 1e-5);
+        const float2 direction = to - from;
+        const float directionLength = length(direction);
+        if (directionLength > 1e-6)
+        {
+            o.svPosition.xy += (direction / directionLength) * (anime.styleParams.x * animeModule->settings.scales.x * 0.0015) * o.svPosition.w;
+        }
+    }
+#endif
     o.worldPos    = worldPos.xyz;
     o.worldNormal = worldNormal;
     o.worldTangent = worldTangent;

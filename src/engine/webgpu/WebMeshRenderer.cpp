@@ -961,7 +961,7 @@ namespace aether::webgpu
 		}
 		if (packet.renderLightingEnabled)
 		{
-			constexpr std::uint32_t kSupportedFlags = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | gpu::kMeshMirrored;
+			constexpr std::uint32_t kSupportedFlags = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768 | GpuMaterial::kAnime | gpu::kMeshMirrored;
 			for (const auto& instance: *instances)
 			{
 				if ((instance.metadata.w & ~kSupportedFlags) != 0)
@@ -1305,8 +1305,10 @@ namespace aether::webgpu
 			gpu::MeshGpuInstance mesh;
 			glm::vec4 distanceFade;
 			glm::vec4 grassParams;
+			GpuAnimeFrameSettings animeFrame;
+			GpuAnimeMaterial anime;
 		};
-		static_assert(sizeof(WebMeshInstance) == 224);
+		static_assert(sizeof(WebMeshInstance) == 352);
 		std::vector<WebMeshInstance> materialInstances(instances.size());
 		for (std::size_t i = 0; i < materialInstances.size(); ++i)
 		{
@@ -1314,6 +1316,18 @@ namespace aether::webgpu
 			const auto& material = packet.render3D.meshes[i].material;
 			materialInstances[i].distanceFade = glm::vec4(material.distanceFade, material.grassWindStrength, 0.0f);
 			materialInstances[i].grassParams = material.grassParams;
+			materialInstances[i].animeFrame = {
+			        .scales = {
+			                packet.renderAnimeMaterials.outlineScale,
+			                packet.renderAnimeMaterials.enabled ? packet.renderAnimeMaterials.shadingStrength : 0.0f,
+			                packet.renderAnimeMaterials.faceShadowStrength,
+			                1.0f,
+			        },
+			        .flags = (packet.renderAnimeMaterials.enabled ? GpuAnimeFrameSettings::kEnabled : 0u)
+			                | (packet.renderAnimeMaterials.outlines ? GpuAnimeFrameSettings::kOutlines : 0u)
+			                | (packet.renderAnimeMaterials.rimLighting ? GpuAnimeFrameSettings::kRimLighting : 0u),
+			};
+			materialInstances[i].anime = material.anime.has_value() ? PackAnimeMaterial(*material.anime) : GpuAnimeMaterial{};
 			std::uint32_t textureFlags = 0;
 			for (unsigned map = 0; map < 5; ++map)
 			{

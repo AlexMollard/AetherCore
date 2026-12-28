@@ -13,6 +13,7 @@
 #include "assets/AssetManager.hpp"
 #include "assets/AssetTypes.hpp"
 #include "io/FileSystem.hpp"
+#include "material/MaterialSystem.hpp"
 #include "mesh/Mesh.hpp"
 #include "mesh/PrimitiveMeshes.hpp"
 #include "scene/Components.hpp"
@@ -89,7 +90,10 @@ namespace aether::app::scene
 					if (!c.rec.mesh->primitiveKey.empty())
 					{
 						const int index = ResolveModelPrimitiveIndex(*deps.assets, ctx, c.rec.mesh->path, c.rec.mesh->primitiveKey);
-						primitiveIndex = index < 0 ? static_cast<std::uint32_t>(model->primitives.size()) : static_cast<std::uint32_t>(index);
+						if (index >= 0)
+						{
+							primitiveIndex = static_cast<std::uint32_t>(index);
+						}
 					}
 					if (primitiveIndex < model->primitives.size())
 						resolved = &model->primitives[primitiveIndex].mesh;
@@ -99,6 +103,10 @@ namespace aether::app::scene
 			if (resolved != nullptr)
 			{
 				world.Emplace<MeshComponent>(e, MeshComponent{.mesh = resolved});
+				if (model != nullptr && primitiveIndex < model->primitives.size() && model->primitives[primitiveIndex].hasMaterial && deps.assets != nullptr)
+				{
+					MaterialSystem::AssignMaterial(world, e, deps.assets->GetMaterialRegistry(), deps.assets->GetPipelineCache(), model->primitives[primitiveIndex].material);
+				}
 				auto source = *c.rec.mesh;
 				if (model != nullptr && primitiveIndex < model->primitives.size())
 				{
