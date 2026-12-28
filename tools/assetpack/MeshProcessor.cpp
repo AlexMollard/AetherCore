@@ -1856,7 +1856,7 @@ namespace aether::assetpipeline
 					{
 						materialPaths.push_back(gen.vfsPath);
 						result.materialFiles.emplace_back(gen.vfsPath, std::move(gen.data));
-						std::cout << "  + auto-generated .material for '" << data->materials[mi].name << "'\n";
+						std::cout << "  + auto-generated .material for '" << GetMaterialName(*data, static_cast<int32_t>(mi)) << "'\n";
 					}
 				}
 			}

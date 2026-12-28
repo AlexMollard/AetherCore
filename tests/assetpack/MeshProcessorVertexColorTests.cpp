@@ -61,7 +61,7 @@ namespace
 		return false;
 	}
 
-	std::vector<std::byte> EmbeddedTextureGlb()
+	std::vector<std::byte> EmbeddedTextureGlb(const bool named = true)
 	{
 		static constexpr std::array<std::uint8_t, 8> kPngSignature{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
 		std::vector<std::byte> binary(44 + kPngSignature.size());
@@ -73,7 +73,7 @@ namespace
 		while (binary.size() % 4 != 0)
 			binary.push_back(std::byte{0});
 
-		const std::string json = R"({
+		std::string json = R"({
   "asset":{"version":"2.0"},
   "scene":0,
   "scenes":[{"nodes":[0]}],
@@ -93,6 +93,11 @@ namespace
   ],
   "buffers":[{"byteLength":52}]
 })";
+		if (!named)
+		{
+			const std::string materialName = R"("name":"embedded",)";
+			json.replace(json.find(materialName), materialName.size(), "");
+		}
 		std::vector<std::byte> jsonBytes;
 		jsonBytes.reserve((json.size() + 3) & ~std::size_t{3});
 		jsonBytes.insert(jsonBytes.end(), reinterpret_cast<const std::byte*>(json.data()), reinterpret_cast<const std::byte*>(json.data()) + json.size());
@@ -240,4 +245,13 @@ TEST_CASE("Baked GLB extracts embedded material textures")
 	CHECK(header.texturePathCount == 1);
 	CHECK(reader.Read<std::uint8_t>() == static_cast<std::uint8_t>(TextureTypeDisk::BaseColor));
 	CHECK(reader.ReadString() == "assets/models/textures/embedded_embedded_0.png");
+}
+
+TEST_CASE("Baked GLB generates a material for unnamed embedded material")
+{
+	const std::vector<std::byte> glb = EmbeddedTextureGlb(false);
+	const auto result = assetpipeline::MeshProcessor::Process(glb, "embedded.glb", "assets/models/embedded.glb", std::filesystem::temp_directory_path());
+	REQUIRE(result.error.empty());
+	REQUIRE(result.materialFiles.size() == 1);
+	CHECK(result.materialFiles.front().first == "assets/models/materials/material_0.material");
 }
