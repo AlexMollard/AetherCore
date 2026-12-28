@@ -94,6 +94,7 @@ namespace aether
 		m_maxSkinJoints = m_maxAnimationDraws * 128u;
 		m_maxSampledPoses = m_maxSkinJoints * 2u;
 		m_maxRagdollOverrides = config.maxRagdollOverrides;
+		m_maxMorphWeights = std::max(m_maxDraws * 128u, 4096u);
 		m_debugName = config.debugName != nullptr ? config.debugName : "RenderQueue";
 		m_slotConsumed.fill(true);
 		AE_INFO(LogCategory::Render, "RenderQueue::Initialize({}): maxDraws={}, maxAnimationDraws={}, maxSkinJoints={}, maxSampledPoses={}", m_debugName, m_maxDraws, m_maxAnimationDraws, m_maxSkinJoints, m_maxSampledPoses);
@@ -108,6 +109,24 @@ namespace aether
 		}
 
 		constexpr gpu::BufferUsage kSsboFlags = gpu::BufferUsage::Storage | gpu::BufferUsage::ShaderDeviceAddress;
+
+		for (std::uint32_t i = 0; i < kFramesInFlight; ++i)
+		{
+			const gpu::MappedBufferDesc desc{
+			        .size = static_cast<gpu::DeviceSize>(m_maxMorphWeights) * sizeof(float),
+			        .usage = kSsboFlags,
+			        .memoryUsage = gpu::MappedMemoryUsage::CpuToGpu,
+			        .debugName = "RenderQueue.MorphWeights",
+			};
+			m_morphWeights[i].handle = gpu::ResourceRegistry::CreateMappedBuffer(desc);
+			if (!m_morphWeights[i].handle.IsValid())
+			{
+				Throw(AetherError::Engine("RenderQueue: MorphWeights CreateMappedBuffer failed"));
+			}
+			const auto view = gpu::ResourceRegistry::ResolveMappedBuffer(m_morphWeights[i].handle);
+			m_morphWeights[i].mapped = view.mappedPtr;
+			m_morphWeights[i].address = view.deviceAddress;
+		}
 
 		for (std::uint32_t i = 0; i < kFramesInFlight; ++i)
 		{
@@ -332,10 +351,12 @@ namespace aether
 		DestroyAll(m_nodeGlobalTransforms);
 		DestroyAll(m_skinPalette);
 		DestroyAll(m_ragdollOverrides);
+		DestroyAll(m_morphWeights);
 
 		m_skinCopyJobsMapped = nullptr;
 		m_animationSampleJobsMapped = nullptr;
 		m_ragdollOverridesMapped = nullptr;
+		m_morphWeightsMapped = nullptr;
 		// The addresses these frames were prepared against are gone; a stale one handed to
 		// a shader would be a dangling device pointer.
 		for (PreparedFrame& prepared: m_preparedFrames)
@@ -459,7 +480,7 @@ namespace aether
 		{
 			const auto* db = draw.animDb;
 			if (!db || (draw.animDbGeneration != 0 && (!db->IsAlive() || draw.animDbGeneration != db->GetGeneration()))
-			    || !db->IsValid() || draw.skinJointCount == 0 || draw.skinIndex < 0 || draw.animClipIndex >= db->GetClipCount() || !std::cmp_less(draw.skinIndex, db->GetSkinCount()))
+			    || !db->IsValid() || draw.skinJointCount == 0 || draw.skinIndex < 0 || (db->GetClipCount() != 0 && draw.animClipIndex >= db->GetClipCount()) || !std::cmp_less(draw.skinIndex, db->GetSkinCount()))
 			{
 				continue;
 			}
@@ -479,6 +500,7 @@ namespace aether
 		m_skinCopyJobsMapped = static_cast<AnimationContracts::SkinCopyJob*>(m_skinCopyJobs[frameSlot].mapped);
 		m_animationSampleJobsMapped = static_cast<AnimationContracts::AnimatorSampleJob*>(m_animationSampleJobs[frameSlot].mapped);
 		m_ragdollOverridesMapped = static_cast<AnimationContracts::RagdollOverrideEntry*>(m_ragdollOverrides[frameSlot].mapped);
+		m_morphWeightsMapped = static_cast<float*>(m_morphWeights[frameSlot].mapped);
 
 		if (!m_animationSlotCleared[frameSlot])
 		{
@@ -514,6 +536,7 @@ namespace aether
 		std::uint32_t skinJointCursor = 0;
 		std::uint32_t nodePoseCursor = 0;
 		std::uint32_t ragdollOverrideCursor = 0;
+		std::uint32_t morphWeightCursor = 0;
 		std::uint64_t animationInputHash = 0ull;
 		std::uint32_t animatedDraws = 0;
 		m_sampleKeys.Clear();
@@ -656,7 +679,8 @@ namespace aether
 				const std::uint32_t drawNodeCount = dbValid ? drawAnimDb->GetNodeCount() : 0u;
 				const std::uint32_t drawSkinCount = dbValid ? drawAnimDb->GetSkinCount() : 0u;
 
-				const bool wantsGpuSampling = gpuSamplingEnabled && dbValid && dc.skinJointCount > 0 && dc.skinIndex >= 0 && dc.animClipIndex < drawClipCount && std::cmp_less(dc.skinIndex, drawSkinCount);
+				const bool wantsGpuSampling = gpuSamplingEnabled && dbValid && dc.skinJointCount > 0 && dc.skinIndex >= 0 &&
+				                              (drawClipCount == 0u || dc.animClipIndex < drawClipCount) && std::cmp_less(dc.skinIndex, drawSkinCount);
 				if (wantsGpuSampling)
 				{
 					++animatedDraws;
@@ -787,6 +811,26 @@ namespace aether
 					}
 				}
 
+				gpu::DeviceAddress morphWeightsAddr = 0;
+				std::uint32_t morphTargetCount = 0;
+				gpu::DeviceAddress morphDeltasAddr = 0;
+				if (dc.animDb && dc.animDb->IsAlive() && dc.animDb->IsValid() && dc.morphTargetCount != 0 && dc.morphVertexCount != 0)
+				{
+					const std::uint32_t weightCount = std::min(dc.morphTargetCount, static_cast<std::uint32_t>(dc.morphWeights.size()));
+					if (weightCount != dc.morphTargetCount || morphWeightCursor + weightCount > m_maxMorphWeights || m_morphWeightsMapped == nullptr)
+					{
+						AE_WARN(LogCategory::Animation, "RenderQueue({}): morph weights unavailable for draw - expected {}, supplied {}, capacity remaining {}.", m_debugName, dc.morphTargetCount, weightCount, m_maxMorphWeights - std::min(morphWeightCursor, m_maxMorphWeights));
+					}
+					else
+					{
+						std::memcpy(m_morphWeightsMapped + morphWeightCursor, dc.morphWeights.data(), weightCount * sizeof(float));
+						morphWeightsAddr = m_morphWeights[frameSlot].address + static_cast<gpu::DeviceSize>(morphWeightCursor) * sizeof(float);
+						morphWeightCursor += weightCount;
+						morphTargetCount = weightCount;
+						morphDeltasAddr = dc.animDb->GetMorphDeltasAddr();
+					}
+				}
+
 				m_instanceDataMapped[globalDrawIdx] = DrawContracts::InstanceData{
 				        .model = dc.modelMatrix,
 				        .materialIndex = dc.materialIndex,
@@ -795,6 +839,11 @@ namespace aether
 				        .effectParamIndex = dc.effectParamIndex,
 				        .worldBoundingSphere = dc.worldBoundingSphere,
 				        .vertexBufferAddr = (dc.mesh != nullptr) ? dc.mesh->GetVertexDeviceAddress() : 0,
+				        .morphDeltasAddr = morphDeltasAddr,
+				        .morphWeightsAddr = morphWeightsAddr,
+				        .morphDeltaOffset = dc.morphDeltaOffset,
+				        .morphTargetCount = morphTargetCount,
+				        .morphVertexCount = dc.morphVertexCount,
 				};
 
 				m_cullInputMapped[globalDrawIdx] = CullContracts::DrawInput{

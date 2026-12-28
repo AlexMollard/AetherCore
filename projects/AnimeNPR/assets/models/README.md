@@ -1,16 +1,16 @@
-# Sendagaya Shino
+# Vita
 
-`SendagayaShino.glb` is the renamed glTF 2.0 payload of the VRoid beta sample
-`Sendagaya_Shino.vrm`.
+`Vita/Vita.glb` is the unmodified skinned VRoid character "Vita" with its glTF
+morph targets and VRM expression metadata intact. AetherCore imports the
+skeleton, inverse bind matrices and facial blend shapes natively; the demo's
+subtle cover pose and blink are applied at runtime. Its embedded VRM metadata
+identifies the author as VRoid Project and grants everyone permission for
+personal and commercial use, modification, and redistribution.
 
-- Author source: pixiv / VRoid Project
-- Mirrored model source: https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shino.vrm
-- Official use terms: https://vroid.pixiv.help/hc/en-us/articles/4402614652569
-- License: CC0 1.0, as recorded in the model's embedded VRM metadata
-- Original filename: `Sendagaya_Shino.vrm`
-
-The embedded metadata permits use by everyone and commercial use; it identifies
-the license as `CC0`.
+- Author: VRoid Project
+- Model title: Vita
+- License: [VRoid Hub permissions](https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=allow&sexual_expression=allow&version=1&violent_expression=allow), as recorded in the model's embedded VRM metadata
+- Attribution: not required
 
 ## Shrine environment
 
@@ -23,3 +23,8 @@ The files under `environment/` are sourced from Mint's CC0 model library:
 
 The models and their embedded textures may be used, modified, and redistributed
 without attribution.
+
+The terrain, trails, grass exclusion mesh, sanctuary tree and rock models, and
+ground textures under `sanctuary-landscape/` (plus `assets/textures/sanctuary-*`)
+are adapted from the original AetherCore FoxShowcase project. That authored
+geometry and texture work is part of this repository.

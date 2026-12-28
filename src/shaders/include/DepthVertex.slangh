@@ -37,6 +37,7 @@ float4 DepthVertexTransform(uint vertexId, uint instanceIndex, out float3 worldP
     DrawInstanceData instance = pc.instanceData.Load(instanceIndex);
 
     Vertex input = LoadDrawVertex(fc, instance, vertexId);
+    input = ApplyMorphTargets(input, instance, vertexId);
 
     uv = input.uv;
     materialIndex = instance.materialIndex;

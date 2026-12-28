@@ -69,6 +69,42 @@ namespace aether::assets
 			}
 			return glm::mix(start, end, alpha);
 		}
+
+		float SampleMorphWeight(const GltfAnimationChannel& channel, float time, std::size_t target)
+		{
+			const auto factor = channel.interpolation == GltfInterpolation::CubicSpline ? 3u : 1u;
+			const auto stride = static_cast<std::size_t>(channel.morphTargetCount);
+			const auto valueAt = [&channel, factor, stride, target](std::size_t key, std::size_t cubicElement)
+			{
+				return channel.values[(key * factor + cubicElement) * stride + target].x;
+			};
+			if (time <= channel.times.front())
+			{
+				return valueAt(0, factor == 3u ? 1u : 0u);
+			}
+			if (time >= channel.times.back())
+			{
+				return valueAt(channel.times.size() - 1, factor == 3u ? 1u : 0u);
+			}
+			const auto hi = static_cast<std::size_t>(std::upper_bound(channel.times.begin(), channel.times.end(), time) - channel.times.begin());
+			const auto lo = hi - 1;
+			const float start = valueAt(lo, factor == 3u ? 1u : 0u);
+			if (channel.interpolation == GltfInterpolation::Step)
+			{
+				return start;
+			}
+			const float end = valueAt(hi, factor == 3u ? 1u : 0u);
+			const float duration = channel.times[hi] - channel.times[lo];
+			const float alpha = (time - channel.times[lo]) / duration;
+			if (factor == 3u)
+			{
+				const float squared = alpha * alpha;
+				const float cubed = squared * alpha;
+				return (2.0f * cubed - 3.0f * squared + 1.0f) * start + (cubed - 2.0f * squared + alpha) * duration * valueAt(lo, 2u)
+				        + (-2.0f * cubed + 3.0f * squared) * end + (cubed - squared) * duration * valueAt(hi, 0u);
+			}
+			return glm::mix(start, end, alpha);
+		}
 	} // namespace
 
 	Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip, float time, bool looping, const PoseFade* fade, std::span<const JointRotationOffset> offsets, std::span<const JointPoseOverride> overrides)
@@ -87,6 +123,7 @@ namespace aether::assets
 		std::vector<glm::vec4> rotations;
 		std::vector<glm::vec3> scales;
 		std::vector<glm::mat4> locals;
+		std::vector<std::vector<float>> morphWeights(asset.nodes.size());
 		translations.reserve(asset.nodes.size());
 		rotations.reserve(asset.nodes.size());
 		scales.reserve(asset.nodes.size());
@@ -114,6 +151,19 @@ namespace aether::assets
 			scales.push_back(node.scale);
 			locals.push_back(node.matrix);
 		}
+		for (const auto& primitive: asset.primitives)
+		{
+			if (primitive.nodeIndex >= morphWeights.size() || morphWeights[primitive.nodeIndex].size() >= primitive.morphTargets.size())
+			{
+				continue;
+			}
+			auto& weights = morphWeights[primitive.nodeIndex];
+			weights.reserve(primitive.morphTargets.size());
+			for (const auto& target: primitive.morphTargets)
+			{
+				weights.push_back(target.defaultWeight);
+			}
+		}
 
 		// Samples every channel of one clip over the pose. weight >= 1 overwrites; below 1 the
 		// sample is blended over what is already there (animation_sample.slang SampleClip: lerp
@@ -126,12 +176,16 @@ namespace aether::assets
 			for (const auto& channel: animation.channels)
 			{
 				const bool cubic = channel.interpolation == GltfInterpolation::CubicSpline;
-				if (channel.nodeIndex >= asset.nodes.size() || asset.nodes[channel.nodeIndex].hasMatrix || channel.times.empty() || channel.times.size() > std::numeric_limits<std::uint32_t>::max() / (cubic ? 3u : 1u)
-				        || channel.values.size() != channel.times.size() * (cubic ? 3u : 1u))
+				const bool weights = channel.path == GltfAnimationPath::Weights;
+				const std::size_t valueStride = weights ? channel.morphTargetCount : 1u;
+				if (valueStride == 0 || channel.nodeIndex >= asset.nodes.size() || (!weights && asset.nodes[channel.nodeIndex].hasMatrix) || channel.times.empty()
+				        || channel.times.size() > std::numeric_limits<std::uint32_t>::max() / ((cubic ? 3u : 1u) * valueStride)
+				        || channel.values.size() != channel.times.size() * (cubic ? 3u : 1u) * valueStride
+				        || (weights && valueStride != morphWeights[channel.nodeIndex].size()))
 				{
 					AE_UNEXPECTED(AetherError::Asset("Model pose animation channel has an invalid target or key/value count"));
 				}
-				if ((channel.path != GltfAnimationPath::Translation && channel.path != GltfAnimationPath::Rotation && channel.path != GltfAnimationPath::Scale)
+				if ((channel.path != GltfAnimationPath::Translation && channel.path != GltfAnimationPath::Rotation && channel.path != GltfAnimationPath::Scale && channel.path != GltfAnimationPath::Weights)
 				        || (channel.interpolation != GltfInterpolation::Step && channel.interpolation != GltfInterpolation::Linear && !cubic))
 				{
 					AE_UNEXPECTED(AetherError::Asset("Model pose animation channel path or interpolation is unsupported"));
@@ -174,6 +228,19 @@ namespace aether::assets
 				{
 					continue;
 				}
+				if (channel.path == GltfAnimationPath::Weights)
+				{
+					for (std::size_t target = 0; target < morphWeights[node].size(); ++target)
+					{
+						const float sample = SampleMorphWeight(channel, sampleTime, target);
+						if (!std::isfinite(sample))
+						{
+							AE_UNEXPECTED(AetherError::Asset("Model pose morph animation sample overflowed"));
+						}
+						morphWeights[node][target] = overwrite ? sample : glm::mix(morphWeights[node][target], sample, weight);
+					}
+					continue;
+				}
 				const glm::vec4 sample = Sample(channel, sampleTime);
 				if (!Finite(sample))
 				{
@@ -205,7 +272,7 @@ namespace aether::assets
 						scales[node] = overwrite ? glm::vec3(sample) : glm::mix(scales[node], glm::vec3(sample), weight);
 						break;
 					case GltfAnimationPath::Weights:
-						AE_UNEXPECTED(AetherError::Asset("Model pose morph-weight animation is unsupported"));
+						break;
 					default:
 						break;
 				}
@@ -223,6 +290,7 @@ namespace aether::assets
 
 		ModelPose pose;
 		pose.nodeWorld.resize(asset.nodes.size());
+		pose.morphWeights = std::move(morphWeights);
 		if (!ValidateJointPoseOverrides(overrides, asset.nodes.size()))
 		{
 			AE_UNEXPECTED(AetherError::Asset("Model pose correction has an invalid node, affine transform or duplicate target"));

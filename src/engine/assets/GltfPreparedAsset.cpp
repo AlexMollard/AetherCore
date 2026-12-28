@@ -287,14 +287,32 @@ namespace aether::assets
 				}
 				GltfAnimationChannel channel;
 				std::int32_t node, path, interpolation;
-				if (!Integer(c, "nodeIndex", node) || node < 0 || !Integer(c, "path", path) || path < 0 || path > 3 || !Integer(c, "interpolation", interpolation) || interpolation < 0 || interpolation > 2 || !String(c, "boneName", channel.boneName)
-				        || !Array(c, "times") || !Array(c, "values") || c["times"].size() > (1u << 20) || c["values"].size() != c["times"].size() * (interpolation == 2 ? 3 : 1))
+				std::uint32_t morphTargetCount = 0;
+				const auto morphCount = c.find("morphTargetCount");
+				if (morphCount != c.end())
+				{
+					if (!morphCount->is_number_unsigned())
+					{
+						return fail();
+					}
+					const auto count = morphCount->get<std::uint64_t>();
+					if (count > 1024)
+					{
+						return fail();
+					}
+					morphTargetCount = static_cast<std::uint32_t>(count);
+				}
+				if (!Integer(c, "nodeIndex", node) || node < 0 || !Integer(c, "path", path) || path < 0 || path > 3 || (path == 3) != (morphTargetCount != 0)
+				        || !Integer(c, "interpolation", interpolation) || interpolation < 0 || interpolation > 2 || !String(c, "boneName", channel.boneName)
+				        || !Array(c, "times") || !Array(c, "values") || c["times"].size() > (1u << 20)
+				        || c["values"].size() != c["times"].size() * (interpolation == 2 ? 3 : 1) * (morphTargetCount != 0 ? morphTargetCount : 1u))
 				{
 					return fail();
 				}
 				channel.nodeIndex = static_cast<std::uint32_t>(node);
 				channel.path = static_cast<GltfAnimationPath>(path);
 				channel.interpolation = static_cast<GltfInterpolation>(interpolation);
+				channel.morphTargetCount = morphTargetCount;
 				if (!admit(c["times"].size(), sizeof(float)) || !admit(c["values"].size(), sizeof(glm::vec4))) { return fail(); }
 				channel.times.reserve(c["times"].size());
 				channel.values.reserve(c["values"].size());

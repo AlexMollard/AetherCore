@@ -122,8 +122,8 @@ TEST_CASE("external animation parser validates disk data and drives an overridin
 	header.flags = ANIM_FLAG_HAS_BONE_NAMES;
 	append(header);
 	for (char c : std::string_view("Walk")) append(c);
-	ChannelHeaderDisk channel;
-	channel.keyCount = 2;
+	ChannelHeaderDiskV5 channel;
+	channel.channel.keyCount = 2;
 	append(channel);
 	const std::uint16_t nameLength = 4;
 	append(nameLength);
@@ -173,9 +173,9 @@ TEST_CASE("external cubic clips retain tangent triples and reject truncated valu
 	AnimHeaderDisk header;
 	header.channelCount = 1;
 	append(header);
-	ChannelHeaderDisk channel;
-	channel.keyCount = 2;
-	channel.interp = static_cast<std::uint8_t>(AnimInterpDisk::CubicSpline);
+	ChannelHeaderDiskV5 channel;
+	channel.channel.keyCount = 2;
+	channel.channel.interp = static_cast<std::uint8_t>(AnimInterpDisk::CubicSpline);
 	append(channel);
 	append(0.0f);
 	append(1.0f);
@@ -420,11 +420,34 @@ TEST_CASE("model pose rejects malformed hierarchy skin and animation data")
 	{
 		asset.animations[0].channels[0].values[0].x = std::numeric_limits<float>::quiet_NaN();
 	}
-	SUBCASE("unsupported weights")
+	SUBCASE("invalid morph target count")
 	{
 		asset.animations[0].channels[0].path = GltfAnimationPath::Weights;
 	}
 	CHECK_FALSE(EvaluateModelPose(asset, 0u).has_value());
+}
+
+TEST_CASE("model pose samples morph target weights with ordinary key interpolation")
+{
+	GltfAsset asset;
+	asset.nodes.resize(1);
+	GltfPrimitive primitive;
+	primitive.nodeIndex = 0;
+	primitive.morphTargets = {{.defaultWeight = 0.0f}, {.defaultWeight = 0.2f}};
+	asset.primitives.push_back(std::move(primitive));
+	GltfAnimationChannel channel;
+	channel.path = GltfAnimationPath::Weights;
+	channel.morphTargetCount = 2;
+	channel.times = {0.0f, 1.0f};
+	channel.values = {{0.0f, 0.0f, 0.0f, 0.0f}, {0.2f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {0.8f, 0.0f, 0.0f, 0.0f}};
+	asset.animations.push_back({.channels = {std::move(channel)}});
+
+	const auto pose = EvaluateModelPose(asset, 0u, 0.5f, false);
+	REQUIRE(pose.has_value());
+	REQUIRE(pose->morphWeights.size() == 1);
+	REQUIRE(pose->morphWeights[0].size() == 2);
+	CHECK(pose->morphWeights[0][0] == doctest::Approx(0.5f));
+	CHECK(pose->morphWeights[0][1] == doctest::Approx(0.5f));
 }
 
 TEST_CASE("model pose rejects invalid clip indices and non-finite evaluation time")

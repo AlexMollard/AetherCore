@@ -3,6 +3,13 @@
 
 #include "DevicePointer.slangh"
 
+struct GpuMorphDelta
+{
+    [[vk::offset(0)]]  float4 position;
+    [[vk::offset(16)]] float4 normal;
+    [[vk::offset(32)]] float4 tangent;
+};
+
 // Shared CPU -> GPU render contracts.
 // Keep in sync with src/engine/rendering/GpuContracts.hpp.
 //
@@ -20,6 +27,12 @@ struct DrawInstanceData
     [[vk::offset(76)]] uint     effectParamIndex; // per-entity EffectParams slot; 0xFFFFFFFF = no effect
     [[vk::offset(80)]] float4   worldBoundingSphere;
     [[vk::offset(96)]] uint64_t vertexBufferAddr; // BDA of the vertex data for this draw
+    [[vk::offset(104)]] DevicePtr<GpuMorphDelta> morphDeltas;
+    [[vk::offset(112)]] DevicePtr<float> morphWeights;
+    [[vk::offset(120)]] uint morphDeltaOffset;
+    [[vk::offset(124)]] uint morphTargetCount;
+    [[vk::offset(128)]] uint morphVertexCount;
+    [[vk::offset(132)]] uint morphPadding;
 };
 
 struct DrawPushConstants

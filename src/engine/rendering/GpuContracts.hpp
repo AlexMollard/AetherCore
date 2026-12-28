@@ -29,9 +29,15 @@ namespace aether
 			std::uint32_t effectParamIndex = 0xFFFFFFFFu;
 			glm::vec4 worldBoundingSphere{};
 			gpu::DeviceAddress vertexBufferAddr = 0;
+			gpu::DeviceAddress morphDeltasAddr = 0;
+			gpu::DeviceAddress morphWeightsAddr = 0;
+			std::uint32_t morphDeltaOffset = 0;
+			std::uint32_t morphTargetCount = 0;
+			std::uint32_t morphVertexCount = 0;
+			std::uint32_t _morphPad = 0;
 		};
 
-		static_assert(sizeof(InstanceData) == 104, "InstanceData layout changed - update shaders/include/RenderContracts.slangh.");
+		static_assert(sizeof(InstanceData) == 136, "InstanceData layout changed - update shaders/include/RenderContracts.slangh.");
 		static_assert(offsetof(InstanceData, model) == 0);
 		static_assert(offsetof(InstanceData, materialIndex) == 64);
 		static_assert(offsetof(InstanceData, skinPaletteOffset) == 68);
@@ -39,6 +45,11 @@ namespace aether
 		static_assert(offsetof(InstanceData, effectParamIndex) == 76);
 		static_assert(offsetof(InstanceData, worldBoundingSphere) == 80);
 		static_assert(offsetof(InstanceData, vertexBufferAddr) == 96);
+		static_assert(offsetof(InstanceData, morphDeltasAddr) == 104);
+		static_assert(offsetof(InstanceData, morphWeightsAddr) == 112);
+		static_assert(offsetof(InstanceData, morphDeltaOffset) == 120);
+		static_assert(offsetof(InstanceData, morphTargetCount) == 124);
+		static_assert(offsetof(InstanceData, morphVertexCount) == 128);
 
 		struct PushConstants
 		{

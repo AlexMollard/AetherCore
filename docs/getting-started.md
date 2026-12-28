@@ -365,6 +365,20 @@ C# and Rust do not promise identical surfaces. Check [Rust limitations](rust-gam
 [Web exports](web-export.md) and [C# browser limitations](csharp-web.md) for the target
 before borrowing a desktop example.
 
+### Skinned models and facial morphs
+
+The native runtime keeps glTF morph targets and VRM expressions as runtime data. No
+vertex-baked replacement model is required: call `Animation.SetMorphWeight(actor, name,
+weight)` with a raw target name, a VRM expression name, or a VRM preset such as `joy`,
+`blink`, or `a`. The call updates every spawned primitive that owns the named target or
+expression, while `Animation.SetJointOffset` applies procedural bone corrections after
+clip sampling.
+
+`.anim` clips can animate glTF `weights` channels as well as translation, rotation and
+scale. Morph channels use the same `Animation.SetClip`, playback and crossfade state as
+the skeleton. Direct script weights are the base state; an active clip may sample over
+them for the frame.
+
 ### Character and object previews
 
 The C# [Camera API](../managed/AetherCore/Camera.cs) can isolate a 3D view to an

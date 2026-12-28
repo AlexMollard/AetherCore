@@ -167,6 +167,88 @@ namespace aether
 		return SampleAnimationNodeWorld({m_clips, m_channels, m_times, m_values, m_bindTranslations, m_bindRotations, m_bindScales, m_nodeParents}, state);
 	}
 
+	Expected<std::vector<float>> AnimationDatabase::SampleMorphWeights(std::uint32_t nodeIndex, std::span<const float> baseWeights, std::uint32_t clipIndex, float time,
+	        std::uint32_t fadeClipIndex, float fadeTime, float fadeWeight) const
+	{
+		std::vector<float> weights(baseWeights.begin(), baseWeights.end());
+		if (!std::isfinite(time) || !std::isfinite(fadeTime) || !std::isfinite(fadeWeight))
+		{
+			AE_UNEXPECTED(AetherError::Asset("CPU morph animation sample has non-finite state"));
+		}
+		const auto sampleClip = [&](std::uint32_t index, float sampleTime, float blendWeight) -> Expected<void>
+		{
+			if (index >= m_clips.size())
+			{
+				return {};
+			}
+			const auto& clip = m_clips[index];
+			if (clip.channelOffset > m_channels.size() || clip.channelCount > m_channels.size() - clip.channelOffset)
+			{
+				AE_UNEXPECTED(AetherError::Asset("CPU morph animation clip channels are out of range"));
+			}
+			for (const auto& channel: std::span(m_channels).subspan(clip.channelOffset, clip.channelCount))
+			{
+				if (channel.animPath != static_cast<std::uint8_t>(assets::GltfAnimationPath::Weights) || channel.nodeIndex != nodeIndex)
+				{
+					continue;
+				}
+				const std::size_t factor = channel.interpolation == 2u ? 3u : 1u;
+				const std::size_t timesOffset = channel.timesOffset / sizeof(float);
+				const std::size_t valuesOffset = channel.valuesOffset / sizeof(glm::vec4);
+				if (channel.timesOffset % sizeof(float) != 0 || channel.valuesOffset % sizeof(glm::vec4) != 0 || channel.interpolation > 2u
+				        || timesOffset > m_times.size() || channel.timesCount > m_times.size() - timesOffset || channel.timesCount == 0
+				        || valuesOffset > m_values.size() || channel.valuesCount > m_values.size() - valuesOffset)
+				{
+					AE_UNEXPECTED(AetherError::Asset("CPU morph animation channel buffers are out of range"));
+				}
+				const std::size_t recordsPerTarget = static_cast<std::size_t>(channel.timesCount) * factor;
+				if (recordsPerTarget == 0 || channel.valuesCount % recordsPerTarget != 0 || channel.valuesCount / recordsPerTarget != weights.size())
+				{
+					AE_UNEXPECTED(AetherError::Asset("CPU morph animation target count does not match the primitive"));
+				}
+				const std::span<const float> times(m_times.data() + timesOffset, channel.timesCount);
+				const std::span<const glm::vec4> values(m_values.data() + valuesOffset, channel.valuesCount);
+				const auto hi = sampleTime <= times.front() ? std::size_t{1} : sampleTime >= times.back() ? times.size() : static_cast<std::size_t>(std::upper_bound(times.begin(), times.end(), sampleTime) - times.begin());
+				const auto lo = hi - 1;
+				const float duration = times[std::min(hi, times.size() - 1)] - times[lo];
+				const float alpha = channel.interpolation == 1u || duration <= 0.0f ? 0.0f : std::clamp((sampleTime - times[lo]) / duration, 0.0f, 1.0f);
+				const auto endKey = std::min(hi, times.size() - 1);
+				const auto sample = [&](std::size_t key, std::size_t tangent, std::size_t target)
+				{
+					return values[(key * factor + tangent) * weights.size() + target].x;
+				};
+				for (std::size_t target = 0; target < weights.size(); ++target)
+				{
+					const float start = sample(lo, factor == 3u ? 1u : 0u, target);
+					float value = start;
+					if (channel.interpolation == 2u && alpha > 0.0f)
+					{
+						const float end = sample(endKey, 1u, target);
+						const float squared = alpha * alpha;
+						const float cubed = squared * alpha;
+						value = (2.0f * cubed - 3.0f * squared + 1.0f) * start + (cubed - 2.0f * squared + alpha) * duration * sample(lo, 2u, target)
+						        + (-2.0f * cubed + 3.0f * squared) * end + (cubed - squared) * duration * sample(endKey, 0u, target);
+					}
+					else if (channel.interpolation == 0u && alpha > 0.0f)
+					{
+						value = glm::mix(start, sample(endKey, 0u, target), alpha);
+					}
+					weights[target] = blendWeight >= 1.0f ? value : glm::mix(weights[target], value, blendWeight);
+				}
+			}
+			return {};
+		};
+		if (clipIndex < m_clips.size())
+		{
+			AE_TRY_VOID(sampleClip(clipIndex, time, 1.0f));
+			if (fadeWeight > 0.0f)
+			{
+				AE_TRY_VOID(sampleClip(fadeClipIndex, fadeTime, fadeWeight));
+			}
+		}
+		return weights;
+	}
+
 	template<typename T>
 	static Expected<gpu::DeviceAddress> UploadArray(GpuHeap& heap, const std::vector<T>& data, vulkan::TransferManager& transfer)
 	{
@@ -213,12 +295,16 @@ namespace aether
 		db.m_nodeCount = static_cast<std::uint32_t>(asset.nodes.size());
 		db.m_skinCount = static_cast<std::uint32_t>(asset.skins.size());
 
-		if (asset.animations.empty())
+		const bool hasMorphTargets = std::ranges::any_of(asset.primitives, [](const auto& primitive) { return !primitive.morphTargets.empty(); });
+		// A skinned bind pose still needs node, skin, and inverse-bind data even
+		// when the file contains no animation clips. This is the normal case for
+		// VRM characters driven by script pose offsets or morph-only clips.
+		if (asset.animations.empty() && asset.skins.empty() && !hasMorphTargets)
 		{
 			return upload;
 		}
 		const auto numNodes = static_cast<std::uint32_t>(asset.nodes.size());
-		if (numNodes == 0)
+		if (numNodes == 0 && !asset.animations.empty())
 		{
 			// With no nodes, numNodes - 1 below would wrap to UINT32_MAX and the
 			// clamp would keep channels whose nodeIndex points past the empty
@@ -260,6 +346,8 @@ namespace aether
 		std::vector<std::uint32_t> skinJoints;
 		std::vector<glm::mat4> skinInverseBinds;
 		std::string allStrings;
+		std::vector<GpuMorphDelta> morphDeltas;
+		std::vector<PrimitiveMorphMeta> primitiveMorphMetas;
 
 		std::uint32_t currentChannelOffset = 0;
 
@@ -411,6 +499,33 @@ namespace aether
 			skinMetas.push_back(meta);
 		}
 
+		primitiveMorphMetas.reserve(asset.primitives.size());
+		for (const auto& primitive: asset.primitives)
+		{
+			PrimitiveMorphMeta meta{
+			        .deltaOffset = static_cast<std::uint32_t>(morphDeltas.size()),
+			        .targetCount = static_cast<std::uint32_t>(primitive.morphTargets.size()),
+			        .vertexCount = static_cast<std::uint32_t>(primitive.vertices.size()),
+			};
+			primitiveMorphMetas.push_back(meta);
+			for (const auto& target: primitive.morphTargets)
+			{
+				if (target.vertices.size() != primitive.vertices.size())
+				{
+					AE_UNEXPECTED(AetherError::Asset("Morph target vertex count does not match primitive"));
+				}
+				morphDeltas.reserve(morphDeltas.size() + target.vertices.size());
+				for (const auto& delta: target.vertices)
+				{
+					morphDeltas.push_back({
+					        .position = glm::vec4(delta.position, 0.0f),
+					        .normal = glm::vec4(delta.normal, 0.0f),
+					        .tangent = delta.tangent,
+					});
+				}
+			}
+		}
+
 		// GpuHeap::AllocBytes enforces a 16-byte minimum alignment, so each term
 		const auto align16 = [](gpu::DeviceSize v) -> gpu::DeviceSize
 		{
@@ -430,6 +545,7 @@ namespace aether
 		totalBytes += align16(db.m_depthSortedNodes.size() * sizeof(std::uint32_t));
 		totalBytes += align16(db.m_depthRanges.size() * sizeof(DepthRange));
 		totalBytes += align16(allStrings.size());
+		totalBytes += align16(morphDeltas.size() * sizeof(GpuMorphDelta));
 
 		db.m_heap->Initialize(ctx, {.capacityBytes = totalBytes, .debugName = "AnimationDatabase"});
 
@@ -443,6 +559,8 @@ namespace aether
 		db.m_skinMetas = std::move(skinMetas);
 		db.m_skinJoints = std::move(skinJoints);
 		db.m_skinInverseBinds = std::move(skinInverseBinds);
+		db.m_morphDeltas = std::move(morphDeltas);
+		db.m_primitiveMorphMetas = std::move(primitiveMorphMetas);
 
 		auto queue = [&](const auto& data, gpu::DeviceAddress& address) -> bool
 		{
@@ -466,6 +584,7 @@ namespace aether
 		    !queue(db.m_skinInverseBinds, db.m_skinInverseBindsAddr) ||
 		    !queue(db.m_depthSortedNodes, db.m_depthSortedNodesAddr) ||
 		    !queue(db.m_depthRanges, db.m_depthRangesAddr) ||
+		    !queue(db.m_morphDeltas, db.m_morphDeltasAddr) ||
 		    !queue(db.m_clipNames, db.m_stringsAddr))
 			AE_UNEXPECTED(AetherError::Asset("Animation database GPU allocation failed"));
 		return upload;
@@ -562,6 +681,7 @@ namespace aether
 		m_skinInverseBindsAddr = 0;
 		m_depthSortedNodesAddr = 0;
 		m_depthRangesAddr = 0;
+		m_morphDeltasAddr = 0;
 		m_clips.clear();
 		m_channels.clear();
 		m_times.clear();
@@ -570,6 +690,8 @@ namespace aether
 		m_clipNames.clear();
 		m_depthSortedNodes.clear();
 		m_depthRanges.clear();
+		m_morphDeltas.clear();
+		m_primitiveMorphMetas.clear();
 		m_bindTranslations.clear();
 		m_bindRotations.clear();
 		m_bindScales.clear();
@@ -607,6 +729,8 @@ namespace aether
 		replacement.m_nodeNames = m_nodeNames;
 		replacement.m_depthSortedNodes = m_depthSortedNodes;
 		replacement.m_depthRanges = m_depthRanges;
+		replacement.m_morphDeltas = m_morphDeltas;
+		replacement.m_primitiveMorphMetas = m_primitiveMorphMetas;
 		replacement.m_nodeCount = m_nodeCount;
 		replacement.m_skinCount = m_skinCount;
 		replacement.m_depthCount = m_depthCount;
@@ -676,6 +800,7 @@ namespace aether
 		totalBytes += align16(replacement.m_depthSortedNodes.size() * sizeof(std::uint32_t));
 		totalBytes += align16(replacement.m_depthRanges.size() * sizeof(DepthRange));
 		totalBytes += align16(replacement.m_clipNames.size());
+		totalBytes += align16(replacement.m_morphDeltas.size() * sizeof(GpuMorphDelta));
 
 		auto initialized = replacement.m_heap->TryInitialize(*replacement.m_ctx, {.capacityBytes = totalBytes, .debugName = "AnimationDatabase"});
 		if (!initialized) { return std::unexpected(initialized.error()); }
@@ -702,6 +827,8 @@ namespace aether
 		replacement.m_skinJointsAddr = *skinJointsAddr;
 		AE_TRY(skinInverseBindsAddr, UploadArray(*replacement.m_heap, replacement.m_skinInverseBinds, transfer));
 		replacement.m_skinInverseBindsAddr = *skinInverseBindsAddr;
+		AE_TRY(morphDeltasAddr, UploadArray(*replacement.m_heap, replacement.m_morphDeltas, transfer));
+		replacement.m_morphDeltasAddr = *morphDeltasAddr;
 
 		if (!replacement.m_depthSortedNodes.empty())
 		{
@@ -741,6 +868,8 @@ namespace aether
 		m_nodeNames.swap(replacement.m_nodeNames);
 		m_depthSortedNodes.swap(replacement.m_depthSortedNodes);
 		m_depthRanges.swap(replacement.m_depthRanges);
+		m_morphDeltas.swap(replacement.m_morphDeltas);
+		m_primitiveMorphMetas.swap(replacement.m_primitiveMorphMetas);
 		m_clipsAddr = replacement.m_clipsAddr;
 		m_channelsAddr = replacement.m_channelsAddr;
 		m_timesAddr = replacement.m_timesAddr;
@@ -755,6 +884,7 @@ namespace aether
 		m_skinInverseBindsAddr = replacement.m_skinInverseBindsAddr;
 		m_depthSortedNodesAddr = replacement.m_depthSortedNodesAddr;
 		m_depthRangesAddr = replacement.m_depthRangesAddr;
+		m_morphDeltasAddr = replacement.m_morphDeltasAddr;
 
 		return firstClipIdx;
 	}

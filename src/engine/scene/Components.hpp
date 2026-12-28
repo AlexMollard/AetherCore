@@ -338,6 +338,18 @@ namespace aether
 		std::vector<JointPoseOverride> jointPoseOverrides;
 	};
 
+	struct MorphTargetComponent
+	{
+		AnimationDatabase* animDb = nullptr;
+		std::uint32_t nodeIndex = 0;
+		std::uint32_t deltaOffset = 0;
+		std::uint32_t targetCount = 0;
+		std::uint32_t vertexCount = 0;
+		std::vector<std::string> targetNames;
+		std::vector<float> weights;
+		std::vector<assets::GltfMorphExpression> expressions;
+	};
+
 	struct RootMotionComponent
 	{
 		std::uint32_t hipsNodeIdx = UINT32_MAX;

@@ -24,7 +24,7 @@ struct BoneEntryHeaderDisk
 };
 
 inline constexpr char MESH_MAGIC[4] = {'M', 'E', 'S', 'H'};
-inline constexpr uint32_t MESH_VERSION = 4;
+inline constexpr uint32_t MESH_VERSION = 5;
 
 struct MeshHeaderDisk
 {
@@ -50,6 +50,35 @@ struct SubMeshHeaderDisk
 	uint32_t materialIndex;
 };
 
+struct MorphTargetHeaderDisk
+{
+	uint16_t nameLen = 0;
+	uint16_t _pad = 0;
+	uint32_t vertexCount = 0;
+	uint32_t vertexOffset = 0;
+	float defaultWeight = 0.0f;
+};
+
+struct MorphDeltaDisk
+{
+	float position[3] = {0.0f, 0.0f, 0.0f};
+	float normal[3] = {0.0f, 0.0f, 0.0f};
+	float tangent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct MorphExpressionHeaderDisk
+{
+	uint16_t nameLen = 0;
+	uint16_t presetNameLen = 0;
+	uint32_t bindCount = 0;
+};
+
+struct MorphBindingDisk
+{
+	uint32_t targetIndex = 0;
+	float weight = 0.0f;
+};
+
 struct DiskMeshVertex
 {
 	float position[3];
@@ -66,7 +95,7 @@ struct DiskMeshVertex
 static_assert(sizeof(DiskMeshVertex) == 96);
 
 inline constexpr char ANIM_MAGIC[4] = {'A', 'N', 'I', 'M'};
-inline constexpr uint32_t ANIM_VERSION = 4;
+inline constexpr uint32_t ANIM_VERSION = 5;
 
 inline constexpr uint16_t ANIM_FLAG_HAS_BONE_NAMES = 1;
 
@@ -94,6 +123,7 @@ struct AnimHeaderDisk
 	uint16_t flags = 0;
 	// v1 layout: 4+4+4+2 = 14 bytes (no flags field)
 	// v4 cubic channels store in-tangent/value/out-tangent triples per key.
+	// v5 appends morphTargetCount to each channel header.
 };
 
 struct ChannelHeaderDisk
@@ -103,6 +133,12 @@ struct ChannelHeaderDisk
 	uint8_t interp = 0;
 	uint8_t _pad[2] = {0, 0};
 	uint32_t keyCount = 0;
+};
+
+struct ChannelHeaderDiskV5
+{
+	ChannelHeaderDisk channel{};
+	uint32_t morphTargetCount = 0;
 };
 
 inline constexpr char ASET_MAGIC[4] = {'A', 'S', 'E', 'T'};
@@ -209,8 +245,13 @@ static_assert(sizeof(SkelHeaderDisk) == 22);
 static_assert(sizeof(BoneEntryHeaderDisk) == 2);
 static_assert(sizeof(MeshHeaderDisk) == 72);
 static_assert(sizeof(SubMeshHeaderDisk) == 12);
+static_assert(sizeof(MorphTargetHeaderDisk) == 16);
+static_assert(sizeof(MorphDeltaDisk) == 40);
+static_assert(sizeof(MorphExpressionHeaderDisk) == 8);
+static_assert(sizeof(MorphBindingDisk) == 8);
 static_assert(sizeof(AnimHeaderDisk) == 16);
 static_assert(sizeof(ChannelHeaderDisk) == 12);
+static_assert(sizeof(ChannelHeaderDiskV5) == 16);
 static_assert(sizeof(AnimSetHeaderDisk) == 24);
 static_assert(sizeof(MaterialHeaderDisk) == 64);
 static_assert(sizeof(AnimeMaterialDisk) == 76);

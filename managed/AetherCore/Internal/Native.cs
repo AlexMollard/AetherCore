@@ -1419,6 +1419,9 @@ internal static unsafe partial class Native
     internal static partial void aether_anim_set_joint_offset(uint id, string jointName, Vector4 rotation);
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int aether_anim_set_morph_weight(uint id, string name, float weight);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int aether_anim_find_joint(uint id, string name);
 
     [LibraryImport(Lib)]

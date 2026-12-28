@@ -32,7 +32,7 @@ function dimensions(bytes, path) {
 function meshInfo(bytes) {
     if(bytes.length<72) throw Error('Truncated mesh header');
     const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-    if(v.getUint32(0,true)!==0x4853454d || ![3,4].includes(v.getUint32(4,true))) throw Error('Invalid mesh header');
+    if(v.getUint32(0,true)!==0x4853454d || ![3,4,5].includes(v.getUint32(4,true))) throw Error('Invalid mesh header');
     const vertices=v.getUint32(8,true), indices=v.getUint32(12,true), skin=v.getUint32(16,true), materials=v.getUint32(20,true), submeshes=v.getUint32(24,true), type=v.getUint8(68);
     for(let i=0;i<10;++i) if(!Number.isFinite(v.getFloat32(28+i*4,true))) throw Error('Non-finite mesh bounds');
     for(let i=0;i<3;++i) if(v.getFloat32(28+i*4,true)>v.getFloat32(40+i*4,true)) throw Error('Invalid mesh bounds');

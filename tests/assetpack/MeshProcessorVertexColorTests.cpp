@@ -13,6 +13,7 @@
 #include <BinaryFormats.hpp>
 
 #include "MeshProcessor.hpp"
+#include "assets/ExternalAnimation.hpp"
 #include "assets/GltfAsset.hpp"
 #include "io/FileSystem.hpp"
 #include "utils/BinaryReader.hpp"
@@ -129,6 +130,102 @@ namespace
 		append(binary.data(), binary.size());
 		return glb;
 	}
+
+	std::vector<std::byte> MorphGlb()
+	{
+		std::vector<std::byte> binary(96);
+		const float positions[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+		const float morphPositions[9] = {0, 0.25f, 0, 0, 0.25f, 0, 0, 0.25f, 0};
+		const std::uint16_t indices[3] = {0, 1, 2};
+		std::memcpy(binary.data(), positions, sizeof(positions));
+		std::memcpy(binary.data() + 36, indices, sizeof(indices));
+		std::memcpy(binary.data() + 44, morphPositions, sizeof(morphPositions));
+		const float animationTimes[2] = {0.0f, 1.0f};
+		const float animationWeights[2] = {0.0f, 1.0f};
+		std::memcpy(binary.data() + 80, animationTimes, sizeof(animationTimes));
+		std::memcpy(binary.data() + 88, animationWeights, sizeof(animationWeights));
+		while (binary.size() % 4 != 0)
+			binary.push_back(std::byte{0});
+
+		const std::string json = R"({
+  "asset":{"version":"2.0"},
+  "scene":0,
+  "scenes":[{"nodes":[0]}],
+  "nodes":[{"mesh":0}],
+  "meshes":[{"weights":[0.2],"primitives":[{"attributes":{"POSITION":0},"indices":1,"targets":[{"POSITION":2}]}]}],
+  "accessors":[
+    {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+    {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
+    {"bufferView":2,"componentType":5126,"count":3,"type":"VEC3"},
+    {"bufferView":3,"componentType":5126,"count":2,"type":"SCALAR"},
+    {"bufferView":4,"componentType":5126,"count":2,"type":"SCALAR"}
+  ],
+  "bufferViews":[
+    {"buffer":0,"byteOffset":0,"byteLength":36},
+    {"buffer":0,"byteOffset":36,"byteLength":6},
+    {"buffer":0,"byteOffset":44,"byteLength":36},
+    {"buffer":0,"byteOffset":80,"byteLength":8},
+    {"buffer":0,"byteOffset":88,"byteLength":8}
+  ],
+  "animations":[{"name":"Smile","samplers":[{"input":3,"output":4}],"channels":[{"sampler":0,"target":{"node":0,"path":"weights"}}]}],
+  "buffers":[{"byteLength":96}],
+  "extensions":{"VRM":{"blendShapeMaster":{"blendShapeGroups":[{"name":"Smile","presetName":"joy","binds":[{"mesh":0,"index":0,"weight":100}],"materialValues":[]}]}}}
+})";
+		std::vector<std::byte> jsonBytes(json.size());
+		std::memcpy(jsonBytes.data(), json.data(), json.size());
+		while (jsonBytes.size() % 4 != 0)
+			jsonBytes.push_back(std::byte{' '});
+		std::vector<std::byte> glb(28 + jsonBytes.size() + binary.size());
+		const std::uint32_t magic = 0x46546c67, version = 2, jsonSize = static_cast<std::uint32_t>(jsonBytes.size()), jsonType = 0x4e4f534a;
+		const std::uint32_t binarySize = static_cast<std::uint32_t>(binary.size()), binaryType = 0x004e4942;
+		std::size_t offset = 0;
+		const auto append = [&](const void* data, const std::size_t size)
+		{
+			std::memcpy(glb.data() + offset, data, size);
+			offset += size;
+		};
+		append(&magic, 4); append(&version, 4);
+		const std::uint32_t totalSize = static_cast<std::uint32_t>(glb.size());
+		append(&totalSize, 4); append(&jsonSize, 4); append(&jsonType, 4); append(jsonBytes.data(), jsonBytes.size());
+		append(&binarySize, 4); append(&binaryType, 4); append(binary.data(), binary.size());
+		return glb;
+	}
+}
+
+TEST_CASE("Baked glTF preserves morph targets and VRM expression bindings")
+{
+	const auto glb = MorphGlb();
+	const auto result = assetpipeline::MeshProcessor::Process(glb, "morph.gltf", "models/morph.gltf", std::filesystem::temp_directory_path());
+	REQUIRE(result.error.empty());
+	REQUIRE_FALSE(result.meshData.empty());
+	if (!io::FileSystem::IsInitialized())
+	{
+		io::FileSystem::Initialize();
+	}
+	io::FileSystem::Mount("morph_fixture", std::filesystem::temp_directory_path());
+	const auto loaded = assets::GltfAsset::LoadFromMemory(result.meshData, "morph_fixture://morph.mesh");
+	REQUIRE(loaded.has_value());
+	REQUIRE(loaded->primitives.size() == 1);
+	const auto& primitive = loaded->primitives.front();
+	REQUIRE(primitive.morphTargets.size() == 1);
+	CHECK(primitive.morphTargets[0].defaultWeight == doctest::Approx(0.2f));
+	REQUIRE(primitive.morphTargets[0].vertices.size() == primitive.vertices.size());
+	for (const auto& delta: primitive.morphTargets[0].vertices)
+		CHECK(delta.position.y == doctest::Approx(0.25f));
+	REQUIRE(primitive.morphExpressions.size() == 1);
+	CHECK(primitive.morphExpressions[0].name == "Smile");
+	CHECK(primitive.morphExpressions[0].presetName == "joy");
+	REQUIRE(primitive.morphExpressions[0].bindings.size() == 1);
+	CHECK(primitive.morphExpressions[0].bindings[0].targetIndex == 0);
+	CHECK(primitive.morphExpressions[0].bindings[0].weight == doctest::Approx(1.0f));
+	REQUIRE(result.animFiles.size() == 1);
+	const auto animation = assets::ParseExternalAnimation(result.animFiles.front().second);
+	REQUIRE(animation.has_value());
+	REQUIRE(animation->channels.size() == 1);
+	CHECK(animation->channels[0].path == assets::GltfAnimationPath::Weights);
+	CHECK(animation->channels[0].morphTargetCount == 1);
+	REQUIRE(animation->channels[0].values.size() == 2);
+	CHECK(animation->channels[0].values[1].x == doctest::Approx(1.0f));
 }
 
 TEST_CASE("Prepared browser mesh versions preserve legacy layout and RGBA vertex opacity")

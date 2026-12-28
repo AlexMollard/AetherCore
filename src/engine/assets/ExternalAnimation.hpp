@@ -42,7 +42,8 @@ namespace aether::assets
 		GltfAnimation animation;
 		animation.name.assign(reinterpret_cast<const char*>(reader.Data()), header.nameLength);
 		reader.Advance(header.nameLength);
-		if (static_cast<std::uint64_t>(header.channels) * sizeof(ChannelHeaderDisk) > reader.Remaining())
+		const std::size_t channelHeaderSize = header.version >= 5 ? sizeof(ChannelHeaderDiskV5) : sizeof(ChannelHeaderDisk);
+		if (static_cast<std::uint64_t>(header.channels) * channelHeaderSize > reader.Remaining())
 		{
 			return {};
 		}
@@ -50,7 +51,24 @@ namespace aether::assets
 		for (std::uint32_t i = 0; i < header.channels; ++i)
 		{
 			ChannelHeaderDisk disk{};
-			if (!reader.TryRead(disk) || disk.path > 3 || disk.interp > 2 || disk.keyCount == 0 || disk.keyCount > (1u << 20))
+			std::uint32_t morphTargetCount = 0;
+			if (header.version >= 5)
+			{
+				ChannelHeaderDiskV5 diskV5{};
+				if (!reader.TryRead(diskV5))
+				{
+					return {};
+				}
+				disk = diskV5.channel;
+				morphTargetCount = diskV5.morphTargetCount;
+			}
+			else if (!reader.TryRead(disk))
+			{
+				return {};
+			}
+			if (disk.path > 3 || disk.interp > 2 || disk.keyCount == 0 || disk.keyCount > (1u << 20)
+			        || (disk.path == 3 && (header.version < 5 || morphTargetCount == 0 || morphTargetCount > 1024))
+			        || (disk.path != 3 && morphTargetCount != 0))
 			{
 				return {};
 			}
@@ -58,6 +76,7 @@ namespace aether::assets
 			channel.nodeIndex = disk.nodeIndex;
 			channel.path = static_cast<GltfAnimationPath>(disk.path);
 			channel.interpolation = static_cast<GltfInterpolation>(disk.interp);
+			channel.morphTargetCount = morphTargetCount;
 			if (flags & ANIM_FLAG_HAS_BONE_NAMES)
 			{
 				std::uint16_t length = 0;
@@ -68,7 +87,7 @@ namespace aether::assets
 				channel.boneName.assign(reinterpret_cast<const char*>(reader.Data()), length);
 				reader.Advance(length);
 			}
-			const std::size_t valuesPerKey = channel.interpolation == GltfInterpolation::CubicSpline ? 3u : 1u;
+			const std::size_t valuesPerKey = (channel.interpolation == GltfInterpolation::CubicSpline ? 3u : 1u) * (morphTargetCount != 0 ? morphTargetCount : 1u);
 			const std::size_t valueCount = static_cast<std::size_t>(disk.keyCount) * valuesPerKey;
 			if (static_cast<std::uint64_t>(disk.keyCount) * sizeof(float) + static_cast<std::uint64_t>(valueCount) * sizeof(glm::vec4) > reader.Remaining())
 			{

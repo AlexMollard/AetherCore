@@ -563,7 +563,7 @@ namespace aether::assets
 			{
 				AE_UNEXPECTED(AetherError::Asset("invalid mesh magic: " + std::string(meshVfsPath)));
 			}
-			if (hdr.version != 3 && hdr.version != MESH_VERSION)
+			if (hdr.version < 3 || hdr.version > MESH_VERSION)
 			{
 				AE_UNEXPECTED(AetherError::Asset("stale .mesh cache (version " + std::to_string(hdr.version) + ", expected " + std::to_string(MESH_VERSION) + ") for '" + std::string(meshVfsPath) + "'. Re-run AssetPacker."));
 			}
@@ -691,6 +691,81 @@ namespace aether::assets
 				AE_VERBOSE(LogCategory::Engine, "  Material[{}]: {}", i, matPaths[i]);
 			}
 
+			std::vector<std::vector<GltfMorphTarget>> morphTargets(hdr.subMeshCount);
+			std::vector<std::vector<GltfMorphExpression>> morphExpressions(hdr.subMeshCount);
+			if (hdr.version >= 5)
+			{
+				for (std::uint32_t sm = 0; sm < hdr.subMeshCount; ++sm)
+				{
+					std::uint32_t targetCount = 0;
+					if (!reader.TryRead(targetCount) || targetCount > 4096 || !budget.Add(targetCount, sizeof(GltfMorphTarget)))
+					{
+						AE_UNEXPECTED(AetherError::Asset("invalid morph target count: " + std::string(meshVfsPath)));
+					}
+					morphTargets[sm].reserve(targetCount);
+					for (std::uint32_t targetIndex = 0; targetIndex < targetCount; ++targetIndex)
+					{
+						MorphTargetHeaderDisk targetHeader;
+						if (!reader.TryRead(targetHeader) || targetHeader.vertexCount > kMaxMeshVertices || !reader.CanRead(targetHeader.nameLen) ||
+						    static_cast<std::uint64_t>(targetHeader.vertexCount) * sizeof(MorphDeltaDisk) > reader.Remaining() - targetHeader.nameLen ||
+						    !budget.Add(targetHeader.vertexCount, sizeof(GltfMorphDelta)))
+						{
+							AE_UNEXPECTED(AetherError::Asset("truncated morph target: " + std::string(meshVfsPath)));
+						}
+						GltfMorphTarget target;
+						target.name.resize(targetHeader.nameLen);
+						reader.ReadRaw(target.name.data(), targetHeader.nameLen);
+						target.defaultWeight = targetHeader.defaultWeight;
+						target.sourceVertexOffset = targetHeader.vertexOffset;
+						target.vertices.resize(targetHeader.vertexCount);
+						std::vector<MorphDeltaDisk> deltas(targetHeader.vertexCount);
+						reader.ReadRaw(deltas.data(), targetHeader.vertexCount * sizeof(MorphDeltaDisk));
+						for (std::uint32_t vertex = 0; vertex < targetHeader.vertexCount; ++vertex)
+						{
+							target.vertices[vertex] = {
+							        .position = {deltas[vertex].position[0], deltas[vertex].position[1], deltas[vertex].position[2]},
+							        .normal = {deltas[vertex].normal[0], deltas[vertex].normal[1], deltas[vertex].normal[2]},
+							        .tangent = {deltas[vertex].tangent[0], deltas[vertex].tangent[1], deltas[vertex].tangent[2], deltas[vertex].tangent[3]},
+							};
+						}
+						morphTargets[sm].push_back(std::move(target));
+					}
+
+					std::uint32_t expressionCount = 0;
+					if (!reader.TryRead(expressionCount) || expressionCount > 4096 || !budget.Add(expressionCount, sizeof(GltfMorphExpression)))
+					{
+						AE_UNEXPECTED(AetherError::Asset("invalid VRM expression count: " + std::string(meshVfsPath)));
+					}
+					morphExpressions[sm].reserve(expressionCount);
+					for (std::uint32_t expressionIndex = 0; expressionIndex < expressionCount; ++expressionIndex)
+					{
+						MorphExpressionHeaderDisk expressionHeader;
+						if (!reader.TryRead(expressionHeader) || !reader.CanRead(expressionHeader.nameLen) ||
+						    !reader.CanRead(static_cast<std::size_t>(expressionHeader.nameLen) + expressionHeader.presetNameLen) ||
+						    expressionHeader.bindCount > 4096 || !budget.Add(expressionHeader.bindCount, sizeof(GltfMorphBinding)))
+						{
+							AE_UNEXPECTED(AetherError::Asset("truncated VRM expression: " + std::string(meshVfsPath)));
+						}
+						GltfMorphExpression expression;
+						expression.name.resize(expressionHeader.nameLen);
+						expression.presetName.resize(expressionHeader.presetNameLen);
+						reader.ReadRaw(expression.name.data(), expressionHeader.nameLen);
+						reader.ReadRaw(expression.presetName.data(), expressionHeader.presetNameLen);
+						expression.bindings.resize(expressionHeader.bindCount);
+						for (auto& binding: expression.bindings)
+						{
+							MorphBindingDisk diskBinding;
+							if (!reader.TryRead(diskBinding) || diskBinding.targetIndex >= targetCount)
+							{
+								AE_UNEXPECTED(AetherError::Asset("invalid VRM morph binding: " + std::string(meshVfsPath)));
+							}
+							binding = {.targetIndex = diskBinding.targetIndex, .weight = diskBinding.weight};
+						}
+						morphExpressions[sm].push_back(std::move(expression));
+					}
+				}
+			}
+
 			auto ConvertVertex = [](const DiskMeshVertex& src, MeshVertex& dst)
 			{
 				dst.position = glm::vec3(src.position[0], src.position[1], src.position[2]);
@@ -759,6 +834,31 @@ namespace aether::assets
 							ConvertVertex(diskVerts[v], prim.vertices[remap[off]]);
 						}
 					}
+					prim.morphTargets.reserve(morphTargets[sm].size());
+					for (const auto& sourceTarget: morphTargets[sm])
+					{
+						GltfMorphTarget target{
+						        .name = sourceTarget.name,
+						        .defaultWeight = sourceTarget.defaultWeight,
+						};
+						target.vertices.resize(localVerts);
+						for (std::uint32_t v = minVert; v <= maxVert; ++v)
+						{
+							const std::uint32_t off = v - minVert;
+							if (remap[off] == UINT32_MAX)
+							{
+								continue;
+							}
+							if (v < sourceTarget.sourceVertexOffset ||
+							    static_cast<std::size_t>(v - sourceTarget.sourceVertexOffset) >= sourceTarget.vertices.size())
+							{
+								AE_UNEXPECTED(AetherError::Asset("morph target vertex range is out of bounds: " + std::string(meshVfsPath)));
+							}
+							target.vertices[remap[off]] = sourceTarget.vertices[v - sourceTarget.sourceVertexOffset];
+						}
+						prim.morphTargets.push_back(std::move(target));
+					}
+					prim.morphExpressions = morphExpressions[sm];
 
 					std::memcpy(prim.aabbMin, hdr.aabbMin, sizeof(prim.aabbMin));
 					std::memcpy(prim.aabbMax, hdr.aabbMax, sizeof(prim.aabbMax));
@@ -918,7 +1018,10 @@ namespace aether::assets
 											AE_VERBOSE(LogCategory::Engine, "    Offsetting {} channels by +{}", anim.channels.size(), boneNodeOffset);
 											for (auto& ch: anim.channels)
 											{
-												ch.nodeIndex += boneNodeOffset;
+												if (ch.path != GltfAnimationPath::Weights)
+												{
+													ch.nodeIndex += boneNodeOffset;
+												}
 											}
 										}
 										uint32_t unresolvedByName = 0;
@@ -990,7 +1093,13 @@ namespace aether::assets
 		}
 		for (const auto& node: nodes) { text(node.name); payload(node.children); }
 		for (const auto& skin: skins) { text(skin.name); payload(skin.joints); payload(skin.inverseBindMatrices); }
-		for (const auto& primitive: primitives) { text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices); }
+		for (const auto& primitive: primitives)
+		{
+			text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices);
+			payload(primitive.morphTargets); payload(primitive.morphExpressions);
+			for (const auto& target: primitive.morphTargets) { text(target.name); payload(target.vertices); }
+			for (const auto& expression: primitive.morphExpressions) { text(expression.name); text(expression.presetName); payload(expression.bindings); }
+		}
 		for (const auto& animation: animations)
 		{
 			text(animation.name); payload(animation.channels);
@@ -1023,12 +1132,21 @@ namespace aether::assets
 		};
 		const std::uint64_t vertexCount = primitive.vertices.size();
 		const std::uint64_t indexCount = primitive.indices.size();
+		const std::uint64_t morphTargetCount = primitive.morphTargets.size();
 		add(&vertexCount, sizeof(vertexCount));
 		add(&indexCount, sizeof(indexCount));
+		add(&morphTargetCount, sizeof(morphTargetCount));
 		for (const auto& vertex : primitive.vertices)
 			add(&vertex, sizeof(vertex));
 		for (const auto index : primitive.indices)
 			add(&index, sizeof(index));
+		for (const auto& target: primitive.morphTargets)
+		{
+			add(target.name.data(), target.name.size());
+			add(&target.defaultWeight, sizeof(target.defaultWeight));
+			for (const auto& delta: target.vertices)
+				add(&delta, sizeof(delta));
+		}
 		constexpr char hex[] = "0123456789abcdef";
 		std::string key = "geometry:";
 		for (const auto value : {a, b})
@@ -1071,11 +1189,37 @@ namespace aether::assets
 				for (auto& index : primitive.indices)
 				{
 					const auto& vertex = primitive.vertices[index];
+					for (const auto& target: primitive.morphTargets)
+					{
+						if (target.vertices.size() != primitive.vertices.size())
+						{
+							return std::unexpected(AetherError::Asset("Model morph target vertex count does not match primitive"));
+						}
+					}
 					// MeshVertex's offset/size assertions cover every byte: there is no
 					// padding. Both decoders initialize every attribute, including opacity.
-					const auto bytes = std::string_view(reinterpret_cast<const char*>(&vertex), sizeof(MeshVertex));
-					std::size_t slot = std::hash<std::string_view>{}(bytes) & (capacity - 1);
-					while (table[slot] != unused && std::memcmp(&primitive.vertices[table[slot]], &vertex, sizeof(MeshVertex)) != 0) { slot = (slot + 1) & (capacity - 1); }
+					std::uint64_t hash = 14695981039346656037ull;
+					const auto hashBytes = [&hash](const void* pointer, std::size_t size)
+					{
+						const auto* bytes = static_cast<const unsigned char*>(pointer);
+						for (std::size_t i = 0; i < size; ++i)
+						{
+							hash = (hash ^ bytes[i]) * 1099511628211ull;
+						}
+					};
+					hashBytes(&vertex, sizeof(MeshVertex));
+					for (const auto& target: primitive.morphTargets) { hashBytes(&target.vertices[index], sizeof(GltfMorphDelta)); }
+					std::size_t slot = static_cast<std::size_t>(hash) & (capacity - 1);
+					const auto equivalent = [&](std::uint32_t other)
+					{
+						if (std::memcmp(&primitive.vertices[other], &vertex, sizeof(MeshVertex)) != 0) { return false; }
+						for (const auto& target: primitive.morphTargets)
+						{
+							if (std::memcmp(&target.vertices[other], &target.vertices[index], sizeof(GltfMorphDelta)) != 0) { return false; }
+						}
+						return true;
+					};
+					while (table[slot] != unused && !equivalent(table[slot])) { slot = (slot + 1) & (capacity - 1); }
 					if (table[slot] == unused) { table[slot] = index; }
 					index = table[slot]; remap[index] = 0;
 				}
@@ -1083,7 +1227,11 @@ namespace aether::assets
 				{
 					if (remap[index] == unused) { continue; }
 					remap[index] = count;
-					if (index != count) { primitive.vertices[count] = primitive.vertices[index]; }
+					if (index != count)
+					{
+						primitive.vertices[count] = primitive.vertices[index];
+						for (auto& target: primitive.morphTargets) { target.vertices[count] = target.vertices[index]; }
+					}
 					++count;
 				}
 				for (auto& index : primitive.indices) { index = remap[index]; }
@@ -1095,6 +1243,11 @@ namespace aether::assets
 				if (count > std::numeric_limits<std::size_t>::max() / sizeof(MeshVertex) || (reserve && !reserve(static_cast<std::size_t>(count) * sizeof(MeshVertex)))) { return std::unexpected(AetherError::Asset("Streaming decode reservation rejected")); }
 				std::vector<MeshVertex> compact(primitive.vertices.begin(), primitive.vertices.begin() + count);
 				primitive.vertices.swap(compact);
+				for (auto& target: primitive.morphTargets)
+				{
+					std::vector<GltfMorphDelta> compactDeltas(target.vertices.begin(), target.vertices.begin() + count);
+					target.vertices.swap(compactDeltas);
+				}
 			}
 		}
 		return {};

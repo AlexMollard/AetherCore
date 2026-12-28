@@ -119,6 +119,19 @@ namespace aether::assetpipeline
 				return nullptr;
 			}
 
+			const cgltf_accessor* FindMorphAttr(const cgltf_morph_target& target, cgltf_attribute_type type)
+			{
+				for (cgltf_size i = 0; i < target.attributes_count; ++i)
+				{
+					const auto& attribute = target.attributes[i];
+					if (attribute.type == type && attribute.data)
+					{
+						return attribute.data;
+					}
+				}
+				return nullptr;
+			}
+
 			const cgltf_skin* FindSkinForPrimitive(const cgltf_node& node, const cgltf_primitive& prim, const cgltf_data& data)
 			{
 				if (node.skin)
@@ -812,6 +825,13 @@ namespace aether::assetpipeline
 				int32_t materialIndex;
 				bool skinned;
 				std::string primitiveKey;
+				uint32_t morphVertexOffset = 0;
+				uint32_t morphVertexCount = 0;
+				std::vector<std::string> morphTargetNames;
+				std::vector<float> morphDefaultWeights;
+				std::vector<std::vector<MorphDeltaDisk>> morphDeltas;
+				std::vector<std::pair<std::string, std::string>> morphExpressionNames;
+				std::vector<std::vector<MorphBindingDisk>> morphExpressionBindings;
 			};
 
 			struct MeshExtractResult
@@ -823,7 +843,185 @@ namespace aether::assetpipeline
 				std::vector<SubMeshInfo> subMeshes;
 			};
 
-			MeshExtractResult ExtractMeshes(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& virtualPath, const std::string& sourcePath)
+			struct VrmExpression
+			{
+				std::string name;
+				std::string presetName;
+				std::vector<MorphBindingDisk> bindings;
+			};
+
+			std::vector<std::vector<VrmExpression>> ExtractVrmExpressions(std::span<const std::byte> gltfData, const cgltf_data& data)
+			{
+				std::vector<std::vector<VrmExpression>> result(data.meshes_count);
+				std::string_view jsonText;
+				if (gltfData.size() >= 12 && std::memcmp(gltfData.data(), "glTF", 4) == 0)
+				{
+					std::size_t cursor = 12;
+					while (cursor + 8 <= gltfData.size())
+					{
+						std::uint32_t chunkLength = 0;
+						std::uint32_t chunkType = 0;
+						std::memcpy(&chunkLength, gltfData.data() + cursor, sizeof(chunkLength));
+						std::memcpy(&chunkType, gltfData.data() + cursor + 4, sizeof(chunkType));
+						cursor += 8;
+						if (chunkLength > gltfData.size() - cursor)
+						{
+							return result;
+						}
+						if (chunkType == 0x4E4F534Au)
+						{
+							jsonText = {reinterpret_cast<const char*>(gltfData.data() + cursor), chunkLength};
+							break;
+						}
+						cursor += chunkLength;
+					}
+				}
+				else
+				{
+					jsonText = {reinterpret_cast<const char*>(gltfData.data()), gltfData.size()};
+				}
+				if (jsonText.empty())
+				{
+					return result;
+				}
+				const auto json = nlohmann::json::parse(jsonText, nullptr, false);
+				if (json.is_discarded() || !json.is_object())
+				{
+					return result;
+				}
+
+				const auto appendExpression = [&](cgltf_size meshIndex, std::string name, std::string presetName, const nlohmann::json& binds, bool vrm0)
+				{
+					if (meshIndex >= result.size() || !binds.is_array())
+					{
+						return;
+					}
+					VrmExpression expression{.name = std::move(name), .presetName = std::move(presetName)};
+					for (const auto& bind: binds)
+					{
+						if (!bind.is_object() || !bind.contains("index") || !bind["index"].is_number_unsigned())
+						{
+							continue;
+						}
+						float weight = 1.0f;
+						if (bind.contains("weight") && bind["weight"].is_number())
+						{
+							weight = bind["weight"].get<float>();
+							if (vrm0)
+							{
+								weight /= 100.0f;
+							}
+						}
+						expression.bindings.push_back({
+						        .targetIndex = bind["index"].get<std::uint32_t>(),
+						        .weight = weight,
+						});
+					}
+					if (!expression.bindings.empty())
+					{
+						result[meshIndex].push_back(std::move(expression));
+					}
+				};
+
+				const auto extensionsIt = json.find("extensions");
+				if (extensionsIt != json.end() && extensionsIt->is_object())
+				{
+					const auto& extensions = *extensionsIt;
+					const auto vrmIt = extensions.find("VRM");
+					const nlohmann::json* groupsPtr = nullptr;
+					if (vrmIt != extensions.end() && vrmIt->is_object())
+					{
+						const auto blendIt = vrmIt->find("blendShapeMaster");
+						if (blendIt != vrmIt->end() && blendIt->is_object())
+						{
+							const auto groupsIt = blendIt->find("blendShapeGroups");
+							if (groupsIt != blendIt->end())
+							{
+								groupsPtr = &*groupsIt;
+							}
+						}
+					}
+					const auto noGroups = nlohmann::json::array();
+					const auto& groups = groupsPtr ? *groupsPtr : noGroups;
+					if (groups.is_array())
+					{
+						for (const auto& group: groups)
+						{
+							if (!group.is_object() || !group.contains("binds") || !group["binds"].is_array())
+							{
+								continue;
+							}
+							std::unordered_map<cgltf_size, nlohmann::json> bindsByMesh;
+							for (const auto& bind: group["binds"])
+							{
+								if (!bind.is_object() || !bind.contains("mesh") || !bind["mesh"].is_number_unsigned())
+								{
+									continue;
+								}
+								const cgltf_size meshIndex = bind["mesh"].get<std::uint32_t>();
+								bindsByMesh[meshIndex].push_back(bind);
+							}
+							for (auto& [meshIndex, binds]: bindsByMesh)
+							{
+								appendExpression(meshIndex,
+								        group.value("name", std::string{}),
+								        group.value("presetName", std::string{}),
+								        binds, true);
+							}
+						}
+					}
+
+					const auto vrm1It = extensions.find("VRMC_vrm");
+					const nlohmann::json* expressionsPtr = nullptr;
+					if (vrm1It != extensions.end() && vrm1It->is_object())
+					{
+						const auto expressionsIt = vrm1It->find("expressions");
+						if (expressionsIt != vrm1It->end())
+						{
+							expressionsPtr = &*expressionsIt;
+						}
+					}
+					const auto noExpressions = nlohmann::json::object();
+					const auto& expressions = expressionsPtr ? *expressionsPtr : noExpressions;
+					const auto appendVrm1Collection = [&](const nlohmann::json& collection)
+					{
+						if (!collection.is_object())
+						{
+							return;
+						}
+						for (auto it = collection.begin(); it != collection.end(); ++it)
+						{
+							const auto& expression = it.value();
+							const auto bindsIt = expression.find("morphTargetBinds");
+							if (bindsIt == expression.end() || !bindsIt->is_array())
+							{
+								continue;
+							}
+							const auto& binds = *bindsIt;
+							for (const auto& bind: binds)
+							{
+								if (!bind.is_object() || !bind.contains("node") || !bind["node"].is_number_unsigned())
+								{
+									continue;
+								}
+								const std::uint64_t nodeIndex = bind["node"].get<std::uint64_t>();
+								if (nodeIndex >= data.nodes_count || !data.nodes[nodeIndex].mesh)
+								{
+									continue;
+								}
+								const cgltf_size meshIndex = static_cast<cgltf_size>(data.nodes[nodeIndex].mesh - data.meshes);
+								nlohmann::json onlyBind = nlohmann::json::array({bind});
+								appendExpression(meshIndex, expression.value("name", it.key()), it.key(), onlyBind, false);
+							}
+						}
+					};
+					appendVrm1Collection(expressions.contains("preset") ? expressions["preset"] : noExpressions);
+					appendVrm1Collection(expressions.contains("custom") ? expressions["custom"] : noExpressions);
+				}
+				return result;
+			}
+
+			MeshExtractResult ExtractMeshes(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& virtualPath, const std::string& sourcePath, const std::vector<std::vector<VrmExpression>>& vrmExpressions)
 			{
 				MeshExtractResult out;
 
@@ -1018,6 +1216,109 @@ namespace aether::assetpipeline
 
 						WarnEightInfluences(prim, SafeStr(node.name) + " primitive " + std::to_string(pi));
 
+						SubMeshInfo subMesh{
+						        .firstIndex = static_cast<uint32_t>(out.indices.size()),
+						        .indexCount = 0,
+						        .materialIndex = ToIndex(prim.material, *data),
+						        .skinned = isSkinned,
+						        .primitiveKey = {},
+						        .morphVertexOffset = vertexOffset,
+						        .morphVertexCount = vertCount,
+						};
+						subMesh.morphTargetNames.reserve(prim.targets_count);
+						subMesh.morphDefaultWeights.reserve(prim.targets_count);
+						subMesh.morphDeltas.reserve(prim.targets_count);
+						for (cgltf_size ti = 0; ti < prim.targets_count; ++ti)
+						{
+							const auto& target = prim.targets[ti];
+							const cgltf_accessor* positionTarget = FindMorphAttr(target, cgltf_attribute_type_position);
+							const cgltf_accessor* normalTarget = FindMorphAttr(target, cgltf_attribute_type_normal);
+							const cgltf_accessor* tangentTarget = FindMorphAttr(target, cgltf_attribute_type_tangent);
+							if (positionTarget && positionTarget->count != vertCount)
+							{
+								std::cerr << "  MeshProcessor: WARNING - morph target " << ti << " position count does not match the primitive vertex count; skipping position deltas.\n";
+								positionTarget = nullptr;
+							}
+							if (normalTarget && normalTarget->count != vertCount)
+							{
+								std::cerr << "  MeshProcessor: WARNING - morph target " << ti << " normal count does not match the primitive vertex count; skipping normal deltas.\n";
+								normalTarget = nullptr;
+							}
+							if (tangentTarget && tangentTarget->count != vertCount)
+							{
+								std::cerr << "  MeshProcessor: WARNING - morph target " << ti << " tangent count does not match the primitive vertex count; skipping tangent deltas.\n";
+								tangentTarget = nullptr;
+							}
+
+							std::vector<MorphDeltaDisk> deltas(vertCount);
+							for (uint32_t v = 0; v < vertCount; ++v)
+							{
+								float value[4]{};
+								if (positionTarget)
+								{
+									cgltf_accessor_read_float(positionTarget, v, value, 3);
+									Vec3 delta{value[0], value[1], value[2]};
+									if (!isSkinned)
+									{
+										Vec3 world{
+										        worldMat[0] * delta.x + worldMat[4] * delta.y + worldMat[8] * delta.z,
+										        worldMat[1] * delta.x + worldMat[5] * delta.y + worldMat[9] * delta.z,
+										        worldMat[2] * delta.x + worldMat[6] * delta.y + worldMat[10] * delta.z,
+										};
+										delta = world;
+									}
+									deltas[v].position[0] = delta.x;
+									deltas[v].position[1] = delta.y;
+									deltas[v].position[2] = delta.z;
+								}
+								std::memset(value, 0, sizeof(value));
+								if (normalTarget)
+								{
+									cgltf_accessor_read_float(normalTarget, v, value, 3);
+									Vec3 delta{value[0], value[1], value[2]};
+									if (!isSkinned)
+									{
+										Vec3 world;
+										Mat3InverseTransposeMulVec3(worldMat, delta, world);
+										delta = world;
+									}
+									deltas[v].normal[0] = delta.x;
+									deltas[v].normal[1] = delta.y;
+									deltas[v].normal[2] = delta.z;
+								}
+								std::memset(value, 0, sizeof(value));
+								if (tangentTarget)
+								{
+									cgltf_accessor_read_float(tangentTarget, v, value, 3);
+									const Vec3 delta{value[0], value[1], value[2]};
+									if (isSkinned)
+									{
+										deltas[v].tangent[0] = delta.x;
+										deltas[v].tangent[1] = delta.y;
+										deltas[v].tangent[2] = delta.z;
+									}
+									else
+									{
+										const Vec3 world{
+										        worldMat[0] * delta.x + worldMat[4] * delta.y + worldMat[8] * delta.z,
+										        worldMat[1] * delta.x + worldMat[5] * delta.y + worldMat[9] * delta.z,
+										        worldMat[2] * delta.x + worldMat[6] * delta.y + worldMat[10] * delta.z,
+										};
+										deltas[v].tangent[0] = world.x;
+										deltas[v].tangent[1] = world.y;
+										deltas[v].tangent[2] = world.z;
+									}
+								}
+							}
+
+							const char* name = (ti < node.mesh->target_names_count) ? node.mesh->target_names[ti] : nullptr;
+							subMesh.morphTargetNames.push_back(name && *name ? SafeStr(name) : "morph_" + std::to_string(ti));
+							const cgltf_float* weights = node.weights_count > 0 ? node.weights : node.mesh->weights;
+							const cgltf_size weightCount = node.weights_count > 0 ? node.weights_count : node.mesh->weights_count;
+							subMesh.morphDefaultWeights.push_back(ti < weightCount ? weights[ti] : 0.0f);
+							subMesh.morphDeltas.push_back(std::move(deltas));
+						}
+
 						std::vector<uint32_t> indices;
 						if (prim.indices)
 						{
@@ -1061,13 +1362,27 @@ namespace aether::assetpipeline
 							}
 						}
 
-						out.subMeshes.push_back({
-						        .firstIndex = static_cast<uint32_t>(out.indices.size()),
-						        .indexCount = static_cast<uint32_t>(indices.size()),
-						        .materialIndex = ToIndex(prim.material, *data),
-						        .skinned = isSkinned,
-						        .primitiveKey = std::move(primitiveKey),
-						});
+						subMesh.indexCount = static_cast<uint32_t>(indices.size());
+						subMesh.primitiveKey = std::move(primitiveKey);
+						const cgltf_size meshIndex = static_cast<cgltf_size>(node.mesh - data->meshes);
+						if (meshIndex < vrmExpressions.size())
+						{
+							for (const auto& expression: vrmExpressions[meshIndex])
+							{
+								bool valid = true;
+								for (const auto& binding: expression.bindings)
+								{
+									valid = valid && binding.targetIndex < prim.targets_count;
+								}
+								if (!valid)
+								{
+									continue;
+								}
+								subMesh.morphExpressionNames.emplace_back(expression.name, expression.presetName);
+								subMesh.morphExpressionBindings.push_back(expression.bindings);
+							}
+						}
+						out.subMeshes.push_back(std::move(subMesh));
 
 						out.verts.insert(out.verts.end(), verts.begin(), verts.end());
 						out.indices.insert(out.indices.end(), indices.begin(), indices.end());
@@ -1190,18 +1505,28 @@ namespace aether::assetpipeline
 						const auto& ch = anim.channels[ci];
 						if (!ch.sampler || !ch.target_node || !ch.sampler->input || !ch.sampler->output)
 							return fail(ai, ci, "missing sampler, target, or accessor");
-						if (ch.target_path == cgltf_animation_path_type_weights)
-							return fail(ai, ci, "morph-weight animation is unsupported");
 						if (ch.target_path != cgltf_animation_path_type_translation && ch.target_path != cgltf_animation_path_type_rotation && ch.target_path != cgltf_animation_path_type_scale)
-							return fail(ai, ci, "unsupported animation path");
+						{
+							if (ch.target_path != cgltf_animation_path_type_weights)
+								return fail(ai, ci, "unsupported animation path");
+						}
 						if (ch.sampler->interpolation != cgltf_interpolation_type_linear && ch.sampler->interpolation != cgltf_interpolation_type_step && ch.sampler->interpolation != cgltf_interpolation_type_cubic_spline)
 							return fail(ai, ci, "unsupported interpolation");
 						const auto* input = ch.sampler->input;
 						const auto* output = ch.sampler->output;
 						const cgltf_size factor = ch.sampler->interpolation == cgltf_interpolation_type_cubic_spline ? 3 : 1;
-						if (input->count == 0 || input->count > (1u << 20) || output->count != input->count * factor)
+						const cgltf_size morphTargetCount = ch.target_path == cgltf_animation_path_type_weights
+						        ? (ch.target_node->weights_count != 0 ? ch.target_node->weights_count : ch.target_node->mesh && ch.target_node->mesh->weights_count != 0 ? ch.target_node->mesh->weights_count
+						                                                                                                                            : ch.target_node->mesh && ch.target_node->mesh->primitives_count != 0
+						                                                                                                                            ? ch.target_node->mesh->primitives[0].targets_count
+						                                                                                                                            : 0)
+						        : 0;
+						if (ch.target_path == cgltf_animation_path_type_weights && (morphTargetCount == 0 || morphTargetCount > 1024))
+							return fail(ai, ci, "invalid morph target count");
+						const cgltf_size outputStride = morphTargetCount != 0 ? morphTargetCount : 1;
+						if (input->count == 0 || input->count > (1u << 20) || output->count != input->count * factor * outputStride)
 							return fail(ai, ci, "invalid key count or input/output count mismatch");
-						const auto expected = ch.target_path == cgltf_animation_path_type_rotation ? cgltf_type_vec4 : cgltf_type_vec3;
+						const auto expected = morphTargetCount != 0 ? cgltf_type_scalar : ch.target_path == cgltf_animation_path_type_rotation ? cgltf_type_vec4 : cgltf_type_vec3;
 						if (input->type != cgltf_type_scalar || input->component_type != cgltf_component_type_r_32f || output->type != expected || output->component_type != cgltf_component_type_r_32f)
 							return fail(ai, ci, "unsupported accessor layout");
 						float previous = -1.f;
@@ -1212,7 +1537,7 @@ namespace aether::assetpipeline
 								return fail(ai, ci, "unreadable or invalid key time");
 							previous = value[0];
 						}
-						const cgltf_size components = expected == cgltf_type_vec4 ? 4 : 3;
+						const cgltf_size components = expected == cgltf_type_vec4 ? 4 : expected == cgltf_type_scalar ? 1 : 3;
 						for (cgltf_size k = 0; k < output->count; ++k)
 						{
 							if (!cgltf_accessor_read_float(output, k, value, components))
@@ -1300,7 +1625,7 @@ namespace aether::assetpipeline
 						{
 							return fail(ai, ci, "target node is outside the animation remap");
 						}
-						if (activeRemap[static_cast<std::size_t>(targetNode)] == static_cast<uint32_t>(-1))
+						if (ch.target_path != cgltf_animation_path_type_weights && activeRemap[static_cast<std::size_t>(targetNode)] == static_cast<uint32_t>(-1))
 						{
 							return fail(ai, ci, "target node is not present in the skeleton");
 						}
@@ -1328,8 +1653,10 @@ namespace aether::assetpipeline
 							continue;
 						}
 
-						const uint32_t remappedNode = activeRemap[static_cast<std::size_t>(targetNode)];
-						if (remappedNode == static_cast<uint32_t>(-1))
+						const uint32_t remappedNode = ch.target_path == cgltf_animation_path_type_weights
+						        ? 0u
+						        : activeRemap[static_cast<std::size_t>(targetNode)];
+						if (ch.target_path != cgltf_animation_path_type_weights && remappedNode == static_cast<uint32_t>(-1))
 						{
 							continue;
 						}
@@ -1370,11 +1697,16 @@ namespace aether::assetpipeline
 						const uint32_t valuesPerKey = interp == AnimInterpDisk::CubicSpline ? 3u : 1u;
 						const uint32_t keyCount = static_cast<uint32_t>(inputAcc->count);
 
-						ChannelHeaderDisk chHdr;
-						chHdr.nodeIndex = remappedNode;
-						chHdr.path = static_cast<uint8_t>(path);
-						chHdr.interp = static_cast<uint8_t>(interp);
-						chHdr.keyCount = keyCount;
+						ChannelHeaderDiskV5 chHdr;
+						chHdr.channel.nodeIndex = remappedNode;
+						chHdr.channel.path = static_cast<uint8_t>(path);
+						chHdr.channel.interp = static_cast<uint8_t>(interp);
+						chHdr.channel.keyCount = keyCount;
+						chHdr.morphTargetCount = path == AnimPathDisk::Weights
+						        ? static_cast<uint32_t>(ch.target_node->weights_count != 0 ? ch.target_node->weights_count : ch.target_node->mesh && ch.target_node->mesh->weights_count != 0 ? ch.target_node->mesh->weights_count
+						                                                                                                                            : ch.target_node->mesh ? ch.target_node->mesh->primitives[0].targets_count
+						                                                                                                                                                    : 0)
+						        : 0;
 						Append(animData, chHdr);
 
 						if (hasBoneNames)
@@ -1396,9 +1728,9 @@ namespace aether::assetpipeline
 							Append(animData, val[0]);
 						}
 
-						const bool isRotation = (path == AnimPathDisk::Rotation);
-						const uint32_t compCount = isRotation ? 4 : 3;
-						for (uint32_t k = 0; k < keyCount * valuesPerKey; ++k)
+						const uint32_t compCount = path == AnimPathDisk::Rotation ? 4 : path == AnimPathDisk::Weights ? 1 : 3;
+						const uint32_t outputCount = keyCount * valuesPerKey * (chHdr.morphTargetCount != 0 ? chHdr.morphTargetCount : 1u);
+						for (uint32_t k = 0; k < outputCount; ++k)
 						{
 							val[3] = 0.f;
 							cgltf_accessor_read_float(outputAcc, k, val.data(), compCount);
@@ -1756,14 +2088,17 @@ namespace aether::assetpipeline
 						cgltf_free(data);
 						return {.error = "animation " + std::to_string(ai) + " channel " + std::to_string(ci) + ": missing sampler, target, or accessor"};
 					}
-					if (channel.target_path == cgltf_animation_path_type_weights)
-					{
-						cgltf_free(data);
-						return {.error = "animation " + std::to_string(ai) + " channel " + std::to_string(ci) + ": morph-weight animation is unsupported"};
-					}
 					const auto count = channel.sampler->input->count;
 					const cgltf_size factor = channel.sampler->interpolation == cgltf_interpolation_type_cubic_spline ? 3 : 1;
-					if (count == 0 || count > (1u << 20) || channel.sampler->output->count != count * factor)
+					const cgltf_size morphTargets = channel.target_path == cgltf_animation_path_type_weights
+					        ? (channel.target_node->weights_count != 0 ? channel.target_node->weights_count
+					                                                   : channel.target_node->mesh && channel.target_node->mesh->weights_count != 0 ? channel.target_node->mesh->weights_count
+					                                                                                                                                : channel.target_node->mesh && channel.target_node->mesh->primitives_count != 0
+					                                                                                                                                ? channel.target_node->mesh->primitives[0].targets_count
+					                                                                                                                                : 0)
+					        : 0;
+					const cgltf_size outputStride = channel.target_path == cgltf_animation_path_type_weights ? morphTargets : 1;
+					if (count == 0 || count > (1u << 20) || outputStride == 0 || outputStride > 1024 || channel.sampler->output->count != count * factor * outputStride)
 					{
 						cgltf_free(data);
 						return {.error = "animation " + std::to_string(ai) + " channel " + std::to_string(ci) + ": invalid key count or input/output count mismatch"};
@@ -1861,7 +2196,8 @@ namespace aether::assetpipeline
 				}
 			}
 
-			auto mesh = ExtractMeshes(data, skel.remapTable, virtualPath, sourcePath.string());
+			const auto vrmExpressions = ExtractVrmExpressions(gltfData, *data);
+			auto mesh = ExtractMeshes(data, skel.remapTable, virtualPath, sourcePath.string(), vrmExpressions);
 
 			// Scenery foliage carries its wind sway weight in uv2.x (Foliage.slangh); its cards
 			// have no second UV set (only BLEND light-shaft cards do, and those are not foliage).
@@ -1979,6 +2315,49 @@ namespace aether::assetpipeline
 				for (const auto& matPath: materialPaths)
 				{
 					AppendStr(result.meshData, matPath);
+				}
+				for (const auto& sm: mesh.subMeshes)
+				{
+					Append(result.meshData, static_cast<uint32_t>(sm.morphTargetNames.size()));
+					for (std::size_t ti = 0; ti < sm.morphTargetNames.size(); ++ti)
+					{
+						const std::string& name = sm.morphTargetNames[ti];
+						const std::vector<MorphDeltaDisk>& deltas = sm.morphDeltas[ti];
+						if (name.size() > std::numeric_limits<uint16_t>::max() || deltas.size() != static_cast<std::size_t>(sm.morphVertexCount))
+						{
+							cgltf_free(data);
+							return {.error = "morph target exceeds mesh format limits"};
+						}
+						MorphTargetHeaderDisk target{
+						        .nameLen = static_cast<uint16_t>(name.size()),
+						        .vertexCount = static_cast<uint32_t>(deltas.size()),
+						        .vertexOffset = sm.morphVertexOffset,
+						        .defaultWeight = sm.morphDefaultWeights[ti],
+						};
+						Append(result.meshData, target);
+						AppendStringData(result.meshData, name);
+						AppendBytes(result.meshData, deltas.data(), deltas.size() * sizeof(MorphDeltaDisk));
+					}
+					Append(result.meshData, static_cast<uint32_t>(sm.morphExpressionNames.size()));
+					for (std::size_t ei = 0; ei < sm.morphExpressionNames.size(); ++ei)
+					{
+						const auto& names = sm.morphExpressionNames[ei];
+						const auto& bindings = sm.morphExpressionBindings[ei];
+						if (names.first.size() > std::numeric_limits<uint16_t>::max() || names.second.size() > std::numeric_limits<uint16_t>::max())
+						{
+							cgltf_free(data);
+							return {.error = "VRM expression name exceeds mesh format limits"};
+						}
+						MorphExpressionHeaderDisk expression{
+						        .nameLen = static_cast<uint16_t>(names.first.size()),
+						        .presetNameLen = static_cast<uint16_t>(names.second.size()),
+						        .bindCount = static_cast<uint32_t>(bindings.size()),
+						};
+						Append(result.meshData, expression);
+						AppendStringData(result.meshData, names.first);
+						AppendStringData(result.meshData, names.second);
+						AppendBytes(result.meshData, bindings.data(), bindings.size() * sizeof(MorphBindingDisk));
+					}
 				}
 			}
 

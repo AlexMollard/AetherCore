@@ -2,6 +2,7 @@
 #include "scripting/interop/InteropCommon.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -383,6 +384,70 @@ AE_SCRIPT_API std::int32_t aether_anim_find_joint(std::uint32_t id, const char* 
 		const auto node = db && db->IsAlive() ? aether::FindNodeIndexByName(db->GetNodeNames(), name) : std::nullopt;
 #endif
 		return node ? static_cast<std::int32_t>(*node) : -1;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_set_morph_weight(std::uint32_t id, const char* name, float weight)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+		if (!name || !std::isfinite(weight))
+		{
+			return 0;
+		}
+		auto& world = ActiveWorld();
+		const auto equals = [&](std::string_view candidate)
+		{
+			const std::string_view requested{name};
+			return candidate.size() == requested.size() &&
+			       std::ranges::equal(candidate, requested, [](char left, char right)
+			       {
+				       return std::tolower(static_cast<unsigned char>(left)) == std::tolower(static_cast<unsigned char>(right));
+			       });
+		};
+		std::int32_t reached = 0;
+		const auto apply = [&](aether::Entity entity)
+		{
+			auto* morph = world.TryGet<aether::MorphTargetComponent>(entity);
+			if (!morph)
+			{
+				return;
+			}
+			for (std::size_t target = 0; target < morph->targetNames.size() && target < morph->weights.size(); ++target)
+			{
+				if (equals(morph->targetNames[target]))
+				{
+					morph->weights[target] = weight;
+					++reached;
+					return;
+				}
+			}
+			for (const auto& expression: morph->expressions)
+			{
+				if (!equals(expression.name) && !equals(expression.presetName))
+				{
+					continue;
+				}
+				for (const auto& binding: expression.bindings)
+				{
+					if (binding.targetIndex < morph->weights.size())
+					{
+						morph->weights[binding.targetIndex] = weight * binding.weight;
+					}
+				}
+				++reached;
+				return;
+			}
+		};
+		apply(aether::Entity{id});
+		if (const auto* hierarchy = world.TryGet<aether::HierarchyComponent>(aether::Entity{id}))
+		{
+			for (const auto child: hierarchy->children)
+			{
+				apply(child);
+			}
+		}
+		return reached;
 	});
 }
 

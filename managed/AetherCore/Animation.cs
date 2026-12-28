@@ -115,6 +115,14 @@ public static unsafe class Animation
         => Native.aether_anim_set_joint_offset(entity.Id, jointName, new Vector4(rotation.X, rotation.Y, rotation.Z, rotation.W));
 
     /// <summary>
+    /// Set a glTF morph target or VRM expression by name. VRM bindings (for example
+    /// "joy", "blink", "a" or a custom expression) are resolved from the imported model
+    /// and applied to every spawned primitive. Values use model weight units (normally 0..1).
+    /// </summary>
+    public static bool SetMorphWeight(Entity entity, string name, float weight)
+        => Native.aether_anim_set_morph_weight(entity.Id, name, weight) != 0;
+
+    /// <summary>
     /// NOT IMPLEMENTED. Pose sampling runs on the GPU and nothing reads the hips back, so no
     /// delta is ever accumulated: this flag gates nothing and <see cref="GetRootMotionDelta"/>
     /// always returns zero. Move a character from script instead.

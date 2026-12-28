@@ -144,25 +144,26 @@ function prepareSkeleton(meshPath, files, skinRef) {
             const r = reader(get(path), path);
             r.magic('ANIM');
             const version = r.u32(), channelsCount = r.u32(), nameLength = r.u16();
-            if (version < 1 || version > 4 || channelsCount > 65536) fail('Invalid animation header');
+            if (version < 1 || version > 5 || channelsCount > 65536) fail('Invalid animation header');
             const flags = version >= 3 ? r.u16() : 0;
             if (flags & ~1) fail('Invalid animation flags');
             const animation = {name: r.str(nameLength), channels: [], rootLocked: false};
-            if (channelsCount * 12 > r.remaining()) fail('Invalid channel count');
+            if (channelsCount * (version >= 5 ? 16 : 12) > r.remaining()) fail('Invalid channel count');
             for (let c = 0; c < channelsCount; ++c) {
                 let nodeIndex = r.u32();
                 const target = r.u8(), interpolation = r.u8(); r.skip(2);
                 const keyCount = r.u32();
-                if (target > 3 || interpolation > 2 || keyCount === 0 || keyCount > (1 << 20)) fail('Invalid animation channel');
+                const morphTargetCount = version >= 5 ? r.u32() : 0;
+                if (target > 3 || interpolation > 2 || keyCount === 0 || keyCount > (1 << 20) || (target === 3 && (!morphTargetCount || morphTargetCount > 1024)) || (target !== 3 && morphTargetCount)) fail('Invalid animation channel');
                 const boneName = flags & 1 ? r.str(r.u16()) : '';
-                const valueCount = keyCount * (interpolation === 2 ? 3 : 1);
+                const valueCount = keyCount * (interpolation === 2 ? 3 : 1) * (morphTargetCount || 1);
                 if (keyCount * 4 + valueCount * 16 > r.remaining()) fail('Truncated animation keys');
                 const times = []; let previous = -1;
                 for (let k = 0; k < keyCount; ++k) { const time = r.f32(); if (time < 0 || time <= previous) fail('Invalid animation time'); times.push(time); previous = time; }
                 const values = Array.from({length: valueCount}, () => [r.f32(), r.f32(), r.f32(), r.f32()]);
                 if (skins.length && skins[0].joints.length) nodeIndex += 1;
                 if (boneName && names.has(boneName)) nodeIndex = names.get(boneName);
-                animation.channels.push({nodeIndex, boneName: '', path: target, interpolation, times, values});
+                animation.channels.push({nodeIndex, boneName: '', path: target, interpolation, times, values, morphTargetCount});
             }
             r.end();
             if (animation.name) animations.push(animation);

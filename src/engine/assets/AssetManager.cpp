@@ -586,7 +586,7 @@ namespace aether
 				if (!result)
 					return std::unexpected(result.error());
 				upload.finalised = true;
-				if (!source.animations.empty())
+				if (!source.animations.empty() || !source.skins.empty() || std::ranges::any_of(source.primitives, [](const auto& primitive) { return !primitive.morphTargets.empty(); }))
 				{
 					auto animation = AnimationDatabase::BeginUpload(*m_context, source);
 					if (!animation)
@@ -674,6 +674,7 @@ namespace aether
 		};
 
 		loaded.primitives.reserve(source.primitives.size());
+		std::uint32_t morphDeltaCursor = 0;
 		for (std::size_t primIdx = 0; primIdx < source.primitives.size(); ++primIdx)
 		{
 			const assets::GltfPrimitive& primitive = source.primitives[primIdx];
@@ -721,6 +722,19 @@ namespace aether
 			loadedPrim.primitiveKey = assets::GltfAsset::PrimitiveKey(primitive);
 			loadedPrim.legacyGeometryKey = primitive.primitiveKey.empty() ? loadedPrim.primitiveKey : assets::GltfAsset::GeometryPrimitiveKey(primitive);
 			loadedPrim.skinIndex = primitive.skinIndex;
+			loadedPrim.morphNodeIndex = primitive.nodeIndex;
+			loadedPrim.morphDeltaOffset = morphDeltaCursor;
+			loadedPrim.morphTargetCount = static_cast<std::uint32_t>(primitive.morphTargets.size());
+			loadedPrim.morphVertexCount = static_cast<std::uint32_t>(primitive.vertices.size());
+			loadedPrim.morphTargetNames.reserve(primitive.morphTargets.size());
+			loadedPrim.morphDefaultWeights.reserve(primitive.morphTargets.size());
+			for (const auto& target: primitive.morphTargets)
+			{
+				loadedPrim.morphTargetNames.push_back(target.name);
+				loadedPrim.morphDefaultWeights.push_back(target.defaultWeight);
+			}
+			loadedPrim.morphExpressions = primitive.morphExpressions;
+			morphDeltaCursor += loadedPrim.morphTargetCount * loadedPrim.morphVertexCount;
 
 			if (primitive.skinIndex < 0 && primitive.nodeIndex < worldNodeTransforms.size())
 			{
@@ -822,7 +836,8 @@ namespace aether
 		// database" INFO line below; GltfAsset already resolved those channels'
 		// baked bone-name tags against this model's own nodes at load time, so
 		// source.animations[*].nodeIndex is correct here exactly like a skinned model.
-		if (!source.animations.empty() && !preparedMeshes)
+		const bool hasMorphTargets = std::ranges::any_of(source.primitives, [](const auto& primitive) { return !primitive.morphTargets.empty(); });
+		if ((!source.animations.empty() || !source.skins.empty() || hasMorphTargets) && !preparedMeshes)
 		{
 			AE_VERBOSE(LogCategory::Engine, "  Creating animation database: {} skins, {} animations, {} nodes", source.skins.size(), source.animations.size(), source.nodes.size());
 			loaded.animationDb = AnimationDatabase::Create(*m_context, source);
@@ -888,6 +903,20 @@ namespace aether
 					                .jointCount = joints,
 					        });
 				}
+			}
+			if (model.animationDb.IsValid() && primitive.morphTargetCount != 0)
+			{
+				m_world->EmplaceOrReplace<MorphTargetComponent>(entity,
+				        MorphTargetComponent{
+				                .animDb = &model.animationDb,
+				                .nodeIndex = primitive.morphNodeIndex,
+				                .deltaOffset = primitive.morphDeltaOffset,
+				                .targetCount = primitive.morphTargetCount,
+				                .vertexCount = primitive.morphVertexCount,
+				                .targetNames = primitive.morphTargetNames,
+				                .weights = primitive.morphDefaultWeights,
+				                .expressions = primitive.morphExpressions,
+				        });
 			}
 
 			entities.push_back(entity);

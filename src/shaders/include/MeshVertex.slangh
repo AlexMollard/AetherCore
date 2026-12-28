@@ -17,6 +17,34 @@ struct Vertex
     [[vk::offset(100)]] float colorAlpha;
 };
 
+Vertex ApplyMorphTargets(Vertex vertex, DrawInstanceData instance, uint vertexId)
+{
+    if (instance.morphDeltas.addr == 0uL || instance.morphWeights.addr == 0uL ||
+        instance.morphTargetCount == 0u || vertexId >= instance.morphVertexCount)
+    {
+        return vertex;
+    }
+
+    GpuMorphDelta* deltas = instance.morphDeltas.Ptr();
+    float* weights = instance.morphWeights.Ptr();
+    for (uint target = 0u; target < instance.morphTargetCount; ++target)
+    {
+        const float weight = weights[target];
+        if (abs(weight) <= 1e-6f)
+        {
+            continue;
+        }
+        const uint deltaIndex = instance.morphDeltaOffset + target * instance.morphVertexCount + vertexId;
+        GpuMorphDelta delta = deltas[deltaIndex];
+        vertex.position += delta.position.xyz * weight;
+        vertex.normal += delta.normal.xyz * weight;
+        vertex.tangent.xyz += delta.tangent.xyz * weight;
+    }
+    vertex.normal = normalize(vertex.normal);
+    vertex.tangent.xyz = normalize(vertex.tangent.xyz);
+    return vertex;
+}
+
 struct VSOutput
 {
     float4 svPosition                          : SV_Position;
@@ -28,6 +56,11 @@ struct VSOutput
     [[vk::location(5)]] float2 uv2             : TEXCOORD5;
     [[vk::location(6)]] float3 vertexColor     : TEXCOORD6;
     [[vk::location(7)]] nointerpolation uint materialIndex : TEXCOORD7;
+#ifdef AETHER_VS_ANIME_DATA
+    [[vk::location(8)]] nointerpolation float3 characterRight   : TEXCOORD8;
+    [[vk::location(10)]] nointerpolation float3 characterForward : TEXCOORD10;
+    [[vk::location(11)]] nointerpolation float3 characterHead   : TEXCOORD11;
+#endif
 #ifdef AETHER_VS_VERTEX_OPACITY
     [[vk::location(9)]] float vertexOpacity : TEXCOORD9;
 #endif

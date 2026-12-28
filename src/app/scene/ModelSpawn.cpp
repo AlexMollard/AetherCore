@@ -317,6 +317,23 @@ namespace aether::app::scene
 		{
 			world.Remove<SkinnedMeshComponent>(entity);
 		}
+		if (modelPtr->animationDb.IsValid() && primitive.morphTargetCount != 0)
+		{
+			world.EmplaceOrReplace<MorphTargetComponent>(entity, MorphTargetComponent{
+			        .animDb = &modelPtr->animationDb,
+			        .nodeIndex = primitive.morphNodeIndex,
+			        .deltaOffset = primitive.morphDeltaOffset,
+			        .targetCount = primitive.morphTargetCount,
+			        .vertexCount = primitive.morphVertexCount,
+			        .targetNames = primitive.morphTargetNames,
+			        .weights = primitive.morphDefaultWeights,
+			        .expressions = primitive.morphExpressions,
+			});
+		}
+		else if (world.Has<MorphTargetComponent>(entity))
+		{
+			world.Remove<MorphTargetComponent>(entity);
+		}
 
 		RememberSceneEntity(ctx, entity);
 		return true;

@@ -73,6 +73,34 @@ namespace aether::assets
 		std::vector<glm::mat4> inverseBindMatrices;
 	};
 
+	struct GltfMorphDelta
+	{
+		glm::vec3 position{0.0f};
+		glm::vec3 normal{0.0f};
+		glm::vec4 tangent{0.0f};
+	};
+
+	struct GltfMorphTarget
+	{
+		std::string name;
+		float defaultWeight = 0.0f;
+		std::uint32_t sourceVertexOffset = 0;
+		std::vector<GltfMorphDelta> vertices;
+	};
+
+	struct GltfMorphBinding
+	{
+		std::uint32_t targetIndex = 0;
+		float weight = 1.0f;
+	};
+
+	struct GltfMorphExpression
+	{
+		std::string name;
+		std::string presetName;
+		std::vector<GltfMorphBinding> bindings;
+	};
+
 	struct GltfNode
 	{
 		std::string name;
@@ -96,6 +124,8 @@ namespace aether::assets
 		std::string legacyGeometryKey;
 		std::vector<MeshVertex> vertices;
 		std::vector<std::uint32_t> indices;
+		std::vector<GltfMorphTarget> morphTargets;
+		std::vector<GltfMorphExpression> morphExpressions;
 
 		float aabbMin[3] = {0, 0, 0};
 		float aabbMax[3] = {0, 0, 0};
@@ -126,6 +156,7 @@ namespace aether::assets
 		GltfInterpolation interpolation = GltfInterpolation::Linear;
 		std::vector<float> times;
 		std::vector<glm::vec4> values;
+		std::uint32_t morphTargetCount = 0;
 	};
 
 	struct GltfAnimation

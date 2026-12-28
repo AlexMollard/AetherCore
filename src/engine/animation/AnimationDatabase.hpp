@@ -71,6 +71,20 @@ namespace aether
 			std::uint32_t count;
 		};
 
+		struct GpuMorphDelta
+		{
+			glm::vec4 position{0.0f};
+			glm::vec4 normal{0.0f};
+			glm::vec4 tangent{0.0f};
+		};
+
+		struct PrimitiveMorphMeta
+		{
+			std::uint32_t deltaOffset = 0;
+			std::uint32_t targetCount = 0;
+			std::uint32_t vertexCount = 0;
+		};
+
 		AnimationDatabase() = default;
 
 		~AnimationDatabase()
@@ -225,9 +239,20 @@ namespace aether
 			return m_skinMetas[skinIndex].jointCount;
 		}
 
+		[[nodiscard]] gpu::DeviceAddress GetMorphDeltasAddr() const
+		{
+			return m_morphDeltasAddr;
+		}
+
+		[[nodiscard]] const PrimitiveMorphMeta& GetPrimitiveMorphMeta(std::uint32_t primitiveIndex) const
+		{
+			static constexpr PrimitiveMorphMeta kEmpty{};
+			return primitiveIndex < m_primitiveMorphMetas.size() ? m_primitiveMorphMetas[primitiveIndex] : kEmpty;
+		}
+
 		[[nodiscard]] bool IsValid() const
 		{
-			return !m_clips.empty();
+			return !m_clips.empty() || (!m_skinMetas.empty() && m_nodeCount != 0) || !m_morphDeltas.empty();
 		}
 
 		[[nodiscard]] const std::vector<glm::vec4>& GetBindTranslations() const
@@ -271,6 +296,8 @@ namespace aether
 
 		// Includes manual joint rotations, but excludes procedural global overrides.
 		[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(const SkinnedMeshComponent& state) const;
+		[[nodiscard]] Expected<std::vector<float>> SampleMorphWeights(std::uint32_t nodeIndex, std::span<const float> baseWeights, std::uint32_t clipIndex, float time,
+		        std::uint32_t fadeClipIndex = 0, float fadeTime = 0.0f, float fadeWeight = 0.0f) const;
 
 	private:
 		friend class AnimationDatabaseUpload;
@@ -292,6 +319,7 @@ namespace aether
 		gpu::DeviceAddress m_skinInverseBindsAddr = 0;
 		gpu::DeviceAddress m_depthSortedNodesAddr = 0;
 		gpu::DeviceAddress m_depthRangesAddr = 0;
+		gpu::DeviceAddress m_morphDeltasAddr = 0;
 
 		std::vector<GpuClip> m_clips;
 		std::vector<GpuChannel> m_channels;
@@ -308,6 +336,8 @@ namespace aether
 		std::vector<std::string> m_nodeNames;
 		std::vector<std::uint32_t> m_depthSortedNodes;
 		std::vector<DepthRange> m_depthRanges;
+		std::vector<GpuMorphDelta> m_morphDeltas;
+		std::vector<PrimitiveMorphMeta> m_primitiveMorphMetas;
 		std::uint32_t m_nodeCount = 0;
 		std::uint32_t m_skinCount = 0;
 		std::uint32_t m_depthCount = 0;

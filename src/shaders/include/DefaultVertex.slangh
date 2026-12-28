@@ -17,6 +17,7 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     Vertex* verts = (Vertex*)(instance.vertexBufferAddr);
     Vertex input = verts[vertexId];
 #endif
+    input = ApplyMorphTargets(input, instance, vertexId);
 
     float4 worldPos;
     float3 worldNormal;
@@ -123,6 +124,11 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     o.worldPos    = worldPos.xyz;
     o.worldNormal = worldNormal;
     o.worldTangent = worldTangent;
+#ifdef AETHER_VS_ANIME_DATA
+    o.characterRight = normalize(mul(instance.model, float4(1.0, 0.0, 0.0, 0.0)).xyz);
+    o.characterForward = normalize(mul(instance.model, float4(0.0, 0.0, 1.0, 0.0)).xyz);
+    o.characterHead = mul(instance.model, float4(0.0, 1.52, 0.0, 1.0)).xyz;
+#endif
     o.tangentSign = input.tangent.w;
     o.uv          = input.uv;
     o.uv2         = input.uv2;

@@ -88,7 +88,7 @@ PrepassVSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_
 
 	FrameConstantsData* fc = pc.frame.Ptr();
 	const DrawInstanceData instance = pc.instanceData.Load(startInstance);
-	const Vertex v = LoadDrawVertex(fc, instance, vertexId);
+	const Vertex v = ApplyMorphTargets(LoadDrawVertex(fc, instance, vertexId), instance, vertexId);
 
 	// Skinned meshes deform their normals too. Reusing the joint weights the
 	// position went through keeps the G-buffer consistent with what the forward

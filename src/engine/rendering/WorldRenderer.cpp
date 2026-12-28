@@ -84,8 +84,14 @@ namespace aether
 			float fadeTime = 0.f;
 			float fadeWeight = 0.f;
 			const AnimationDatabase* animDb = nullptr;
+			std::uint32_t morphDeltaOffset = 0;
+			std::uint32_t morphTargetCount = 0;
+			std::uint32_t morphVertexCount = 0;
+			std::span<const float> morphWeights;
 			std::span<const JointRotationOffset> jointOffsets;
-			if (const auto* const smc = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity))
+			std::vector<float> animatedMorphWeights;
+			const auto* const skinned = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity);
+			if (const auto* const smc = skinned)
 			{
 				if (smc->animDb && smc->animDb->IsAlive() && smc->animDb->IsValid())
 				{
@@ -98,6 +104,31 @@ namespace aether
 					fadeWeight = smc->fadeWeight;
 					animDb = smc->animDb;
 					jointOffsets = smc->jointOffsets;
+				}
+			}
+			if (const auto* const morph = world.GetRegistry().try_get<MorphTargetComponent>(enttEntity))
+			{
+				if (morph->animDb && morph->animDb->IsAlive() && morph->animDb->IsValid() && morph->targetCount == morph->weights.size())
+				{
+					animDb = animDb ? animDb : morph->animDb;
+					morphDeltaOffset = morph->deltaOffset;
+					morphTargetCount = morph->targetCount;
+					morphVertexCount = morph->vertexCount;
+					morphWeights = morph->weights;
+					if (skinned && morph->animDb)
+					{
+						const auto sampled = morph->animDb->SampleMorphWeights(morph->nodeIndex, morph->weights, skinned->clipIndex, skinned->animTime,
+						        skinned->fadeClipIndex, skinned->fadeTime, skinned->fadeWeight);
+						if (sampled)
+						{
+							animatedMorphWeights = *sampled;
+							morphWeights = animatedMorphWeights;
+						}
+						else
+						{
+							AE_WARN(LogCategory::Animation, "WorldRenderer: failed to sample morph weights: {}", sampled.error().message);
+						}
+					}
 				}
 			}
 
@@ -118,22 +149,25 @@ namespace aether
 				}
 				if (!world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
 				{
-					const auto& corrections = world.GetRegistry().get<SkinnedMeshComponent>(enttEntity).jointPoseOverrides;
-					for (const auto& correction: corrections)
+					if (skinned)
 					{
-						ragdollOverrides.push_back({.nodeIndex = correction.node, .transform = correction.transform});
+						for (const auto& correction: skinned->jointPoseOverrides)
+						{
+							ragdollOverrides.push_back({.nodeIndex = correction.node, .transform = correction.transform});
+						}
 					}
 				}
 			}
 
 			constexpr float kSkinnedMeshSphereMargin = 2.0f;
 			glm::vec4 localSphere = meshComp.mesh->GetBoundingSphere();
-			if (world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) && localSphere.w > 0.0f)
+			if ((world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) || morphTargetCount != 0) && localSphere.w > 0.0f)
 			{
 				localSphere.w *= kSkinnedMeshSphereMargin;
 			}
 
-			const glm::vec4 worldSphere = TransformMeshVisibilitySphere(localSphere, transformComp.localToWorld, world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) != nullptr);
+			const bool deformable = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) != nullptr || morphTargetCount != 0;
+			const glm::vec4 worldSphere = TransformMeshVisibilitySphere(localSphere, transformComp.localToWorld, deformable);
 
 			std::uint32_t skyOrder = 0;
 			if (pipelineComp.sky)
@@ -162,6 +196,10 @@ namespace aether
 			        .worldBoundingSphere = worldSphere,
 			        .ragdollOverrides = pipelineComp.edgePipeline != nullptr ? ragdollOverrides : std::move(ragdollOverrides),
 			        .animDb = animDb,
+			        .morphDeltaOffset = morphDeltaOffset,
+			        .morphTargetCount = morphTargetCount,
+			        .morphVertexCount = morphVertexCount,
+			        .morphWeights = std::vector<float>(morphWeights.begin(), morphWeights.end()),
 			        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
 			        .meshGeneration = meshGeneration,
 			        .blended = pipelineComp.blended,
@@ -190,6 +228,10 @@ namespace aether
 				        .worldBoundingSphere = worldSphere,
 				        .ragdollOverrides = std::move(ragdollOverrides),
 				        .animDb = animDb,
+				        .morphDeltaOffset = morphDeltaOffset,
+				        .morphTargetCount = morphTargetCount,
+				        .morphVertexCount = morphVertexCount,
+				        .morphWeights = std::vector<float>(morphWeights.begin(), morphWeights.end()),
 				        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
 				        .meshGeneration = meshGeneration,
 				        .blended = true,

@@ -58,6 +58,10 @@ namespace aether
 		// any other scalar field above.
 		std::vector<AnimationContracts::RagdollOverrideEntry> ragdollOverrides;
 		const AnimationDatabase* animDb = nullptr;
+		std::uint32_t morphDeltaOffset = 0;
+		std::uint32_t morphTargetCount = 0;
+		std::uint32_t morphVertexCount = 0;
+		std::vector<float> morphWeights;
 		std::uint32_t animDbGeneration = 0;
 		std::uint32_t meshGeneration = 0;
 		// Blended draws are ordered after every opaque one, and among themselves far to near;
@@ -299,6 +303,7 @@ namespace aether
 		std::array<MappedPerFrame, kFramesInFlight> m_skinCopyJobs;
 		std::array<MappedPerFrame, kFramesInFlight> m_animationSampleJobs;
 		std::array<MappedPerFrame, kFramesInFlight> m_ragdollOverrides;
+		std::array<MappedPerFrame, kFramesInFlight> m_morphWeights;
 
 		struct DevicePerFrame
 		{
@@ -317,6 +322,8 @@ namespace aether
 		AnimationContracts::SkinCopyJob* m_skinCopyJobsMapped = nullptr;
 		AnimationContracts::AnimatorSampleJob* m_animationSampleJobsMapped = nullptr;
 		AnimationContracts::RagdollOverrideEntry* m_ragdollOverridesMapped = nullptr;
+		float* m_morphWeightsMapped = nullptr;
+		std::uint32_t m_maxMorphWeights = 0;
 
 		std::uint32_t m_maxDraws = 0;
 		std::uint32_t m_outputDrawCapacity = 0;

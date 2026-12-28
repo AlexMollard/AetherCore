@@ -19,6 +19,7 @@ namespace aether::assets
 	{
 		std::vector<glm::mat4> nodeWorld;
 		std::vector<std::vector<glm::mat4>> skins;
+		std::vector<std::vector<float>> morphWeights;
 	};
 
 	// Outgoing clip of a crossfade (SkinnedMeshComponent fadeClipIndex/fadeTime/fadeWeight/fadeLooping).
