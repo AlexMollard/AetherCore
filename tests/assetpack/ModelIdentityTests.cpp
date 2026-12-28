@@ -14,6 +14,7 @@
 #include "BakeOutputs.hpp"
 #include "AssetPipeline.hpp"
 #include "PakWriter.hpp"
+#include "assets/ExternalAnimation.hpp"
 #include "assets/GltfAsset.hpp"
 #include "io/FileUtil.hpp"
 #include "io/FileSystem.hpp"
@@ -214,6 +215,34 @@ TEST_CASE("Model resident accounting follows retained capacities instead of deco
 	auto cleared = model.ResidentBytes(); REQUIRE(cleared); CHECK(*cleared == *geometry); // clear retains the allocations.
 	std::vector<aether::MeshVertex>().swap(model.primitives[0].vertices); std::vector<std::uint32_t>().swap(model.primitives[0].indices);
 	auto released = model.ResidentBytes(); REQUIRE(released); CHECK(*released == *baseline);
+}
+
+TEST_CASE("animation-only glTF bake writes name-based external clips")
+{
+	using namespace aether;
+	ModelBakeFixture fixture;
+	fixture.document["nodes"][0].erase("mesh");
+	fixture.document.erase("meshes");
+	fixture.document.erase("materials");
+	fixture.WriteModel("first");
+
+	const auto source = fixture.root / "assets/models/first.gltf";
+	const auto bytes = io::file_util::ReadBinary(source);
+	REQUIRE(bytes.has_value());
+	const auto processed = assetpipeline::MeshProcessor::Process(*bytes, source, "assets/models/first.gltf", fixture.root);
+	REQUIRE(processed.error.empty());
+	CHECK(processed.meshData.empty());
+	REQUIRE(processed.animFiles.size() == 1);
+	const auto parsed = assets::ParseExternalAnimation(processed.animFiles.front().second);
+	REQUIRE(parsed.has_value());
+	REQUIRE_FALSE(parsed->channels.empty());
+	CHECK(parsed->channels.front().boneName == "Body");
+
+	const auto first = assetpipeline::BakeAllModels(fixture.root);
+	CHECK(first.baked == 1);
+	const auto output = fixture.root / "animations" / processed.animFiles.front().first;
+	CHECK(std::filesystem::is_regular_file(output));
+	CHECK(assetpipeline::BakeAllModels(fixture.root).upToDate == 1);
 }
 
 TEST_CASE("Model bake cache repairs every missing companion and header-valid mesh truncation")

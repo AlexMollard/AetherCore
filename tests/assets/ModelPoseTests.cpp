@@ -162,6 +162,32 @@ TEST_CASE("external animation parser validates disk data and drives an overridin
 	CHECK_FALSE(ParseExternalAnimation(bytes).has_value());
 }
 
+TEST_CASE("external animation remaps Mixamo humanoid names onto VRM joints")
+{
+	GltfAsset asset;
+	asset.nodes.resize(6);
+	asset.nodes[0].name = "J_Bip_C_Hips";
+	asset.nodes[1].name = "J_Bip_C_UpperChest";
+	asset.nodes[2].name = "J_Bip_L_UpperArm";
+	asset.nodes[3].name = "J_Bip_R_LowerLeg";
+	asset.nodes[4].name = "J_Bip_L_Hand";
+	asset.nodes[5].name = "J_Bip_L_Index2";
+	const std::vector<std::uint32_t> joints{0, 1, 2, 3, 4, 5};
+
+	GltfAnimation animation;
+	for (const char* name: {"mixamorig:Hips", "mixamorig:Spine2", "mixamorig:LeftArm", "mixamorig:RightLeg", "mixamorig:LeftHand", "mixamorig:LeftHandIndex2"})
+	{
+		animation.channels.push_back({.boneName = name});
+	}
+	RemapExternalAnimation(animation, joints, [&](std::uint32_t node) -> std::string_view { return asset.nodes[node].name; });
+
+	REQUIRE(animation.channels.size() == joints.size());
+	for (std::size_t i = 0; i < joints.size(); ++i)
+	{
+		CHECK(animation.channels[i].nodeIndex == joints[i]);
+	}
+}
+
 TEST_CASE("external cubic clips retain tangent triples and reject truncated values")
 {
 	std::vector<std::byte> bytes;

@@ -7,6 +7,8 @@ namespace AetherGame;
 public sealed class SliceMarker : EntityScript
 {
 	private Entity _vita;
+	private Entity _camera;
+	private HumanoidPerformance? _performance;
 	private float _elapsed;
 
 	public override void OnUpdate(float deltaTime)
@@ -20,53 +22,54 @@ public sealed class SliceMarker : EntityScript
 			return;
 		}
 
-		_elapsed += deltaTime;
-
-		float breath = MathF.Sin(_elapsed * 1.25f);
-		float sway = MathF.Sin(_elapsed * 0.71f);
-		float glanceYaw = 4.5f * MathF.Sin(_elapsed * 0.43f) + 2.0f * MathF.Sin(_elapsed * 0.19f + 1.3f);
-		float glancePitch = 1.4f * MathF.Sin(_elapsed * 0.57f + 0.7f);
-		float curiosity = MathF.Pow(MathF.Max(0.0f, MathF.Sin(_elapsed * 0.31f - 0.8f)), 4.0f);
-		float attentionYaw = 6.0f * curiosity * (MathF.Sin(_elapsed * 0.17f) >= 0.0f ? 1.0f : -1.0f);
-
-		SetOffset("J_Bip_C_Hips", 0.0f, -1.0f + sway * 0.45f, 0.5f - sway * 0.25f);
-		SetOffset("J_Bip_C_UpperChest", breath * 0.45f, 2.0f + sway * 0.7f, -0.5f + sway * 0.35f);
-		SetOffset("J_Bip_C_Neck", glancePitch * 0.45f, -1.0f + glanceYaw * 0.3f, 0.5f + sway * 0.4f);
-		SetOffset("J_Bip_C_Head", 1.0f + glancePitch, -3.0f + glanceYaw + attentionYaw, 1.5f - sway * 0.6f);
-		SetOffset("J_Adj_L_FaceEye", glancePitch * 0.55f, glanceYaw + attentionYaw * 0.7f, 0.0f);
-		SetOffset("J_Adj_R_FaceEye", glancePitch * 0.55f, glanceYaw + attentionYaw * 0.7f, 0.0f);
-		SetOffset("J_Bip_L_UpperArm", breath * 0.2f, 3.0f + sway * 0.5f, 48.0f + sway * 0.5f);
-		SetOffset("J_Bip_L_LowerArm", 0.0f, -5.0f - sway * 0.3f, -12.0f);
-		SetOffset("J_Bip_R_UpperArm", breath * 0.2f, -3.0f - sway * 0.5f, -48.0f - sway * 0.45f);
-		SetOffset("J_Bip_R_LowerArm", 0.0f, 5.0f + sway * 0.3f, 12.0f);
-
-		float blinkPhase = _elapsed % 5.6f;
-		float blink = BlinkPulse(blinkPhase, 0.55f, 0.13f);
-		if ((int)(_elapsed / 5.6f) % 3 == 1)
+		_performance ??= CreatePerformance();
+		_performance?.Update(deltaTime);
+		if (_performance is null)
 		{
-			blink = MathF.Max(blink, BlinkPulse(blinkPhase, 0.78f, 0.11f));
+			return;
 		}
-		float smile = 0.16f + 0.035f * MathF.Sin(_elapsed * 0.37f) + curiosity * 0.035f;
 
-		Animation.SetMorphWeight(_vita, "joy", smile);
-		Animation.SetMorphWeight(_vita, "fun", 0.025f + curiosity * 0.055f);
-		Animation.SetMorphWeight(_vita, "surprised", curiosity * 0.018f);
-		Animation.SetMorphWeight(_vita, "a", 0.025f + MathF.Max(0.0f, breath) * 0.018f);
-		Animation.SetMorphWeight(_vita, "blink", blink);
+		_performance.SetLocomotion(1.0f);
+
+		_elapsed += deltaTime;
+		const float omega = MathF.PI * 2.0f / 26.0f;
+		float phase = _elapsed * omega;
+		var target = new Vector3(
+			-5.4f + MathF.Sin(phase) * 4.2f,
+			0.08f,
+			-21.3f + MathF.Cos(phase) * 3.0f);
+		var direction = Vector3.Normalize(new Vector3(
+			MathF.Cos(phase) * 4.2f,
+			0.0f,
+			-MathF.Sin(phase) * 3.0f));
+		_vita.Position = target;
+		_vita.EulerDegrees = new Vector3(0.0f, RadiansToDegrees(MathF.Atan2(-direction.X, -direction.Z)), 0.0f);
+
+		if (!_camera.IsValid)
+		{
+			_camera = Camera.Main;
+		}
+		if (_camera.IsValid)
+		{
+			Vector3 focus = target + Vector3.UnitY * 1.08f;
+			Vector3 cameraRight = new Vector3(-direction.Z, 0.0f, direction.X);
+			Vector3 cameraPosition = focus
+				+ direction * 4.5f
+				+ cameraRight * 1.35f
+				+ Vector3.UnitY * 1.25f;
+			Camera.SetPosition(_camera, cameraPosition);
+			Vector3 viewDirection = Vector3.Normalize(focus - cameraPosition);
+			Camera.SetYawPitch(
+				_camera,
+				RadiansToDegrees(MathF.Atan2(-viewDirection.X, -viewDirection.Z)),
+				RadiansToDegrees(MathF.Asin(viewDirection.Y)));
+		}
 	}
 
-	private static float BlinkPulse(float time, float start, float duration)
+	private HumanoidPerformance CreatePerformance()
 	{
-		float local = (time - start) / duration;
-		return local is >= 0.0f and <= 1.0f ? MathF.Sin(local * MathF.PI) : 0.0f;
+		return new HumanoidPerformance(_vita);
 	}
 
-	private void SetOffset(string joint, float pitch, float yaw, float roll)
-	{
-		const float radians = MathF.PI / 180.0f;
-		Animation.SetJointOffset(
-			_vita,
-			joint,
-			Quaternion.CreateFromYawPitchRoll(yaw * radians, pitch * radians, roll * radians));
-	}
+	private static float RadiansToDegrees(float radians) => radians * (180.0f / MathF.PI);
 }

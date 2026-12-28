@@ -8,3 +8,4 @@
 /assets/models/**/materials/
 /assets/models/**/textures/
 /scenes/*.scene.bin
+!/animations/*.anim

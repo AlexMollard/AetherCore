@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "animation/AnimationDatabase.hpp"
+#include "assets/ExternalAnimation.hpp"
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
@@ -86,8 +87,13 @@ namespace aether
 						continue;
 					}
 
-					// Skip translation channels for root bones when root lock is active.
-					const bool isRootTranslation = anim.rootLocked && static_cast<std::uint8_t>(ch.path) == translationPath && std::ranges::find(rootInfo.boneIndices, ch.nodeIndex) != rootInfo.boneIndices.end();
+					// Mixamo and VRM humanoid hips are often below several rig root nodes,
+					// so direct-child detection alone does not identify root motion.
+					const bool isHumanoidHips = ch.boneName.empty()
+					        ? assets::CanonicalExternalBoneName(smc.animDb->GetNodeName(ch.nodeIndex)) == "hips"
+					        : assets::CanonicalExternalBoneName(ch.boneName) == "hips";
+					const bool isRootBone = std::ranges::find(rootInfo.boneIndices, ch.nodeIndex) != rootInfo.boneIndices.end();
+					const bool isRootTranslation = anim.rootLocked && static_cast<std::uint8_t>(ch.path) == translationPath && (isRootBone || isHumanoidHips);
 					if (isRootTranslation)
 					{
 						++lockedChannels;

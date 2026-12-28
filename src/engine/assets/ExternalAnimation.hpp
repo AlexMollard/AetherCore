@@ -8,6 +8,7 @@
 #include <cstring>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 
 namespace aether::assets
@@ -140,6 +141,78 @@ namespace aether::assets
 		return name;
 	}
 
+	inline std::string CanonicalExternalBoneName(std::string_view name)
+	{
+		struct Alias
+		{
+			std::string_view first;
+			std::string_view second;
+			std::string_view canonical;
+		};
+		static constexpr Alias aliases[] = {
+		    {"Hips", "J_Bip_C_Hips", "hips"},
+		    {"Spine", "J_Bip_C_Spine", "spine"},
+		    {"Spine1", "J_Bip_C_Chest", "chest"},
+		    {"Spine2", "J_Bip_C_UpperChest", "upperchest"},
+		    {"Neck", "J_Bip_C_Neck", "neck"},
+		    {"Head", "J_Bip_C_Head", "head"},
+		    {"LeftShoulder", "J_Bip_L_Shoulder", "leftshoulder"},
+		    {"LeftArm", "J_Bip_L_UpperArm", "leftupperarm"},
+		    {"LeftForeArm", "J_Bip_L_LowerArm", "leftlowerarm"},
+		    {"LeftHand", "J_Bip_L_Hand", "lefthand"},
+		    {"LeftUpLeg", "J_Bip_L_UpperLeg", "leftupperleg"},
+		    {"LeftLeg", "J_Bip_L_LowerLeg", "leftlowerleg"},
+		    {"LeftFoot", "J_Bip_L_Foot", "leftfoot"},
+		    {"LeftToeBase", "J_Bip_L_ToeBase", "lefttoebase"},
+		    {"RightShoulder", "J_Bip_R_Shoulder", "rightshoulder"},
+		    {"RightArm", "J_Bip_R_UpperArm", "rightupperarm"},
+		    {"RightForeArm", "J_Bip_R_LowerArm", "rightlowerarm"},
+		    {"RightHand", "J_Bip_R_Hand", "righthand"},
+		    {"RightUpLeg", "J_Bip_R_UpperLeg", "rightupperleg"},
+		    {"RightLeg", "J_Bip_R_LowerLeg", "rightlowerleg"},
+		    {"RightFoot", "J_Bip_R_Foot", "rightfoot"},
+		    {"RightToeBase", "J_Bip_R_ToeBase", "righttoebase"},
+		    {"LeftHandThumb1", "J_Bip_L_Thumb1", "leftthumb1"},
+		    {"LeftHandThumb2", "J_Bip_L_Thumb2", "leftthumb2"},
+		    {"LeftHandThumb3", "J_Bip_L_Thumb3", "leftthumb3"},
+		    {"LeftHandIndex1", "J_Bip_L_Index1", "leftindex1"},
+		    {"LeftHandIndex2", "J_Bip_L_Index2", "leftindex2"},
+		    {"LeftHandIndex3", "J_Bip_L_Index3", "leftindex3"},
+		    {"LeftHandMiddle1", "J_Bip_L_Middle1", "leftmiddle1"},
+		    {"LeftHandMiddle2", "J_Bip_L_Middle2", "leftmiddle2"},
+		    {"LeftHandMiddle3", "J_Bip_L_Middle3", "leftmiddle3"},
+		    {"LeftHandRing1", "J_Bip_L_Ring1", "leftring1"},
+		    {"LeftHandRing2", "J_Bip_L_Ring2", "leftring2"},
+		    {"LeftHandRing3", "J_Bip_L_Ring3", "leftring3"},
+		    {"LeftHandPinky1", "J_Bip_L_Little1", "leftlittle1"},
+		    {"LeftHandPinky2", "J_Bip_L_Little2", "leftlittle2"},
+		    {"LeftHandPinky3", "J_Bip_L_Little3", "leftlittle3"},
+		    {"RightHandThumb1", "J_Bip_R_Thumb1", "rightthumb1"},
+		    {"RightHandThumb2", "J_Bip_R_Thumb2", "rightthumb2"},
+		    {"RightHandThumb3", "J_Bip_R_Thumb3", "rightthumb3"},
+		    {"RightHandIndex1", "J_Bip_R_Index1", "rightindex1"},
+		    {"RightHandIndex2", "J_Bip_R_Index2", "rightindex2"},
+		    {"RightHandIndex3", "J_Bip_R_Index3", "rightindex3"},
+		    {"RightHandMiddle1", "J_Bip_R_Middle1", "rightmiddle1"},
+		    {"RightHandMiddle2", "J_Bip_R_Middle2", "rightmiddle2"},
+		    {"RightHandMiddle3", "J_Bip_R_Middle3", "rightmiddle3"},
+		    {"RightHandRing1", "J_Bip_R_Ring1", "rightring1"},
+		    {"RightHandRing2", "J_Bip_R_Ring2", "rightring2"},
+		    {"RightHandRing3", "J_Bip_R_Ring3", "rightring3"},
+		    {"RightHandPinky1", "J_Bip_R_Little1", "rightlittle1"},
+		    {"RightHandPinky2", "J_Bip_R_Little2", "rightlittle2"},
+		    {"RightHandPinky3", "J_Bip_R_Little3", "rightlittle3"},
+		};
+		for (const auto& [first, second, canonical]: aliases)
+		{
+			if (name == first || name == second)
+			{
+				return std::string(canonical);
+			}
+		}
+		return std::string(name);
+	}
+
 	inline void RemapExternalAnimation(GltfAnimation& animation, std::span<const std::uint32_t> joints, const auto& nodeName)
 	{
 		std::unordered_map<std::string, std::uint32_t> names;
@@ -156,6 +229,7 @@ namespace aether::assets
 			{
 				names.try_emplace(bare, node);
 			}
+			names.try_emplace(CanonicalExternalBoneName(bare), node);
 			for (const char* prefix: {"mixamorig:", "mixamorig_", "Armature_"})
 			{
 				names.try_emplace(prefix + bare, node);
@@ -168,6 +242,8 @@ namespace aether::assets
 				auto found = names.find(channel.boneName);
 				if (found == names.end())
 					found = names.find(StripExternalBonePrefix(channel.boneName));
+				if (found == names.end())
+					found = names.find(CanonicalExternalBoneName(StripExternalBonePrefix(channel.boneName)));
 				channel.nodeIndex = found != names.end() ? found->second : UINT32_MAX;
 			}
 			else

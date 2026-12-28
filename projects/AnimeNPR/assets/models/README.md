@@ -12,6 +12,19 @@ personal and commercial use, modification, and redistribution.
 - License: [VRoid Hub permissions](https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=allow&sexual_expression=allow&version=1&violent_expression=allow), as recorded in the model's embedded VRM metadata
 - Attribution: not required
 
+## Humanoid motion clips
+
+The files `animations/MixamoHumanoid_mixamo.com.anim` and
+`animations/MixamoHumanoid_Walk.anim` are portable, name-based conversions of
+the existing Mixamo idle and walk takes already present in this repository's
+Sandbox/Human asset. The animation import keeps every `mixamorig` source bone
+name, and AetherCore maps the Mixamo humanoid roles onto Vita's VRM
+`J_Bip_*` skeleton at load time. They are reused under the source asset's
+existing Mixamo terms; no CC0 claim is made for these motions.
+
+See `animations/README.md` for the acquisition and retargeting contract for the
+rest of the TTS/full-body motion library.
+
 ## Shrine environment
 
 The files under `environment/` are sourced from Mint's CC0 model library:

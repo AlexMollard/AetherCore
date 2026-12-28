@@ -260,6 +260,7 @@ namespace aether::assetpipeline
 			return false;
 		}
 		bool hasMesh = false;
+		bool hasAnimation = false;
 		auto mesh = modelDiskPath;
 		mesh.replace_extension(".mesh");
 		for (const auto& output : receipt.outputs)
@@ -270,8 +271,9 @@ namespace aether::assetpipeline
 				return false;
 			}
 			hasMesh = hasMesh || SameOutputPath(output.path, RelativePath(mesh, projectRoot), projectRoot);
+			hasAnimation = hasAnimation || fs::path(output.path).extension() == ".anim";
 		}
-		return hasMesh;
+		return hasMesh || hasAnimation;
 	}
 
 	BakeWriteResult WriteBakedOutputs(const MeshProcessor::ProcessedResult& baked, const fs::path& modelDiskPath, const fs::path& projectRoot)
@@ -280,7 +282,7 @@ namespace aether::assetpipeline
 		result.meshPath = modelDiskPath;
 		result.meshPath.replace_extension(".mesh");
 		Receipt receipt{.model = RelativePath(modelDiskPath, projectRoot)};
-		if (!IsOutputPath(receipt.model) || baked.meshData.empty() || !CollectInputs(modelDiskPath, projectRoot, receipt.inputs))
+		if (!IsOutputPath(receipt.model) || (baked.meshData.empty() && baked.animFiles.empty()) || !CollectInputs(modelDiskPath, projectRoot, receipt.inputs))
 		{
 			result.error = "cannot fingerprint model source/dependencies (missing or unreadable input)";
 			return result;
@@ -295,7 +297,11 @@ namespace aether::assetpipeline
 		{
 			pending = {};
 		}
-		std::vector<std::pair<fs::path, const ByteBuffer*>> outputs{{result.meshPath, &baked.meshData}};
+		std::vector<std::pair<fs::path, const ByteBuffer*>> outputs;
+		if (!baked.meshData.empty())
+		{
+			outputs.emplace_back(result.meshPath, &baked.meshData);
+		}
 		const auto stem = modelDiskPath.stem();
 		if (!baked.skelData.empty())
 		{

@@ -378,6 +378,42 @@ clip sampling.
 scale. Morph channels use the same `Animation.SetClip`, playback and crossfade state as
 the skeleton. Direct script weights are the base state; an active clip may sample over
 them for the frame.
+`HumanoidPerformance.PlayLayerMotion` uses the same engine clip retargeting and
+overwrites only the nodes authored by a partial clip. IK remains a separate
+post-pose stage: `Animation.SetPoseOverrides`, or the SDK's `FootPlacementAnimator`,
+can apply goal/contact corrections after full-body clips and layers have blended.
+
+### Humanoid performance and TTS
+
+`HumanoidPerformance` is the engine SDK's provider-neutral controller for a skinned
+humanoid. It owns the procedural idle pose, smooth emotion blending, directed gaze,
+automatic blinking, VRM speech visemes and crossfaded full-body motion. A voice or
+text-to-speech provider only supplies normalized state; it does not animate bones or
+morphs directly.
+
+```csharp
+var performance = new HumanoidPerformance(actor);
+performance.RegisterMotion("Idle", "project://animations/idle.anim");
+performance.RegisterMotion("Walk", "project://animations/walk.anim");
+
+performance.SetEmotion(CharacterEmotion.Warm, 0.8f);
+performance.LookAt(yawDegrees: 8.0f, pitchDegrees: 2.0f);
+performance.SetSpeechFrame(energy: 0.9f, a: 0.7f, e: 0.2f);
+performance.PlayMotion("Walk", crossFadeSeconds: 0.3f);
+
+performance.Update(deltaTime);
+```
+
+Call `Update` once per simulation tick. `StopSpeech` releases visemes and
+`ReturnToIdle` crossfades to the model's authored base clip. A custom rig can supply
+different bone and expression names through `HumanoidPerformanceRig`; the default
+profile uses the VRM `J_Bip_*`/`J_Adj_*` layout and VRM expression names.
+
+External animations are animation-only `.anim` files produced by `AssetPacker`.
+Name-based Mixamo humanoid channels are retargeted in the engine at load time, so
+source and destination joint indices need not match. The runtime supports core body,
+arm, leg, hand and finger channels, while the performance controller continues to
+layer TTS gaze, speech and facial expression over the imported full-body clip.
 
 ### Character and object previews
 

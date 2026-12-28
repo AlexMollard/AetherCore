@@ -522,9 +522,9 @@ static int RunBakeCommand(int argc, char* argv[])
 		std::cerr << "AssetPacker bake: " << result.error << "\n";
 		return 1;
 	}
-	if (result.meshData.empty())
+	if (result.meshData.empty() && result.animFiles.empty())
 	{
-		std::cerr << "AssetPacker bake: no mesh geometry produced from '" << modelPath.string() << "'\n";
+		std::cerr << "AssetPacker bake: no mesh geometry or animations produced from '" << modelPath.string() << "'\n";
 		return 1;
 	}
 	// Same output writer the Kenney importer uses (BakeOutputs.hpp) - tracked-write with
@@ -536,7 +536,17 @@ static int RunBakeCommand(int argc, char* argv[])
 		std::cerr << "AssetPacker bake: " << write.error << "\n";
 		return 1;
 	}
-	std::cout << "wrote " << write.meshPath.string() << "\n";
+	if (!result.meshData.empty())
+	{
+		std::cout << "wrote " << write.meshPath.string() << "\n";
+	}
+	for (const auto& [name, bytes] : result.animFiles)
+	{
+		if (!bytes.empty())
+		{
+			std::cout << "wrote " << (projectRoot / "animations" / name).string() << "\n";
+		}
+	}
 	for (const std::string& w: write.warnings)
 	{
 		std::cerr << "AssetPacker bake: warning: " << w << "\n";

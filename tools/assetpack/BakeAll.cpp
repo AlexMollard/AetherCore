@@ -70,9 +70,9 @@ namespace aether::assetpipeline
 				++result.failed;
 				continue;
 			}
-			if (processed.meshData.empty())
+			if (processed.meshData.empty() && processed.animFiles.empty())
 			{
-				// Animation-only glTFs legitimately have no mesh geometry.
+				// Sources with neither geometry nor animations are not bakeable.
 				result.skippedModels.push_back(relStr + ": no mesh geometry produced");
 				++result.skipped;
 				continue;
