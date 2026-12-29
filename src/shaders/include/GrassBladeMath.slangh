@@ -50,14 +50,18 @@ float3 GrassBladeRoot(GrassTileHeader header, uint2 record)
 GrassBladeCorner GrassBladeBuild(GrassTileHeader header, uint2 record, uint corner, float distanceToCamera, float4 grassParams)
 {
     const float dry = float(record.y >> 24) * (1.0f / 255.0f);
-    // Ring fades shrink blades to nothing, so the next ring takes over without dithering or losing early depth
-    const float shrink = 1.0f - smoothstep(header.fadeStart, header.fadeEnd, distanceToCamera);
+    const uint hash = GrassBladeHash(record.x ^ GrassBladeHash(header.ring + 0x9e3779b9u));
+    // Each blade shrinks to nothing at its own distance, spread so density falls as 1/d^2 across the
+    // ring. One shared distance would drop the whole ring at once and draw its edge on the ground.
+    const float spread = float(GrassBladeHash(hash) >> 8) * (1.0f / 16777216.0f);
+    const float fadeRatio = header.fadeStart / max(header.fadeEnd, 0.0001f);
+    const float cutoff = header.fadeStart / sqrt(lerp(fadeRatio * fadeRatio, 1.0f, spread));
+    const float shrink = 1.0f - smoothstep(cutoff * 0.8f, cutoff, distanceToCamera);
     const float height = float((record.y >> 16) & 0xffu) * (1.0f / 255.0f) * header.heightMax * shrink;
     // Each ring outward halves linear density, so blades widen with distance to hold coverage
-    const float widen = clamp(distanceToCamera / max(grassParams.y, 0.0001f), 1.0f, max(grassParams.z, 1.0f));
+    const float widen = clamp(2.0f * distanceToCamera / max(grassParams.y, 0.0001f), 1.0f, max(grassParams.z, 1.0f));
     const float width = grassParams.x * widen * shrink;
 
-    const uint hash = GrassBladeHash(record.x ^ GrassBladeHash(header.ring + 0x9e3779b9u));
     const float yaw = float(hash & 0xffffu) * (6.28318530718f / 65536.0f);
     const float3 side = float3(cos(yaw), 0.0f, sin(yaw));
     const float3 lean = float3(-side.z, 0.0f, side.x);

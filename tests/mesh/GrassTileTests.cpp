@@ -149,7 +149,7 @@ TEST_CASE("Grass ring layers are disjoint, deterministic and sum to full density
 		CHECK(first->header.bladeCount == second->header.bladeCount);
 		CHECK(first->header.ring == key.ring);
 		CHECK(first->header.fadeEnd == doctest::Approx(MeshGen::GrassRingLayout(s).Radius(key.ring)));
-		CHECK(first->header.fadeStart == doctest::Approx(0.75f * first->header.fadeEnd));
+		CHECK(first->header.fadeStart == doctest::Approx(0.5f * first->header.fadeEnd));
 	}
 	CHECK_FALSE(field->GenerateTile({0, 0, 3}).has_value());
 }

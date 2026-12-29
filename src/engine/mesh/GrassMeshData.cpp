@@ -489,7 +489,7 @@ namespace aether::MeshGen
 		header.yStep = (yMax - yMin) / 65535.0f;
 		header.positionStep = static_cast<float>(edge / 65536.0);
 		header.bladeCount = static_cast<std::uint32_t>(cells.size());
-		header.fadeStart = 0.75f * rings.Radius(key.ring);
+		header.fadeStart = 0.5f * rings.Radius(key.ring);
 		header.fadeEnd = rings.Radius(key.ring);
 		header.ring = key.ring;
 		const auto quantize = [](double value, double step, double limit, bool round)
@@ -526,7 +526,7 @@ namespace aether::MeshGen
 				value >>= 8;
 			}
 		};
-		add(3); // Geometry format version.
+		add(4); // Geometry format version.
 		for (const auto* path: {&settings.surfaceMesh, &settings.exclusionMesh})
 		{
 			add(path->size());
