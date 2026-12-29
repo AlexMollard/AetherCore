@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include <BinaryFormats.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstring>
@@ -243,6 +244,54 @@ TEST_CASE("animation-only glTF bake writes name-based external clips")
 	const auto output = fixture.root / "animations" / processed.animFiles.front().first;
 	CHECK(std::filesystem::is_regular_file(output));
 	CHECK(assetpipeline::BakeAllModels(fixture.root).upToDate == 1);
+}
+
+TEST_CASE("A clip that turns a bone called root does not turn the loader's own root node")
+{
+	using namespace aether;
+	ModelBakeFixture fixture;
+	auto& nodes = fixture.document["nodes"];
+	nodes[0]["skin"] = 0;
+	nlohmann::json joints = nlohmann::json::array();
+	const auto bone = [&](const char* name, int parent, std::array<float, 3> offset)
+	{
+		const int index = static_cast<int>(nodes.size());
+		nodes.push_back({{"name", name}, {"translation", offset}});
+		if (parent >= 0)
+		{
+			nodes[static_cast<std::size_t>(parent)]["children"].push_back(index);
+		}
+		joints.push_back(index);
+		return index;
+	};
+	const int root = bone("root", -1, {0, 0, 0});
+	const int pelvis = bone("pelvis", root, {0, 1, 0});
+	bone("Head", pelvis, {0, 0.6f, 0});
+	for (const auto& [side, x]: {std::pair{"_l", 1.0f}, std::pair{"_r", -1.0f}})
+	{
+		const std::string suffix = side;
+		const int upperArm = bone(("upperarm" + suffix).c_str(), pelvis, {0.2f * x, 0.4f, 0});
+		bone(("hand" + suffix).c_str(), bone(("lowerarm" + suffix).c_str(), upperArm, {0.3f * x, 0, 0}), {0.3f * x, 0, 0});
+		const int thigh = bone(("thigh" + suffix).c_str(), pelvis, {0.1f * x, -0.1f, 0});
+		bone(("foot" + suffix).c_str(), bone(("calf" + suffix).c_str(), thigh, {0, -0.4f, 0}), {0, -0.5f, 0});
+	}
+	fixture.document["skins"] = {{{"joints", joints}}};
+	fixture.document["scenes"][0]["nodes"] = {0, root};
+	fixture.document["animations"][0]["channels"][0]["target"]["node"] = root;
+	fixture.WriteModel("first");
+	REQUIRE(assetpipeline::BakeAllModels(fixture.root).baked == 1);
+	const auto mesh = ReadBakeBytes(fixture.root / "assets/models/first.mesh");
+	REQUIRE(fixture.LoadMesh(mesh));
+
+	const auto model = assets::GltfAsset::LoadFromMemory(mesh, "model_bake_fixture://assets/models/first.mesh");
+	REQUIRE(model.has_value());
+	REQUIRE(model->skins.size() == 1);
+	REQUIRE(model->animations.size() == 1);
+	REQUIRE(model->animations[0].channels.size() == 1);
+	const auto node = model->animations[0].channels[0].nodeIndex;
+	const auto& bones = model->skins[0].joints;
+	CHECK(std::find(bones.begin(), bones.end(), node) != bones.end());
+	CHECK(model->nodes[node].name == "root");
 }
 
 TEST_CASE("Model bake cache repairs every missing companion and header-valid mesh truncation")

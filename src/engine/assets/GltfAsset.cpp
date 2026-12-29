@@ -1054,8 +1054,11 @@ namespace aether::assets
 							// Animation.Find(name), and this is the SAME model's own
 							// animation, not a borrowed one.
 							std::unordered_map<std::string, uint32_t> ownNodeNames;
-							for (uint32_t ni = 0; ni < asset.nodes.size(); ++ni)
+							// Bones first: the loader's own node 0 is called "root", and so is
+							// the top bone of Unreal-style skeletons.
+							for (std::size_t n = 0; n < asset.nodes.size(); ++n)
 							{
+								const auto ni = static_cast<uint32_t>((n + boneNodeOffset) % asset.nodes.size());
 								if (!asset.nodes[ni].name.empty())
 								{
 									ownNodeNames.emplace(asset.nodes[ni].name, ni);
