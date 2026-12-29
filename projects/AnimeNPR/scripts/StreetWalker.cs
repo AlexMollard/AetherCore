@@ -8,7 +8,7 @@ namespace AetherGame;
 /// The demo's player: a third-person walk around the corner. WASD or left stick to move, Shift to
 /// run, mouse or right stick to look. She blinks, and glances at the camera when it is near.
 /// Until someone takes the controls she strolls round the crossing herself, waving and stretching.
-/// Attach to the character model's root.
+/// Attach to the character model's root. With Companion on, it is someone who walks at the lead's side.
 /// </summary>
 public sealed class StreetWalker : EntityScript
 {
@@ -30,7 +30,14 @@ public sealed class StreetWalker : EntityScript
     public bool FacesPlusZ;
     /// <summary>Seconds without input before she strolls on her own. She also does so from the start.</summary>
     public float AloneAfter = 20.0f;
+    /// <summary>Walks beside the lead instead of being her: no controls, no camera.</summary>
+    public bool Companion;
+    /// <summary>Leg length against Ember's, which the clips' ground speeds were measured on.</summary>
+    public float LegScale = 1.0f;
+    /// <summary>Height of the ankle joint above the sole.</summary>
+    public float AnkleHeight = 0.122f;
 
+    private static StreetWalker? _lead, _companion;
     private Entity _body;
     private Entity _camera;
     private float _yaw = 180.0f;
@@ -71,7 +78,7 @@ public sealed class StreetWalker : EntityScript
     {
         // A controller never turns, so it walks on its own entity and the model follows.
         _body = World.Create();
-        _body.Name = "Lead Body";
+        _body.Name = Companion ? "Companion Body" : "Lead Body";
         _body.AddTransform();
         _body.Position = Self.Position;
         CharacterController.Add(_body, Radius, HalfHeight);
@@ -81,6 +88,15 @@ public sealed class StreetWalker : EntityScript
         _yaw = _facing + 180.0f - 35.0f;
         _pivot = Self.Position + new Vector3(0.0f, CameraHeight, 0.0f);
         _distance = StrollDistance;
+        if (Companion)
+        {
+            _companion = this;
+            DriveCamera = false;
+        }
+        else
+        {
+            _lead = this;
+        }
         if (DriveCamera)
         {
             _camera = Camera.CreateFree(Self.Position + new Vector3(0.0f, CameraHeight, CameraDistance), 42.0f);
@@ -91,6 +107,8 @@ public sealed class StreetWalker : EntityScript
 
     public override void OnDetach()
     {
+        _lead = _lead == this ? null : _lead;
+        _companion = _companion == this ? null : _companion;
         if (DriveCamera)
         {
             Input.CursorLockRequested = false;
@@ -111,7 +129,7 @@ public sealed class StreetWalker : EntityScript
             Animation.Compile(Self);
             // The playtest's proof that the game's scripts run. Not a stop on her walk: a nudge of the
             // real mouse takes over from it.
-            Log.Info("Lead is ready");
+            Log.Info(Companion ? "Companion is ready" : "Lead is ready");
         }
         _feet ??= FindFeet();
 
@@ -122,8 +140,8 @@ public sealed class StreetWalker : EntityScript
             return;
         }
 
-        Vector2 look = Input.MouseDelta * 0.09f + Gamepad.RightStick * new Vector2(150.0f, -110.0f) * dt;
-        Vector2 input = new Vector2(Input.GetAxisRaw(Key.A, Key.D), Input.GetAxisRaw(Key.S, Key.W)) + Gamepad.LeftStick;
+        Vector2 look = Companion ? Vector2.Zero : Input.MouseDelta * 0.09f + Gamepad.RightStick * new Vector2(150.0f, -110.0f) * dt;
+        Vector2 input = Companion ? Vector2.Zero : new Vector2(Input.GetAxisRaw(Key.A, Key.D), Input.GetAxisRaw(Key.S, Key.W)) + Gamepad.LeftStick;
         _untouched = input.Length() > 0.05f || look.Length() > 0.05f ? 0.0f : _untouched + dt;
         bool alone = _untouched >= AloneAfter;
 
@@ -132,9 +150,9 @@ public sealed class StreetWalker : EntityScript
         float yaw = _yaw * Mathf.Deg2Rad;
         Vector3 forward = new(-MathF.Sin(yaw), 0.0f, -MathF.Cos(yaw));
         Vector3 right = new(-forward.Z, 0.0f, forward.X);
-        Vector3 wanted = alone ? Stroll() : forward * input.Y + right * input.X;
+        Vector3 wanted = Companion ? Accompany() : alone ? Stroll() : forward * input.Y + right * input.X;
         float push = MathF.Min(wanted.Length(), 1.0f);
-        bool run = alone ? _stop == RunLeg : Input.IsKeyDown(Key.LeftShift) || Gamepad.LeftTrigger > 0.4f;
+        bool run = Companion ? _hurry : alone ? _stop == RunLeg : Input.IsKeyDown(Key.LeftShift) || Gamepad.LeftTrigger > 0.4f;
         _speed = Mathf.MoveTowards(_speed, push * (run ? RunSpeed : WalkSpeed), 6.0f * dt);
         if (push > 0.05f)
         {
@@ -156,7 +174,7 @@ public sealed class StreetWalker : EntityScript
         // Running ends at a lower speed than it starts, so she never flickers between the two.
         float running = _clip == _run ? 1.8f : 2.2f;
         Play(_speed > running ? _run : _speed > 0.15f ? _walk : _idle);
-        Animation.SetPlaybackSpeed(Self, _clip == _idle ? 1.0f : Mathf.Clamp(_speed / (_clip == _run ? RunClipSpeed : WalkClipSpeed), 0.5f, 2.0f));
+        Animation.SetPlaybackSpeed(Self, _clip == _idle ? 1.0f : Mathf.Clamp(_speed / ((_clip == _run ? RunClipSpeed : WalkClipSpeed) * LegScale), 0.5f, 2.0f));
         Gesticulate(dt);
         Carry(dt);
 
@@ -207,6 +225,38 @@ public sealed class StreetWalker : EntityScript
         }
         to = Vector2.Normalize(to);
         return new Vector3(to.X, 0.0f, to.Y);
+    }
+
+    private bool _hurry;
+
+    // Which way to walk to stay at the lead's left, outside her turns, and how briskly (1 is full speed).
+    private Vector3 Accompany()
+    {
+        if (_lead == null)
+        {
+            return Vector3.Zero;
+        }
+        Vector3 to = Beside(_lead._body.Position, _lead._facing) - _body.Position;
+        to.Y = 0.0f;
+        float away = to.Length();
+        // Near enough while she stands: no shuffling after the last few centimetres.
+        if (_lead._speed < 0.1f && away < (_speed < 0.05f ? 0.6f : 0.15f))
+        {
+            return Vector3.Zero;
+        }
+        // Her own velocity plus a correction, held short of it so he slows down rather than turning back.
+        float heading = _lead._facing * Mathf.Deg2Rad;
+        float limit = _lead._speed < 0.1f ? WalkSpeed : MathF.Max(0.7f * _lead._speed, away - 0.8f);
+        Vector3 pace = new Vector3(-MathF.Sin(heading), 0.0f, -MathF.Cos(heading)) * _lead._speed
+                       + to * MathF.Min(1.5f, limit / MathF.Max(away, 0.01f));
+        _hurry = pace.Length() > (_hurry ? 1.7f : 2.0f);
+        return pace / (_hurry ? RunSpeed : WalkSpeed);
+    }
+
+    private static Vector3 Beside(Vector3 lead, float facing)
+    {
+        float heading = facing * Mathf.Deg2Rad;
+        return lead + new Vector3(-MathF.Cos(heading), 0.0f, MathF.Sin(heading)) * 0.95f;
     }
 
     private void Begin(Gesture gesture)
@@ -329,8 +379,6 @@ public sealed class StreetWalker : EntityScript
         return Joint("C_Hips") < 0 ? null : new FootPlacementAnimator(Self, Self, new FootPlacementRig(Joint("C_Hips"), Leg("L"), Leg("R")));
     }
 
-    private const float AnkleHeight = 0.122f;
-
     private static GroundContact? Ground(Vector3 at)
     {
         RaycastHit hit = Physics.Raycast(at + new Vector3(0.0f, 0.3f, 0.0f), -Vector3.UnitY, 0.9f);
@@ -361,7 +409,7 @@ public sealed class StreetWalker : EntityScript
     private static readonly Shot[] Shots =
     {
         new(new(-1.3f, 0.0f, 5.2f), 172.0f, true, 0.22f, 0.0f, new(-1.9f, 0.7f, 9.0f), new(-0.9f, 1.18f, 4.0f), 36.0f, 0.0f),
-        new(new(-2.2f, 0.0f, 6.2f), 200.0f, false, 2.0f, 6.0f, new(-2.75f, 1.38f, 7.45f), new(-2.36f, 1.4f, 6.2f), 32.0f, 2.8f),
+        new(new(-2.2f, 0.0f, 6.2f), 200.0f, false, 2.0f, 6.0f, new(-2.75f, 1.38f, 7.45f), new(-2.03f, 1.4f, 6.2f), 32.0f, 2.8f),
         new(new(-1.2f, 0.0f, 3.6f), 14.0f, true, 0.7f, 0.0f, new(-2.6f, 1.5f, 10.4f), new(0.6f, 3.0f, -6.0f), 52.0f, 0.0f),
         new(new(-0.9f, 0.0f, -4.6f), -14.0f, true, 0.22f, 0.0f, new(0.5f, 0.45f, -8.2f), new(-1.9f, 1.9f, 0.5f), 46.0f, 0.0f),
     };
@@ -374,13 +422,18 @@ public sealed class StreetWalker : EntityScript
             wanted = Input.IsKeyPressed(Key.Num1 + i) ? i : wanted;
         }
         wanted = Input.IsKeyPressed(Key.Num0) ? -1 : wanted;
-        if (wanted == _shot || !DriveCamera)
+        if (wanted == _shot || !(DriveCamera || Companion))
         {
             return;
         }
         _shot = wanted;
-        ComponentAccess lens = _camera.Component("Camera");
         _untouched = 0.0f;
+        if (_shot < 0 && Companion)
+        {
+            _clip = -1;
+            return;
+        }
+        ComponentAccess lens = Companion ? default : _camera.Component("Camera");
         if (_shot < 0)
         {
             Camera.SetPerspective(_camera, 42.0f);
@@ -390,6 +443,11 @@ public sealed class StreetWalker : EntityScript
         }
 
         Shot shot = Shots[_shot];
+        if (Companion)
+        {
+            // Beside her, out of step.
+            shot = shot with { Stand = Beside(shot.Stand, shot.Facing), ClipTime = shot.ClipTime + 0.5f };
+        }
         _facing = shot.Facing;
         _speed = 0.0f;
         _lookYaw = _lookPitch = _eyeYaw = _eyePitch = _lean = _bank = default;
@@ -410,6 +468,10 @@ public sealed class StreetWalker : EntityScript
         Gesticulate(0.0f);
         Carry(0.0f);
 
+        if (Companion)
+        {
+            return;
+        }
         Vector3 view = Vector3.Normalize(shot.Target - shot.Eye);
         Camera.SetPosition(_camera, shot.Eye);
         Camera.SetYawPitch(_camera, MathF.Atan2(-view.X, -view.Z) * Mathf.Rad2Deg, MathF.Asin(view.Y) * Mathf.Rad2Deg);
@@ -442,8 +504,9 @@ public sealed class StreetWalker : EntityScript
         _pivot = pivot with { Y = MathF.Abs(pivot.Y - _pivot.Y) > 1.0f ? pivot.Y : Mathf.Lerp(_pivot.Y, pivot.Y, 1.0f - MathF.Exp(-9.0f * dt)) };
         // Stay on the player's side of walls: in at once, back out gently.
         RaycastHit hit = Physics.SphereCast(_pivot + back * 0.5f, back, 0.15f, reach - 0.5f);
-        float room = hit.DidHit ? 0.5f + hit.Fraction * (reach - 0.5f) : reach;
-        _distance = hit.DidHit && room < _distance ? room : Mathf.MoveTowards(_distance, room, 1.5f * dt);
+        bool wall = hit.DidHit && hit.Entity.Id != _companion?._body.Id;
+        float room = wall ? 0.5f + hit.Fraction * (reach - 0.5f) : reach;
+        _distance = wall && room < _distance ? room : Mathf.MoveTowards(_distance, room, 1.5f * dt);
         Camera.SetPosition(_camera, _pivot + back * _distance);
         Camera.SetYawPitch(_camera, _yaw, _pitch);
     }

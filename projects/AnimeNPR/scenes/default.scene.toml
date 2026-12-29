@@ -1765,6 +1765,250 @@ id = 'e013cfea604737fd'
 path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
 type = 'texture'
 
+[[assets]]
+id = 'fb4b31fefcca0d36'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 0
+type = 'mesh'
+
+[[assets]]
+id = 'cb4230aa40023425'
+path = 'project://assets/models/Ash/textures/Ash_embedded_0.png'
+type = 'texture'
+
+[[assets]]
+id = '2425ccaee6aee21f'
+path = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+type = 'texture'
+
+[[assets]]
+id = '2c96dbc7b8244e52'
+path = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+type = 'texture'
+
+[[assets]]
+id = 'b355f7a20681f2bd'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 1
+type = 'mesh'
+
+[[assets]]
+id = '313273a62b948cec'
+path = 'project://assets/models/Ash/textures/Ash_embedded_3.png'
+type = 'texture'
+
+[[assets]]
+id = 'b2513d6022cafb98'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 2
+type = 'mesh'
+
+[[assets]]
+id = '2854648d59c24ed9'
+path = 'project://assets/models/Ash/textures/Ash_embedded_4.png'
+type = 'texture'
+
+[[assets]]
+id = '4326b30d998a1387'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 3
+type = 'mesh'
+
+[[assets]]
+id = '893c0faad1879726'
+path = 'project://assets/models/Ash/textures/Ash_embedded_5.png'
+type = 'texture'
+
+[[assets]]
+id = 'ab59019e01829ed3'
+path = 'project://assets/models/Ash/textures/Ash_embedded_6.png'
+type = 'texture'
+
+[[assets]]
+id = 'd3aa84e8ace95c82'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 4
+type = 'mesh'
+
+[[assets]]
+id = '610caaa85ec27c40'
+path = 'project://assets/models/Ash/textures/Ash_embedded_7.png'
+type = 'texture'
+
+[[assets]]
+id = '6d5aa053ecafebf9'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 5
+type = 'mesh'
+
+[[assets]]
+id = '06e5a9778d4f6c7d'
+path = 'project://assets/models/Ash/textures/Ash_embedded_8.png'
+type = 'texture'
+
+[[assets]]
+id = 'cbfeb11ebeef30e4'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 6
+type = 'mesh'
+
+[[assets]]
+id = 'd236728287ed376a'
+path = 'project://assets/models/Ash/textures/Ash_embedded_9.png'
+type = 'texture'
+
+[[assets]]
+id = '9556c1814faf8da3'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 7
+type = 'mesh'
+
+[[assets]]
+id = '9f1cda8c3d220f6c'
+path = 'project://assets/models/Ash/textures/Ash_embedded_10.png'
+type = 'texture'
+
+[[assets]]
+id = '92103394f83c649f'
+path = 'project://assets/models/Ash/textures/Ash_embedded_11.png'
+type = 'texture'
+
+[[assets]]
+id = '642d0fc19332d3be'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 8
+type = 'mesh'
+
+[[assets]]
+id = '9a8142adc9b1d0d2'
+path = 'project://assets/models/Ash/textures/Ash_embedded_12.png'
+type = 'texture'
+
+[[assets]]
+id = '392c9790518fb6a5'
+path = 'project://assets/models/Ash/textures/Ash_embedded_13.png'
+type = 'texture'
+
+[[assets]]
+id = '124cbe3c996b87c5'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 9
+type = 'mesh'
+
+[[assets]]
+id = '1943688413102153'
+path = 'project://assets/models/Ash/textures/Ash_embedded_15.png'
+type = 'texture'
+
+[[assets]]
+id = 'e28269f0e002c1e0'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 10
+type = 'mesh'
+
+[[assets]]
+id = 'f7267690e31519a6'
+path = 'project://assets/models/Ash/textures/Ash_embedded_16.png'
+type = 'texture'
+
+[[assets]]
+id = '05f112776bc5984f'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 11
+type = 'mesh'
+
+[[assets]]
+id = '963ecb736b4fd159'
+path = 'project://assets/models/Ash/textures/Ash_embedded_17.png'
+type = 'texture'
+
+[[assets]]
+id = '898244e9e1515d0a'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 12
+type = 'mesh'
+
+[[assets]]
+id = 'c2b8767940de3804'
+path = 'project://assets/models/Ash/textures/Ash_embedded_18.png'
+type = 'texture'
+
+[[assets]]
+id = '0e01594f29f1b361'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 13
+type = 'mesh'
+
+[[assets]]
+id = '7655ac672cd05737'
+path = 'project://assets/models/Ash/textures/Ash_embedded_19.png'
+type = 'texture'
+
+[[assets]]
+id = 'ac296d712329142c'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 14
+type = 'mesh'
+
+[[assets]]
+id = 'a53768890a000823'
+path = 'project://assets/models/Ash/textures/Ash_embedded_20.png'
+type = 'texture'
+
+[[assets]]
+id = '8e0ff7bc53d4e3ab'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 15
+type = 'mesh'
+
+[[assets]]
+id = '085c0f7b668a3610'
+path = 'project://assets/models/Ash/textures/Ash_embedded_21.png'
+type = 'texture'
+
+[[assets]]
+id = 'bea39aee76dec166'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 16
+type = 'mesh'
+
+[[assets]]
+id = 'ca6dcd8b7a3ecbe9'
+path = 'project://assets/models/Ash/textures/Ash_embedded_22.png'
+type = 'texture'
+
+[[assets]]
+id = '4e9c51fa06c8caed'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 17
+type = 'mesh'
+
+[[assets]]
+id = '80bbda8c4b59a77c'
+path = 'project://assets/models/Ash/textures/Ash_embedded_25.png'
+type = 'texture'
+
+[[assets]]
+id = 'd8295ce13bca4288'
+path = 'project://assets/models/Ash/Ash.vrm'
+sub = 18
+type = 'mesh'
+
+[[assets]]
+id = '6d5b99a8607eb135'
+path = 'project://assets/models/Ash/textures/Ash_embedded_26.png'
+type = 'texture'
+
+[[assets]]
+id = 'f60b0156f44e5c1b'
+path = 'project://assets/models/Ash/textures/Ash_embedded_28.png'
+type = 'texture'
+
+[[assets]]
+id = '259b42b2bfe813e2'
+path = 'project://assets/models/Ash/textures/Ash_embedded_27.png'
+type = 'texture'
+
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Collision'
@@ -10433,6 +10677,1059 @@ scale = [ 1.0, 1.0, 1.0 ]
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH_02 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash'
+node = -7818827300781011973
+parent = -1
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [[entities.scripts]]
+    schema_version = 1
+    type = 'StreetWalker'
+
+        [entities.scripts.properties.AnkleHeight]
+        t = 'float'
+        v = 0.149
+
+        [entities.scripts.properties.Companion]
+        t = 'bool'
+        v = true
+
+        [entities.scripts.properties.FacesPlusZ]
+        t = 'bool'
+        v = true
+
+        [entities.scripts.properties.LegScale]
+        t = 'float'
+        v = 1.15
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -8531389918371405776
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_0.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 0
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceMouth_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -3919851280946171047
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_3.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 1
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeIris_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -5890827459299653843
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_4.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 2
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeHighlight_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -425452048772746811
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_5.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_6.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 3
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_Face_00_SKIN (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 1905650585353386921
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_7.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 4
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeWhite_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -1825430544445620550
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_8.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 5
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceBrow_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 4260889127009208317
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_9.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 6
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceEyeline_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 8066177712946254618
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_10.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_11.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'skin'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 7
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_Body_00_SKIN (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -2526487867129537310
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_12.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_13.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.9, 0.9, 0.9 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'hair'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.19999999
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 8
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_HairBack_00_HAIR (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 6109971893722531541
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_15.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 9
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_01 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 4514276833351308459
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_16.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 10
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_02 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 3585356641043395540
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_17.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69354093, 0.69354093, 0.69354093 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 11
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_03 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -6343588758649834780
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_18.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.8539086, 0.8539086, 0.8539086 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 12
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_004_01_Tops_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -601681480055121458
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_19.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.8984949, 0.8928113, 0.90995705 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 13
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_001_02_Bottoms_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 4964356454096698116
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_20.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.9485794, 0.94501215, 0.9598609 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 14
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH_01 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -7292680631167100612
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_21.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 15
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 1598462099950282413
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_22.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 16
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = 5575589907772172289
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_25.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.9485794, 0.94501215, 0.9598609 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 17
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH_02 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ash mesh'
+node = -5495137258530230628
+parent = 262
+parent_node = -7818827300781011973
+position = [ 1.0, 0.1, 6.2 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ash/textures/Ash_embedded_26.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ash/textures/Ash_embedded_27.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ash/textures/Ash_embedded_28.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.9, 0.9, 0.9 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'hair'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.19999999
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 18
+    kind = 'model'
+    path = 'project://assets/models/Ash/Ash.vrm'
+    primitive_key = 'logical:4:Hair16:Hair001 (merged)material:N00_000_Hair_00_HAIR (Instance)'
     schema_version = 1
 
     [entities.skinned]
