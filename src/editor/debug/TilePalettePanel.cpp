@@ -122,6 +122,7 @@ namespace aether::editor
 							{
 								std::swap(uv0.y, uv1.y);
 							}
+							dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 3.0f), ImVec2(p1.x - 3.0f, p1.y - 3.0f), chrome::U32(chrome::kPictureBacking));
 							dl->AddImage(ImTextureRef(static_cast<ImTextureID>(textureId)), ImVec2(p0.x + 3.0f, p0.y + 3.0f), ImVec2(p1.x - 3.0f, p1.y - 3.0f), uv0, uv1);
 							drewTile = true;
 						}
@@ -463,7 +464,7 @@ namespace aether::editor
 							{
 								ImGui::PushStyleColor(ImGuiCol_Button, chrome::WithAlpha(chrome::kAccentHi, 0.65f));
 							}
-							if (ImGui::ImageButton("##tile", ImTextureRef(static_cast<ImTextureID>(textureId)), ImVec2(kTileButton, kTileButton), uv0, uv1))
+							if (ImGui::ImageButton("##tile", ImTextureRef(static_cast<ImTextureID>(textureId)), ImVec2(kTileButton, kTileButton), uv0, uv1, chrome::kPictureBacking))
 							{
 								state->selectedTile = tile.id;
 								if (state->tool == TileTool::None || state->tool == TileTool::Erase)

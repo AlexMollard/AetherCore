@@ -79,6 +79,23 @@ namespace aether::editor
 		}
 	}
 
+	void PixelArtPanel::FollowDocumentPath(app::LayerContext& context, const PixelArtDocument& doc)
+	{
+		if (doc.Path() == m_followedPath)
+		{
+			return;
+		}
+		m_followedPath = doc.Path();
+		const auto* project = context.TryGet<app::EditorProjectContext>();
+		if (m_followedPath.empty() || project == nullptr)
+		{
+			return;
+		}
+		const std::filesystem::path relative = m_followedPath.lexically_relative(project->root);
+		const bool inside = !relative.empty() && *relative.begin() != "..";
+		m_savePath = inside ? "project://" + relative.generic_string() : m_followedPath.generic_string();
+	}
+
 	void PixelArtPanel::OnImGui(app::LayerContext& context)
 	{
 		// Fetched before Begin so the title can carry the unsaved marker.
@@ -93,6 +110,7 @@ namespace aether::editor
 			return;
 		}
 
+		FollowDocumentPath(context, *doc);
 		DrawToolbar(context, *doc);
 		DrawUnsavedCanvasPrompt(context, *doc);
 		ImGui::Separator();
@@ -474,6 +492,7 @@ namespace aether::editor
 		{
 			return true;
 		}
+		FollowDocumentPath(context, *doc);
 		const std::filesystem::path disk = app::ResolveProjectPath(context.TryGet<app::EditorProjectContext>(), m_savePath);
 		return doc->Save(disk) && !doc->Dirty();
 	}

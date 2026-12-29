@@ -2201,7 +2201,7 @@ namespace aether::editor
 		else if (thumb != nullptr && thumb->imguiId != 0)
 		{
 			// Dark art with a transparent background would vanish into the panel.
-			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::WithAlpha(chrome::kText, 0.10f)), 4.0f);
+			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPictureBacking), 4.0f);
 			drawList->AddImageRounded(static_cast<ImTextureID>(thumb->imguiId), artMin, artMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 4.0f);
 		}
 		else if (thumb != nullptr && thumb->hasSwatch)

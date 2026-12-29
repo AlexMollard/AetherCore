@@ -58,7 +58,7 @@ namespace aether::editor
 
 		void AddRegionImage(ImDrawList* drawList, std::uint64_t textureId, const SpriteRegion* region, ImVec2 min, ImVec2 max)
 		{
-			drawList->AddRectFilled(min, max, chrome::U32(chrome::kPanel));
+			drawList->AddRectFilled(min, max, chrome::U32(textureId == 0 || region == nullptr ? chrome::kPanel : chrome::kPictureBacking));
 			if (textureId == 0 || region == nullptr)
 			{
 				chrome::CornerBrackets(drawList, min, max, 8.0f, 1.0f, chrome::WithAlpha(chrome::kMuted, 0.55f));
@@ -124,37 +124,18 @@ namespace aether::editor
 			chrome::EmptyState(
 			        ICON_FA_FILM, "Choose a sprite atlas", "Select an atlas in File Explorer and click Use Selected, drag one onto the Sprite Atlas field, or choose it from the asset catalogue. Double-click regions to build the timeline.");
 		}
-		else if (ImGui::BeginTable("##animationEditorLayout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
+		// A wide tray is too short to stack the preview on the timeline, so there it gets its own column.
+		else if (const bool wide = ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 70.0f;
+		        ImGui::BeginTable(wide ? "##animationEditorWide" : "##animationEditorLayout", wide ? 3 : 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{
-			ImGui::TableSetupColumn("Timeline", ImGuiTableColumnFlags_WidthStretch, 0.70f);
+			if (wide)
+			{
+				ImGui::TableSetupColumn("Preview", ImGuiTableColumnFlags_WidthStretch, 0.25f);
+			}
+			ImGui::TableSetupColumn("Timeline", ImGuiTableColumnFlags_WidthStretch, wide ? 0.45f : 0.70f);
 			ImGui::TableSetupColumn("Atlas", ImGuiTableColumnFlags_WidthStretch, 0.30f);
 			ImGui::TableNextColumn();
 			ImGui::BeginChild("##animationTimelineColumn", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-
-			ImGui::SeparatorText("Clip settings");
-			if (ImGui::BeginTable("##clipSettings", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
-			{
-				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 92.0f);
-				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-				ImGui::TableNextColumn();
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("Name");
-				ImGui::TableNextColumn();
-				ImGui::SetNextItemWidth(-1.0f);
-				ImGui::InputText("##clipName", &m_animation.name);
-				int loopMode = static_cast<int>(m_animation.loopMode);
-				const char* loopNames[] = {"Loop", "Once", "Ping Pong", "Hold"};
-				ImGui::TableNextColumn();
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("Loop mode");
-				ImGui::TableNextColumn();
-				ImGui::SetNextItemWidth(-1.0f);
-				if (ImGui::Combo("##loopMode", &loopMode, loopNames, static_cast<int>(std::size(loopNames))))
-				{
-					m_animation.loopMode = static_cast<SpriteAnimationLoopMode>(loopMode);
-				}
-				ImGui::EndTable();
-			}
 
 			ImGui::SeparatorText("Preview");
 			const SpriteRegion* previewRegion = nullptr;
@@ -164,9 +145,10 @@ namespace aether::editor
 				previewIndex = std::min<std::uint32_t>(m_previewFrame, static_cast<std::uint32_t>(m_animation.frames.size() - 1));
 				previewRegion = m_atlas.Find(m_animation.frames[previewIndex].spriteId);
 			}
+			const float previewHeight = wide ? std::clamp(ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing(), 110.0f, 320.0f) : 178.0f;
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::kPanel);
-			ImGui::BeginChild("##animationPreview", ImVec2(0.0f, 178.0f), ImGuiChildFlags_Borders);
-			const float previewSide = 118.0f;
+			ImGui::BeginChild("##animationPreview", ImVec2(0.0f, previewHeight), ImGuiChildFlags_Borders);
+			const float previewSide = previewHeight - 60.0f;
 			ImGui::SetCursorPosX(std::max(8.0f, (ImGui::GetContentRegionAvail().x - previewSide) * 0.5f));
 			DrawSpriteThumbnail(previewRegion, ImVec2(previewSide, previewSide));
 			const std::string previewLabel = previewRegion != nullptr ? previewRegion->name : (m_animation.frames.empty() ? "Timeline is empty" : "Missing atlas region");
@@ -190,7 +172,7 @@ namespace aether::editor
 			}
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(150.0f);
-			ImGui::SliderFloat("Speed", &m_previewSpeed, 0.1f, 4.0f, "%.2fx");
+			ImGui::SliderFloat("##speed", &m_previewSpeed, 0.1f, 4.0f, "%.2fx speed");
 			if (m_previewPlaying)
 			{
 				// A clip playing is work, even with nobody touching the keyboard. Without this
@@ -203,6 +185,43 @@ namespace aether::editor
 					engine->RequestActivity();
 				}
 				AdvancePreview(ImGui::GetIO().DeltaTime * m_previewSpeed);
+			}
+
+			if (wide)
+			{
+				ImGui::EndChild();
+				ImGui::TableNextColumn();
+				ImGui::BeginChild("##animationFramesColumn", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
+			}
+
+			ImGui::SeparatorText("Clip settings");
+			if (ImGui::BeginTable("##clipSettings", wide ? 4 : 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
+			{
+				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 92.0f);
+				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+				if (wide)
+				{
+					ImGui::TableSetupColumn("Label##loop", ImGuiTableColumnFlags_WidthFixed, 92.0f);
+					ImGui::TableSetupColumn("Value##loop", ImGuiTableColumnFlags_WidthStretch);
+				}
+				ImGui::TableNextColumn();
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("Name");
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				ImGui::InputText("##clipName", &m_animation.name);
+				int loopMode = static_cast<int>(m_animation.loopMode);
+				const char* loopNames[] = {"Loop", "Once", "Ping Pong", "Hold"};
+				ImGui::TableNextColumn();
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("Loop mode");
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				if (ImGui::Combo("##loopMode", &loopMode, loopNames, static_cast<int>(std::size(loopNames))))
+				{
+					m_animation.loopMode = static_cast<SpriteAnimationLoopMode>(loopMode);
+				}
+				ImGui::EndTable();
 			}
 
 			ImGui::SeparatorText("Timeline");
@@ -349,7 +368,9 @@ namespace aether::editor
 			ImGui::SetNextItemWidth(-1.0f);
 			ImGui::InputTextWithHint("##regionFilter", ICON_FA_MAGNIFYING_GLASS "  Filter regions", m_regionFilter, sizeof(m_regionFilter));
 			const std::string filter = spriteui::Lower(m_regionFilter);
-			ImGui::BeginChild("##atlasRegions", ImVec2(0.0f, -150.0f), ImGuiChildFlags_Borders);
+			const float actionsHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f;
+			const float halfWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			ImGui::BeginChild("##atlasRegions", ImVec2(0.0f, std::max(ImGui::GetContentRegionAvail().y - actionsHeight, 60.0f)), ImGuiChildFlags_Borders);
 			for (std::size_t index = 0; index < m_atlas.sprites.size(); ++index)
 			{
 				const SpriteRegion& region = m_atlas.sprites[index];
@@ -384,13 +405,14 @@ namespace aether::editor
 			ImGui::EndChild();
 
 			ImGui::BeginDisabled(m_selectedAtlasRegion < 0 || m_selectedAtlasRegion >= static_cast<std::int32_t>(m_atlas.sprites.size()));
-			if (chrome::PrimaryButton(ICON_FA_PLUS "  Add Selected Frame", ImVec2(-1.0f, 0.0f)))
+			if (chrome::PrimaryButton(ICON_FA_PLUS "  Add Frame", ImVec2(halfWidth, 0.0f)))
 			{
 				m_animation.frames.push_back({m_atlas.sprites[static_cast<std::size_t>(m_selectedAtlasRegion)].id, 0.1f});
 				m_selectedFrame = static_cast<std::int32_t>(m_animation.frames.size() - 1);
 			}
 			ImGui::EndDisabled();
-			if (chrome::OutlineButton("Add All Visible Regions", ImVec2(-1.0f, 0.0f)))
+			ImGui::SameLine();
+			if (chrome::OutlineButton("Add All Shown", ImVec2(halfWidth, 0.0f)))
 			{
 				for (const SpriteRegion& region: m_atlas.sprites)
 				{
@@ -418,16 +440,17 @@ namespace aether::editor
 			}
 
 			ImGui::BeginDisabled(m_animationPath.empty());
-			if (chrome::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save Animation", ImVec2(-1.0f, 0.0f)))
+			if (chrome::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save", ImVec2(halfWidth, 0.0f)))
 			{
 				SaveAnimation(context);
 			}
 			ImGui::EndDisabled();
 
+			ImGui::SameLine();
 			const auto* selection = context.TryGet<SceneSelection>();
 			const Entity target = selection != nullptr ? selection->LastEntityPrimary() : Entity{};
 			ImGui::BeginDisabled(!target.IsValid() || m_animationPath.empty());
-			if (chrome::OutlineButton("Assign To Last Selected Entity", ImVec2(-1.0f, 0.0f)))
+			if (chrome::OutlineButton("Assign to Entity", ImVec2(halfWidth, 0.0f)))
 			{
 				World& world = context.Get<World>();
 				// Assigning adds up to three components and rewrites the sprite renderer's

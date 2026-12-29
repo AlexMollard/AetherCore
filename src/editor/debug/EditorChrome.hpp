@@ -361,6 +361,9 @@ namespace aether::editor::chrome
 		ImGui::Dummy(ImVec2(room.x, y - origin.y));
 	}
 
+	// What see-through pictures are drawn over: dark art disappears into the panel itself.
+	inline const ImVec4 kPictureBacking(0.30f, 0.31f, 0.34f, 1.0f);
+
 	// A fold-out section. Its filled bar is enough on its own, without a frame around it.
 	inline bool Section(const char* label, const ImGuiTreeNodeFlags flags = 0)
 	{

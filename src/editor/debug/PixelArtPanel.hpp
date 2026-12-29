@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 #include "debug/DebugPanel.hpp"
@@ -54,6 +55,9 @@ namespace aether::editor
 		// A canvas waiting to be opened over unsaved artwork. The document has always known
 		// it was dirty; the Open button simply never asked.
 		std::string m_pendingOpenPath;
+		// Takes on the file the document was opened from. It can be opened without this panel
+		// (the pixel.open control method), and Save must not write that art over another file.
+		void FollowDocumentPath(app::LayerContext& context, const PixelArtDocument& doc);
 		void DrawUnsavedCanvasPrompt(app::LayerContext& context, PixelArtDocument& doc);
 
 		enum class Tool
@@ -89,6 +93,7 @@ namespace aether::editor
 
 		bool m_focused = false;
 		std::string m_savePath = "project://assets/textures/new_sprite.png";
+		std::filesystem::path m_followedPath;
 		std::string m_status;
 		int m_newW = 32;
 		int m_newH = 32;

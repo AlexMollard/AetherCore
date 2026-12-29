@@ -234,11 +234,8 @@ namespace aether::editor::spriteui
 			return;
 		}
 		const ImVec4 tint = error ? chrome::kError : chrome::kSuccess;
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::WithAlpha(tint, 0.08f));
-		ImGui::PushStyleColor(ImGuiCol_Border, chrome::WithAlpha(tint, 0.45f));
-		ImGui::BeginChild("##spriteStatus", ImVec2(0.0f, 38.0f), ImGuiChildFlags_Borders);
-		ImGui::TextColored(tint, "%s  %s", error ? "!" : "OK", std::string(message).c_str());
-		ImGui::EndChild();
-		ImGui::PopStyleColor(2);
+		ImGui::PushStyleColor(ImGuiCol_Text, tint);
+		ImGui::TextWrapped("%s  %s", error ? ICON_FA_TRIANGLE_EXCLAMATION : ICON_FA_CHECK, std::string(message).c_str());
+		ImGui::PopStyleColor();
 	}
 } // namespace aether::editor::spriteui
