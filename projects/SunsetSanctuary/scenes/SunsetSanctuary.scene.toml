@@ -421,7 +421,7 @@ radius = 8.0
 [[entities]]
 name = 'West tree canopy'
 mesh_renderer = true
-position = [-39.000, -0.099, 32.000]
+position = [-39.000, -0.3276, 32.000]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
@@ -434,7 +434,7 @@ base_color = [0.947, 0.704, 0.627, 1.0]
 [[entities]]
 name = 'West tree trunk'
 mesh_renderer = true
-position = [-39.000, -0.099, 32.000]
+position = [-39.000, -0.3276, 32.000]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
@@ -446,7 +446,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = 'East tree canopy'
 mesh_renderer = true
-position = [28.000, 0.202, -16.000]
+position = [28.000, -0.0303, -16.000]
 euler = [0.0, 40.0, 0.0]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
@@ -460,7 +460,7 @@ base_color = [1.015, 0.662, 0.576, 1.0]
 [[entities]]
 name = 'East tree trunk'
 mesh_renderer = true
-position = [28.000, 0.202, -16.000]
+position = [28.000, -0.0303, -16.000]
 euler = [0.0, 40.0, 0.0]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
@@ -680,7 +680,7 @@ double_sided = true
 [[entities]]
 name = 'Rear west grove leaves'
 mesh_renderer = true
-position = [-16.000, 0.203, 47.000]
+position = [-16.000, -0.0354, 47.000]
 euler = [0.0, 100.0, 0.0]
 scale = [4.5, 4.5, 4.5]
 [entities.mesh]
@@ -694,7 +694,7 @@ base_color = [1.039, 0.620, 0.524, 1.0]
 [[entities]]
 name = 'Rear west grove trunk'
 mesh_renderer = true
-position = [-16.000, 0.203, 47.000]
+position = [-16.000, -0.0354, 47.000]
 euler = [0.0, 100.0, 0.0]
 scale = [4.5, 4.5, 4.5]
 [entities.mesh]
@@ -707,7 +707,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = 'Rear east grove leaves'
 mesh_renderer = true
-position = [18.000, -0.024, 36.000]
+position = [18.000, -0.2583, 36.000]
 euler = [0.0, -55.0, 0.0]
 scale = [4.0, 4.0, 4.0]
 [entities.mesh]
@@ -721,7 +721,7 @@ base_color = [0.901, 0.644, 0.554, 1.0]
 [[entities]]
 name = 'Rear east grove trunk'
 mesh_renderer = true
-position = [18.000, -0.024, 36.000]
+position = [18.000, -0.2583, 36.000]
 euler = [0.0, -55.0, 0.0]
 scale = [4.0, 4.0, 4.0]
 [entities.mesh]

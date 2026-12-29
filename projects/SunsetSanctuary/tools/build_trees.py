@@ -4,8 +4,11 @@
 
 Trees are a little over one unit tall with the trunk's foot at the origin; the scene scales each
 to size. Primitive 0 is the foliage and 1 the wood, so a scene can tint every crown on its own.
+Every tree already in the scenes is then stood back on the ground.
 """
+import base64
 import json
+import re
 import struct
 from pathlib import Path
 
@@ -242,6 +245,52 @@ def write_glb(path, parts):
     print(f"{path.name}: {triangles:,} triangles, {path.stat().st_size // 1024} KB")
 
 
+def ground():
+    """The lowest height of the terrain mesh under a trunk of the given radius."""
+    path = ASSETS / "models" / "sanctuary-terrain.gltf"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    uri = doc["buffers"][0]["uri"]
+    data = base64.b64decode(uri.split(",", 1)[1]) if uri.startswith("data:") else (path.parent / uri).read_bytes()
+
+    def read(index, width):
+        a = doc["accessors"][index]
+        view = doc["bufferViews"][a["bufferView"]]
+        kind = np.dtype({5123: "<u2", 5125: "<u4", 5126: "<f4"}[a["componentType"]])
+        start, step = view.get("byteOffset", 0) + a.get("byteOffset", 0), view.get("byteStride", kind.itemsize * width)
+        return np.ndarray((a["count"], width), kind, data, start, (step, kind.itemsize))
+
+    mesh = doc["meshes"][0]["primitives"][0]
+    a, b, c = np.moveaxis(read(mesh["attributes"]["POSITION"], 3).astype(float)[read(mesh["indices"], 1).reshape(-1, 3)], 1, 0)
+    e, f = b - a, c - a
+    area = e[:, 0] * f[:, 2] - e[:, 2] * f[:, 0]
+    area = np.where(np.abs(area) < 1e-9, np.inf, area)
+
+    def height(x, z):
+        px, pz = x - a[:, 0], z - a[:, 2]
+        u, w = (px * f[:, 2] - pz * f[:, 0]) / area, (e[:, 0] * pz - e[:, 2] * px) / area
+        return (a[:, 1] + u * e[:, 1] + w * f[:, 1])[(u >= -1e-6) & (w >= -1e-6) & (u + w <= 1.000001) & np.isfinite(area)].max()
+
+    return lambda x, z, radius: min(height(x + radius * np.cos(t), z + radius * np.sin(t)) for t in np.arange(8) * np.pi / 4)
+
+
+def plant():
+    """Sinks every tree's foot just into the ground, wherever a scene has put it."""
+    lowest = ground()
+    for path in sorted((ASSETS.parent / "scenes").glob("*.scene.toml")):
+        text = path.read_bytes().decode("utf-8")
+        blocks = re.split(r"(?=^\[\[entities\]\])", text, flags=re.M)
+        for i, block in enumerate(blocks):
+            if "/models/trees/" not in block:
+                continue
+            at = re.search(r"^position = \[([^,]+), ([^,]+), ([^\]]+)\]", block, re.M)
+            width = float(re.search(r"^scale = \[([^,]+),", block, re.M)[1])
+            foot = lowest(float(at[1]), float(at[3]), 0.07 * width) - 0.03
+            blocks[i] = block[:at.start(2)] + f"{foot:.4f}" + block[at.end(2):]
+        planted = "".join(blocks)
+        if planted != text:
+            path.write_bytes(planted.encode("utf-8"))
+
+
 def main():
     models, textures = ASSETS / "models" / "trees", ASSETS / "textures" / "trees"
     models.mkdir(parents=True, exist_ok=True)
@@ -256,6 +305,7 @@ def main():
     colour, normal = bark_texture()
     colour.save(textures / "bark.png", optimize=True)
     normal.save(textures / "bark-normal.png", optimize=True)
+    plant()
 
 
 if __name__ == "__main__":

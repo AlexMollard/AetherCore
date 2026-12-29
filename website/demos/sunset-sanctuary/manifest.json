@@ -3,7 +3,7 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "33195c0d345aed8730b2d9d2f64dc625aebcc5b7",
+  "engineRevision": "ad0ce85208af0cfa1cd6053159bc9a9e58e9322f",
   "project": {
     "id": "FoxShowcase",
     "name": "Sunset Sanctuary",
@@ -68,8 +68,8 @@
     },
     {
       "path": "game.pak",
-      "sizeBytes": 29228925,
-      "sha256": "902fcef977df014f1282966e88dde33084181c1dbdb1c2699ed9513f300b8916"
+      "sizeBytes": 29229015,
+      "sha256": "eac4e8da62827ec0c4f39deb993f06cd8915bff53fa8f0a6c552833f5ba45d2c"
     },
     {
       "path": "index.html",
