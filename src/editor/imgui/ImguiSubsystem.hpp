@@ -128,6 +128,7 @@ namespace aether
 		std::vector<PendingTextureRelease> m_pendingTextureReleases;
 		std::vector<std::shared_ptr<const void>> m_frameResources;
 		std::unique_ptr<ImguiViewportRenderer> m_viewportRenderer;
+		std::vector<std::byte> m_imageShader; // SPIR-V; the ImGui backend keeps a pointer to it.
 
 		bool m_viewportsEnabled = true;
 		int m_clampWindowsFrames = 0;

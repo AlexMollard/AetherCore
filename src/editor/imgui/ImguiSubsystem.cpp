@@ -638,6 +638,20 @@ namespace aether
 			}
 		};
 
+		if (auto shader = io::FileSystem::ReadFile("shaders://imgui_image.spv"); shader && !shader->empty())
+		{
+			m_imageShader = std::move(*shader);
+			initInfo.CustomShaderFragCreateInfo = {
+			        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+			        .codeSize = m_imageShader.size(),
+			        .pCode = reinterpret_cast<const std::uint32_t*>(m_imageShader.data()),
+			};
+		}
+		else
+		{
+			AE_WARN(LogCategory::UI, "imgui_image shader is missing; shrunken images will look jagged.");
+		}
+
 		if (!ImGui_ImplVulkan_Init(&initInfo))
 		{
 			AE_WARN(LogCategory::UI, "Dear ImGui Vulkan backend initialization failed.");
@@ -654,7 +668,7 @@ namespace aether
 		platformIO.Renderer_SwapBuffers = nullptr;
 
 		m_viewportRenderer = std::make_unique<ImguiViewportRenderer>();
-		m_viewportRenderer->Init(vk, ToVk(swapchain.GetImageFormat()));
+		m_viewportRenderer->Init(vk, ToVk(swapchain.GetImageFormat()), m_imageShader);
 		m_backendsInitialized = true;
 	}
 

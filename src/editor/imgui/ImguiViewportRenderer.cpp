@@ -639,15 +639,15 @@ namespace aether
 		Shutdown();
 	}
 
-	void ImguiViewportRenderer::Init(VulkanContext& vk, VkFormat colorFormat)
+	void ImguiViewportRenderer::Init(VulkanContext& vk, VkFormat colorFormat, std::span<const std::byte> imageShader)
 	{
 		m_vk = &vk;
 		m_device = vk.GetDevice().device;
 		m_colorFormat = colorFormat;
-		CreatePipeline(colorFormat);
+		CreatePipeline(colorFormat, imageShader);
 	}
 
-	void ImguiViewportRenderer::CreatePipeline(VkFormat colorFormat)
+	void ImguiViewportRenderer::CreatePipeline(VkFormat colorFormat, std::span<const std::byte> imageShader)
 	{
 		VkSamplerCreateInfo samplerInfo{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
 		samplerInfo.magFilter = VK_FILTER_LINEAR;
@@ -713,7 +713,9 @@ namespace aether
 		vkCreatePipelineLayout(m_device, &plci, nullptr, &m_pipelineLayout);
 
 		VkShaderModule vert = MakeModule(m_device, _glsl_shader_vert_spv, sizeof(_glsl_shader_vert_spv));
-		VkShaderModule frag = MakeModule(m_device, _glsl_shader_frag_spv, sizeof(_glsl_shader_frag_spv));
+		VkShaderModule frag = imageShader.empty()
+		        ? MakeModule(m_device, _glsl_shader_frag_spv, sizeof(_glsl_shader_frag_spv))
+		        : MakeModule(m_device, reinterpret_cast<const uint32_t*>(imageShader.data()), imageShader.size());
 
 		VkPipelineShaderStageCreateInfo stages[2]{};
 		stages[0] = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};

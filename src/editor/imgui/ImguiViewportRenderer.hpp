@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -25,7 +27,8 @@ namespace aether
 		ImguiViewportRenderer& operator=(const ImguiViewportRenderer&) = delete;
 
 		// colorFormat MUST equal the main swapchain format so secondary swapchains share
-		void Init(VulkanContext& vk, VkFormat colorFormat);
+		// imageShader is the fragment SPIR-V shared with the main viewport; empty uses ImGui's own.
+		void Init(VulkanContext& vk, VkFormat colorFormat, std::span<const std::byte> imageShader);
 		void Shutdown();
 
 		// Render + present every secondary viewport in the snapshot (render thread).
@@ -57,7 +60,7 @@ namespace aether
 			std::vector<FrameBuffers> ring;
 		};
 
-		void CreatePipeline(VkFormat colorFormat);
+		void CreatePipeline(VkFormat colorFormat, std::span<const std::byte> imageShader);
 		void EnsureWindow(PerViewport& vp, void* glfwWindow, int width, int height);
 		void RenderOne(PerViewport& vp, const ImDrawData& draw);
 		void DestroyOne(PerViewport& vp);
