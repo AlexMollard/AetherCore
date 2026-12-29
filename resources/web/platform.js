@@ -242,6 +242,8 @@ globalThis.aetherInput = {
     y : -1000000,
     buttons : 0,
     pressed : 0,
+    released : 0,
+    sent : 0,
     dx : 0,
     dy : 0,
     scroll : 0,
@@ -253,9 +255,13 @@ globalThis.aetherInput = {
     pasteText: null,
     typedText: '',
     takeTick() {
-        const sample = {x:this.x,y:this.y,buttons:this.buttons|this.pressed,
+        // Released and pressed again since the last tick: send the release now, the press next tick.
+        const again = this.pressed & this.released & this.sent;
+        this.sent = (this.buttons|this.pressed) & ~again;
+        const sample = {x:this.x,y:this.y,buttons:this.sent,
             dx:this.dx,dy:this.dy,scroll:this.scroll,typedText:this.typedText.slice(0,4096)};
-        this.pressed = 0;
+        this.pressed = again;
+        this.released = 0;
         this.dx = this.dy = this.scroll = 0;
         this.typedText = '';
         return sample;
@@ -306,8 +312,10 @@ const pointer = event => {
     const rect = inputCanvas.getBoundingClientRect();
     aetherInput.x = (event.clientX - rect.left) * inputCanvas.width / Math.max(rect.width, 1);
     aetherInput.y = (event.clientY - rect.top) * inputCanvas.height / Math.max(rect.height, 1);
+    const before = aetherInput.buttons;
     // DOM buttons are left/right/middle; the shared input uses left/right/middle too.
     aetherInput.buttons = (event.buttons & 1) | ((event.buttons & 2)) | ((event.buttons & 4));
+    aetherInput.released |= before & ~aetherInput.buttons;
 };
 inputCanvas.addEventListener('pointermove', event => {
     if (document.pointerLockElement === inputCanvas || (document.activeElement === inputCanvas && aetherInput.buttons)) {
