@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="AetherCore’s MCP tooling connects coding agents to the real editor: its scenes, components, panels and rendered output—not a separate imitation of the project.">
-<title>An editor your agent can use. — AetherCore development notes</title>
+<title>How agents control the editor — AetherCore development notes</title>
 <link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
 
 <script src="../js/navigation.js" defer></script>
@@ -16,7 +16,7 @@
 <header class="article-hero">
 <a class="read-link" href="../#notes">← All development notes</a>
 <div class="article-meta"><span>Engineering notes</span><span>Editor / MCP</span></div>
-<h1>An editor your agent can use.</h1>
+<h1>How agents control the editor</h1>
 <p class="article-intro">An agent can inspect and change the live scene through editor operations, then ask the engine what happened. The interesting part is the boundary between that structured protocol and the actual editor state.</p>
 </header>
 
@@ -64,7 +64,7 @@ aether-ctl describe</code></pre>
 <p>The control server binds to <code>127.0.0.1</code>; the Launcher starts a small hub endpoint and hands its port to the Editor when a project opens. The Control Server panel can start or stop the endpoint and select a port. The standalone GameRuntime does not include these endpoints. Loopback limits network exposure, but does not make an editor mutation harmless: treat processes and agents on the same machine as trusted users of a live project, and stop the endpoint when it is not needed.</p>
 <p>There are separate offline tools for project inspection and persistent build, test, run and publish jobs. An authored-file inspection is not runtime verification; likewise, a successful live edit is not a saved scene or a tested game. Choose the path whose evidence answers the actual question. <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/editor/editor/ControlServer.cpp#L105-L135">Loopback bind</a> · <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/mcp/README.md#L129-L147">handoff and port configuration</a> · <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/mcp/README.md#L204-L213">offline inspection limits</a>.</p>
 </section>
-<div class="article-next"><a href="render-frame.html">Next: From the scene to the screen. →</a></div>
+<div class="article-next"><a href="render-frame.html">Next: How a frame gets to the screen →</a></div>
 </article>
 <aside class="article-sidebar">
 <nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#boundary">Protocol boundary</a><a href="#discovery">Discovery and validation</a><a href="#dispatch">Editor-thread dispatch</a><a href="#workflow">Inspect, change, verify</a><a href="#feedback">State and pixels</a><a href="#locality">Locality and limits</a></nav>

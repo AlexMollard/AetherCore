@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="A game world changes constantly. AetherCore’s rendering architecture draws a boundary between that changing world and the frame sent to the renderer.">
-<title>From the scene to the screen. — AetherCore development notes</title>
+<title>How a frame gets to the screen — AetherCore development notes</title>
 <link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
 
 <script src="../js/navigation.js" defer></script>
@@ -16,7 +16,7 @@
     <header class="article-hero">
       <a class="read-link" href="../#notes">← All development notes</a>
       <div class="article-meta"><span>Engineering</span><span>Rendering</span></div>
-      <h1>From the scene to the screen.</h1>
+      <h1>How a frame gets to the screen</h1>
       <p class="article-intro">A frame is not the world. It is a handoff: the producer extracts the renderable consequences of a changing scene, and the render thread consumes that frame without traversing the live ECS.</p>
     </header>
     <section id="boundary">

@@ -61,7 +61,7 @@
 <p>Rust gameplay uses rebuild and relaunch rather than the C# F5 path; a fresh process does not migrate arbitrary live state. Browser C# is a separate deployment configuration: prebuilt gameplay runs under the Mono WebAssembly interpreter alongside the native engine, sharing its C ABI. Desktop hostfxr and collectible assembly unloading are absent there; browser changes require rebuilding and republishing.</p>
 <p>The browser bridge is a scoped SDK subset, not desktop parity. For example, external native imports, networking and editor tools are rejected in preflight. Keeping these paths distinct avoids presenting an editor convenience as a universal language or platform guarantee. See <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/rust-gameplay.md#L21-L24">Rust iteration</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/csharp-web.md#L3-L21">C# browser support</a>.</p>
 </section>
-<div class="article-next"><a href="editor-mcp.html">Next: Commands, not coordinates →</a></div>
+<div class="article-next"><a href="editor-mcp.html">Next: How agents control the editor →</a></div>
 </article>
 <aside class="article-sidebar">
 <nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#boundary">Managed boundary</a><a href="#lifecycle">Reload lifecycle</a><a href="#play">Play-mode guard</a><a href="#state">State and recreation</a><a href="#failure">Failure behavior</a><a href="#other-targets">Other targets</a></nav>

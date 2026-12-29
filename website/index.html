@@ -7,7 +7,7 @@
   <title>AetherCore — 2D &amp; 3D game engine</title>
   <link rel="icon" href="assets/aethercore-app-icon.png">
 
-  <link rel="stylesheet" href="css/app.css?v=projects">
+  <link rel="stylesheet" href="css/app.css?v=plain">
   <script src="js/navigation.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
@@ -27,65 +27,81 @@
   </section>
 
   <section class="projects-section section-pad" id="projects" aria-labelledby="projects-title">
-    <div class="section-top"><div><span class="eyebrow">MADE WITH AETHERCORE</span><h2 id="projects-title">Eight projects, eight reasons.</h2></div><p>Each one was built to push a different part of AetherCore. The source for all but Oathmere is in the repository.</p></div>
+    <div class="section-top"><h2 id="projects-title">Projects</h2><p>Games and demos made with AetherCore. Oathmere’s source is private. The rest are in the repository.</p></div>
     <div class="projects-grid">
-      <article class="project" id="project-anime-street">
-        <button class="image-button" data-image="assets/anime-crossing.webp?v=2e3c4d4b" data-caption="Ember and Ash at the crossing, in the native renderer" aria-label="Expand Anime Street capture"><img src="assets/anime-crossing.webp?v=2e3c4d4b" width="2560" height="1440" loading="lazy" alt="Ember and Ash crossing a Japanese shopping street at sunset"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Anime Street</h3><span>3D · C#</span></div>
-        <dl><dt>Why it exists</dt><dd>To prove a drawn character can stand in a realistic street and look like they belong there.</dd><dt>What it shows off</dt><dd>Toon and PBR materials under one sun, VRM characters with spring-bone hair, foot placement and moving eyes.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/AnimeNPR">Source ↗</a></p>
+      <article class="project project-wide" id="project-anime-street">
+        <button class="image-button" data-image="assets/anime-crossing.webp?v=2e3c4d4b" data-caption="Ember and Ash at the crossing, in the native renderer" aria-label="Expand Anime Street capture"><img src="assets/anime-crossing.webp?v=2e3c4d4b" width="2560" height="1440" loading="lazy" alt="Ember and Ash crossing a Japanese shopping street at sunset"></button>
+        <div class="project-text">
+          <h3>Anime Street</h3><span class="project-tech">3D, C#</span>
+          <p>Ember and Ash walk along a shopping street at sunset. They are toon shaded and the street uses ordinary PBR materials, so the scene tests whether the two look right together under the same light. It also covers spring-bone hair, foot placement and eye movement.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/AnimeNPR" aria-label="Anime Street source code">Source code</a></p>
+        </div>
       </article>
-      <article class="project" id="project-sunset-sanctuary">
-        <button class="image-button" data-image="assets/sunset-sanctuary.webp" data-caption="Sunset Sanctuary, running in a desktop browser" aria-label="Expand Sunset Sanctuary capture"><img src="assets/sunset-sanctuary.webp" width="1920" height="1080" loading="lazy" alt="A robot explorer walking a grassy valley towards a lit ruin at sunset"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Sunset Sanctuary</h3><span>3D · Rust · Browser</span></div>
-        <dl><dt>Why it exists</dt><dd>To see how much of a full 3D scene survives the trip from desktop to a web page.</dd><dt>What it shows off</dt><dd>WebGPU export, dense wind-blown grass, landscape painting and a journal that saves in the browser.</dd></dl>
-        <p class="project-links"><a href="demos/sunset-sanctuary/">Play in browser ↗</a><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/SunsetSanctuary">Source ↗</a></p>
-      </article>
-      <article class="project" id="project-inkbound">
-        <button class="image-button" data-image="assets/project-inkbound.webp" data-caption="INKBOUND, a platformer where the player draws the way forward" aria-label="Expand INKBOUND capture"><img src="assets/project-inkbound.webp" width="1920" height="1080" loading="lazy" alt="A hooded figure in a glowing blue cavern beside a bridge drawn in white ink"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>INKBOUND</h3><span>2D · C#</span></div>
-        <dl><dt>Why it exists</dt><dd>To build a complete 2D game, with levels, saves and dialogue, and find what the 2D tools were missing.</dd><dt>What it shows off</dt><dd>Tilemaps, 2D lighting, Box2D physics on lines you draw, and a custom render pass for the ink.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/INKBOUND">Source ↗</a></p>
-      </article>
-      <article class="project" id="project-hollowtide">
-        <button class="image-button" data-image="assets/project-hollowtide.webp" data-caption="Hollowtide, a horror idle game about keeping a parish" aria-label="Expand Hollowtide capture"><img src="assets/project-hollowtide.webp" width="1920" height="1080" loading="lazy" alt="A flooded parish under a huge moon, with glowing green shrines reflected in the water"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Hollowtide</h3><span>2D · C# · Co-op</span></div>
-        <dl><dt>Why it exists</dt><dd>To put the interface system under real pressure: a game that is almost entirely UI.</dd><dt>What it shows off</dt><dd>Authored canvases, animated UI shaders, hundreds of live labels, and replicated co-op state.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Hollowtide">Source ↗</a></p>
-      </article>
-      <article class="project" id="project-sandbox">
-        <button class="image-button" data-image="assets/project-sandbox.webp" data-caption="Sandbox, a co-op physics playground" aria-label="Expand Sandbox capture"><img src="assets/project-sandbox.webp" width="1920" height="1080" loading="lazy" alt="A first-person arena full of physics props with a physics gun beam holding one"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Sandbox</h3><span>3D · C# · Multiplayer</span></div>
-        <dl><dt>Why it exists</dt><dd>To give the physics and networking somewhere to break before a real game finds the problem.</dd><dt>What it shows off</dt><dd>Physics and tool guns, welds and ropes, working wiring, ragdolls, AI bots and join-by-code sessions.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Sandbox">Source ↗</a></p>
-      </article>
-      <article class="project" id="project-whisper">
-        <button class="image-button" data-image="assets/project-whisper.webp" data-caption="Whisper, a small networked arena" aria-label="Expand Whisper capture"><img src="assets/project-whisper.webp" width="1920" height="1080" loading="lazy" alt="Three hooded players trading shots under a huge moon, with lanterns, name tags and a chat log"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Whisper</h3><span>2D · C# · Multiplayer</span></div>
-        <dl><dt>Why it exists</dt><dd>To keep multiplayer honest with the smallest game that still needs all of it.</dd><dt>What it shows off</dt><dd>Room codes, LAN discovery, chat, replicated players and lag-compensated hits, in one moonlit arena.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Whisper">Source ↗</a></p>
+      <article class="project project-wide" id="project-sunset-sanctuary">
+        <button class="image-button" data-image="assets/sunset-sanctuary.webp" data-caption="Sunset Sanctuary, running in a desktop browser" aria-label="Expand Sunset Sanctuary capture"><img src="assets/sunset-sanctuary.webp" width="1920" height="1080" loading="lazy" alt="A robot explorer walking a grassy valley towards a lit ruin at sunset"></button>
+        <div class="project-text">
+          <h3>Sunset Sanctuary</h3><span class="project-tech">3D, Rust</span>
+          <p>A valley to explore, with a journal to fill in. It was made to find out how much of a desktop 3D scene can run in a web page. The browser version keeps the dense grass, the painted landscape and saved progress.</p>
+          <p class="project-links"><a class="button primary" href="demos/sunset-sanctuary/">Play in browser</a><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/SunsetSanctuary" aria-label="Sunset Sanctuary source code">Source code</a></p>
+        </div>
       </article>
       <article class="project" id="project-oathmere">
-        <button class="image-button" data-image="assets/project-oathmere.webp" data-caption="Oathmere, an online village role-playing game" aria-label="Expand Oathmere capture"><img src="assets/project-oathmere.webp" width="1920" height="1080" loading="lazy" alt="A traveller and a village guide beside a market stall at dusk, among lamplit cottages, with a quest tracker, minimap, chat and backpack"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Oathmere</h3><span>3D · C# · Online</span></div>
-        <dl><dt>Why it exists</dt><dd>To find out whether the engine can carry a full online role-playing game, not only a demo.</dd><dt>What it shows off</dt><dd>A persistent village run by its own server, with quests, skills, crafting and parties behind a full game interface.</dd></dl>
+        <button class="image-button" data-image="assets/project-oathmere.webp" data-caption="Oathmere, an online village role-playing game" aria-label="Expand Oathmere capture"><img src="assets/project-oathmere.webp" width="1920" height="1080" loading="lazy" alt="A traveller and a village guide beside a market stall at dusk, among lamplit cottages, with a quest tracker, minimap, chat and backpack"></button>
+        <div class="project-text">
+          <h3>Oathmere</h3><span class="project-tech">3D, C#</span>
+          <p>An online role-playing game set in a village, with quests, crafting and parties. It runs on its own server and tests whether the engine holds up in a full game.</p>
+        </div>
+      </article>
+      <article class="project" id="project-sandbox">
+        <button class="image-button" data-image="assets/project-sandbox.webp" data-caption="Sandbox, a co-op physics playground" aria-label="Expand Sandbox capture"><img src="assets/project-sandbox.webp" width="1920" height="1080" loading="lazy" alt="A first-person arena full of physics props with a physics gun beam holding one"></button>
+        <div class="project-text">
+          <h3>Sandbox</h3><span class="project-tech">3D, C#</span>
+          <p>A co-op playground with physics guns, ropes, wiring and ragdolls. It exists to find physics and networking bugs before they reach a game.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Sandbox" aria-label="Sandbox source code">Source code</a></p>
+        </div>
+      </article>
+      <article class="project" id="project-whisper">
+        <button class="image-button" data-image="assets/project-whisper.webp" data-caption="Whisper, a small networked arena" aria-label="Expand Whisper capture"><img src="assets/project-whisper.webp" width="1920" height="1080" loading="lazy" alt="Three hooded players trading shots under a huge moon, with lanterns, name tags and a chat log"></button>
+        <div class="project-text">
+          <h3>Whisper</h3><span class="project-tech">2D, C#</span>
+          <p>A small arena shooter for testing multiplayer. It covers room codes, LAN discovery, chat and lag-compensated hits.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Whisper" aria-label="Whisper source code">Source code</a></p>
+        </div>
+      </article>
+      <article class="project" id="project-inkbound">
+        <button class="image-button" data-image="assets/project-inkbound.webp" data-caption="INKBOUND, a platformer where the player draws the way forward" aria-label="Expand INKBOUND capture"><img src="assets/project-inkbound.webp" width="1920" height="1080" loading="lazy" alt="A hooded figure in a glowing blue cavern beside a bridge drawn in white ink"></button>
+        <div class="project-text">
+          <h3>INKBOUND</h3><span class="project-tech">2D, C#</span>
+          <p>A platformer where you draw lines of ink and walk on them. It was built with levels, saves and dialogue to find gaps in the 2D tools. The lines are Box2D bodies, and the ink has its own render pass.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/INKBOUND" aria-label="INKBOUND source code">Source code</a></p>
+        </div>
+      </article>
+      <article class="project" id="project-hollowtide">
+        <button class="image-button" data-image="assets/project-hollowtide.webp" data-caption="Hollowtide, a horror idle game about keeping a parish" aria-label="Expand Hollowtide capture"><img src="assets/project-hollowtide.webp" width="1920" height="1080" loading="lazy" alt="A flooded parish under a huge moon, with glowing green shrines reflected in the water"></button>
+        <div class="project-text">
+          <h3>Hollowtide</h3><span class="project-tech">2D, C#</span>
+          <p>A co-op horror idle game that is almost entirely interface. It tests the UI system with hundreds of live labels, animated shaders and state shared between players.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Hollowtide" aria-label="Hollowtide source code">Source code</a></p>
+        </div>
       </article>
       <article class="project" id="project-ember-run">
-        <button class="image-button" data-image="assets/project-ember-run.webp" data-caption="Ember Run, a thirty-second arcade game" aria-label="Expand Ember Run capture"><img src="assets/project-ember-run.webp" width="1920" height="1080" loading="lazy" alt="A blue salamander darting between amber embers and spiked iron stars on a forge floor ringed with lava"><span class="expand">Expand ↗</span></button>
-        <div class="project-title"><h3>Ember Run</h3><span>2D · Rust · Browser-ready</span></div>
-        <dl><dt>Why it exists</dt><dd>To answer “what does a finished Rust game look like here?” in as little code as possible.</dd><dt>What it shows off</dt><dd>Rust gameplay, 2D sprites, audio and saved scores, from one project to desktop and web.</dd></dl>
-        <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/EmberRun">Source ↗</a></p>
+        <button class="image-button" data-image="assets/project-ember-run.webp" data-caption="Ember Run, a thirty-second arcade game" aria-label="Expand Ember Run capture"><img src="assets/project-ember-run.webp" width="1920" height="1080" loading="lazy" alt="A blue salamander darting between amber embers and spiked iron stars on a forge floor ringed with lava"></button>
+        <div class="project-text">
+          <h3>Ember Run</h3><span class="project-tech">2D, Rust</span>
+          <p>A thirty-second arcade game about collecting embers. The code is kept short so it can be read as an example of a finished Rust game for desktop and web.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/EmberRun" aria-label="Ember Run source code">Source code</a></p>
+        </div>
       </article>
     </div>
   </section>
 
   <section class="feature-section section-pad" id="features" aria-labelledby="features-title">
-    <div class="section-top"><div><span class="eyebrow">ENGINE FEATURES</span><h2 id="features-title">Twelve systems, one project.</h2></div><p>What each part does today, and where desktop and browser differ.</p></div>
+    <div class="section-top"><h2 id="features-title">Engine features</h2><p>What each part does today, and where desktop and browser differ.</p></div>
     <div class="feature-explorer">
     <div class="feature-controls" hidden><div class="feature-tabs" role="tablist" aria-label="Engine feature categories" aria-orientation="vertical"></div><label class="feature-picker">Explore a system<select aria-label="Engine feature category"></select></label></div>
     <div class="feature-index">
       <section class="feature-panel" id="feature-graphics">
-        <header class="feature-heading"><span class="eyebrow">01 / RENDERING</span><h3>Graphics &amp; rendering</h3><p>Vulkan, WebGPU, lighting &amp; post-processing</p></header>
+        <header class="feature-heading"><h3>Graphics &amp; rendering</h3><p>Vulkan, WebGPU, lighting &amp; post-processing</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/sunset-sanctuary.webp" data-caption="Sunset Sanctuary running in WebGPU with its authored lighting and post-processing" aria-label="Expand graphics screenshot"><img src="assets/sunset-sanctuary.webp" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary’s sunset landscape, dense grass and third-person character"><span class="expand">View capture ↗</span></button><figcaption>Sunset Sanctuary running in WebGPU with its authored lighting and post-processing.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -100,7 +116,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-materials">
-        <header class="feature-heading"><span class="eyebrow">02 / SURFACES</span><h3>Materials &amp; shaders</h3><p>PBR, material graphs &amp; custom passes</p></header>
+        <header class="feature-heading"><h3>Materials &amp; shaders</h3><p>PBR, material graphs &amp; custom passes</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/engine-tools.webp" data-caption="Ember’s face material while the scene plays: shade, terminator, rim and outline settings" aria-label="Expand material screenshot"><img src="assets/engine-tools.webp" width="2048" height="1152" loading="lazy" alt="Ember and Ash crossing the street in the editor, beside the anime material settings"><span class="expand">View capture ↗</span></button><figcaption>Ember’s face material while the scene plays: shade, terminator, rim and outline settings.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -115,7 +131,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-2d">
-        <header class="feature-heading"><span class="eyebrow">03 / 2D</span><h3>2D worlds</h3><p>Sprites, tilemaps, lighting &amp; authoring</p></header>
+        <header class="feature-heading"><h3>2D worlds</h3><p>Sprites, tilemaps, lighting &amp; authoring</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/editor-2d.webp" data-caption="An INKBOUND level in the 2D workspace, with its layers and tile palette" aria-label="Expand 2D screenshot"><img src="assets/editor-2d.webp" width="2100" height="1181" loading="lazy" alt="INKBOUND’s glowing blue cavern in the 2D editor with the Tile Palette open"><span class="expand">View capture ↗</span></button><figcaption>An INKBOUND level in the 2D workspace, with its layers and tile palette.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -130,7 +146,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-animation">
-        <header class="feature-heading"><span class="eyebrow">04 / MOTION</span><h3>Animation &amp; cameras</h3><p>Skeletal clips, blending &amp; camera control</p></header>
+        <header class="feature-heading"><h3>Animation &amp; cameras</h3><p>Skeletal clips, blending &amp; camera control</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/feature-animation.webp" data-caption="Ember and Ash mid-run, with the playing clip, speed and time in the Inspector" aria-label="Expand animation screenshot"><img src="assets/feature-animation.webp" width="2048" height="1152" loading="lazy" alt="Ember and Ash running past shopfronts while the Inspector shows the Skinned Mesh component"><span class="expand">View capture ↗</span></button><figcaption>Ember and Ash mid-run, with the playing clip, speed and time in the Inspector.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -145,7 +161,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-physics">
-        <header class="feature-heading"><span class="eyebrow">05 / SIMULATION</span><h3>Physics</h3><p>Jolt 3D, Box2D, characters &amp; ragdolls</p></header>
+        <header class="feature-heading"><h3>Physics</h3><p>Jolt 3D, Box2D, characters &amp; ragdolls</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/feature-physics.webp" data-caption="A stacked cube in Sandbox: box collider, friction, mass and motion settings" aria-label="Expand physics screenshot"><img src="assets/feature-physics.webp" width="2048" height="1152" loading="lazy" alt="Sandbox’s test arena with stacked cubes, beside the Collider and Rigid Body settings"><span class="expand">View capture ↗</span></button><figcaption>A stacked cube in Sandbox: box collider, friction, mass and motion settings.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -160,7 +176,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-audio">
-        <header class="feature-heading"><span class="eyebrow">06 / SOUND</span><h3>Audio</h3><p>Spatial sound, music streaming &amp; mixing</p></header>
+        <header class="feature-heading"><h3>Audio</h3><p>Spatial sound, music streaming &amp; mixing</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/feature-audio.webp" data-caption="A looping chime placed at Sunset Sanctuary’s ruin, set to fade out over 28 metres" aria-label="Expand audio screenshot"><img src="assets/feature-audio.webp" width="2048" height="1152" loading="lazy" alt="Sunset Sanctuary’s stone ruin with a selected sound entity and its Audio Source settings"><span class="expand">View capture ↗</span></button><figcaption>A looping chime placed at Sunset Sanctuary’s ruin, set to fade out over 28 metres.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -175,7 +191,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-networking">
-        <header class="feature-heading"><span class="eyebrow">07 / MULTIPLAYER</span><h3>Networking</h3><p>Native multiplayer, replication &amp; RPCs</p></header>
+        <header class="feature-heading"><h3>Networking</h3><p>Native multiplayer, replication &amp; RPCs</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/feature-networking.webp" data-caption="A live Whisper match from a guest’s side: the host’s player and shots arrive over the network" aria-label="Expand networking screenshot"><img src="assets/feature-networking.webp" width="1920" height="1080" loading="lazy" alt="Two players trading shots in Whisper’s moonlit arena, with names, health and ping"><span class="expand">View capture ↗</span></button><figcaption>A live Whisper match from a guest’s side: the host’s player and shots arrive over the network.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -190,7 +206,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-ui">
-        <header class="feature-heading"><span class="eyebrow">08 / INTERACTION</span><h3>UI &amp; input</h3><p>Authored HUDs, widgets &amp; controller navigation</p></header>
+        <header class="feature-heading"><h3>UI &amp; input</h3><p>Authored HUDs, widgets &amp; controller navigation</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/feature-ui.webp" data-caption="Sunset Sanctuary journal and field atlas running in WebGPU" aria-label="Expand UI screenshot"><img src="assets/feature-ui.webp" width="1920" height="1080" loading="lazy" alt="Illustrated journal with text, route map, slider and toggle over Sunset Sanctuary"><span class="expand">View capture ↗</span></button><figcaption>The journal and field atlas, running over the WebGPU game.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -205,7 +221,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-scripting">
-        <header class="feature-heading"><span class="eyebrow">09 / GAMEPLAY</span><h3>Scripting</h3><p>C#, Rust &amp; shared gameplay services</p></header>
+        <header class="feature-heading"><h3>Scripting</h3><p>C#, Rust &amp; shared gameplay services</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/engine-inspector.webp" data-caption="Ember’s C# script fields, live in the Inspector while the scene plays" aria-label="Expand scripting screenshot"><img src="assets/engine-inspector.webp" width="2048" height="1152" loading="lazy" alt="Close view of Ember in the editor beside the StreetWalker script’s fields"><span class="expand">View capture ↗</span></button><figcaption>Ember’s C# script fields, live in the Inspector while the scene plays.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -220,7 +236,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-editor">
-        <header class="feature-heading"><span class="eyebrow">10 / AUTHORING</span><h3>Editor &amp; assets</h3><p>Scenes, prefabs, import &amp; project workflows</p></header>
+        <header class="feature-heading"><h3>Editor &amp; assets</h3><p>Scenes, prefabs, import &amp; project workflows</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/engine-assets.webp" data-caption="Oathmere’s prefabs, village and mesh references in one window" aria-label="Expand editor screenshot"><img src="assets/engine-assets.webp" width="2560" height="1440" loading="lazy" alt="A lamplit village in the editor, with the prefab folder and a selected cottage roof"><span class="expand">View capture ↗</span></button><figcaption>Oathmere’s prefabs, village and mesh references in one window.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -235,7 +251,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-agents">
-        <header class="feature-heading"><span class="eyebrow">11 / TOOLING</span><h3>Agents &amp; diagnostics</h3><p>MCP authoring, automation &amp; visual inspection</p></header>
+        <header class="feature-heading"><h3>Agents &amp; diagnostics</h3><p>MCP authoring, automation &amp; visual inspection</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/engine-frame.webp" data-caption="The render graph’s GPU cost per pass, beside the frame it drew" aria-label="Expand diagnostics screenshot"><img src="assets/engine-frame.webp" width="2048" height="1152" loading="lazy" alt="Ember and Ash walking into the sun, beside the Render Graph panel"><span class="expand">View capture ↗</span></button><figcaption>The render graph’s GPU cost per pass, beside the frame it drew.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -250,7 +266,7 @@
         </div>
       </section>
       <section class="feature-panel" id="feature-publishing">
-        <header class="feature-heading"><span class="eyebrow">12 / DISTRIBUTION</span><h3>Build &amp; publish</h3><p>Native packages, browser players &amp; verification</p></header>
+        <header class="feature-heading"><h3>Build &amp; publish</h3><p>Native packages, browser players &amp; verification</p></header>
         <figure class="feature-media"><button class="image-button" data-image="assets/engine-publish.webp" data-caption="The standalone Sunset Sanctuary WebGPU player" aria-label="Expand publishing screenshot"><img src="assets/engine-publish.webp" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary running in its exported browser player"><span class="expand">View capture ↗</span></button><figcaption>The exported player, separate from the editor and source project.</figcaption></figure>
         <div class="feature-content">
           <ul class="feature-list">
@@ -268,7 +284,7 @@
     </div>
   </section>
   <section class="anime-section section-pad" id="anime" aria-labelledby="anime-title">
-    <div class="section-top"><div><span class="eyebrow">ANIME RENDERING</span><h2 id="anime-title">Drawn characters, real light.</h2></div><p>Toon shading is a material setting. Cel-shaded characters and a PBR street share one scene, one sun and the same shadows.</p></div>
+    <div class="section-top"><h2 id="anime-title">Anime rendering</h2><p>Toon shading is a material setting. Cel-shaded characters and a PBR street share one scene, one sun and the same shadows.</p></div>
     <div class="anime-gallery">
       <figure class="anime-lead"><button class="image-button" data-image="assets/anime-crossing.webp?v=2e3c4d4b" data-caption="Ember and Ash on the crossing, in the native Vulkan renderer" aria-label="Expand crossing capture"><img src="assets/anime-crossing.webp?v=2e3c4d4b" width="2560" height="1440" loading="lazy" alt="Two anime characters, Ember and Ash, walking over a zebra crossing on a Japanese shopping street at sunset"><span class="expand">Expand capture ↗</span></button><figcaption>Ember and Ash on the crossing, in the native Vulkan renderer</figcaption></figure>
       <figure><button class="image-button" data-image="assets/anime-portrait.webp?v=2e3c4d4b" data-caption="Portrait lens with depth of field" aria-label="Expand portrait capture"><img src="assets/anime-portrait.webp?v=2e3c4d4b" width="2560" height="1440" loading="lazy" alt="Close portrait of Ember with grey and terracotta hair, the street blurred behind"><span class="expand">Expand capture ↗</span></button><figcaption>Portrait lens with depth of field</figcaption></figure>
@@ -283,19 +299,19 @@
     <a class="read-link" href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md#anime-characters">Anime character guide ↗</a>
   </section>
   <section class="notes-section section-pad" id="notes" aria-labelledby="notes-title">
-    <div class="section-top"><div><span class="eyebrow">DEVELOPMENT NOTES</span><h2 id="notes-title">How it works, and why.</h2></div><a class="read-link" href="notes.html">All development notes ↗</a></div>
+    <div class="section-top"><h2 id="notes-title">Development notes</h2><a class="read-link" href="notes.html">All development notes ↗</a></div>
     <div class="notes-list">
       <a class="note-row" href="articles/render-frame.html">
         <img class="note-image" src="assets/note-render.webp" width="2048" height="1152" alt="The street in golden light beside the tone-mapping, bloom and colour-grading controls" loading="lazy">
-        <div class="note-content"><span class="eyebrow">RENDERING / OWNERSHIP</span><h3>A frame is not the world.</h3><p>Why the renderer receives an extracted packet, what stays alive around it, and why CPU completion is not GPU completion.</p><span class="read-link">Read the engineering note ↗</span></div>
+        <div class="note-content"><h3>How a frame gets to the screen</h3><p>Why the renderer receives an extracted packet, what stays alive around it, and why CPU completion is not GPU completion.</p><span class="read-link">Read the engineering note ↗</span></div>
       </a>
       <a class="note-row" href="articles/csharp-iteration.html">
         <img class="note-image" src="assets/note-csharp.webp" width="2100" height="1181" alt="INKBOUND playing in the editor, with the PlayerController and AetherInk script fields" loading="lazy">
-        <div class="note-content"><span class="eyebrow">GAMEPLAY / MANAGED &amp; NATIVE</span><h3>What survives a C# reload?</h3><p>A shared SDK identity, collectible assemblies and cached properties. Replacing code is not the same as preserving live state.</p><span class="read-link">Read the engineering note ↗</span></div>
+        <div class="note-content"><h3>What survives a C# reload?</h3><p>A shared SDK identity, collectible assemblies and cached properties. Replacing code is not the same as preserving live state.</p><span class="read-link">Read the engineering note ↗</span></div>
       </a>
       <a class="note-row" href="articles/editor-mcp.html">
         <img class="note-image" src="assets/note-tools.webp" width="2048" height="1152" alt="INKBOUND’s glowing exit arch open in the Pixel Art editor" loading="lazy">
-        <div class="note-content"><span class="eyebrow">EDITOR / PROTOCOL &amp; FEEDBACK</span><h3>Commands, not coordinates.</h3><p>How MCP reaches the live editor, why mutations run on its main thread, and why a successful command still needs visual proof.</p><span class="read-link">Read the engineering note ↗</span></div>
+        <div class="note-content"><h3>How agents control the editor</h3><p>How MCP reaches the live editor, why mutations run on its main thread, and why a successful command still needs visual proof.</p><span class="read-link">Read the engineering note ↗</span></div>
       </a>
     </div>
   </section>
