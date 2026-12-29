@@ -166,7 +166,7 @@ namespace aether::editor
 				state.spec = MaterialSerializer::Parse(assetPath, *text, &parsed);
 				if (!parsed)
 				{
-					state.error = "This material is not readable TOML, so editing it here would overwrite it with defaults. Fix the file first.";
+					state.error = MaterialParseError(*text);
 					state.spec = {};
 					state.loaded = false;
 				}

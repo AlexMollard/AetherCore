@@ -179,7 +179,17 @@ namespace aether
 				{
 					AE_UNEXPECTED(AetherError::Asset("Invalid material texture record: " + std::string(path)));
 				}
-				const auto resolved = io::FileSystem::ResolveRelative(path, reference);
+				std::string resolved = io::FileSystem::ResolveRelative(path, reference);
+				// A published preset names its maps beside itself, but a model import names them
+				// from the mount root, as the mesh loader reads them.
+				if (!reference.contains("://") && !reference.contains("..") && !io::FileSystem::Exists(resolved))
+				{
+					const std::string rooted = resolved.substr(0, resolved.find("://") + 3) + reference;
+					if (io::FileSystem::Exists(rooted))
+					{
+						resolved = rooted;
+					}
+				}
 				if (!IsSafePath(resolved))
 				{
 					AE_UNEXPECTED(AetherError::Asset("Invalid material texture path: " + std::string(path)));

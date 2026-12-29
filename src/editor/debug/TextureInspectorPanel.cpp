@@ -174,15 +174,16 @@ namespace aether::editor
 			filtered.push_back(&candidate);
 		}
 
-		constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Sortable | ImGuiTableFlags_SortTristate;
-		if (ImGui::BeginTable("TextureList", 5, tableFlags, ImVec2(0.0f, 200.0f)))
+		constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Sortable | ImGuiTableFlags_SortTristate;
+		// Scrolls sideways in a narrow window rather than squeezing the names away.
+		if (ImGui::BeginTable("TextureList", 5, tableFlags, ImVec2(0.0f, 200.0f), std::max(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize, 660.0f)))
 		{
 			ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 0.0f, 0);
 			ImGui::TableSetupColumn("Extent", ImGuiTableColumnFlags_WidthFixed, 90.0f, 1);
 			ImGui::TableSetupColumn("Format", ImGuiTableColumnFlags_WidthFixed, 140.0f, 2);
 			ImGui::TableSetupColumn("Bindless", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoSort, 70.0f, 3);
-			ImGui::TableSetupColumn("Handle", ImGuiTableColumnFlags_WidthFixed, 70.0f, 4);
-			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("Handle", ImGuiTableColumnFlags_WidthFixed, 92.0f, 4);
+			ImGui::TableSetupScrollFreeze(1, 1);
 			ImGui::TableHeadersRow();
 
 			if (const ImGuiTableSortSpecs* sortSpecs = ImGui::TableGetSortSpecs(); sortSpecs != nullptr && sortSpecs->SpecsCount > 0)

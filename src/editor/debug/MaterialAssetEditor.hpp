@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 #include "material/MaterialSerializer.hpp"
 
@@ -34,6 +35,14 @@ namespace aether::editor
 		std::string error;
 		int linkedCount = 0;
 	};
+
+	// Why a material's text would not parse. Imported models write the cooked form, which is
+	// not a broken file, so it must not be reported as one.
+	[[nodiscard]] inline std::string MaterialParseError(const std::string_view text)
+	{
+		return text.starts_with("MATL") ? "It was imported with a model. Select an object that uses it in the Scene window to change it there."
+		                                : "The file is not readable TOML, and editing it would overwrite it with defaults. Fix the file first.";
+	}
 
 	// Draws the material's own fields and saves them back to the asset, then pushes the change
 	// into every entity linked to it.

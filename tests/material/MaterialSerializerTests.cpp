@@ -262,6 +262,17 @@ TEST_CASE("Material loader resolves published folder presets and their sibling c
 	CHECK(result->normalPath.empty());
 }
 
+TEST_CASE("Material loader finds an imported model's textures from the mount root")
+{
+	EnsureMaterialMount();
+	const auto bytes = CookedMaterial(static_cast<std::uint8_t>(TextureTypeDisk::BaseColor), "models/hero/skin.texture");
+	REQUIRE(io::FileSystem::WriteFile("material_loader_tests://models/hero/materials/skin.material", bytes).has_value());
+	WriteMaterialText("models/hero/skin.texture", "fixture");
+	const auto result = MaterialSerializer::Load("material_loader_tests://models/hero/materials/skin.material");
+	REQUIRE(result.has_value());
+	CHECK(result->albedoPath == "material_loader_tests://models/hero/skin.texture");
+}
+
 TEST_CASE("Material loader preserves cooked header flags, slot types and optional shader trailer")
 {
 	const auto bytes = CookedMaterial();

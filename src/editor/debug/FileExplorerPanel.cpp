@@ -1766,20 +1766,16 @@ namespace aether::editor
 			// that its base colour. A palette glyph on every material tells you nothing about
 			// which material it is.
 			texturePath.clear();
-			if (const auto text = io::file_util::ReadText(entry.path); text)
+			// Load also reads the cooked form that a model import writes.
+			if (const auto spec = MaterialSerializer::Load(VfsPathFor(entry.path)); spec.has_value())
 			{
-				bool parsed = false;
-				const MaterialPresetSpec spec = MaterialSerializer::Parse(key, *text, &parsed);
-				if (parsed)
-				{
-					texturePath = spec.albedoPath;
-					const glm::vec4 base = spec.material.baseColorFactor;
-					thumb.swatch = IM_COL32(static_cast<int>(std::clamp(base.x, 0.0f, 1.0f) * 255.0f),
-					        static_cast<int>(std::clamp(base.y, 0.0f, 1.0f) * 255.0f),
-					        static_cast<int>(std::clamp(base.z, 0.0f, 1.0f) * 255.0f),
-					        255);
-					thumb.hasSwatch = true;
-				}
+				texturePath = spec->albedoPath;
+				const glm::vec4 base = spec->material.baseColorFactor;
+				thumb.swatch = IM_COL32(static_cast<int>(std::clamp(base.x, 0.0f, 1.0f) * 255.0f),
+				        static_cast<int>(std::clamp(base.y, 0.0f, 1.0f) * 255.0f),
+				        static_cast<int>(std::clamp(base.z, 0.0f, 1.0f) * 255.0f),
+				        255);
+				thumb.hasSwatch = true;
 			}
 			// The importer writes texture names relative to the material's own folder, not as
 			// virtual paths. Acquire asserts on anything without a scheme, so resolve those

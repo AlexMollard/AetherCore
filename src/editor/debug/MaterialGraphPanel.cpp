@@ -1045,7 +1045,7 @@ namespace aether::editor
 		m_edit.spec = MaterialSerializer::Parse(materialPath, *text, &parsed);
 		if (!parsed)
 		{
-			m_edit.error = "This material is not readable TOML; fix the file before editing its graph.";
+			m_edit.error = MaterialParseError(*text);
 			m_edit.spec = {};
 			m_edit.loaded = false;
 			return;
@@ -1354,7 +1354,7 @@ namespace aether::editor
 
 		if (!m_edit.error.empty())
 		{
-			ImGui::TextColored(chrome::kWarning, "%s", m_edit.error.c_str());
+			chrome::EmptyState(ICON_FA_LOCK, "This material cannot be edited here", m_edit.error.c_str());
 			ImGui::End();
 			return;
 		}
