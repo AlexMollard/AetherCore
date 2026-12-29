@@ -10,7 +10,7 @@
 </head>
 <body class="article-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="article-layout">
   <article class="article-content">
     <header class="article-hero">
@@ -28,8 +28,8 @@
       <h2>One frame, four stages</h2>
       <p>Consider a frame containing a mesh, a camera and a point light. After simulation and the client update, the producer selects a draw slot, flushes the world’s mesh draws into its queue, prepares shadow and render-target queues, and copies the camera matrices and light list into the packet. The packet carries both the frame number and the slot that identifies the corresponding prepared queues.</p>
       <figure class="article-capture">
-        <img src="../assets/article-render.webp" width="2560" height="1440" loading="lazy" alt="A character scene in the native renderer with a walking figure, pillar shadows and a reflective gold sphere">
-        <figcaption>A character scene rendered in the native editor: character geometry, lighting, shadows and reflective materials meet in the final frame. The still illustrates the output, not the lifetime of its underlying resources.</figcaption>
+        <img src="../assets/article-render.webp" width="2048" height="1152" loading="lazy" alt="Ember and Ash crossing a sunset street in the editor, beside the sky and fog settings">
+        <figcaption>A character scene in the native editor: skinned characters, sunlight, shadows and haze meet in the final frame. The still illustrates the output, not the lifetime of its underlying resources.</figcaption>
       </figure>
       <ol class="process-steps">
         <li><strong>Update:</strong> The producer advances the game and selects a reusable draw slot.</li>

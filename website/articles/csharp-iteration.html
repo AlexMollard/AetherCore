@@ -10,7 +10,7 @@
 </head>
 <body class="article-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="article-layout">
 <article class="article-content">
 <header class="article-hero">
@@ -45,7 +45,7 @@
 <section id="state">
 <h2>What comes back—and what does not</h2>
 <figure class="article-capture">
-<img src="../assets/article-csharp.webp" width="2560" height="1440" loading="lazy" alt="INKBOUND Sandbox with NpcWraith selected and its DialogueTrigger and Npc script properties">
+<img src="../assets/article-csharp.webp" width="2100" height="1181" loading="lazy" alt="An INKBOUND cavern with NpcWraith selected and its DialogueTrigger and Npc script properties">
 <figcaption>INKBOUND’s NpcWraith exposes its dialogue identifier, interaction rules and movement settings through C# script properties. This is the authoring surface, not a reload in progress.</figcaption>
 </figure>
 <p>Script entries remain in the world when handles are invalidated. When an instance is created again, the system copies the entry’s cached properties into it and calls attach. The documented inspector fields are serialized with the entity; these stored values are the supported bridge across instance replacement, not a snapshot of every managed object. The system also has an explicit operation to copy live property values into the cache, but invalidation itself does not perform that copy. Do not assume every runtime field change is captured by reload.</p>

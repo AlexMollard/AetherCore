@@ -72,6 +72,15 @@ h3{font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.6px}
 .image-button:hover img{transform:scale(1.012)}
 .expand{position:absolute;bottom:14px;right:14px;padding:8px 12px;border:1px solid #66513a;background:#0f0d0bea;border-radius:3px;font-size:10px;color:var(--text)}
 .image-button:hover .expand{color:var(--accent);border-color:var(--accent)}
+.projects-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 32px}
+.project{min-width:0;display:flex;flex-direction:column}
+.project .image-button img{aspect-ratio:16/9;object-fit:cover}
+.project-title{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px}
+.project-title span{font-size:12px;color:var(--muted)}
+.project dl{margin:16px 0 0;display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px 18px;font-size:14px;line-height:1.7}
+.project dt{color:var(--accent);font-size:12px;font-weight:600;line-height:1.98}
+.project dd{margin:0;color:#c8c0b6}
+.project-links{display:flex;gap:22px;margin-top:auto;padding-top:16px;font-size:12px;color:var(--accent)}
 .feature-explorer{border-block:1px solid var(--border);padding-block:32px}
 .feature-explorer.is-enhanced{display:grid;grid-template-columns:210px minmax(0,1fr);gap:44px}
 .feature-controls{position:sticky;top:115px;align-self:start}
@@ -184,7 +193,7 @@ dialog p{font-size:12px;color:var(--muted);padding-top:12px}
   #notes .notes-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:86%;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:16px;scrollbar-color:var(--border) var(--bg)}
   #notes .note-row{scroll-snap-align:start}.notes-page .notes-list{grid-template-columns:1fr}.note-content :is(h2,h3){font-size:25px}.note-content .read-link{margin-top:16px}
   .expand{bottom:8px;right:8px;font-size:8px;padding:7px 9px}
-  .anime-gallery,.anime-facts{grid-template-columns:1fr}
+  .anime-gallery,.anime-facts,.projects-grid{grid-template-columns:1fr}.projects-grid{gap:40px}.project dl{grid-template-columns:1fr;gap:4px}.project dd+dt{margin-top:10px}
   .feature-explorer.is-enhanced{display:block}.feature-controls{position:static;margin-bottom:28px}.feature-tabs{display:none}.feature-picker{display:grid;gap:10px;font-size:11px;color:var(--muted)}.feature-picker select{width:100%;min-width:0;border:1px solid var(--border);border-radius:3px;padding:13px;background:var(--surface);color:var(--text);font:inherit;font-size:16px}.feature-heading h3{font-size:28px}.feature-list{grid-template-columns:1fr;gap:20px}.feature-foot{display:block;margin-top:22px}.feature-foot a{display:inline-block;margin-top:14px}
   .footer-main{flex-wrap:wrap;gap:24px;padding:28px 0}.footer-links{order:1;width:100%;justify-content:flex-start;gap:16px 24px}.footer-main>.button{padding:10px 14px}.footer-bottom{font-size:9px;gap:20px;flex-wrap:wrap}
   .article-layout{display:flex;flex-direction:column;padding:35px var(--gutter) 45px}.article-content h1{font-size:42px}.article-content .article-intro{font-size:17px}.article-content h2{font-size:24px}.article-content p,.article-content li{font-size:15px}.article-content pre{font-size:11px;padding:15px}

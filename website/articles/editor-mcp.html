@@ -10,7 +10,7 @@
 </head>
 <body class="article-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="article-layout">
 <article class="article-content">
 <header class="article-hero">
@@ -26,7 +26,7 @@
 <p>The MCP client discovers tools and sends a named call with arguments over stdio. The Python bridge maps the tool to a wire method and invokes <code>aether-ctl</code>; the editor endpoint queues the request, runs the handler on the main thread and returns a result or error. Offline gameplay jobs and the gauntlet do not require an editor endpoint.</p>
 <p>This extra process boundary has a cost: a live call depends on the bridge executable, a running endpoint and matching ports. In return, the agent requests editor-domain operations rather than reproducing the editor’s state model in a separate tool. See the <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/mcp/README.md#L1-L33">MCP architecture</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/mcp/aethercore_mcp.py#L130-L167">bridge invocation</a>.</p>
 <figure class="article-capture">
-<img src="../assets/article-tools.webp" width="2560" height="1440" loading="lazy" alt="Sunset Sanctuary project folders, selected tree and its material and mesh properties in the native editor">
+<img src="../assets/article-tools.webp" width="2560" height="1440" loading="lazy" alt="Willowmere’s village square in the editor, with its prefab folder and a selected path’s material and mesh properties">
 <figcaption>The live authoring surface: project files, a selected scene entity and its native component properties. This capture was taken through the editor’s control endpoint.</figcaption>
 </figure>
 </section>

@@ -24,7 +24,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-![AetherCore showcase: Sunset Sanctuary’s shrine in WebGPU, INKBOUND’s 2D scene and native material-graph authoring](docs/images/showcase.webp?v=efeac7e4)
+![Five projects made with AetherCore: Sunset Sanctuary in a browser, INKBOUND, Hollowtide, Sandbox and Willowmere](docs/images/showcase.webp?v=eae823a5)
 
 Actual engine captures: browser gameplay, 2D scenes and material authoring. [Explore the engine →](https://alexmollard.github.io/AetherCore/)
 

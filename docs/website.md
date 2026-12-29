@@ -2,59 +2,31 @@
 
 The public-facing site lives in `website/`. Edit that copy rather than the earlier temporary preview. It is plain HTML, CSS and JavaScript, with no build step or server-side runtime. Development articles live in `website/articles/`.
 
-The landing page flows from the hero and direct Play action into one image-led feature explorer, an anime-rendering gallery, a compact three-entry development-note preview, and a compact resource footer with Get started. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
+The landing page flows from the hero and direct Play action into a grid of eight projects (why each exists and what it shows off), one image-led feature explorer, an anime-rendering gallery, a compact three-entry development-note preview, and a compact resource footer with Get started. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
 
 The hero uses a factual engine description, not an advertising slogan or repeated brand labels. It uses a foreground gradient into the page background on desktop and mobile. Keep that vertical fade above the horizontal text-contrast shade so the bottom edge reaches the exact background colour.
 
-Headers follow the landing-page order: Features, Anime, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
+Headers follow the landing-page order: Projects, Features, Anime, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
 
 ### Engine captures
 
-The website hero is a native capture of the playable AnimeNPR street (`website/assets/website-hero.webp`); AetherCore branding remains unchanged (`website/assets/aethercore-app-icon.png`). Every feature category, homepage note, archive entry and article body has a distinct real capture—not alternate crops or encodings passed off as new images. Expanding an image intentionally shows that same capture at full resolution. Native and browser captions describe what is actually visible, not a still image as proof of live networking or script reload.
+The website hero is a native capture of the playable AnimeNPR street (`website/assets/website-hero.webp`); AetherCore branding is `website/assets/aethercore-app-icon.png`. Every feature category, project card, homepage note, archive entry and article has its own real capture, not a crop of another. Captions say what is visible and nothing more.
 
-| Asset in `website/assets/` | Pixels | Source |
-| --- | --- | --- |
-| `website-hero.webp` | 2560 × 1440 | AnimeNPR street, Ember and Ash at the crossing, native renderer |
-| `native-authoring.webp` | 2560 × 1440 | Native SunsetSanctuary meadow, selected deer and component Inspector |
-| `engine-frame.webp` | 2560 × 1440 | Native SunsetSanctuary pond and bridge, Render Graph and texture diagnostics |
-| `engine-tools.webp` | 2560 × 1440 | Native material graph, sphere preview and scene viewport together; full 16:9 editor capture |
-| `engine-inspector.webp` | 2560 × 1440 | Whisper’s title canvas and actual C# ConnectScreen references and timeout |
-| `engine-publish.webp` | 2560 × 1440 | The exported WebGPU game and browser-player controls; a distinct woodland view |
-| `engine-assets.webp` | 2560 × 1440 | SunsetSanctuary asset folders, selected tree, material and mesh references |
-| `editor-2d.png` | 2560 × 1440 | INKBOUND Level1, Tile World and Tile Palette |
-| `launcher.png` | 866 × 537 | Launcher’s Create Project dialog; no project was created |
-| `sunset-sanctuary.webp` | 1798 × 1011 | Hardware WebGPU gameplay after correcting the lower HUD edge anchors |
-| `fox-journal.webp` | 840 × 490 | Illustrated journal, cropped from the same refreshed browser build |
-| `feature-animation.webp` | 2560 × 1440 | SunsetSanctuary deer and its SkinnedMesh component |
-| `feature-physics.webp` | 2560 × 1440 | SunsetSanctuary bridge with mesh collider and static-body properties |
-| `feature-audio.webp` | 2560 × 1440 | Temporarily configured SunsetSanctuary Ruin chime entity with real clip and spatial Audio Source controls |
-| `feature-networking.webp` | 2560 × 1440 | Whisper Arena session Inspector; authoring, not a live connection |
-| `feature-ui.webp` | 2000 × 1125 | Browser SunsetSanctuary journal and field atlas over the sunset scene |
-| `note-csharp.webp` | 2560 × 1440 | INKBOUND Level3 with PlayerController and AetherInk fields |
-| `archive-csharp.webp` | 2560 × 1440 | Whisper Arena pause canvas with session, roster and pause-menu script fields |
-| `article-csharp.webp` | 2560 × 1440 | INKBOUND Sandbox NpcWraith with DialogueTrigger and Npc properties |
-| `article-tools.webp` | 2560 × 1440 | SunsetSanctuary project folders, selected tree and native material/mesh Inspector |
-| `archive-tools.webp` | 2560 × 1440 | INKBOUND Sandbox multi-platform layout and populated Tile Palette |
-| `article-render.webp` | 2560 × 1440 | Walking figure, pillar shadows and reflective sphere in the native editor |
-| `archive-render.webp` | 2560 × 1440 | Separate sphere and pillar framing with live Render Graph diagnostics |
-| `note-render.webp` | 2560 × 1440 | Blue glowing accent and pillar with Post Processing controls |
-| `anime-crossing.webp` | 2560 × 1440 | AnimeNPR street scene, composed shot 1: Ember and Ash on the crossing |
-| `anime-portrait.webp` | 2560 × 1440 | AnimeNPR shot 2, with the camera's depth of field |
-| `anime-sun.webp` | 2560 × 1440 | AnimeNPR shot 3, towards the sun |
-| `anime-golden.webp` | 2560 × 1440 | AnimeNPR shot 4, from the far side of the junction |
-| `note-tools.webp` | 2560 × 1440 | INKBOUND’s existing wraith sprite opened in the Pixel Art editor; no pixels edited |
+| Asset in `website/assets/` | Source |
+| --- | --- |
+| `website-hero.webp`, `anime-*.webp` | AnimeNPR street, native renderer (see below) |
+| `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and player controls |
+| `project-*.webp` | One per project card: the running game, native renderer |
+| `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
+| `engine-tools`, `engine-inspector`, `engine-frame`, `feature-animation`, `note-render`, `archive-render`, `article-render` | AnimeNPR playing in the editor |
+| `editor-2d`, `note-csharp`, `note-tools`, `archive-tools`, `article-csharp` | INKBOUND in the editor |
+| `feature-physics`, `archive-csharp` | Sandbox in the editor |
+| `engine-assets`, `article-tools` | Willowmere in the editor |
+| `feature-audio.webp` | Sunset Sanctuary in the editor. The chime entity was added for the shot and not saved |
 
-Raw PNGs, owned-process receipts and preference restoration evidence are in ignored `logs/website/current-captures/`. Native sessions used internal render readback, including the launcher, without desktop interaction. Scene framing and panel arrangement were staged in memory; editors closed with Discard. All five backed-up preferences/layout files were restored with matching SHA-256 hashes (`restored-final.json`). The final material, asset and C# sessions also restored their project-file baselines (`material-context/`, `asset-context/`, `whisper-script/`). Whisper’s screenshot shows the real `ConnectScreen` binding in `projects/Whisper/scenes/Title.scene.toml` and class in `projects/Whisper/scripts/ConnectScreen.cs`, not a fabricated SunsetSanctuary C# component. Native editor captures and browser captures remain explicitly distinguished; editor idle timings are not benchmarks.
+To retake an editor capture, start the project through the control endpoint, apply the `3D / Scene` or `2D / Sprites` layout, and close the Project, Build and Console panels, which show local folder paths. Take the shot with `viewport.screenshot`, run one editor at a time so the frame rate in the status bar is honest, and close with Discard. Crop to the viewport and the panel that matters. A capture stalls the editor for several seconds, so take only one per multiplayer match: guests drop after that.
 
-Feature captures retain their raw evidence under `logs/website/feature-captures/`; distinct editorial captures use `logs/website/unique-captures/`. The editorial pass covers a since-removed character demo, INKBOUND and Whisper as well as SunsetSanctuary. Empty or clipped tooling views and unsuitable scene framings were rejected before integration. Editor camera guides remain visible where captured; screenshots are not retouched to remove them.
-
-The audio image stages a functional “Ruin chime” entity in memory using `project://assets/audio/ruin-chime.wav`. Runtime evidence records `Play3D` with one active voice; the hidden session was muted, so audible output was not verified. This demonstrates component authoring, not an entity saved in the shipped scene. The session closed with changes discarded. Evidence: `logs/website/unique-captures/feature-audio-source.png` and `logs/agent-editor/1d3a25d4955e40fabeb40c4ee6537199/stderr.log`.
-
-The bottom controls and journal hint now anchor flush to their respective canvas corners while retaining internal text padding. The production Web publisher passed after that source-scene correction; the staged package matches its manifest and publisher output byte-for-byte. Fresh browser captures exercised Play, journal open/close and resizing at 1920- and 1280-pixel viewport widths. This is local evidence, not target-host verification.
-
-The final browser images were retaken after fixing graphics-key serialization. Native TOML keys are case-insensitive, while the runtime manifest reads camelCase names such as `exposureKey` and `gtaoStrength`. The previous export passed lowercase keys through and silently used defaults for those fields. The replacement applies Sunset Sanctuary’s authored exposure key `0.06`, exposure speed `0.8`, GTAO strength `0.65` and grading controls. Manual exposure `0.85` was already read correctly. Images were not darkened in post.
-
-The README opens with the `docs/images/showcase.webp` composite (2048 × 1776), retaining its badges and logo. A fresh browser capture at Sunset Sanctuary’s shrine leads the image; larger supporting crops show INKBOUND’s 2D viewport and the native material graph with its sphere preview. Each capture has a padded, rounded frame with a subtle warm border and short amber accent. The outer background and gutters are transparent so the image sits naturally on light or dark README backgrounds; the frames and screenshots remain opaque. The shrine source is `logs/website/current-captures/browser/readme-shrine-angle.png`. Assembly only crops, resizes, letterboxes and frames real captures; it does not repaint scenes or fabricate UI. Update the README image URL’s content-version query when replacing the image to avoid stale cached previews.
+The README's `docs/images/showcase.webp` tiles `sunset-sanctuary.webp` over four project captures with rounded corners on a transparent background. Rebuild it when those change, and update its content-version query in `README.md`.
 
 ### Anime captures
 
@@ -116,7 +88,7 @@ Use self-contained published game output described in [Web export](web-export.md
 
 ### SunsetSanctuary
 
-SunsetSanctuary's self-contained package is tracked in `website/demos/sunset-sanctuary/`. It is copied byte-for-byte from the verified local publisher output, including the manifest and exactly its listed files. The homepage links to [the published player](https://alexmollard.github.io/AetherCore/demos/sunset-sanctuary/) without downloading the game during ordinary homepage browsing.
+SunsetSanctuary's self-contained package is tracked in `website/demos/sunset-sanctuary/`. It is copied byte-for-byte from the verified local publisher output, including the manifest and exactly its listed files. `website/demos/fox-showcase/index.html` forwards the demo's old address. The homepage links to [the published player](https://alexmollard.github.io/AetherCore/demos/sunset-sanctuary/) without downloading the game during ordinary homepage browsing.
 
 The package includes the completed grass, direct third-person camera and illustrated journal work. Manual Pages run `40637287836` deployed the authored-graphics fix. The actual HTTPS player was then exercised on hardware WebGPU (NVIDIA, non-fallback): Play, keyboard movement, journal open/close, Stop and Restart all worked with no browser runtime errors or engine diagnostics. Hosted `project.js` exposed the authored `exposureKey: 0.06` and `gtaoStrength: 0.65`. Evidence images are `logs/website/current-captures/browser/hosted-journal.png` and `hosted-movement.png`. Replacement packages still require local export and nested-path/iframe checks followed by target-host verification.
 
