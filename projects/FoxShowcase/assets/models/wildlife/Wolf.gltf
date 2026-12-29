@@ -23196,7 +23196,7 @@
     "materials" : [
         {
             "doubleSided" : true,
-            "name" : "Main",
+            "name" : "Wolf_Main",
             "pbrMetallicRoughness" : {
                 "baseColorFactor" : [
                     0.18424858152866364,
@@ -23224,7 +23224,7 @@
         },
         {
             "doubleSided" : true,
-            "name" : "Main_Light",
+            "name" : "Wolf_Main_Light",
             "pbrMetallicRoughness" : {
                 "baseColorFactor" : [
                     0.36438384652137756,

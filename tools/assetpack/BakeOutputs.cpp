@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <string_view>
 
 #include <BinaryFormats.hpp>
 #include <PakFormat.hpp>
@@ -217,6 +218,46 @@ namespace aether::assetpipeline
 			return false;
 		}
 
+		bool IsOutdatedMaterial(const fs::path& path)
+		{
+			MaterialHeaderDisk header;
+			std::ifstream input(path, std::ios::binary);
+			return input.read(reinterpret_cast<char*>(&header), sizeof(header)) && std::string_view(header.magic, 4) == "MATL" && header.version < MATL_VERSION;
+		}
+
+		// A format bump leaves every sharer's bytes stale at once, so no model owns them alone.
+		// They may be replaced while all receipts still agree that the baker wrote them.
+		bool IsUneditedByAllSharers(const Fingerprint& existing, const fs::path& root)
+		{
+			bool owned = false;
+			std::error_code ec;
+			for (fs::recursive_directory_iterator it(root / ".aether/model-bakes", ec), end; it != end && !ec; it.increment(ec))
+			{
+				if (it->path().extension() != ".receipt")
+				{
+					continue;
+				}
+				Receipt receipt;
+				if (!ReadReceipt(it->path(), receipt, false))
+				{
+					return false;
+				}
+				for (const auto& output : receipt.outputs)
+				{
+					if (!SameOutputPath(output.path, existing.path, root))
+					{
+						continue;
+					}
+					if (output.hash != existing.hash || output.size != existing.size)
+					{
+						return false;
+					}
+					owned = owned || output.owned;
+				}
+			}
+			return owned && !ec;
+		}
+
 		bool CanReplaceMaterial(const Fingerprint& existing, const Receipt& previous, const Receipt& pending, const fs::path& model, const fs::path& root)
 		{
 			const auto owns = [&](const Receipt& candidate)
@@ -356,7 +397,7 @@ namespace aether::assetpipeline
 					result.error = "cannot inspect existing generated material '" + output.path + "'";
 					return result;
 				}
-				output.owned = !existing.exists || CanReplaceMaterial(existing, previous, pending, modelDiskPath, projectRoot);
+				output.owned = !existing.exists || CanReplaceMaterial(existing, previous, pending, modelDiskPath, projectRoot) || (IsOutdatedMaterial(path) && IsUneditedByAllSharers(existing, projectRoot));
 				if (existing.exists && (existing.hash != output.hash || existing.size != output.size) && !output.owned)
 				{
 					result.error = "generated material collision at '" + output.path + "': existing bytes are shared, edited, or have no proven exclusive owner; use unique glTF material names or an authored material override";

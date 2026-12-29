@@ -432,6 +432,37 @@ TEST_CASE("An exclusive generated material can be regenerated after its source c
 	CHECK(ReadBakeBytes(path) != before);
 }
 
+TEST_CASE("A shared generated material upgrades to a new format unless it was edited")
+{
+	using namespace aether;
+	for (const bool edited : {false, true})
+	{
+		CAPTURE(edited);
+		ModelBakeFixture fixture;
+		fixture.WriteModel("second");
+		const auto materialPath = fixture.root / "assets/models/materials/Shared.material";
+		for (const char* name : {"first", "second"})
+		{
+			auto old = fixture.Process(name);
+			auto& bytes = old.materialFiles.front().second;
+			const std::uint32_t version = MATL_VERSION - 1;
+			std::memcpy(bytes.data() + offsetof(MaterialHeaderDisk, version), &version, sizeof(version));
+			REQUIRE(assetpipeline::WriteBakedOutputs(old, fixture.root / "assets/models" / (std::string(name) + ".gltf"), fixture.root).ok);
+		}
+		if (edited)
+		{
+			std::ofstream(materialPath, std::ios::binary | std::ios::app) << "authored edit";
+		}
+		const auto before = ReadBakeBytes(materialPath);
+		for (const char* name : {"first", "second"})
+		{
+			const auto current = fixture.Process(name);
+			CHECK(assetpipeline::WriteBakedOutputs(current, fixture.root / "assets/models" / (std::string(name) + ".gltf"), fixture.root).ok != edited);
+			CHECK((ReadBakeBytes(materialPath) == (edited ? before : current.materialFiles.front().second)));
+		}
+	}
+}
+
 TEST_CASE("Web 3D packing never skips a source behind an incomplete model cache")
 {
 	using namespace aether;
