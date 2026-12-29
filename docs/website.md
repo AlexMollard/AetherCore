@@ -2,11 +2,11 @@
 
 The public-facing site lives in `website/`. Edit that copy rather than the earlier temporary preview. It is plain HTML, CSS and JavaScript, with no build step or server-side runtime. Development articles live in `website/articles/`.
 
-The landing page flows from the hero and direct Play action into one image-led feature explorer, a compact three-entry development-note preview, and a compact resource footer with Get started. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
+The landing page flows from the hero and direct Play action into one image-led feature explorer, an anime-rendering gallery, a compact three-entry development-note preview, and a compact resource footer with Get started. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
 
 The hero uses a factual engine description, not an advertising slogan or repeated brand labels. It uses a foreground gradient into the page background on desktop and mobile. Keep that vertical fade above the horizontal text-contrast shade so the bottom edge reaches the exact background colour.
 
-Headers follow the landing-page order: Features, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
+Headers follow the landing-page order: Features, Anime, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
 
 ### Engine captures
 
@@ -38,6 +38,10 @@ The website hero is a dedicated native Sanctuary daylight capture (`website/asse
 | `article-render.webp` | 2560 × 1440 | HumanDemo walking figure, pillar shadows and reflective sphere in the native editor |
 | `archive-render.webp` | 2560 × 1440 | Separate HumanDemo sphere and pillar framing with live Render Graph diagnostics |
 | `note-render.webp` | 2560 × 1440 | HumanDemo blue glowing accent and pillar with Post Processing controls |
+| `anime-crossing.webp` | 2560 × 1440 | AnimeNPR street scene, composed shot 1: Ember and Ash on the crossing |
+| `anime-portrait.webp` | 2560 × 1440 | AnimeNPR shot 2, with the camera's depth of field |
+| `anime-sun.webp` | 2560 × 1440 | AnimeNPR shot 3, towards the sun |
+| `anime-golden.webp` | 2560 × 1440 | AnimeNPR shot 4, from the far side of the junction |
 | `note-tools.webp` | 2560 × 1440 | INKBOUND’s existing wraith sprite opened in the Pixel Art editor; no pixels edited |
 
 Raw PNGs, owned-process receipts and preference restoration evidence are in ignored `logs/website/current-captures/`. Native sessions used internal render readback, including the launcher, without desktop interaction. Scene framing and panel arrangement were staged in memory; editors closed with Discard. All five backed-up preferences/layout files were restored with matching SHA-256 hashes (`restored-final.json`). The final material, asset and C# sessions also restored their project-file baselines (`material-context/`, `asset-context/`, `whisper-script/`). Whisper’s screenshot shows the real `ConnectScreen` binding in `projects/Whisper/scenes/Title.scene.toml` and class in `projects/Whisper/scripts/ConnectScreen.cs`, not a fabricated FoxShowcase C# component. Native editor captures and browser captures remain explicitly distinguished; editor idle timings are not benchmarks.
@@ -50,7 +54,11 @@ The bottom controls and journal hint now anchor flush to their respective canvas
 
 The final browser images were retaken after fixing graphics-key serialization. Native TOML keys are case-insensitive, while the runtime manifest reads camelCase names such as `exposureKey` and `gtaoStrength`. The previous export passed lowercase keys through and silently used defaults for those fields. The replacement applies FoxShowcase’s authored exposure key `0.06`, exposure speed `0.8`, GTAO strength `0.65` and grading controls. Manual exposure `0.85` was already read correctly. Images were not darkened in post.
 
-The README uses one `docs/images/showcase.webp` composite (2048 × 1776), retaining its badges and logo. A fresh browser capture at FoxShowcase’s shrine leads the image; larger supporting crops show INKBOUND’s 2D viewport and the native material graph with its sphere preview. Each capture has a padded, rounded frame with a subtle warm border and short amber accent. The outer background and gutters are transparent so the image sits naturally on light or dark README backgrounds; the frames and screenshots remain opaque. The shrine source is `logs/website/current-captures/browser/readme-shrine-angle.png`. Assembly only crops, resizes, letterboxes and frames real captures; it does not repaint scenes or fabricate UI. Update the README image URL’s content-version query when replacing the image to avoid stale cached previews.
+The README opens with the `docs/images/showcase.webp` composite (2048 × 1776), retaining its badges and logo. A fresh browser capture at FoxShowcase’s shrine leads the image; larger supporting crops show INKBOUND’s 2D viewport and the native material graph with its sphere preview. Each capture has a padded, rounded frame with a subtle warm border and short amber accent. The outer background and gutters are transparent so the image sits naturally on light or dark README backgrounds; the frames and screenshots remain opaque. The shrine source is `logs/website/current-captures/browser/readme-shrine-angle.png`. Assembly only crops, resizes, letterboxes and frames real captures; it does not repaint scenes or fabricate UI. Update the README image URL’s content-version query when replacing the image to avoid stale cached previews.
+
+### Anime captures
+
+The four `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
 
 ### Dedicated hero scene
 

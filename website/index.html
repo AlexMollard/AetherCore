@@ -16,7 +16,7 @@
 <header class="masthead">
   <a class="brand" href="./" aria-label="AetherCore home"><img src="assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a>
   <button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button>
-  <nav id="navigation" aria-label="Main navigation"><a href="#features">Features</a><a href="#notes">Development</a><a href="demos/fox-showcase/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav>
+  <nav id="navigation" aria-label="Main navigation"><a href="#features">Features</a><a href="#anime">Anime</a><a href="#notes">Development</a><a href="demos/fox-showcase/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav>
 </header>
 <main id="main">
   <section class="game-hero" aria-labelledby="hero-title">
@@ -213,6 +213,21 @@
       </section>
     </div>
     </div>
+  </section>
+  <section class="anime-section section-pad" id="anime" aria-labelledby="anime-title">
+    <div class="section-top"><div><span class="eyebrow">ANIME RENDERING</span><h2 id="anime-title">Drawn characters, lit by the scene.</h2></div><p>Toon shading is a material setting, so a cel-shaded character and a PBR street share one scene, one sun and the same shadows.</p></div>
+    <div class="anime-gallery">
+      <figure class="anime-lead"><button class="image-button" data-image="assets/anime-crossing.webp" data-caption="Ember and Ash on the crossing, in the native Vulkan renderer" aria-label="Expand crossing capture"><img src="assets/anime-crossing.webp" width="2560" height="1440" loading="lazy" alt="Two anime characters, Ember and Ash, walking over a zebra crossing on a Japanese shopping street at sunset"><span class="expand">Expand capture ↗</span></button><figcaption>Ember and Ash on the crossing, in the native Vulkan renderer</figcaption></figure>
+      <figure><button class="image-button" data-image="assets/anime-portrait.webp" data-caption="Portrait lens with depth of field" aria-label="Expand portrait capture"><img src="assets/anime-portrait.webp" width="2560" height="1440" loading="lazy" alt="Close portrait of Ember with grey and terracotta hair, the street blurred behind"><span class="expand">Expand capture ↗</span></button><figcaption>Portrait lens with depth of field</figcaption></figure>
+      <figure><button class="image-button" data-image="assets/anime-sun.webp" data-caption="Into the low sun, through its haze" aria-label="Expand sunset street capture"><img src="assets/anime-sun.webp" width="2560" height="1440" loading="lazy" alt="Ember and Ash seen from behind, walking towards the sun between shopfronts and blossom trees"><span class="expand">Expand capture ↗</span></button><figcaption>Into the low sun, through its haze</figcaption></figure>
+      <figure><button class="image-button" data-image="assets/anime-golden.webp" data-caption="Rim light and long shadows at the junction" aria-label="Expand golden hour capture"><img src="assets/anime-golden.webp" width="2560" height="1440" loading="lazy" alt="Low view of Ember and Ash walking in golden light, their shadows stretching over the road"><span class="expand">Expand capture ↗</span></button><figcaption>Rim light and long shadows at the junction</figcaption></figure>
+    </div>
+    <ul class="anime-facts">
+      <li><strong>Roles, not one toon ramp</strong><span>Cloth, skin, face, hair and eyes each shade their own way, with ink outlines, silhouette light and a hair highlight.</span></li>
+      <li><strong>VRM characters</strong><span>VRM 1.0 and 0.x models bring their toon look, expressions and spring bones for hair and skirts.</span></li>
+      <li><strong>Movement on top of clips</strong><span>Humanoid clips play on any humanoid; C# adds foot placement, gestures and moving eyes.</span></li>
+    </ul>
+    <a class="read-link" href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md#anime-characters">Anime character guide ↗</a>
   </section>
   <section class="notes-section section-pad" id="notes" aria-labelledby="notes-title">
     <div class="section-top"><div><span class="eyebrow">DEVELOPMENT NOTES</span><h2 id="notes-title">From inside the engine.</h2></div><a class="read-link" href="notes.html">All development notes ↗</a></div>

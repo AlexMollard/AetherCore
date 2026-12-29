@@ -38,6 +38,12 @@ AetherCore brings scene authoring, gameplay, materials, physics and rendering in
 - **Publishing:** standalone desktop games and self-contained WebAssembly/WebGPU players.
 - **Tools:** profiling, resource inspection and MCP access to the live editor.
 
+### Anime rendering
+
+![Ember and Ash, two toon-shaded characters, on a Japanese street corner at sunset: on the crossing, in close-up, walking into the sun and in golden light](docs/images/anime-street.webp?v=91eca959)
+
+Toon shading is a material setting, so cel-shaded characters and a PBR street share one scene, one sun and the same shadows. VRM 1.0 and 0.x models bring their own look, expressions and spring bones. These are unretouched captures of the playable scene in [`projects/AnimeNPR`](projects/AnimeNPR). [Anime character guide →](docs/getting-started.md#anime-characters)
+
 > [!NOTE]
 > Under active development. APIs and asset formats may change. Browser support is profile-based, not universal desktop parity; see [Web exports](docs/web-export.md) and [C# browser limitations](docs/csharp-web.md).
 
