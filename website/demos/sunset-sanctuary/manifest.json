@@ -3,13 +3,13 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "9980bcd359f5d355a0d5caf88ec55d3fe04d0083",
+  "engineRevision": "33195c0d345aed8730b2d9d2f64dc625aebcc5b7",
   "project": {
     "id": "FoxShowcase",
-    "name": "FoxShowcase",
-    "startupScene": "FoxShowcase",
+    "name": "Sunset Sanctuary",
+    "startupScene": "SunsetSanctuary",
     "scenes": [
-      "FoxShowcase"
+      "SunsetSanctuary"
     ],
     "startupSceneKind": "3d"
   },
@@ -38,68 +38,83 @@
     },
     {
       "path": "AetherGame.data",
-      "sizeBytes": 384119,
-      "sha256": "b7de0d7f1ec4288349245383e9ade04ac7603e1baeded2b08a2d4e2ebee8aec3"
+      "sizeBytes": 442976,
+      "sha256": "a8408e2b574b851abafcd84476c58e674b5a2be8e95a89b16cf5a357470bd042"
     },
     {
       "path": "AetherGame.js",
-      "sizeBytes": 197614,
-      "sha256": "fe83e8c1e6b6112e5f48d5bd116aa23ea8b6d596bc558b662b8e044a0dcbf7d1"
+      "sizeBytes": 214714,
+      "sha256": "c4384d255aac64e49060916bf87c8ac9ed24daf56d088bc3159e462b017d1d35"
     },
     {
       "path": "AetherGame.wasm",
-      "sizeBytes": 4131439,
-      "sha256": "dea3834f004391eda63a62b5295e291b0b75af37bd8465487317b84b3f244477"
+      "sizeBytes": 5577646,
+      "sha256": "c275baa9d0108487bd4f96d9c49e4a39e1396c504e3ef928a330ac7917668779"
+    },
+    {
+      "path": "audio-worklet.js",
+      "sizeBytes": 2476,
+      "sha256": "33f712312d146777e0cfdf2d13aeb392d05855c11f3555011d87426e162bb274"
+    },
+    {
+      "path": "DISTRIBUTION.md",
+      "sizeBytes": 901,
+      "sha256": "d511f7e99acde8083d3bbcf99eafe21330cd9ef92f05340c393b67ae75631174"
     },
     {
       "path": "engine.pak",
-      "sizeBytes": 359855,
-      "sha256": "2578046ae4f330912c6d86b8ee42769d286ddff988f12ad5a9c4c2b5d18ee814"
+      "sizeBytes": 2223692,
+      "sha256": "37ff1c6157ad19fbabc14cc94df90d29c49602b377db1d1809a5a4184ef74c6a"
     },
     {
       "path": "game.pak",
-      "sizeBytes": 22803824,
-      "sha256": "2bdc6d2cfaeca63505d1f7298ca5712421daa8b1afbb69ddfd2bb9c30eda450f"
+      "sizeBytes": 29228925,
+      "sha256": "902fcef977df014f1282966e88dde33084181c1dbdb1c2699ed9513f300b8916"
     },
     {
       "path": "index.html",
-      "sizeBytes": 16279,
-      "sha256": "07da78b0d848fcd82302a17e19c5454570c5cef7703f7696d63df865c039eb01"
+      "sizeBytes": 16882,
+      "sha256": "3396e2b72b332d8cc72ceef82a8398cd08a5236993199bdcb11f8a7e7f6eb208"
     },
     {
       "path": "platform.js",
-      "sizeBytes": 12648,
-      "sha256": "ef0ee73cbd6491948e2e31ffaeea6e23a7a6160abc0d8cf3174aaf8f4e98c3ae"
+      "sizeBytes": 15510,
+      "sha256": "d7e20750cf9eff8f95f1ad2403f9e9f05e13cc65f7f5c5c7761f32b8456fe57b"
     },
     {
       "path": "project.js",
-      "sizeBytes": 1088,
-      "sha256": "159f48b37f8c75c9b035c1ee59df4d71d2add7b5ffc8b531712c228add6cccce"
+      "sizeBytes": 1123,
+      "sha256": "ff6c47d0bdc6b7c0d1164d9ec1b76307a6d9fa45a709aeb36cacb324fec30399"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.txt",
+      "sizeBytes": 56602,
+      "sha256": "05d289d5c65ab2f33af8334b537fae4b37d921aa606d198e2ca59e194b642dbf"
     }
   ],
   "adapterRequirements": {
     "limits": {
       "maxBindGroups": 3,
       "maxBindingsPerBindGroup": 13,
-      "maxStorageBuffersPerShaderStage": 5,
+      "maxStorageBuffersPerShaderStage": 6,
       "maxStorageBufferBindingSize": 8388608,
       "maxBufferSize": 8388608,
       "maxUniformBuffersPerShaderStage": 3,
       "maxUniformBufferBindingSize": 65536,
       "maxSampledTexturesPerShaderStage": 10,
       "maxSamplersPerShaderStage": 2,
-      "maxTextureDimension2D": 7168,
+      "maxTextureDimension2D": 2048,
       "maxTextureArrayLayers": 1,
       "maxColorAttachments": 3,
       "maxColorAttachmentBytesPerSample": 12,
       "maxVertexBuffers": 1,
-      "maxVertexAttributes": 8,
+      "maxVertexAttributes": 9,
       "maxComputeInvocationsPerWorkgroup": 256,
-      "maxVertexBufferArrayStride": 100,
+      "maxVertexBufferArrayStride": 104,
       "maxComputeWorkgroupSizeX": 256,
       "maxComputeWorkgroupSizeY": 1,
       "maxComputeWorkgroupSizeZ": 1,
-      "maxComputeWorkgroupStorageSize": 0,
+      "maxComputeWorkgroupStorageSize": 528,
       "maxComputeWorkgroupsPerDimension": 144
     },
     "features": [],
@@ -140,19 +155,21 @@
       "assets/models/sanctuary/moss.mesh",
       "assets/models/sanctuary/mushroom.mesh",
       "assets/models/sanctuary/rock.mesh",
-      "assets/models/sanctuary/tree.mesh",
+      "assets/models/trees/broadleaf-a.mesh",
+      "assets/models/trees/broadleaf-b.mesh",
+      "assets/models/trees/pine.mesh",
       "assets/models/wildlife/Deer.mesh",
       "assets/models/wildlife/Wolf.mesh"
     ],
     "shaders": [
-      "assets/shaders/BrowserGraph.wshader"
+      "assets/shaders/browser-graph.wshader"
     ]
   },
   "gameplayInputs": {
     "Cargo.toml": "9db80c76dc6c1e19a4bacfe382f58132358723feb37295dd369ad15a92c4d0d9",
     "src/interactions.rs": "cb4e749f9c0dead6b7ccc3d3370d338e26b1089e59ec5e6e61e81459f38c73b8",
     "src/lib.rs": "318f3c9d542d44c8aa1d635003f4d75598b33cb6d488771d96e032ab057a45f7",
-    "src/player.rs": "62e52bdbc93345176d065dc4257d321d8e79211021cfe9e4d852ffd1a2049c5b",
+    "src/player.rs": "10526a5bd33a335dd93abd7b33b34d1cba76aee554b830ed48966563493f203e",
     "src/wildlife.rs": "5810b62db9c61a2f60b64ee979ea6629ef3f571922fa5fbb52b26be12f4bac87"
   }
 }

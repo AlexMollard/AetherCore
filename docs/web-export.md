@@ -18,7 +18,7 @@ In the editor Build panel, select **Web** and publish. The existing `project.pub
 
 ## Prerequisites
 
-Build native `AssetPacker`, and install the exact versions in [toolchain.json](../tools/web-runtime/toolchain.json): Emscripten/emdawnwebgpu, Slang and Playwright. Python with `tomllib`, CMake, Node and installed hardware Chrome must be available. Rust games additionally require Cargo and the pinned Wasm nightly; C# games require the pinned .NET browser toolchain in [C# browser support](csharp-web.md). Publishing does not install tools or browsers. `EMSDK` selects the SDK (local fallback `.temp/toolchains/emsdk-main`); `AETHER_WEB_ASSETPACKER` and `AETHER_WEB_SLANGC` override host tools. `AETHER_PYTHON` selects the Python executable. `AETHER_PLAYWRIGHT_MODULE` selects the pinned Playwright module directory. Software GPU execution does not pass required verification.
+Build native `AssetPacker`, and install the exact versions in [toolchain.json](../tools/web-runtime/toolchain.json): Emscripten/emdawnwebgpu, Slang and Playwright. Python 3.12 or later, CMake, Node and installed hardware Chrome must be available. Rust games additionally require Cargo and the pinned Wasm nightly; C# games require the pinned .NET browser toolchain in [C# browser support](csharp-web.md). Publishing does not install tools or browsers. `EMSDK` selects the SDK (local fallback `.temp/toolchains/emsdk-main`); `AETHER_WEB_ASSETPACKER` and `AETHER_WEB_SLANGC` override host tools. `AETHER_PYTHON` selects the Python executable. `AETHER_PLAYWRIGHT_MODULE` selects the pinned Playwright module directory. Software GPU execution does not pass required verification.
 
 Each project gets a separate `build/web-publish-<identity>` cache. A project-scoped lock serializes publishers sharing that cache. Rust links as a static library with Web-only abort panic policy; desktop Cargo profiles and C# compilation/reload remain unchanged.
 
@@ -163,14 +163,14 @@ to forests, rocky mountain trails and a western beach. The fox, two deer and
 two wolves travel through their habitats and alternate walking with resting
 animations. The Mixamo humanoid uses idle/walk animation, a capsule character
 controller, jumping and a directly controlled orbit camera without trailing
-position interpolation or automatic recenter. The low amber sun, muted horizon,
-restrained local lights and reduced exposure/bloom keep the lighting subdued.
+position interpolation or automatic recenter. The sun sits low over the western
+sea under an authored gradient sky, with fixed exposure and restrained bloom.
 
 The environment includes water, molten/plasma, gem/sheen and object-lit
 materials, baked/vertex-colour surfaces, scrolling textures,
 wind foliage, a material graph, light shafts and 3D particles. Directional,
-point and spot shadows combine with physical sky/clouds, height fog, darkness,
-GTAO, SSR, volumetrics, bloom, auto exposure, DOF, camera motion blur,
+point and spot shadows combine with a gradient sky, height fog, darkness,
+GTAO, SSR, volumetrics, bloom, DOF, camera motion blur,
 grading/lens effects, FXAA and sharpening.
 
 Click the game for keyboard focus. WASD walks, Shift moves briskly, Space jumps,

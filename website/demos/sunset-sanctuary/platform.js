@@ -7,9 +7,7 @@ class AetherBrowserPlatform {
 	this.projectId = projectId;
 	this.records = new Map();
 	this.pending = new Map();
-	this.voices = new Set();
 	this.audioSources = new Map();
-	this.buffers = new Map();
 	this.started = false;
 	this.storageReady = false;
 	this.audioReady = false;
@@ -123,67 +121,28 @@ class AetherBrowserPlatform {
 	});
 	return this.flushPromise;
     }
-    prepareAudio(path, bytes) { this.audioSources.set(path, bytes); }
+    prepareAudio(path) { this.audioSources.set(path, true); }
     finishAudioPreparation() {
 	this.audioPrepared = true;
 	this.audioBytes = true;
     }
-    async prepareFont(bytes) {
-	try {
-	    const face = await new FontFace('AetherRoboto', bytes).load();
-	    if (this.stopped || this.failed)
-		return;
-	    document.fonts.add(face);
-	    this.fontFace = face;
-	    const canvas = new OffscreenCanvas(1024, 1024);
-	    const context = canvas.getContext('2d', {willReadFrequently : true});
-	    context.font = '48px AetherRoboto';
-	    context.fillStyle = 'white';
-	    this.advances = new Float32Array(256);
-	    let ascent = 0;
-	    let descent = 0;
-	    for (let code = 32; code < 256; ++code) {
-		if (code >= 127 && code < 160)
-		    continue;
-		const metrics = context.measureText(String.fromCodePoint(code));
-		if (metrics.width > 64)
-		    throw Error('Font exceeds the 64-pixel glyph cell limit');
-		this.advances[code] = metrics.width;
-		ascent = Math.max(ascent, metrics.actualBoundingBoxAscent);
-		descent = Math.max(descent, metrics.actualBoundingBoxDescent);
-	    }
-	    // Round outward so rasterization cannot spill into the adjacent atlas row.
-	    this.fontAscent = Math.ceil(ascent);
-	    this.fontDescent = Math.ceil(descent);
-	    this.fontBaseline = this.fontAscent;
-	    if (this.fontAscent + this.fontDescent > 64)
-		throw Error('Font exceeds the 64-pixel glyph cell height');
-	    for (let code = 32; code < 256; ++code) {
-		if (code >= 127 && code < 160)
-		    continue;
-		context.fillText(String.fromCodePoint(code), (code % 16) * 64,
-		                 Math.floor(code / 16) * 64 + this.fontBaseline);
-	    }
-	    this.fontAtlas = context.getImageData(0, 0, 1024, 1024).data;
-	    this.fontReady = true;
-	    aetherRuntime.fontReady = true;
-	} catch (error) {
-	    this.fail('BROWSER_FONT', error);
-	}
-    }
     async startAudio() {
 	if (this.stopped || this.failed || !this.audioPrepared)
 	    return false;
-	if (!this.audioSources.size) {
-	    this.started = true;
-	    return true;
-	}
+	if (this.startingAudio)
+	    return this.startingAudio;
+	this.startingAudio = this.initializeAudio().finally(() => { this.startingAudio = null; });
+	return this.startingAudio;
+    }
+    async initializeAudio() {
 	try {
 	    if (!this.audio) {
-		this.audio = new AudioContext();
+		this.audio = new AudioContext({sampleRate: 48000});
+		if (this.audio.sampleRate !== 48000)
+		    throw Error('Audio device cannot create a 48000 Hz context');
+		const context = this.audio;
 		this.audio.onstatechange = () => {
-		    this.audioReady = !this.stopped && !this.failed && this.audioSources.size > 0 &&
-				      this.buffers.size === this.audioSources.size && this.audio.state === 'running';
+		    this.audioReady = !this.stopped && !this.failed && !!this.sink && context.state === 'running';
 		    aetherRuntime.audioReady = this.audioReady;
 		};
 		this.analyser = this.audio.createAnalyser();
@@ -191,17 +150,23 @@ class AetherBrowserPlatform {
 		this.analyser.connect(this.audio.destination);
 		this.samples = new Float32Array(256);
 	    }
+	    const context = this.audio;
 	    // Invoked directly by the trusted start button, before the first await.
-	    await this.audio.resume();
-	    for (const [path, bytes] of this.audioSources) {
-		if (this.buffers.has(path))
-		    continue;
-		const buffer = await this.audio.decodeAudioData(bytes.slice(0));
-		if (this.stopped || this.failed)
+	    await context.resume();
+	    if (this.stopped || this.failed || this.audio !== context)
+		return false;
+	    if (!this.sink) {
+		await context.audioWorklet.addModule('audio-worklet.js');
+		if (this.stopped || this.failed || this.audio !== context)
 		    return false;
-		if (buffer.duration > 120 || buffer.length * buffer.numberOfChannels * 4 > 64 * 1024 * 1024)
-		    throw Error('Audio clip exceeds the 120-second / 64 MiB decoded limit: ' + path);
-		this.buffers.set(path, buffer);
+		this.freeAudioBuffers = Array.from({length: 8}, () => new Float32Array(2048));
+		this.sink = new AudioWorkletNode(context, 'aether-pcm-sink', {outputChannelCount: [2]});
+		const sink = this.sink;
+		sink.port.onmessage = event => {
+		    if (!this.stopped && this.sink === sink)
+			this.freeAudioBuffers.push(event.data);
+		};
+		this.sink.connect(this.analyser);
 	    }
 	    if (this.stopped || this.failed)
 		return false;
@@ -216,25 +181,19 @@ class AetherBrowserPlatform {
 		}, 5);
 	    return this.audioReady;
 	} catch (error) {
-	    this.fail('BROWSER_AUDIO', error);
+	    if (!this.stopped)
+		this.fail('BROWSER_AUDIO', error);
 	    return false;
 	}
     }
-    play(path) {
-	if (!this.audioReady || this.audio.state !== 'running' || this.stopped || this.failed || !this.buffers.has(path) ||
-	    this.voices.size >= 32)
-	    return false;
-	const source = this.audio.createBufferSource();
-	source.buffer = this.buffers.get(path);
-	source.connect(this.analyser);
-	this.voices.add(source);
-	source.onended = () => {
-	    source.disconnect();
-	    this.voices.delete(source);
-	};
-	source.start(this.audio.currentTime + 0.01);
-	++this.report.scheduledSounds;
-	return true;
+    audioBufferAvailable() {
+	// Eight buffers bound ownership, but at most three (~64 ms) are in flight.
+	return this.audioReady && !this.stopped && !this.failed && this.freeAudioBuffers.length > 5;
+    }
+    submitAudio(samples) {
+	const buffer = this.freeAudioBuffers.pop();
+	buffer.set(samples);
+	this.sink.port.postMessage(buffer, [buffer.buffer]);
     }
     stop() {
 	if (this.stopped)
@@ -248,21 +207,33 @@ class AetherBrowserPlatform {
 	}
 	if (this.db)
 	    this.db.close();
-	if (this.meter)
+	if (this.meter) {
 	    clearInterval(this.meter);
-	for (const voice of this.voices)
-	    voice.stop();
-	this.voices.clear();
+	    this.meter = null;
+	}
 	this.audioSources.clear();
-	this.buffers.clear();
-	this.fontAtlas = null;
-	this.advances = null;
 	this.audioReady = false;
 	aetherRuntime.audioReady = false;
-	if (this.audio && this.audio.state !== 'closed')
-	    this.audio.close().catch(() => {});
-	if (this.fontFace)
-	    document.fonts.delete(this.fontFace);
+	const sink = this.sink;
+	this.sink = null;
+	if (sink) {
+	    sink.port.onmessage = null;
+	    sink.port.postMessage({stop: true});
+	    sink.disconnect();
+	    sink.port.close();
+	}
+	this.freeAudioBuffers = [];
+	if (this.analyser) {
+	    this.analyser.disconnect();
+	    this.analyser = null;
+	}
+	const context = this.audio;
+	this.audio = null;
+	if (context) {
+	    context.onstatechange = null;
+	    if (context.state !== 'closed')
+		context.close().catch(() => {});
+	}
     }
 }
 
@@ -271,35 +242,120 @@ globalThis.aetherInput = {
     y : -1000000,
     buttons : 0,
     pressed : 0,
+    released : 0,
+    sent : 0,
     dx : 0,
     dy : 0,
-    scroll : 0
+    scroll : 0,
+    lockRequested: false,
+    lockArmed: false,
+    lockPending: false,
+    readClipboardText: async () => navigator.clipboard.readText(),
+    writeClipboardText: async text => navigator.clipboard.writeText(text),
+    pasteText: null,
+    typedText: '',
+    takeTick() {
+        // Released and pressed again since the last tick: send the release now, the press next tick.
+        const again = this.pressed & this.released & this.sent;
+        this.sent = (this.buttons|this.pressed) & ~again;
+        const sample = {x:this.x,y:this.y,buttons:this.sent,
+            dx:this.dx,dy:this.dy,scroll:this.scroll,typedText:this.typedText.slice(0,4096)};
+        this.pressed = again;
+        this.released = 0;
+        this.dx = this.dy = this.scroll = 0;
+        this.typedText = '';
+        return sample;
+    },
+    hapticsAvailable() {
+        return Array.from(navigator.getGamepads?.() || []).some(pad =>
+            pad?.connected && typeof pad.vibrationActuator?.playEffect === 'function');
+    },
+    rumble(low, high, milliseconds) {
+        let supported = 0;
+        for (const pad of navigator.getGamepads?.() || []) {
+            const actuator = pad?.connected && pad.vibrationActuator;
+            if (!actuator || typeof actuator.playEffect !== 'function') continue;
+            ++supported;
+            const operation = milliseconds > 0
+                ? actuator.playEffect('dual-rumble', {duration: milliseconds, strongMagnitude: low, weakMagnitude: high})
+                : actuator.reset();
+            Promise.resolve(operation).then(result => {
+                if (result !== 'complete' && result !== 'preempted')
+                    console.warn('Gamepad haptics refused:', result);
+            }).catch(error => console.warn('Gamepad haptics failed:', error));
+        }
+        if (!supported && milliseconds > 0)
+            console.warn('Gamepad rumble unavailable: no supported physical actuator');
+        return supported;
+    },
+    setLockRequested(requested) {
+        if (requested !== this.lockRequested) {
+            this.lockRequested = requested;
+            this.lockArmed = requested;
+        }
+        if (!requested && document.pointerLockElement === inputCanvas)
+            document.exitPointerLock();
+    }
 };
 const inputCanvas = document.getElementById('canvas');
+inputCanvas.addEventListener('contextmenu', event => event.preventDefault());
+inputCanvas.addEventListener('paste', event => {
+    aetherInput.pasteText = event.clipboardData.getData('text/plain').slice(0,65536);
+    event.preventDefault();
+});
+inputCanvas.addEventListener('keydown', event => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing &&
+        Array.from(event.key).length === 1)
+        aetherInput.typedText = (aetherInput.typedText + event.key).slice(0,4096);
+});
 const pointer = event => {
     const rect = inputCanvas.getBoundingClientRect();
     aetherInput.x = (event.clientX - rect.left) * inputCanvas.width / Math.max(rect.width, 1);
     aetherInput.y = (event.clientY - rect.top) * inputCanvas.height / Math.max(rect.height, 1);
+    const before = aetherInput.buttons;
     // DOM buttons are left/right/middle; the shared input uses left/right/middle too.
     aetherInput.buttons = (event.buttons & 1) | ((event.buttons & 2)) | ((event.buttons & 4));
+    aetherInput.released |= before & ~aetherInput.buttons;
 };
 inputCanvas.addEventListener('pointermove', event => {
-    if (document.activeElement === inputCanvas && aetherInput.buttons) {
-        aetherInput.dx += event.movementX;
-        aetherInput.dy += event.movementY;
+    if (document.pointerLockElement === inputCanvas || (document.activeElement === inputCanvas && aetherInput.buttons)) {
+        aetherInput.dx = Math.max(-1000000,Math.min(1000000,aetherInput.dx + event.movementX));
+        aetherInput.dy = Math.max(-1000000,Math.min(1000000,aetherInput.dy + event.movementY));
     }
     pointer(event);
 });
 inputCanvas.addEventListener('pointerdown', event => {
     inputCanvas.focus();
-    inputCanvas.setPointerCapture(event.pointerId);
+    if (aetherInput.lockRequested && aetherInput.lockArmed && !aetherInput.lockPending && event.isTrusted) {
+        aetherInput.lockArmed = false;
+        aetherInput.lockPending = true;
+        try {
+            const result = inputCanvas.requestPointerLock();
+            if (result && typeof result.catch === 'function')
+                result.catch(error => { aetherInput.lockPending = false; console.warn('Pointer lock refused:', error); });
+        } catch (error) {
+            aetherInput.lockPending = false;
+            console.warn('Pointer lock refused:', error);
+        }
+    } else if (document.pointerLockElement !== inputCanvas) {
+        inputCanvas.setPointerCapture(event.pointerId);
+    }
     pointer(event);
     aetherInput.pressed |= aetherInput.buttons
 });
 inputCanvas.addEventListener('pointerup', pointer);
+document.addEventListener('pointerlockchange', () => {
+    aetherInput.lockPending = false;
+    aetherInput.dx = aetherInput.dy = 0;
+});
+document.addEventListener('pointerlockerror', () => {
+    aetherInput.lockPending = false;
+    aetherInput.lockArmed = false;
+    console.warn('Pointer lock failed');
+});
 inputCanvas.addEventListener('wheel', event => {
     if (document.activeElement === inputCanvas && document.hasFocus() && !document.hidden) {
-        aetherInput.scroll -= event.deltaY / (event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100);
+        aetherInput.scroll = Math.max(-1000000,Math.min(1000000,aetherInput.scroll - event.deltaY / (event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100)));
         event.preventDefault();
     }
 }, {passive: false});
