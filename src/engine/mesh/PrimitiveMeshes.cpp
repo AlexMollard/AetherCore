@@ -11,70 +11,27 @@ namespace aether
 	{
 		AE_PROFILE_ZONE();
 
-		const auto triangle = GeneratePrimitiveMesh(PrimitiveMesh::Triangle);
-		const auto quad = GeneratePrimitiveMesh(PrimitiveMesh::Quad);
-		const auto cube = GeneratePrimitiveMesh(PrimitiveMesh::Cube);
-
-		constexpr float kTriAabbMin[3] = {-0.5f, -0.5f, 0.0f};
-		constexpr float kTriAabbMax[3] = {0.5f, 0.5f, 0.0f};
-		constexpr float kTriSphereCenter[3] = {0.0f, 0.0f, 0.0f};
-		constexpr float kTriSphereRadius = 0.70710678f;
-
-		m_triangle = Mesh::Create(uploadContext, triangle->vertices, triangle->indices, kTriAabbMin, kTriAabbMax, kTriSphereCenter, kTriSphereRadius);
-		m_quad = Mesh::Create(uploadContext, quad->vertices, quad->indices, kTriAabbMin, kTriAabbMax, kTriSphereCenter, kTriSphereRadius);
-
-		constexpr float kCubeAabbMin[3] = {-0.5f, -0.5f, -0.5f};
-		constexpr float kCubeAabbMax[3] = {0.5f, 0.5f, 0.5f};
-		constexpr float kCubeSphereCenter[3] = {0.0f, 0.0f, 0.0f};
-		constexpr float kCubeSphereRadius = 0.8660254f;
-
-		m_cube = Mesh::Create(uploadContext, cube->vertices, cube->indices, kCubeAabbMin, kCubeAabbMax, kCubeSphereCenter, kCubeSphereRadius);
-
+		for (const PrimitiveMeshInfo& info: kPrimitiveMeshes)
 		{
-			const auto plane = GeneratePrimitiveMesh(PrimitiveMesh::Plane);
-			constexpr float kPlaneAabbMin[3] = {-0.5f, -0.5f, 0.0f};
-			constexpr float kPlaneAabbMax[3] = {0.5f, 0.5f, 0.0f};
-			constexpr float kPlaneSphereCenter[3] = {0.0f, 0.0f, 0.0f};
-			constexpr float kPlaneSphereRadius = 0.70710678f;
-			m_plane = Mesh::Create(uploadContext, std::span<const Mesh::Vertex>(plane->vertices), std::span<const std::uint32_t>(plane->indices), kPlaneAabbMin, kPlaneAabbMax, kPlaneSphereCenter, kPlaneSphereRadius);
-		}
-
-		{
-			const auto sphere = GeneratePrimitiveMesh(PrimitiveMesh::Sphere);
-			constexpr float kSphereAabbMin[3] = {-0.5f, -0.5f, -0.5f};
-			constexpr float kSphereAabbMax[3] = {0.5f, 0.5f, 0.5f};
-			constexpr float kSphereSphereCenter[3] = {0.0f, 0.0f, 0.0f};
-			constexpr float kSphereSphereRadius = 0.5f;
-			m_sphere = Mesh::Create(uploadContext, std::span<const Mesh::Vertex>(sphere->vertices), std::span<const std::uint32_t>(sphere->indices), kSphereAabbMin, kSphereAabbMax, kSphereSphereCenter, kSphereSphereRadius);
+			const auto data = GeneratePrimitiveMesh(info.mesh);
+			AE_ASSERT_ALWAYS(data.has_value(), "Every listed primitive needs generated geometry.");
+			const glm::vec3 min = -info.halfExtents;
+			constexpr glm::vec3 kCenter{0.0f};
+			m_meshes[static_cast<std::size_t>(info.mesh)] = Mesh::Create(uploadContext, data->vertices, data->indices, &min.x, &info.halfExtents.x, &kCenter.x, info.boundingRadius);
 		}
 	}
 
 	void PrimitiveMeshes::Destroy()
 	{
 		AE_PROFILE_ZONE();
-		m_triangle.Destroy();
-		m_quad.Destroy();
-		m_cube.Destroy();
-		m_plane.Destroy();
-		m_sphere.Destroy();
+		for (Mesh& mesh: m_meshes)
+		{
+			mesh.Destroy();
+		}
 	}
 
 	const Mesh& PrimitiveMeshes::Get(PrimitiveMesh primitive) const
 	{
-		switch (primitive)
-		{
-			case PrimitiveMesh::Triangle:
-				return m_triangle;
-			case PrimitiveMesh::Quad:
-				return m_quad;
-			case PrimitiveMesh::Cube:
-				return m_cube;
-			case PrimitiveMesh::Plane:
-				return m_plane;
-			case PrimitiveMesh::Sphere:
-				return m_sphere;
-			default:
-				return m_triangle;
-		}
+		return m_meshes.at(static_cast<std::size_t>(primitive));
 	}
 } // namespace aether

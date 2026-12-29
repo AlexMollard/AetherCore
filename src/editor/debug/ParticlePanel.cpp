@@ -377,7 +377,7 @@ namespace aether::editor
 			ImGui::SameLine();
 			if (chrome::GhostIconButton(ICON_FA_BOLT, "##burst", ImVec2(30.0f, 0.0f)))
 			{
-				m_preview.pendingBurst += m_config.burstCount > 0 ? m_config.burstCount : 20u;
+				ParticleSystem::QueueBurst(m_preview, m_config.burstCount > 0 ? m_config.burstCount : 20u);
 			}
 			ImGui::SetItemTooltip("Fire a one-shot burst");
 			ImGui::SameLine();

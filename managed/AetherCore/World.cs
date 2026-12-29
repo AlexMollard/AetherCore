@@ -11,7 +11,7 @@ public static unsafe class World
 
     public static bool IsValid(Entity entity) => Native.aether_entity_valid(entity.Id) != 0;
 
-    /// <summary>Cache a primitive mesh ("cube","sphere","plane","quad","triangle").</summary>
+    /// <summary>Cache a primitive mesh ("cube","sphere","cylinder","plane","quad","triangle").</summary>
     public static MeshHandle CreateMesh(string kind) => new(Native.aether_create_mesh(kind));
 
     /// <summary>True if a scene file with this name exists on disk.</summary>

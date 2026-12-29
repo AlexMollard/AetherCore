@@ -16,6 +16,7 @@
 #include "ui/UiComponents.hpp"
 #include "ui/UiLayoutSystem.hpp"
 #include "ui/UiTextEdit.hpp"
+#include "ui/UiWidgetSystem.hpp"
 
 namespace aether::ui
 {
@@ -366,8 +367,7 @@ namespace aether::ui
 	static void EmitSlider(World& world, Entity e, const UIRect& rect, const UISlider& s, int& layer, std::vector<UiDrawCommand>& out)
 	{
 		const glm::vec4 r = rect.resolvedRect;
-		const float range = std::max(s.maxValue - s.minValue, 1e-6f);
-		const float t = std::clamp((s.value - s.minValue) / range, 0.f, 1.f);
+		const float t = SliderNormalized(s.value, s.minValue, s.maxValue);
 		const float pad = 2.f * rect.resolvedScale;
 		const float innerX = r.x + pad, innerY = r.y + pad;
 		const float innerW = std::max(r.z - 2.f * pad, 0.f), innerH = std::max(r.w - 2.f * pad, 0.f);

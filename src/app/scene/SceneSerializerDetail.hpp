@@ -20,31 +20,6 @@
 
 namespace aether::app::scene::detail
 {
-	inline std::optional<PrimitiveMesh> PrimitiveFromName(std::string_view s)
-	{
-		if (s == "cube")
-		{
-			return PrimitiveMesh::Cube;
-		}
-		if (s == "sphere")
-		{
-			return PrimitiveMesh::Sphere;
-		}
-		if (s == "plane")
-		{
-			return PrimitiveMesh::Plane;
-		}
-		if (s == "quad")
-		{
-			return PrimitiveMesh::Quad;
-		}
-		if (s == "triangle")
-		{
-			return PrimitiveMesh::Triangle;
-		}
-		return std::nullopt;
-	}
-
 	// Entity/Component script properties hold live entity ids in memory but scene-local
 	// indices on disk; these convert between the two. -1 is the "no reference" sentinel
 	// (not 0): a live Entity's own id 0 already means "unassigned" (Entity::IsValid() is

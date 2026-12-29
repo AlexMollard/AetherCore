@@ -16,10 +16,6 @@ namespace aether
 		[[nodiscard]] const Mesh& Get(PrimitiveMesh primitive) const;
 
 	private:
-		Mesh m_triangle;
-		Mesh m_quad;
-		Mesh m_cube;
-		Mesh m_plane;
-		Mesh m_sphere;
+		std::array<Mesh, kPrimitiveMeshes.size()> m_meshes;
 	};
 } // namespace aether

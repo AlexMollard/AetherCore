@@ -1,6 +1,7 @@
 #include "scripting/interop/InteropCommon.hpp"
 
 #include "particles/ParticleComponents.hpp"
+#include "particles/ParticleSystem.hpp"
 #include "scene/World.hpp"
 
 using namespace aether::app::scripting::interop;
@@ -21,7 +22,7 @@ AE_SCRIPT_API void aether_particles_burst(std::uint32_t id, std::int32_t count)
 	{
 	if (auto* emitter = Emitter(id); emitter != nullptr && count > 0)
 	{
-		emitter->pendingBurst += static_cast<std::uint32_t>(count);
+		aether::ParticleSystem::QueueBurst(*emitter, static_cast<std::uint32_t>(count));
 	}
 	});
 }

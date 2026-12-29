@@ -13,6 +13,9 @@ public readonly record struct MaterialId(uint Value)
 
     public void SetRoughness(float value) => Native.aether_material_set_roughness(Value, value);
 
+    /// <summary>How strongly the occlusion map darkens ambient light, 0 to 1. No effect without a map.</summary>
+    public void SetOcclusion(float value) => Native.aether_material_set_occlusion(Value, value);
+
     public void SetEmissive(Vector3 color) => Native.aether_material_set_emissive(Value, color);
 }
 
@@ -34,6 +37,9 @@ public readonly struct MaterialEditor
     public void SetMetallic(float value) => Native.aether_entity_material_set_metallic(_entityId, value);
 
     public void SetRoughness(float value) => Native.aether_entity_material_set_roughness(_entityId, value);
+
+    /// <summary>How strongly the occlusion map darkens ambient light, 0 to 1. No effect without a map.</summary>
+    public void SetOcclusion(float value) => Native.aether_entity_material_set_occlusion(_entityId, value);
 
     public void SetEmissive(Vector3 color) => Native.aether_entity_material_set_emissive(_entityId, color);
 
@@ -60,6 +66,7 @@ public static class Material
     public static void SetColor(Entity entity, Vector3 color) => Native.aether_entity_material_set_color(entity.Id, color);
     public static void SetMetallic(Entity entity, float metallic) => Native.aether_entity_material_set_metallic(entity.Id, metallic);
     public static void SetRoughness(Entity entity, float roughness) => Native.aether_entity_material_set_roughness(entity.Id, roughness);
+    public static void SetOcclusion(Entity entity, float occlusion) => Native.aether_entity_material_set_occlusion(entity.Id, occlusion);
     public static void SetEmissive(Entity entity, Vector3 emissive) => Native.aether_entity_material_set_emissive(entity.Id, emissive);
     public static Vector3 GetEmissive(Entity entity) => Native.aether_entity_material_get_emissive(entity.Id);
 }

@@ -1,6 +1,5 @@
 #include "assets/AssetDatabase.hpp"
 
-#include <array>
 #include <string_view>
 
 #include "mesh/PrimitiveMeshes.hpp"
@@ -10,36 +9,6 @@
 
 namespace aether
 {
-	namespace
-	{
-		struct PrimitiveKind
-		{
-			std::string_view name;
-			PrimitiveMesh mesh;
-			std::string_view display;
-		};
-
-		constexpr std::array<PrimitiveKind, 5> kPrimitiveKinds = {{
-		        {"cube", PrimitiveMesh::Cube, "Cube"},
-		        {"sphere", PrimitiveMesh::Sphere, "Sphere"},
-		        {"plane", PrimitiveMesh::Plane, "Plane"},
-		        {"quad", PrimitiveMesh::Quad, "Quad"},
-		        {"triangle", PrimitiveMesh::Triangle, "Triangle"},
-		}};
-
-		const PrimitiveKind* FindPrimitiveKind(std::string_view name)
-		{
-			for (const PrimitiveKind& kind: kPrimitiveKinds)
-			{
-				if (kind.name == name)
-				{
-					return &kind;
-				}
-			}
-			return nullptr;
-		}
-	} // namespace
-
 	AssetDatabase::AssetDatabase(PrimitiveMeshes& primitives)
 	      : m_primitives(primitives)
 	{
@@ -47,9 +16,9 @@ namespace aether
 
 	void AssetDatabase::RegisterBuiltinPrimitives()
 	{
-		for (const PrimitiveKind& kind: kPrimitiveKinds)
+		for (const PrimitiveMeshInfo& primitive: kPrimitiveMeshes)
 		{
-			Register(MakePrimitiveMeshSource(std::string(kind.name)), std::string(kind.display));
+			Register(MakePrimitiveMeshSource(primitive.name), primitive.display);
 		}
 	}
 
@@ -115,12 +84,6 @@ namespace aether
 		}
 		out = it->second.source;
 		return true;
-	}
-
-	AssetType AssetDatabase::TypeOf(AssetId id) const
-	{
-		const auto it = m_entries.find(id);
-		return it == m_entries.end() ? AssetType::Unknown : it->second.source.type;
 	}
 
 	std::string AssetDatabase::DisplayName(AssetId id) const
@@ -205,9 +168,9 @@ namespace aether
 		const AssetSource& source = it->second.source;
 		if (source.builtin)
 		{
-			if (const PrimitiveKind* kind = FindPrimitiveKind(source.path))
+			if (const PrimitiveMeshInfo* primitive = FindPrimitiveMesh(source.path))
 			{
-				return &m_primitives.Get(kind->mesh);
+				return &m_primitives.Get(primitive->mesh);
 			}
 			return nullptr;
 		}

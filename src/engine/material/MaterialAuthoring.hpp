@@ -33,6 +33,7 @@ namespace aether
 		void SetBaseColor(World& world, std::uint32_t id, const glm::vec3& color);
 		void SetMetallic(World& world, std::uint32_t id, float value);
 		void SetRoughness(World& world, std::uint32_t id, float value);
+		void SetOcclusion(World& world, std::uint32_t id, float value);
 		void SetEmissive(World& world, std::uint32_t id, const glm::vec3& color);
 
 		void ReleaseAll();

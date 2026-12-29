@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "mesh/PrimitiveMesh.hpp"
 #include "scene/SceneKind.hpp"
 
 namespace aether
@@ -37,6 +38,8 @@ namespace aether::editor
 		// 2D/3D domain exclusivity).
 		std::vector<std::string> conflictsWith;
 	};
+
+	[[nodiscard]] const char* PrimitiveMeshIcon(PrimitiveMesh primitive);
 
 	[[nodiscard]] const std::vector<ComponentCatalogEntry>& ComponentCatalog();
 

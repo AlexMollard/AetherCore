@@ -141,7 +141,7 @@ namespace aether::MeshGen
 		for (int ring = 0; ring < 2; ++ring)
 		{
 			const float y = (ring == 0) ? -0.5f : 0.5f;
-			const float v = static_cast<float>(ring) * desc.uvScaleAxial;
+			const float v = static_cast<float>(1 - ring) * desc.uvScaleAxial;
 
 			for (int i = 0; i <= n; ++i)
 			{
@@ -153,8 +153,8 @@ namespace aether::MeshGen
 				const float z = 0.5f * sinTheta;
 
 				const glm::vec3 normal = {cosTheta, 0.0f, sinTheta};
-				const glm::vec3 tangent = {-sinTheta, 0.0f, cosTheta};
-				const float u = static_cast<float>(i) / static_cast<float>(n) * desc.uvScaleRadial;
+				const glm::vec3 tangent = {sinTheta, 0.0f, -cosTheta};
+				const float u = static_cast<float>(n - i) / static_cast<float>(n) * desc.uvScaleRadial;
 
 				data.vertices.push_back({
 				        .position = {x, y, z},
@@ -208,7 +208,7 @@ namespace aether::MeshGen
 					const float x = 0.5f * cosTheta;
 					const float z = 0.5f * sinTheta;
 					const float u = cosTheta * 0.5f + 0.5f;
-					const float v = sinTheta * 0.5f + 0.5f;
+					const float v = normalY * sinTheta * 0.5f + 0.5f;
 
 					data.vertices.push_back({
 					        .position = {x, y, z},
@@ -223,7 +223,7 @@ namespace aether::MeshGen
 				{
 					const auto a = rimStart + static_cast<std::uint32_t>(i);
 					const auto b = rimStart + static_cast<std::uint32_t>(i + 1);
-					if (cap == 1)
+					if (cap == 0)
 					{
 						data.indices.push_back(centerIdx);
 						data.indices.push_back(a);

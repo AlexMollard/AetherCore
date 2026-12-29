@@ -111,35 +111,8 @@ AE_SCRIPT_API std::uint32_t aether_create_mesh(const char* typeC)
 		return 0;
 	}
 
-	aether::PrimitiveMesh primType{};
-	const char* displayName = nullptr;
-	const std::string_view sv(typeC != nullptr ? typeC : "");
-	if (sv == "cube")
-	{
-		primType = aether::PrimitiveMesh::Cube;
-		displayName = "Cube";
-	}
-	else if (sv == "sphere")
-	{
-		primType = aether::PrimitiveMesh::Sphere;
-		displayName = "Sphere";
-	}
-	else if (sv == "plane")
-	{
-		primType = aether::PrimitiveMesh::Plane;
-		displayName = "Plane";
-	}
-	else if (sv == "quad")
-	{
-		primType = aether::PrimitiveMesh::Quad;
-		displayName = "Quad";
-	}
-	else if (sv == "triangle")
-	{
-		primType = aether::PrimitiveMesh::Triangle;
-		displayName = "Triangle";
-	}
-	else
+	const aether::PrimitiveMeshInfo* primitive = aether::FindPrimitiveMesh(typeC != nullptr ? typeC : "");
+	if (primitive == nullptr)
 	{
 		return 0;
 	}
@@ -156,10 +129,10 @@ AE_SCRIPT_API std::uint32_t aether_create_mesh(const char* typeC)
 	}
 
 	SceneContext::CachedMesh entry;
-	entry.mesh = &ctx.primitives->Get(primType);
+	entry.mesh = &ctx.primitives->Get(primitive->mesh);
 	entry.materialAsset = ctx.defaultMaterial;
-	entry.displayName = displayName;
-	entry.kindName = std::string(sv);
+	entry.displayName = primitive->display;
+	entry.kindName = primitive->name;
 	ctx.meshCache.push_back(std::move(entry));
 	return static_cast<std::uint32_t>(ctx.meshCache.size() - 1);
 	});
@@ -282,6 +255,18 @@ AE_SCRIPT_API void aether_material_set_roughness(std::uint32_t materialId, float
 	});
 }
 
+AE_SCRIPT_API void aether_material_set_occlusion(std::uint32_t materialId, float value)
+{
+	SafeExport([&] -> void
+	{
+	auto& ctx = ActiveContext();
+	if (ctx.assets != nullptr)
+	{
+		ctx.assets->GetMaterialAuthoring().SetOcclusion(ActiveWorld(), materialId, value);
+	}
+	});
+}
+
 AE_SCRIPT_API void aether_material_set_emissive(std::uint32_t materialId, Vec3 color)
 {
 	SafeExport([&] -> void
@@ -343,6 +328,22 @@ AE_SCRIPT_API void aether_entity_material_set_roughness(std::uint32_t entityId, 
 	if (ctx.assets != nullptr)
 	{
 		aether::MaterialSystem::SetRoughness(ActiveWorld(), aether::Entity{entityId}, ctx.assets->GetMaterialRegistry(), ctx.assets->GetPipelineCache(), value);
+	}
+	});
+}
+
+AE_SCRIPT_API void aether_entity_material_set_occlusion(std::uint32_t entityId, float value)
+{
+	SafeExport([&] -> void
+	{
+	if (!EntityAlive(entityId))
+	{
+		return;
+	}
+	auto& ctx = ActiveContext();
+	if (ctx.assets != nullptr)
+	{
+		aether::MaterialSystem::SetOcclusion(ActiveWorld(), aether::Entity{entityId}, ctx.assets->GetMaterialRegistry(), ctx.assets->GetPipelineCache(), value);
 	}
 	});
 }

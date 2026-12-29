@@ -36,7 +36,6 @@ namespace aether
 
 		[[nodiscard]] bool Contains(AssetId id) const;
 		[[nodiscard]] bool Describe(AssetId id, AssetSource& out) const;
-		[[nodiscard]] AssetType TypeOf(AssetId id) const;
 		[[nodiscard]] std::string DisplayName(AssetId id) const;
 		[[nodiscard]] std::uint32_t Generation(AssetId id) const;
 

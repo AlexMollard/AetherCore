@@ -502,21 +502,6 @@ namespace aether::editor
 	}
 	namespace
 	{
-		struct PrimitiveOption
-		{
-			const char* label;
-			const char* kindName;
-			PrimitiveMesh kind;
-		};
-
-		constexpr PrimitiveOption kPrimitiveOptions[] = {
-		        {"Cube", "cube", PrimitiveMesh::Cube},
-		        {"Sphere", "sphere", PrimitiveMesh::Sphere},
-		        {"Plane", "plane", PrimitiveMesh::Plane},
-		        {"Quad", "quad", PrimitiveMesh::Quad},
-		        {"Triangle", "triangle", PrimitiveMesh::Triangle},
-		};
-
 		std::string PathBasename(const std::string& path)
 		{
 			const auto slash = path.find_last_of("/\\");
@@ -623,15 +608,12 @@ namespace aether::editor
 				{
 					return;
 				}
-				PrimitiveMesh kind = PrimitiveMesh::Cube;
-				for (const PrimitiveOption& opt: kPrimitiveOptions)
+				const PrimitiveMeshInfo* primitive = FindPrimitiveMesh(src.path);
+				if (primitive == nullptr)
 				{
-					if (src.path == opt.kindName)
-					{
-						kind = opt.kind;
-					}
+					return;
 				}
-				world.EmplaceOrReplace<MeshComponent>(entity, MeshComponent{.mesh = &primitives->Get(kind)});
+				world.EmplaceOrReplace<MeshComponent>(entity, MeshComponent{.mesh = &primitives->Get(primitive->mesh)});
 				world.EmplaceOrReplace<MeshSourceComponent>(entity, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Primitive, .path = src.path, .primitiveIndex = 0});
 				if (world.Has<SkinnedMeshComponent>(entity))
 				{

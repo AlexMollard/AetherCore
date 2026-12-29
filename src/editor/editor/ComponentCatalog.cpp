@@ -143,20 +143,15 @@ namespace aether::editor
 			c.push_back(Simple<NameComponent>("Name", "Core", ICON_FA_TAG, NameComponent{.name = "Entity"}));
 			c.push_back(Simple<HierarchyComponent>("Hierarchy", "Core", ICON_FA_SITEMAP));
 
-			const auto meshEntry = [](std::string name, std::string icon, PrimitiveMesh kind, const char* path)
+			for (const PrimitiveMeshInfo& primitive: kPrimitiveMeshes)
 			{
-				return ComponentCatalogEntry{std::move(name),
+				c.push_back(ComponentCatalogEntry{primitive.display,
 				        "Rendering",
-				        std::move(icon),
+				        PrimitiveMeshIcon(primitive.mesh),
 				        [](const World& w, Entity e) { return w.Has<MeshComponent>(e); },
-				        [kind, path](World& w, Entity e, ServiceContainer& s) { AddMeshPrimitive(w, e, s, kind, path); },
-				        [](World& w, Entity e) { RemoveMeshBundle(w, e); }};
-			};
-			c.push_back(meshEntry("Cube", ICON_FA_CUBE, PrimitiveMesh::Cube, "cube"));
-			c.push_back(meshEntry("Sphere", ICON_FA_CIRCLE, PrimitiveMesh::Sphere, "sphere"));
-			c.push_back(meshEntry("Plane", ICON_FA_IMAGE, PrimitiveMesh::Plane, "plane"));
-			c.push_back(meshEntry("Quad", ICON_FA_IMAGE, PrimitiveMesh::Quad, "quad"));
-			c.push_back(meshEntry("Triangle", ICON_FA_PLAY, PrimitiveMesh::Triangle, "triangle"));
+				        [primitive](World& w, Entity e, ServiceContainer& s) { AddMeshPrimitive(w, e, s, primitive.mesh, primitive.name); },
+				        [](World& w, Entity e) { RemoveMeshBundle(w, e); }});
+			}
 
 			c.push_back(ComponentCatalogEntry{"Sprite Renderer",
 			        "Rendering",
@@ -335,6 +330,23 @@ namespace aether::editor
 			return c;
 		}
 	} // namespace
+
+	const char* PrimitiveMeshIcon(PrimitiveMesh primitive)
+	{
+		switch (primitive)
+		{
+			case PrimitiveMesh::Cube:
+				return ICON_FA_CUBE;
+			case PrimitiveMesh::Sphere:
+				return ICON_FA_CIRCLE;
+			case PrimitiveMesh::Cylinder:
+				return ICON_FA_DATABASE;
+			case PrimitiveMesh::Triangle:
+				return ICON_FA_PLAY;
+			default:
+				return ICON_FA_IMAGE;
+		}
+	}
 
 	const std::vector<ComponentCatalogEntry>& ComponentCatalog()
 	{

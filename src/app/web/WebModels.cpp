@@ -184,20 +184,19 @@ namespace aether::app::web
 		if (record.mesh->kind == MeshSourceComponent::Kind::Primitive)
 		{
 			const auto& name = record.mesh->path;
+			const auto* primitive = FindPrimitiveMesh(name);
+			if (primitive == nullptr)
+			{
+				AE_UNEXPECTED(AetherError::Asset("Unknown browser primitive: " + name));
+			}
 			if (!m_primitives.contains(name))
 			{
-				const auto primitive = scene::detail::PrimitiveFromName(name);
-				if (!primitive)
-				{
-					AE_UNEXPECTED(AetherError::Asset("Unknown browser primitive: " + name));
-				}
 				const auto slot = TakeSlot();
 				m_primitives.emplace(name, slot);
 				m_pending_uploads.push_back({name, slot, 0, false, m_streaming_activation});
 			}
 			binding.slot = m_primitives.at(name);
-			const auto primitive = *scene::detail::PrimitiveFromName(name);
-			binding.localSphere = glm::vec4(0.0f, 0.0f, 0.0f, primitive == PrimitiveMesh::Cube ? 0.8660254f : primitive == PrimitiveMesh::Sphere ? 0.5f : 0.70710678f);
+			binding.localSphere = glm::vec4(0.0f, 0.0f, 0.0f, primitive->boundingRadius);
 		}
 		else
 		{
@@ -405,7 +404,7 @@ namespace aether::app::web
 			}
 			else
 			{
-				const auto mesh = GeneratePrimitiveMesh(*scene::detail::PrimitiveFromName(pending.source));
+				const auto mesh = GeneratePrimitiveMesh(FindPrimitiveMesh(pending.source)->mesh);
 				if (!mesh) { AE_UNEXPECTED(AetherError::Asset("Browser primitive generation failed: " + pending.source)); }
 				pendingBytes += mesh->vertices.size() * sizeof(MeshVertex) + mesh->indices.size() * sizeof(std::uint32_t);
 			}
@@ -882,7 +881,7 @@ namespace aether::app::web
 			}
 			else
 			{
-				const auto mesh = GeneratePrimitiveMesh(*scene::detail::PrimitiveFromName(pending.source));
+				const auto mesh = GeneratePrimitiveMesh(FindPrimitiveMesh(pending.source)->mesh);
 				if (!mesh || !m_graphics.UploadMesh(pending.slot, mesh->vertices, mesh->indices, m_budget, pending.streamed))
 				{
 					if (mesh && pending.streamed && (m_graphics.MeshUploadError() == "Streaming GPU budget exceeded" || m_graphics.MeshUploadError() == "Streaming CPU budget exceeded"))

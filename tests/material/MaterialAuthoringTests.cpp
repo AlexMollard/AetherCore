@@ -86,6 +86,12 @@ TEST_CASE("Two ids with identical seeds dedup, then diverge on edit") {
     authoring.SetRoughness(world, idB, 0.1f);
     CHECK(world.Get<MaterialComponent>(ea).gpuSlot != world.Get<MaterialComponent>(eb).gpuSlot);
     CHECK(sink.allocCount == 2);
+
+    // Occlusion is part of the material too, and only changes the one it was set on.
+    authoring.SetOcclusion(world, idB, 0.25f);
+    CHECK(sink.allocCount == 3);
+    authoring.SetOcclusion(world, idA, seed.occlusionStrength);
+    CHECK(sink.allocCount == 3);
 }
 
 TEST_CASE("No-op edit on a material does not churn slots") {

@@ -57,9 +57,9 @@ namespace aether::app::scene
 			{
 				if (deps.assets != nullptr && deps.primitives != nullptr)
 				{
-					if (const auto prim = PrimitiveFromName(c.rec.mesh->path))
+					if (const auto prim = FindPrimitiveMesh(c.rec.mesh->path))
 					{
-						resolved = &deps.primitives->Get(*prim);
+						resolved = &deps.primitives->Get(prim->mesh);
 					}
 				}
 			}

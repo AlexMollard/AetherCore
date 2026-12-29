@@ -1338,6 +1338,9 @@ internal static unsafe partial class Native
     internal static partial void aether_material_set_roughness(uint materialId, float value);
 
     [LibraryImport(Lib)]
+    internal static partial void aether_material_set_occlusion(uint materialId, float value);
+
+    [LibraryImport(Lib)]
     internal static partial void aether_material_set_emissive(uint materialId, Vector3 color);
 
     [LibraryImport(Lib)]
@@ -1348,6 +1351,9 @@ internal static unsafe partial class Native
 
     [LibraryImport(Lib)]
     internal static partial void aether_entity_material_set_roughness(uint entityId, float value);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_entity_material_set_occlusion(uint entityId, float value);
 
     [LibraryImport(Lib)]
     internal static partial void aether_entity_material_set_emissive(uint entityId, Vector3 color);

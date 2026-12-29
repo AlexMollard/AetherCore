@@ -29,6 +29,7 @@
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
 #include "ui/UiLayoutSystem.hpp"
+#include "ui/UiWidgetSystem.hpp"
 #include "ui/UiEntities.hpp"
 #include "utils/Profiler.hpp"
 
@@ -811,8 +812,7 @@ namespace aether::editor
 
 			if (const auto* slider = world.TryGet<ui::UISlider>(element.entity))
 			{
-				const float range = std::max(slider->maxValue - slider->minValue, 1e-6f);
-				const float t = std::clamp((slider->value - slider->minValue) / range, 0.f, 1.f);
+				const float t = ui::SliderNormalized(slider->value, slider->minValue, slider->maxValue);
 				drawList->AddRectFilled(element.min, element.max, ToU32(slider->trackColor), slider->cornerRadius * zoom);
 				const float fillW = (element.max.x - element.min.x) * t;
 				drawList->AddRectFilled(element.min, ImVec2(element.min.x + fillW, element.max.y), ToU32(slider->fillColor), 0.f);

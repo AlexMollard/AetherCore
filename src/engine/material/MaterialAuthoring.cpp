@@ -102,6 +102,17 @@ namespace aether
 		Rebind(world, *entry);
 	}
 
+	void MaterialAuthoring::SetOcclusion(World& world, std::uint32_t id, float value)
+	{
+		Entry* entry = Get(id);
+		if (entry == nullptr || entry->asset.occlusionStrength == value)
+		{
+			return;
+		}
+		entry->asset.occlusionStrength = value;
+		Rebind(world, *entry);
+	}
+
 	void MaterialAuthoring::SetEmissive(World& world, std::uint32_t id, const glm::vec3& color)
 	{
 		Entry* entry = Get(id);

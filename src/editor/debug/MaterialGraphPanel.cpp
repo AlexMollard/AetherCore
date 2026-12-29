@@ -960,8 +960,8 @@ namespace aether::editor
 
 		// A sphere shows curvature and a highlight; a plane is the only honest way to look at
 		// a tiling texture; a cube shows how a normal map behaves across a hard edge.
-		constexpr PrimitiveMesh kMeshes[] = {PrimitiveMesh::Sphere, PrimitiveMesh::Cube, PrimitiveMesh::Plane, PrimitiveMesh::Quad};
-		const char* meshNames[] = {"Sphere", "Cube", "Plane", "Quad"};
+		constexpr PrimitiveMesh kMeshes[] = {PrimitiveMesh::Sphere, PrimitiveMesh::Cube, PrimitiveMesh::Cylinder, PrimitiveMesh::Plane, PrimitiveMesh::Quad};
+		const char* meshNames[] = {"Sphere", "Cube", "Cylinder", "Plane", "Quad"};
 		int meshIndex = 0;
 		for (int i = 0; i < IM_ARRAYSIZE(kMeshes); ++i)
 		{

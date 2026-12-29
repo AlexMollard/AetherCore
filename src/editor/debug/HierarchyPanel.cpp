@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <format>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -33,6 +34,7 @@
 #include "physics/PhysicsSystem.hpp"
 #include "rendering/Renderer.hpp"
 #include "debug/ReflectedComponentDrawer.hpp"
+#include "editor/ComponentCatalog.hpp"
 #include "editor/UndoStack.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "project/ProjectStartupScene.hpp"
@@ -366,7 +368,7 @@ namespace aether::editor
 			return roots;
 		}
 
-		void CreatePrimitive(app::LayerContext& context, World& world, SceneSelection& selection, PrimitiveMesh kind, const char* name, const char* kindName)
+		void CreatePrimitive(app::LayerContext& context, World& world, SceneSelection& selection, const PrimitiveMeshInfo& primitive)
 		{
 			auto* primitives = context.TryGet<PrimitiveMeshes>();
 			auto* assets = context.TryGet<AssetManager>();
@@ -375,10 +377,10 @@ namespace aether::editor
 				return;
 			}
 			const Entity e = world.Create();
-			world.Emplace<NameComponent>(e, NameComponent{.name = name});
+			world.Emplace<NameComponent>(e, NameComponent{.name = primitive.display});
 			world.Emplace<TransformComponent>(e);
-			world.Emplace<MeshComponent>(e, MeshComponent{.mesh = &primitives->Get(kind)});
-			world.Emplace<MeshSourceComponent>(e, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Primitive, .path = kindName, .primitiveIndex = 0});
+			world.Emplace<MeshComponent>(e, MeshComponent{.mesh = &primitives->Get(primitive.mesh)});
+			world.Emplace<MeshSourceComponent>(e, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Primitive, .path = primitive.name, .primitiveIndex = 0});
 			MaterialAsset asset{};
 			asset.baseColorFactor = glm::vec4(0.85f, 0.85f, 0.82f, 1.f);
 			asset.roughnessFactor = 0.6f;
@@ -1919,25 +1921,12 @@ namespace aether::editor
 				}
 				{
 					ImGui::Separator();
-					if (ImGui::MenuItem(ICON_FA_CUBE "  Cube"))
+					for (const PrimitiveMeshInfo& primitive: kPrimitiveMeshes)
 					{
-						CreatePrimitive(context, world, selection, PrimitiveMesh::Cube, "Cube", "cube");
-					}
-					if (ImGui::MenuItem(ICON_FA_CIRCLE "  Sphere"))
-					{
-						CreatePrimitive(context, world, selection, PrimitiveMesh::Sphere, "Sphere", "sphere");
-					}
-					if (ImGui::MenuItem(ICON_FA_IMAGE "  Plane"))
-					{
-						CreatePrimitive(context, world, selection, PrimitiveMesh::Plane, "Plane", "plane");
-					}
-					if (ImGui::MenuItem(ICON_FA_IMAGE "  Quad"))
-					{
-						CreatePrimitive(context, world, selection, PrimitiveMesh::Quad, "Quad", "quad");
-					}
-					if (ImGui::MenuItem(ICON_FA_PLAY "  Triangle"))
-					{
-						CreatePrimitive(context, world, selection, PrimitiveMesh::Triangle, "Triangle", "triangle");
+						if (ImGui::MenuItem(std::format("{}  {}", PrimitiveMeshIcon(primitive.mesh), primitive.display).c_str()))
+						{
+							CreatePrimitive(context, world, selection, primitive);
+						}
 					}
 				}
 				{

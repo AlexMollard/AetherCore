@@ -98,6 +98,8 @@ namespace aether
 				return MeshGen::GeneratePlane({.segmentsX = 20, .segmentsY = 20, .uvScale = 1.0f});
 			case PrimitiveMesh::Sphere:
 				return MeshGen::GenerateUVSphere({.stacks = 16, .slices = 32});
+			case PrimitiveMesh::Cylinder:
+				return MeshGen::GenerateCylinder({.segments = 32});
 			default:
 				return std::nullopt;
 		}

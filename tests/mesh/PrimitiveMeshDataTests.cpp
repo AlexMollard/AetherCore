@@ -21,6 +21,7 @@ TEST_CASE("PrimitiveMeshData preserves native topology and valid indices")
 	        {PrimitiveMesh::Cube, 24, 36},
 	        {PrimitiveMesh::Plane, 441, 2400},
 	        {PrimitiveMesh::Sphere, 561, 2880},
+	        {PrimitiveMesh::Cylinder, 134, 384},
 	};
 	for (const auto& item: kCases)
 	{
@@ -43,7 +44,46 @@ TEST_CASE("PrimitiveMeshData preserves native topology and valid indices")
 		}
 	}
 	CHECK_FALSE(GeneratePrimitiveMesh(static_cast<PrimitiveMesh>(-1)).has_value());
-	CHECK_FALSE(GeneratePrimitiveMesh(static_cast<PrimitiveMesh>(5)).has_value());
+	CHECK_FALSE(GeneratePrimitiveMesh(static_cast<PrimitiveMesh>(6)).has_value());
+}
+
+TEST_CASE("Every primitive is listed once with bounds that hold its geometry")
+{
+	for (const PrimitiveMeshInfo& info: kPrimitiveMeshes)
+	{
+		CAPTURE(info.name);
+		CHECK(FindPrimitiveMesh(info.name) == &info);
+		CHECK(std::ranges::count(kPrimitiveMeshes, info.mesh, &PrimitiveMeshInfo::mesh) == 1);
+		const auto mesh = GeneratePrimitiveMesh(info.mesh);
+		REQUIRE(mesh.has_value());
+		for (const auto& vertex: mesh->vertices)
+		{
+			CHECK(glm::all(glm::lessThanEqual(glm::abs(vertex.position), info.halfExtents + 1e-5f)));
+			CHECK(glm::length(vertex.position) <= info.boundingRadius + 1e-5f);
+		}
+	}
+	CHECK(FindPrimitiveMesh("teapot") == nullptr);
+}
+
+TEST_CASE("Cylinder textures read upright from outside and match its tangents")
+{
+	const auto mesh = GeneratePrimitiveMesh(PrimitiveMesh::Cylinder);
+	REQUIRE(mesh.has_value());
+	for (std::size_t index = 0; index < mesh->indices.size(); index += 3)
+	{
+		const auto& a = mesh->vertices[mesh->indices[index]];
+		const auto& b = mesh->vertices[mesh->indices[index + 1]];
+		const auto& c = mesh->vertices[mesh->indices[index + 2]];
+		const glm::vec3 e1 = b.position - a.position;
+		const glm::vec3 e2 = c.position - a.position;
+		const glm::vec2 d1 = b.uv - a.uv;
+		const glm::vec2 d2 = c.uv - a.uv;
+		const float det = d1.x * d2.y - d1.y * d2.x;
+		CHECK(det < 0.0f); // v runs down the image, so an unmirrored triangle is negative
+		const glm::vec3 tangent(a.tangent);
+		CHECK(glm::dot((e1 * d2.y - e2 * d1.y) / det, tangent) > 0.0f);
+		CHECK(glm::dot((e2 * d1.x - e1 * d2.x) / det, glm::cross(a.normal, tangent) * a.tangent.w) < 0.0f);
+	}
 }
 
 TEST_CASE("PrimitiveMeshData triangle retains orientation UVs and vertex colors")
