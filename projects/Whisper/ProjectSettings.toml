@@ -5,6 +5,8 @@ startupscene = "Title"
 
 [graphics]
 asynccompute = true
+autoexposure = false
+exposure = 1.9
 fxaa = false
 vsync = true
 

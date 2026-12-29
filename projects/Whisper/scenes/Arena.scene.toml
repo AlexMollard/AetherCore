@@ -15,7 +15,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.camera]
     background = 'solid_colour'
-    clear_color = [ 0.10000000000000001, 0.10000000000000001, 0.12 ]
+    clear_color = [ 0.003, 0.004, 0.011 ]
     far = 1000.0
     fov = 60.0
     gradient_angle = 0.0
@@ -47,6 +47,94 @@ scale = [ 1.0, 1.0, 1.0 ]
     tint = [ 1.0, 1.0, 1.0, 1.0 ]
     visible = true
     visible_layers = 4294967295
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Night'
+node = 7200000000000000101
+parent = -1
+position = [ 9.0, 4.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.sprite]
+    blend_mode = 'alpha'
+    order_in_layer = 0
+    pivot = [ 0.5, 0.5 ]
+    pixel_art = true
+    pixel_size = [ 512.0, 240.0 ]
+    pixel_snap = true
+    pixels_per_unit = 16.0
+    sorting_layer = -10
+    texture = 'project://assets/textures/background/night.png'
+    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
+    visible = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Lantern0'
+node = 7200000000000000110
+parent = -1
+position = [ 3.4, 3.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.sprite]
+    blend_mode = 'alpha'
+    order_in_layer = -1
+    pivot = [ 0.5, 0.5 ]
+    pixel_art = true
+    pixel_size = [ 48.0, 64.0 ]
+    pixel_snap = true
+    pixels_per_unit = 16.0
+    sorting_layer = 0
+    texture = 'project://assets/textures/background/lantern.png'
+    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
+    visible = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Lantern1'
+node = 7200000000000000111
+parent = -1
+position = [ 8.95, 6.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.sprite]
+    blend_mode = 'alpha'
+    order_in_layer = -1
+    pivot = [ 0.5, 0.5 ]
+    pixel_art = true
+    pixel_size = [ 48.0, 64.0 ]
+    pixel_snap = true
+    pixels_per_unit = 16.0
+    sorting_layer = 0
+    texture = 'project://assets/textures/background/lantern.png'
+    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
+    visible = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Lantern2'
+node = 7200000000000000112
+parent = -1
+position = [ 13.6, 3.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.sprite]
+    blend_mode = 'alpha'
+    order_in_layer = -1
+    pivot = [ 0.5, 0.5 ]
+    pixel_art = true
+    pixel_size = [ 48.0, 64.0 ]
+    pixel_snap = true
+    pixels_per_unit = 16.0
+    sorting_layer = 0
+    texture = 'project://assets/textures/background/lantern.png'
+    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
+    visible = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
