@@ -711,7 +711,8 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint 
 
         // ambientColor stays in as the scene's authored floor - the light that is not the
         // sky at all - so an indoor or stylised scene can still set its own base level.
-        const float3 ambientDiffuse = (ambientColor + skyDiffuse) * baseColor.rgb * kD;
+        // Not the sun's kD: with the sun behind a surface its Fresnel reaches 1 and would cut a dark spot in the sky's light.
+        const float3 ambientDiffuse = (ambientColor + skyDiffuse) * baseColor.rgb * (1.0f - F0) * (1.0f - metallic);
         // Multi-scatter compensated, so a rough surface stops losing the light that bounces
         // between its microfacets - see EnvBrdf.slangh.
         const float3 ambientSpecular = skySpecular * EnvSpecularWeight(F0, envBrdf);
