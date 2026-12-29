@@ -29,6 +29,8 @@ def srgb(*c):
 
 
 WHITE = srgb(255, 255, 255)
+# Glow ignores vertex colour, so each lamp samples one swatch of this strip.
+LAMPS = [(255, 255, 255), (255, 214, 150), (255, 34, 16), (20, 255, 150), (255, 130, 10)]
 
 
 class Batch:
@@ -77,6 +79,10 @@ class City:
         r = self.m[:3, :3]
         unit = r / np.linalg.norm(r[:, 0])
         n = np.asarray(n) @ unit.T
+        if mat == "lamp":
+            hue = np.asarray(colour) / np.max(colour)
+            swatch = np.argmin([np.linalg.norm(srgb(*c) - hue) for c in LAMPS])
+            uv = np.full((len(p), 2), ((swatch + 0.5) / len(LAMPS), 0.5))
         tangent = np.asarray(tangent, float)
         if tangent.ndim == 2:
             tangent = np.concatenate([tangent[:, :3] @ unit.T, tangent[:, 3:]], 1)
@@ -129,6 +135,11 @@ class City:
                             self.quad(mat, a, c - a, d, colour)
                         else:
                             self.quad(mat, a, d, c - a, colour)
+            # The eight corners the bevels leave open.
+            for sign in np.stack(np.meshgrid(*[(-1, 1)] * 3), -1).reshape(-1, 3):
+                corner = np.where(sign > 0, hi, lo)
+                tri = corner - sign * b * (1 - np.eye(3))
+                self.emit(mat, tri, sign / 3 ** 0.5, np.zeros((3, 2)), [0, 1, 2] if sign.prod() > 0 else [0, 2, 1], colour, X)
 
     def tube(self, mat, path, radius, colour=WHITE, sides=10, caps=True):
         """A round tube along a polyline; radius may vary per point."""
@@ -174,7 +185,7 @@ class City:
 
 TILE = {"asphalt": 4.0, "pavers": 2.0, "tactile": 0.3, "concrete": 3.0, "tiles": 1.2, "wood": 1.2, "roadpaint": 3.0}
 city = City()
-SOLID_POSTS, SOLID_VANS = [], []
+SOLID_POSTS, SOLID_VANS, SOLID_MACHINES = [], [], []
 _, SIGN = tex.signs()
 SIGN = [(x, y, x + w, y + h) for x, y, w, h in SIGN]
 VENDING, POSTERS = SIGN[14], SIGN[15:17]
@@ -207,7 +218,7 @@ def window(x, y, w, h, wall, tint, frame, lit=False, depth=0.16, mullions=1, sil
         c.box("paint", (mx, y + f, g), (mx + f, y + h - f, g + 0.06), frame, 0.008)
     c.quad("glass", (x + f, y + f, g + 0.02), (w - 2 * f, 0, 0), (0, h - 2 * f, 0), WHITE, window_uv(lit))
     if sill:
-        c.box("concrete", (x - 0.06, y - 0.07, z - 0.02), (x + w + 0.06, y, z + 0.09), srgb(214, 210, 204), 0.012)
+        c.box("concrete", (x - 0.06, y - 0.07, z - 0.02), (x + w + 0.06, y - 0.004, z + 0.09), srgb(214, 210, 204), 0.012)
 
 
 def wall_bay(x, y, w, h, hole, wall, tint, z=0.0):
@@ -220,14 +231,14 @@ def wall_bay(x, y, w, h, hole, wall, tint, z=0.0):
     c.quad(wall, (hx + hw, hy, z), (x + w - hx - hw, 0, 0), (0, hh, 0), tint)
 
 
-def ac_unit(x, y, z):
+def ac_unit(x, y, z, drain=0.5):
     c = city
     grey = srgb(226, 226, 220)
     c.box("paint", (x, y, z), (x + 0.78, y + 0.56, z + 0.3), grey, 0.025)
     c.tube("paint", [(x + 0.3, y + 0.28, z + 0.29), (x + 0.3, y + 0.28, z + 0.312)], 0.23, srgb(60, 62, 66), 20)
     for k in range(3):
-        c.tube("metal", [(x + 0.3, y + 0.28, z + 0.314), (x + 0.3, y + 0.28, z + 0.318)], 0.21 - 0.06 * k, srgb(*[(150,) * 3, (90,) * 3][k % 2]), 20)
-    c.tube("paint", [(x + 0.74, y + 0.1, z + 0.12), (x + 0.86, y + 0.1, z + 0.1), (x + 0.86, y - 0.5, z + 0.06)], 0.02, grey, 6)
+        c.tube("metal", [(x + 0.3, y + 0.28, z + 0.314), (x + 0.3, y + 0.28, z + 0.318 + 0.003 * k)], 0.21 - 0.06 * k, srgb(*[(150,) * 3, (90,) * 3][k % 2]), 20)
+    c.tube("paint", [(x + 0.74, y + 0.1, z + 0.12), (x + 0.86, y + 0.1, z + 0.1), (x + 0.86, y - drain, z + 0.06)], 0.02, grey, 6)
 
 
 def balcony(x, y, w, style, trim):
@@ -242,7 +253,7 @@ def balcony(x, y, w, style, trim):
         c.box("paint", (x, y + 1.0, 0.96), (x + w, y + 1.05, 1.03), trim, 0.012)
         c.box("paint", (x, y + 0.06, 0.97), (x + w, y + 0.1, 1.015), trim, 0.008)
     if rng.random() < 0.55:
-        ac_unit(x + 0.15, y, 0.12)
+        ac_unit(x + 0.15, y, 0.12, drain=0)
     if rng.random() < 0.3:
         hues = [(240, 240, 236), (120, 170, 210), (240, 170, 150), (250, 214, 120)]
         c.tube("metal", [(x + 0.2, y + 1.75, 0.75), (x + w - 0.2, y + 1.75, 0.75)], 0.012, srgb(190, 190, 190), 6)
@@ -265,6 +276,8 @@ def shopfront(x, w, h, kind, sign, frame, base):
     c.quad("shoplight", (x + 0.15, y1 + 0.1, -depth), (w - 0.3, 0, 0), (0, 0, depth - 0.1), room * 0.45)
     c.quad("shoplight", (x + 0.15, 0.1, -0.1), (0, 0, -depth + 0.1), (0, y1, 0), room * 0.4)
     c.quad("shoplight", (x + w - 0.15, 0.1, -depth), (0, 0, depth - 0.1), (0, y1, 0), room * 0.4)
+    for jx in (x, x + w - 0.15):     # beside the room, or the street shows through
+        c.quad("shoplight", (jx, 0.1, -0.12), (0.15, 0, 0), (0, y1, 0), room * 0.4)
     for k in range(int(w / 1.1)):
         lx = x + 0.55 + k * 1.1
         c.box("lamp", (lx, y1 + 0.02, -1.6), (lx + 0.5, y1 + 0.08, -0.7), srgb(255, 236, 206))
@@ -281,22 +294,22 @@ def shopfront(x, w, h, kind, sign, frame, base):
             c.box("paint", (gx + 0.06 + j * 0.19, 0.8, -1.35), (gx + 0.2 + j * 0.19, 0.8 + gh, -1.1), hue, 0.015)
     # Base, frame, glass and door.
     door = x + w - 1.35
-    c.box(base, (x, 0, -0.2), (door, sill, 0.02), WHITE, 0.015)
+    c.box(base, (x, 0.1, -0.2), (door, sill, 0.02), WHITE, 0.015)
     c.box("concrete", (x, 0, -0.2), (x + w, 0.1, 0.12), srgb(196, 192, 190), 0.012)
     n = max(1, round((w - 1.35) / 1.5))
     for k in range(n + 1):
         px = x + (door - x) * k / n
-        c.box("paint", (px - 0.035, sill, -0.1), (px + 0.035, y1 + 0.1, 0.0), frame, 0.01)
+        c.box("paint", (px - 0.035, sill, -0.1), (px + 0.035, y1 + 0.1, 0.006), frame, 0.01)
     for px in (door + 0.04, x + w - 0.06):
-        c.box("paint", (px - 0.04, 0.1, -0.1), (px + 0.04, y1 + 0.1, 0.0), frame, 0.01)
+        c.box("paint", (px - 0.04, 0.1, -0.1), (px + 0.04, y1 + 0.1, 0.006), frame, 0.01)
     c.box("paint", (x, y1 + 0.05, -0.12), (x + w, y1 + 0.17, 0.02), frame, 0.012)
-    c.box("paint", (x, sill, -0.1), (door, sill + 0.07, 0.0), frame, 0.01)
+    c.box("paint", (x, sill, -0.1), (door, sill + 0.07, 0.006), frame, 0.01)
     c.quad("pane", (x + 0.03, sill + 0.05, -0.05), (door - x - 0.05, 0, 0), (0, y1 - sill + 0.02, 0))
     c.quad("pane", (door + 0.08, 0.15, -0.05), (1.2, 0, 0), (0, y1 - 0.1, 0))
     c.tube("metal", [(door + 0.18, 0.9, 0.0), (door + 0.18, 0.9, 0.05), (door + 0.18, 1.4, 0.05), (door + 0.18, 1.4, 0.0)], 0.014, srgb(220, 210, 190), 8)
     c.quad("sign", (x + 0.25, 1.3, -0.045), (0.42, 0, 0), (0, 0.84, 0), WHITE, POSTERS[rng.integers(2)])
     # Fascia and sign.
-    c.box("paint", (x, y1 + 0.17, -0.1), (x + w, h, 0.1), frame, 0.02)
+    c.box("paint", (x, y1 + 0.17, -0.1), (x + w, h - 0.06, 0.1), frame, 0.02)
     sw = min(w - 0.5, 4 * (h - y1 - 0.29))
     c.quad("signglow", (x + (w - sw) / 2, y1 + 0.24, 0.112), (sw, 0, 0), (0, sw / 4, 0), WHITE, SIGN[sign])
 
@@ -318,15 +331,15 @@ def awning(x, w, y, reach, a, b):
         c.tube("metal", [(px, y - drop, 0.1), (px, y - drop, 0.08 + reach)], 0.012, srgb(210, 210, 210), 6)
 
 
-def blade_sign(x, y, sign, size=0.62):
+def blade_sign(x, y, sign, size=0.62, balcony=False):
     """A lit vertical sign on brackets, readable from both directions of the street."""
     c = city
-    h = size * 4
-    c.box("paint", (x - 0.09, y, 0.18), (x + 0.09, y + h, 0.18 + size), srgb(236, 236, 236), 0.02, skip="xX")
-    c.quad("signglow", (x + 0.092, y, 0.18 + size), (0, 0, -size), (0, h, 0), WHITE, SIGN[sign])
-    c.quad("signglow", (x - 0.092, y, 0.18), (0, 0, size), (0, h, 0), WHITE, SIGN[sign])
-    for by in (y + 0.3, y + h - 0.3):
-        c.box("metal", (x - 0.02, by, 0), (x + 0.02, by + 0.05, 0.2), srgb(120, 124, 130))
+    h, z = size * 4, 1.14 if balcony else 0.18
+    c.box("paint", (x - 0.09, y, z), (x + 0.09, y + h, z + size), srgb(236, 236, 236), 0.02, skip="xX")
+    c.quad("signglow", (x + 0.092, y, z + size), (0, 0, -size), (0, h, 0), WHITE, SIGN[sign])
+    c.quad("signglow", (x - 0.092, y, z), (0, 0, size), (0, h, 0), WHITE, SIGN[sign])
+    for by in (y + 0.15, y + 0.36) if balcony else (y + 0.3, y + h - 0.3):
+        c.box("metal", (x - 0.02, by, z - 0.18), (x + 0.02, by + 0.05, z + 0.02), srgb(120, 124, 130))
 
 
 def rooftop(w, d, h, tint):
@@ -393,7 +406,11 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
         c.box("concrete", (0, ground - 0.06, -0.02), (width, ground + 0.1, 0.14), srgb(222, 218, 210), 0.015)
 
     face(w, 0.45)
-    for flank, at, yaw in (("left", (0, 0, -d), -90), ("right", (w, 0, 0), 90)):
+    # The flanks stand proud of the shopfronts' ends, which would flicker through them.
+    proud = 0.004
+    for sx in (-proud, w):
+        c.quad(wall, (sx, 0, 0), (proud, 0, 0), (0, h, 0), tint)
+    for flank, at, yaw in (("left", (-proud, 0, -d), -90), ("right", (w + proud, 0, 0), 90)):
         with c.push(at, yaw):
             if corner != flank:
                 c.quad(wall, (0, 0, 0), (d, 0, 0), (0, h, 0), tint)
@@ -411,7 +428,7 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
                 c.quad("sign", (pillar + 0.4 + 1.15 * k, 0.8, 0.012), (0.85, 0, 0), (0, 1.7, 0), WHITE, POSTERS[k])
             face(d, 0.45)
     c.quad(wall, (w, 0, -d), (-w, 0, 0), (0, h, 0), tint)
-    c.tube("paint", [(w - 0.14, 0.1, 0.08), (w - 0.14, h, 0.08)], 0.05, tint * 0.8, 8)
+    c.tube("paint", [(w - 0.14, 0.1, 0.08), (w - 0.14, h - 0.02, 0.08)], 0.05, tint * 0.8, 8)
     rooftop(w, d, h, tint)
     return h
 
@@ -419,6 +436,7 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
 # ---------------------------------------------------------------- street furniture
 
 def vending(at, yaw, hue):
+    SOLID_MACHINES.append((at[0] + np.sign(at[0]) * 0.36, at[2]))
     with city.push(at, yaw) as c:
         c.box("gloss", (-0.5, 0.06, -0.72), (0.5, 1.86, 0), srgb(*hue), 0.035)
         c.box("paint", (-0.46, 0, -0.68), (0.46, 0.07, -0.04), srgb(50, 52, 58))
@@ -456,7 +474,7 @@ def utility_pole(at, yaw, lamp=True):
                 c.tube("gloss", [(x, y + 0.1, 0), (x, y + 0.26, 0)], [0.05, 0.03], srgb(236, 236, 230), 10)
         c.tube("paint", [(0.42, 6.7, 0), (0.42, 7.7, 0)], 0.28, srgb(176, 180, 182), 18)
         c.tube("metal", [(0.42, 7.7, 0), (0.42, 7.78, 0)], [0.3, 0.2], srgb(150, 154, 160), 18)
-        c.box("paint", (-0.34, 1.6, -0.14), (-0.14, 2.5, 0.14), srgb(196, 196, 190), 0.02)
+        c.box("paint", (-0.36, 1.6, -0.14), (-0.14, 2.5, 0.14), srgb(196, 196, 190), 0.02)
         for k in range(8):
             c.tube("metal", [(0.12, 2.4 + 0.45 * k, 0), (0.34, 2.4 + 0.45 * k, 0)] if k % 2 else [(-0.12, 2.4 + 0.45 * k, 0), (-0.34, 2.4 + 0.45 * k, 0)], 0.012, srgb(120, 124, 130), 6)
         c.quad("sign", (-0.16, 1.2, 0.178), (0.32, 0, 0), (0, 1.28, 0), WHITE, SIGN[11])
@@ -477,6 +495,7 @@ def cable(a, b, sag, radius=0.014):
 
 
 def traffic_light(at, yaw, reach):
+    SOLID_POSTS.append((at[0], at[2]))
     dark, pole = srgb(52, 60, 66), srgb(150, 154, 158)
     with city.push(at, yaw) as c:
         c.tube("metal", [(0, 0, 0), (0, 6.0, 0)], [0.1, 0.075], pole, 14)
@@ -593,13 +612,13 @@ def kei_van(at, yaw, hue):
                 c.tube("rubber", [(x0, 0.28, z), (x1, 0.28, z)], 0.28, srgb(38, 38, 42), 24)
                 c.tube("metal", [(x1 - s * 0.01, 0.28, z), (x1 + s * 0.012, 0.28, z)], 0.17, srgb(206, 208, 212), 18)
                 c.tube("rubber", [(s * 0.5, 0.33, z), (s * 0.752, 0.33, z)], 0.35, srgb(26, 26, 30), 24)
-        c.box("paint", (-0.76, 0.24, 1.55), (0.76, 0.5, 1.75), srgb(60, 62, 68), 0.05)
-        c.box("paint", (-0.76, 0.24, -1.74), (0.76, 0.5, -1.56), srgb(60, 62, 68), 0.05)
+        c.box("paint", (-0.79, 0.24, 1.55), (0.79, 0.52, 1.79), srgb(60, 62, 68), 0.05)
+        c.box("paint", (-0.79, 0.24, -1.78), (0.79, 0.52, -1.56), srgb(60, 62, 68), 0.05)
         for s in (-1, 1):
             c.ball("lamp", (s * 0.54, 0.74, 1.68), 0.13, srgb(255, 250, 236) * 0.5, squash=(1, 1, 0.35))
             c.box("lamp", (s * 0.66 - 0.05, 0.7, -1.7), (s * 0.66 + 0.05, 1.0, -1.67), srgb(230, 40, 30) * 0.7, 0.01)
-            c.ball("gloss", (s * 0.86, 1.12, 1.12), 0.1, body, squash=(0.6, 1, 0.5))
-        c.box("paint", (-0.17, 0.34, 1.75), (0.17, 0.44, 1.765), srgb(250, 220, 60))
+            c.ball("gloss", (s * 0.8, 1.12, 1.12), 0.1, body, squash=(0.6, 1, 0.5))
+        c.box("paint", (-0.17, 0.34, 1.79), (0.17, 0.44, 1.805), srgb(250, 220, 60))
 
 
 def cafe_table(at, yaw):
@@ -687,7 +706,7 @@ def ground():
                 c.emit("pavers", tri, Y, [(v[0] / 2, v[2] / 2) for v in tri], [0, 1, 2], WHITE, X)
             # Yellow guide paving toward each crossing.
             x0 = sx * (ROAD + 1.35)
-            for lo, hi in (((min(x0, x0 + sx * 0.3), SIDE + 1.9), (max(x0, x0 + sx * 0.3), 40)),):
+            for lo, hi in (((min(x0, x0 + sx * 0.3), SIDE + 1.9), (max(x0, x0 + sx * 0.3), 88)),):
                 za, zb = sorted((sz * lo[1], sz * hi[1]))
                 c.quad("tactile", (lo[0], CURB + 0.004, zb), (hi[0] - lo[0], 0, 0), (0, 0, za - zb))
             za, zb = sorted((sz * (SIDE + 1.75), sz * (SIDE + 2.95)))
@@ -762,7 +781,7 @@ def buildings():
             building(w, d, floors, style, wall, tint, frame, shops, trim, corner=("left" if near_is_left else "right") if corner else None)
             for k in range(rng.integers(1, 4)):
                 sign = 6 + rng.integers(8)
-                blade_sign(0.35 if k % 2 else w - 0.35, 3.9 + k * 2.75, sign, 0.6)
+                blade_sign(0.35 if k % 2 else w - 0.35, 3.9 + k * 2.75, sign, 0.6, style == "flats")
     # Side street backdrops and the skyline beyond the far end.
     city.chunk = "Skyline"
     for sx in (-1, 1):
@@ -820,29 +839,29 @@ def furniture():
         z = [7.6, 22, 36, -14, -30][k % 5]
         cable((-kerb, CURB + 6.9, z), (-ROAD - WALK, CURB + rng.uniform(4.5, 7), z + rng.uniform(-3, 3)), 0.3, 0.012)
 
-    traffic_light((-kerb, CURB, SIDE + 4.5), 0, 3.6)
+    traffic_light((-kerb, CURB, SIDE + 3.6), 0, 3.6)
     traffic_light((kerb, CURB, -SIDE - 4.5), 180, 3.6)
     traffic_light((kerb + 0.1, CURB, SIDE + 0.75), 90, 2.4)
     for side in (-1, 1):
         for sz in (-1, 1):
-            guard_rail((side * (ROAD + 0.28), CURB, sz * (SIDE + (5.4 if sz > 0 else 15.4))), -90, 10)
+            guard_rail((side * (ROAD + 0.22), CURB, sz * (SIDE + (5.4 if sz > 0 else 15.4))), -90, 10)
             for k in range(3):
                 bollard((side * (ROAD + 0.55 + 0.6 * k), CURB, sz * (SIDE + 1.05 - 0.55 * k + (0.5 if k == 0 else 0))))
-    for at, yaw, hue in (((-wall, CURB, 17.6), 90, (232, 52, 48)), ((-wall, CURB, 18.7), 90, (246, 246, 246)), ((wall, CURB, -7.4), -90, (40, 110, 210)), ((wall, CURB, 16.4), -90, (246, 246, 246))):
+    for at, yaw, hue in (((-wall + 0.8, CURB, 17.6), 90, (232, 52, 48)), ((-wall + 0.8, CURB, 18.7), 90, (246, 246, 246)), ((wall - 0.8, CURB, -7.4), -90, (40, 110, 210)), ((wall - 0.8, CURB, 16.4), -90, (246, 246, 246))):
         vending(at, yaw, hue)
     c.chunk = "Trees"
     for x, z, h, pink in ((-kerb - 0.2, 12.2, 5.6, True), (kerb + 0.2, 9.4, 5.4, True), (-kerb - 0.2, 28, 5.4, False), (kerb + 0.2, 23.5, 5.6, False), (-kerb - 0.2, -9.6, 5.2, False), (kerb + 0.2, -15.6, 5.6, True), (-kerb - 0.2, -21.6, 5.6, True), (kerb + 0.2, -30, 5.4, False)):
         c.box("concrete", (x - 0.5, CURB, z - 0.5), (x + 0.5, CURB + 0.03, z + 0.5), srgb(96, 74, 60))
         tree((x, CURB, z), h, pink)
     c.chunk = "Props"
-    for at, yaw, length in (((-wall + 0.35, CURB, 6.7), -90, 1.0), ((-wall + 0.35, CURB, 10.2), -90, 1.2), ((wall - 0.35, CURB, 8.4), -90, 1.3), ((wall - 0.35, CURB, -11), -90, 1.2), ((-wall + 0.35, CURB, -8.5), -90, 1.2)):
+    for at, yaw, length in (((-wall + 0.35, CURB, 6.7), -90, 1.0), ((-wall + 0.35, CURB, 10.9), -90, 1.2), ((wall - 0.35, CURB, 8.4), -90, 1.3), ((wall - 0.35, CURB, -11), -90, 1.2), ((-wall + 0.35, CURB, -8.5), -90, 1.2)):
         planter(at, yaw, length)
-    cafe_table((-wall + 0.75, CURB, 8.0), 20)
-    cafe_table((-wall + 0.75, CURB, 9.6), 75)
+    cafe_table((-wall + 0.7, CURB, 8.65), -30)
+    cafe_table((-wall + 0.7, CURB, 10.15), -30)
     a_board((-wall + 0.9, CURB, 12.2), 60, POSTERS[0])
     a_board((wall - 0.8, CURB, 11.7), -70, POSTERS[1])
-    bicycle((-wall + 0.45, CURB, 14.4), 8, (90, 180, 170))
-    bicycle((-wall + 0.5, CURB, 15.1), 14, (236, 120, 90))
+    bicycle((-wall + 0.45, CURB, 13.5), 8, (90, 180, 170))
+    bicycle((-wall + 0.5, CURB, 15.5), 14, (236, 120, 90))
     bicycle((wall - 0.45, CURB, -13.2), 176, (250, 200, 80))
     kei_van((-ROAD + 1.05, -0.03, 20.5), 180, (246, 240, 226))
     kei_van((ROAD - 1.05, -0.03, -17.5), 0, (120, 190, 196))
@@ -880,7 +899,7 @@ def materials():
         "glass": m(metal=0.55, rough=0.06, base="windows", emissive=(1.6, 1.6, 1.6), emission="windows_glow"),
         "pane": m((0.72, 0.84, 0.88), rough=0.03, alpha=0.16, mode="BLEND"),
         "shopglow": m(rough=0.7, base="shelves", emissive=(0.85, 0.85, 0.85), emission="shelves"),
-        "shoplight": m(rough=0.8), "lamp": m(rough=0.4, emissive=(4, 4, 4), emission="white"),
+        "shoplight": m(rough=0.8), "lamp": m(rough=0.4, emissive=(4, 4, 4), emission="lamps"),
         "sign": m(rough=0.45, base="signs"), "signglow": m(rough=0.35, base="signs", emissive=(0.55, 0.55, 0.55), emission="signs"),
         "leaf": m(rough=0.75, base="leaf", mode="MASK", double=True, extras={"foliage": True}),
         "skyline": m(rough=0.5, base="skyline"),
@@ -910,7 +929,7 @@ def texture_set():
             "roadpaint": tex.paint, "leaf": tex.foliage, "windows": tex.windows, "shelves": tex.shelves, "signs": tex.signs, "sky": tex.sky, "skyline": skyline_texture}
     with ThreadPoolExecutor() as pool:
         made = dict(zip(jobs, pool.map(lambda f: f(), jobs.values())))
-    out = {"white": Image.new("RGB", (4, 4), (255, 255, 255))}
+    out = {"lamps": Image.fromarray(np.array([LAMPS], np.uint8)).resize((16 * len(LAMPS), 16), Image.NEAREST)}
     for name, value in made.items():
         if name == "windows":
             out["windows"], out["windows_glow"] = value
@@ -970,7 +989,7 @@ def write_glb(out, city, textured=True):
         if "normal" in m["maps"]:
             entry["normalTexture"] = ref("normal")
         if m["emissive"]:
-            entry["emissiveFactor"] = [min(1.0, v) for v in m["emissive"]]
+            entry["emissiveFactor"] = [v / max(1.0, *m["emissive"]) for v in m["emissive"]]
             entry["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": max(1.0, max(m["emissive"]))}}
             entry["emissiveTexture"] = ref("emission")
         if m["mode"]:
@@ -1028,6 +1047,8 @@ def collision():
         c.box("solid", (x - 0.17, 0, z - 0.17), (x + 0.17, 4, z + 0.17))
     for x, z in SOLID_VANS:
         c.box("solid", (x - 0.78, -0.1, z - 1.75), (x + 0.78, 1.9, z + 1.75))
+    for x, z in SOLID_MACHINES:
+        c.box("solid", (x - 0.36, 0, z - 0.5), (x + 0.36, 2, z + 0.5))
     return c
 
 
