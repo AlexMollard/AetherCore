@@ -62,6 +62,7 @@ using namespace std::string_view_literals;
 #include "debug/TilePalettePanel.hpp"
 #include "debug/UiCanvasPanel.hpp"
 #include "debug/ViewportPanel.hpp"
+#include "debug/WorkflowLayouts.hpp"
 #include "twinsanity/ReferenceImagesPanel.hpp"
 #include "twinsanity/LevelConvertPanel.hpp"
 #include "AetherCore.hpp"
@@ -142,254 +143,48 @@ namespace aether::editor
 			return {};
 		}
 
-		// Built-in dock layouts for common workflows. Each one rebuilds the dockspace
-		// via DockBuilder (like Reset Layout) and drives which panels are shown, so a
-		// user can jump between "2D authoring", "look-dev", "scripting", etc. in a click.
-		enum class WorkflowLayout
-		{
-			Default = 0,
-			TwoD,
-			ThreeD,
-			Rendering,
-			Materials,
-			Assets,
-			Scripting,
-			Minimal,
-			Count,
-		};
-
-		struct WorkflowLayoutDef
-		{
-			WorkflowLayout id;
-			const char* name;
-			const char* tooltip;
-		};
-
-		constexpr WorkflowLayoutDef kWorkflowLayouts[] = {
-		        {WorkflowLayout::Default, "Default", "General editing: hierarchy, viewport, inspector and all tool panels."},
-		        {WorkflowLayout::TwoD, "2D / Sprites", "Tilemaps, sprite slicing, animation and pixel art around the viewport."},
-		        {WorkflowLayout::ThreeD, "3D / Scene", "Scene building with lighting; 2D tool panels hidden."},
-		        {WorkflowLayout::Rendering, "Rendering / Look-dev", "Render graph, tonemap, post-processing, lighting and textures."},
-		        {WorkflowLayout::Materials, "Materials / Shading", "The material graph front and centre, with the file explorer and a viewport to check it against."},
-		        {WorkflowLayout::Assets, "Assets / Import", "Browsing and inspecting project files: explorer, textures, materials and the asset inspector."},
-		        {WorkflowLayout::Scripting, "Scripting / Debug", "Console, control server, performance and debug tools along the bottom."},
-		        {WorkflowLayout::Minimal, "Minimal", "Just hierarchy, viewport and inspector."},
-		};
-
-		// Panels shown for a workflow (others are hidden), keyed by panel GetName() - which is
-		// also the dock window's title. Three panels used to disagree with their own window
-		// (Scene Outliner/Scene, DevTools/Debug, TextureInspector/Textures), so a workflow
-		// naming one of them, or anything else looking a panel up by name, silently missed it.
-		// Empty => show everything.
-		std::vector<std::string> WorkflowVisiblePanels(WorkflowLayout kind)
-		{
-			switch (kind)
-			{
-				case WorkflowLayout::TwoD:
-					return {"Scene", "Project", "File Explorer", "Viewport", "Inspector", "Tile Palette", "Sprite Slicer", "Sprite Animation", "Pixel Art", "UI Canvas", "Console"};
-				case WorkflowLayout::ThreeD:
-					return {"Scene", "Project", "File Explorer", "Viewport", "Inspector", "Console", "Performance"};
-				case WorkflowLayout::Rendering:
-					return {"Scene", "Viewport", "Inspector", "Render Graph", "Post Processing", "Textures", "Performance", "Console"};
-				case WorkflowLayout::Materials:
-					return {"File Explorer", "Project", "Material", "Viewport", "Inspector", "Scene", "Console"};
-				case WorkflowLayout::Assets:
-					return {"File Explorer", "Project", "Build", "Material", "Textures", "Inspector", "Viewport", "Console"};
-				case WorkflowLayout::Scripting:
-					return {"Scene", "Project", "Build", "File Explorer", "Viewport", "Inspector", "Console", "Control Server", "Performance", "Dev Tools"};
-				case WorkflowLayout::Minimal:
-					return {"Scene", "Viewport", "Inspector"};
-				case WorkflowLayout::Default:
-				case WorkflowLayout::Count:
-					break;
-			}
-			return {}; // Default: leave everything visible
-		}
-
-		// Reset the dockspace and arrange panels for the given workflow.
-		// 'allPanels' is every panel the editor owns. Each layout below docks the windows it
-		// has an opinion about; a panel added later appears in none of those lists, and an
-		// undocked panel becomes its own floating OS window sized to whatever it auto-fits
-		// to. So every panel is docked to a sensible fallback FIRST and the explicit calls
-		// then override it - DockBuilderDockWindow keeps the last assignment, so named
-		// windows still land exactly where each layout intends.
-		void BuildWorkflowLayout(WorkflowLayout kind, ImGuiID id, ImVec2 size, std::span<const std::string_view> allPanels)
+		// Rebuild the dockspace for one built-in layout.
+		// 'allPanels' is every panel the editor owns. An undocked panel becomes its own floating OS
+		// window sized to whatever it auto-fits to, so each is docked to a fallback FIRST and the
+		// layout's own slots then override it: DockBuilderDockWindow keeps the last assignment.
+		void BuildWorkflowLayout(const WorkflowLayoutDef& layout, ImGuiID id, ImVec2 size, std::span<const std::string_view> allPanels)
 		{
 			ImGui::DockBuilderRemoveNode(id);
 			ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace);
 			ImGui::DockBuilderSetNodeSize(id, size);
-			ImGuiID root = id;
 
-			const auto dockRemainingTo = [&](ImGuiID node)
+			std::array<ImGuiID, static_cast<std::size_t>(LayoutSlot::Count)> nodes{};
+			ImGuiID& center = nodes[static_cast<std::size_t>(LayoutSlot::Center)];
+			center = id;
+			const auto split = [&](LayoutSlot slot, ImGuiDir direction, ImGuiID& from)
 			{
-				for (const std::string_view name: allPanels)
+				if (layout.Has(slot))
 				{
-					ImGui::DockBuilderDockWindow(std::string(name).c_str(), node);
+					nodes[static_cast<std::size_t>(slot)] = ImGui::DockBuilderSplitNode(from, direction, layout.Split(slot), nullptr, &from);
 				}
 			};
+			ImGuiID& left = nodes[static_cast<std::size_t>(LayoutSlot::Left)];
+			ImGuiID& right = nodes[static_cast<std::size_t>(LayoutSlot::Right)];
+			split(LayoutSlot::Left, ImGuiDir_Left, center);
+			split(LayoutSlot::LeftBottom, ImGuiDir_Down, left);
+			split(LayoutSlot::Right, ImGuiDir_Right, center);
+			split(LayoutSlot::RightBottom, ImGuiDir_Down, right);
+			split(LayoutSlot::Bottom, ImGuiDir_Down, center);
 
-			switch (kind)
+			for (const std::string_view name: allPanels)
 			{
-				case WorkflowLayout::Minimal:
+				ImGui::DockBuilderDockWindow(std::string(name).c_str(), right);
+			}
+			for (std::size_t slot = 0; slot < nodes.size(); ++slot)
+			{
+				for (const std::string_view tab: layout.slots[slot])
 				{
-					const ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.20f, nullptr, &root);
-					const ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.25f, nullptr, &root);
-					dockRemainingTo(right);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Build", right);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					break;
-				}
-				case WorkflowLayout::TwoD:
-				{
-					ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.18f, nullptr, &root);
-					const ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.45f, nullptr, &left);
-					ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.24f, nullptr, &root);
-					const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.50f, nullptr, &right);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.30f, nullptr, &root);
-					dockRemainingTo(rightBottom);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Project", leftBottom);
-					ImGui::DockBuilderDockWindow("Build", leftBottom);
-					ImGui::DockBuilderDockWindow("File Explorer", leftBottom);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Tile Palette", rightBottom);
-					ImGui::DockBuilderDockWindow("Sprite Slicer", bottom);
-					ImGui::DockBuilderDockWindow("Sprite Animation", bottom);
-					ImGui::DockBuilderDockWindow("Pixel Art", bottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					ImGui::DockBuilderDockWindow("UI Canvas", root);
-					break;
-				}
-				case WorkflowLayout::ThreeD:
-				{
-					ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.20f, nullptr, &root);
-					const ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.42f, nullptr, &left);
-					ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.24f, nullptr, &root);
-					const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.26f, nullptr, &root);
-					dockRemainingTo(rightBottom);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Project", leftBottom);
-					ImGui::DockBuilderDockWindow("Build", leftBottom);
-					ImGui::DockBuilderDockWindow("File Explorer", leftBottom);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Performance", bottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					break;
-				}
-				case WorkflowLayout::Rendering:
-				{
-					const ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.18f, nullptr, &root);
-					ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.28f, nullptr, &root);
-					const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.26f, nullptr, &root);
-					dockRemainingTo(rightBottom);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Render Graph", right);
-					ImGui::DockBuilderDockWindow("Post Processing", right);
-					ImGui::DockBuilderDockWindow("Inspector", rightBottom);
-					ImGui::DockBuilderDockWindow("Build", rightBottom);
-					ImGui::DockBuilderDockWindow("Performance", bottom);
-					ImGui::DockBuilderDockWindow("Textures", bottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					break;
-				}
-				case WorkflowLayout::Materials:
-				{
-					// The node canvas needs the widest node in the layout, so the Material
-					// window takes the centre and the viewport moves to the side - the scene is
-					// a reference here rather than the thing being edited.
-					const ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.17f, nullptr, &root);
-					ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.32f, nullptr, &root);
-					const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.20f, nullptr, &root);
-					dockRemainingTo(rightBottom);
-					ImGui::DockBuilderDockWindow("File Explorer", left);
-					ImGui::DockBuilderDockWindow("Project", left);
-					ImGui::DockBuilderDockWindow("Viewport", right);
-					ImGui::DockBuilderDockWindow("Scene", rightBottom);
-					ImGui::DockBuilderDockWindow("Inspector", rightBottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Material", root);
-					break;
-				}
-				case WorkflowLayout::Assets:
-				{
-					// Browsing, so the explorer gets real width rather than a strip, and the
-					// things that inspect one file sit around it.
-					ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.26f, nullptr, &root);
-					const ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.35f, nullptr, &left);
-					const ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.30f, nullptr, &root);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.30f, nullptr, &root);
-					dockRemainingTo(right);
-					ImGui::DockBuilderDockWindow("File Explorer", left);
-					ImGui::DockBuilderDockWindow("Project", leftBottom);
-					ImGui::DockBuilderDockWindow("Build", leftBottom);
-					ImGui::DockBuilderDockWindow("Material", right);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Textures", bottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					break;
-				}
-				case WorkflowLayout::Scripting:
-				{
-					ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.18f, nullptr, &root);
-					const ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.42f, nullptr, &left);
-					const ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.22f, nullptr, &root);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.34f, nullptr, &root);
-					dockRemainingTo(right);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Project", leftBottom);
-					ImGui::DockBuilderDockWindow("Build", leftBottom);
-					ImGui::DockBuilderDockWindow("File Explorer", leftBottom);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Control Server", bottom);
-					ImGui::DockBuilderDockWindow("Performance", bottom);
-					ImGui::DockBuilderDockWindow("Dev Tools", bottom);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					break;
-				}
-				case WorkflowLayout::Default:
-				case WorkflowLayout::Count:
-				{
-					ImGuiID left = ImGui::DockBuilderSplitNode(root, ImGuiDir_Left, 0.20f, nullptr, &root);
-					const ImGuiID leftFiles = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.42f, nullptr, &left);
-					ImGuiID right = ImGui::DockBuilderSplitNode(root, ImGuiDir_Right, 0.27f, nullptr, &root);
-					const ImGuiID rightTools = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.38f, nullptr, &right);
-					const ImGuiID bottom = ImGui::DockBuilderSplitNode(root, ImGuiDir_Down, 0.28f, nullptr, &root);
-					dockRemainingTo(rightTools);
-					ImGui::DockBuilderDockWindow("Scene", left);
-					ImGui::DockBuilderDockWindow("Project", leftFiles);
-					ImGui::DockBuilderDockWindow("Build", leftFiles);
-					ImGui::DockBuilderDockWindow("File Explorer", leftFiles);
-					ImGui::DockBuilderDockWindow("Viewport", root);
-					ImGui::DockBuilderDockWindow("UI Canvas", root);
-					ImGui::DockBuilderDockWindow("Sprite Slicer", root);
-					ImGui::DockBuilderDockWindow("Tile Palette", root);
-					ImGui::DockBuilderDockWindow("Sprite Animation", root);
-					ImGui::DockBuilderDockWindow("Pixel Art", root);
-					ImGui::DockBuilderDockWindow("Particles", root);
-					ImGui::DockBuilderDockWindow("Inspector", right);
-					ImGui::DockBuilderDockWindow("Render Graph", rightTools);
-					ImGui::DockBuilderDockWindow("Dev Tools", rightTools);
-					ImGui::DockBuilderDockWindow("Post Processing", rightTools);
-					ImGui::DockBuilderDockWindow("Settings", rightTools);
-					ImGui::DockBuilderDockWindow("Theme", rightTools);
-					ImGui::DockBuilderDockWindow("Control Server", rightTools);
-					ImGui::DockBuilderDockWindow("Performance", bottom);
-					ImGui::DockBuilderDockWindow("Console", bottom);
-					ImGui::DockBuilderDockWindow("Textures", bottom);
-					break;
+					if (!tab.empty())
+					{
+						ImGui::DockBuilderDockWindow(std::string(tab).c_str(), nodes[slot]);
+					}
 				}
 			}
-
 			ImGui::DockBuilderFinish(id);
 		}
 
@@ -767,7 +562,7 @@ namespace aether::editor
 			{
 				if (equalsInsensitive(name, wf.name))
 				{
-					ApplyWorkflowLayout(static_cast<int>(wf.id));
+					ApplyWorkflowLayout(wf);
 					return true;
 				}
 			}
@@ -1354,11 +1149,9 @@ namespace aether::editor
 			actions.push_back({"Play: Speed 2x (fast-forward)", [playState]() { playState->SetTimeScale(2.0f); }});
 		}
 		actions.push_back({"Help: Keyboard Shortcuts (F1)", [this]() { m_openShortcuts = true; }});
-		actions.push_back({"Layout: Reset to Default", [this]() { m_resetLayout = true; }});
 		for (const WorkflowLayoutDef& wf: kWorkflowLayouts)
 		{
-			const int id = static_cast<int>(wf.id);
-			actions.push_back({std::string("Layout: ") + wf.name, [this, id]() { ApplyWorkflowLayout(id); }});
+			actions.push_back({std::string("Layout: ") + wf.name, [this, &wf]() { ApplyWorkflowLayout(wf); }});
 		}
 		for (const auto& preset: m_layoutPresets)
 		{
@@ -1448,31 +1241,13 @@ namespace aether::editor
 		m_pendingLayoutApply = true;
 	}
 
-	void DebugLayer::ApplyWorkflowLayout(int index)
+	void DebugLayer::ApplyWorkflowLayout(const WorkflowLayoutDef& layout)
 	{
-		if (index < 0 || index >= static_cast<int>(WorkflowLayout::Count))
+		// Rebuilds the dockspace next frame
+		m_pendingWorkflowLayout = &layout;
+		for (auto& panel: m_panels)
 		{
-			return;
-		}
-		// Rebuild the dockspace for this workflow next frame...
-		m_pendingWorkflowLayout = index;
-		m_resetLayout = true;
-		// ...and show only the panels that workflow uses (empty set => leave all shown).
-		const std::vector<std::string> visible = WorkflowVisiblePanels(static_cast<WorkflowLayout>(index));
-		if (!visible.empty())
-		{
-			for (auto& panel: m_panels)
-			{
-				const std::string name(panel->GetName());
-				panel->SetVisible(std::find(visible.begin(), visible.end(), name) != visible.end());
-			}
-		}
-		else
-		{
-			for (auto& panel: m_panels)
-			{
-				panel->SetVisible(true);
-			}
+			panel->SetVisible(layout.Shows(panel->GetName()));
 		}
 	}
 
@@ -2419,9 +2194,9 @@ namespace aether::editor
 					{
 						if (ImGui::MenuItem(wf.name))
 						{
-							ApplyWorkflowLayout(static_cast<int>(wf.id));
+							ApplyWorkflowLayout(wf);
 						}
-						if (ImGui::IsItemHovered() && (wf.tooltip != nullptr))
+						if (ImGui::IsItemHovered())
 						{
 							ImGui::SetTooltip("%s", wf.tooltip);
 						}
@@ -2463,7 +2238,7 @@ namespace aether::editor
 				}
 				if (ImGui::MenuItem("Reset Layout"))
 				{
-					m_resetLayout = true;
+					ApplyWorkflowLayout(kWorkflowLayouts.front());
 				}
 				ImGui::EndMenu();
 			}
@@ -2599,9 +2374,9 @@ namespace aether::editor
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
 		ImGui::DockSpace(dockspace_id, ImVec2(0.0f, -statusBarHeight), ImGuiDockNodeFlags_PassthruCentralNode);
 
-		if (m_resetLayout || (!m_dockspaceBuilt && !hasSavedDockspace))
+		if (m_pendingWorkflowLayout != nullptr || (!m_dockspaceBuilt && !hasSavedDockspace))
 		{
-			const WorkflowLayout layout = (m_pendingWorkflowLayout >= 0 && m_pendingWorkflowLayout < static_cast<int>(WorkflowLayout::Count)) ? static_cast<WorkflowLayout>(m_pendingWorkflowLayout) : WorkflowLayout::Default;
+			const WorkflowLayoutDef& layout = m_pendingWorkflowLayout != nullptr ? *m_pendingWorkflowLayout : kWorkflowLayouts.front();
 			// Every panel the editor owns, so the builder can give a home to the ones this
 			// layout says nothing about.
 			std::vector<std::string_view> panelNames;
@@ -2611,11 +2386,10 @@ namespace aether::editor
 				panelNames.push_back(panel->GetWindowTitle());
 			}
 			BuildWorkflowLayout(layout, dockspace_id, viewport->WorkSize, panelNames);
-			m_focusViewportAfterLayout = true;
+			m_focusTabsOfLayout = &layout;
 		}
 		m_dockspaceBuilt = true;
-		m_resetLayout = false;
-		m_pendingWorkflowLayout = -1;
+		m_pendingWorkflowLayout = nullptr;
 
 		if (showStatusBar)
 		{
@@ -2674,16 +2448,22 @@ namespace aether::editor
 			}
 		}
 
-		// Every layout docks the Viewport to the centre node, and most dock tool panels
-		// there beside it. Docking does not decide which tab is SELECTED: without this the
-		// editor came up on whichever tool sorted first in the panel list - Default opened
-		// showing the sprite atlas editor with the game hidden one tab over. This has to
-		// run AFTER the panels have drawn, because at DockBuilderFinish time none of the
-		// windows in the node exist yet for the frame and the focus does not stick.
-		if (m_focusViewportAfterLayout)
+		// Docking does not decide which tab is SELECTED, so select each slot's first tab here. This
+		// has to run AFTER the panels have drawn, because at DockBuilderFinish time none of the
+		// windows in the nodes exist yet for the frame. SetWindowFocus alone is not enough: ImGui
+		// only switches tabs for the one window that ends up focused.
+		if (m_focusTabsOfLayout != nullptr)
 		{
-			ImGui::SetWindowFocus("Viewport");
-			m_focusViewportAfterLayout = false;
+			for (const LayoutTabs& tabs: m_focusTabsOfLayout->slots)
+			{
+				const ImGuiWindow* window = tabs[0].empty() ? nullptr : ImGui::FindWindowByName(std::string(tabs[0]).c_str());
+				if (window != nullptr && window->DockNode != nullptr && window->DockNode->TabBar != nullptr)
+				{
+					window->DockNode->TabBar->NextSelectedTabId = window->TabId;
+				}
+			}
+			ImGui::SetWindowFocus(std::string(m_focusTabsOfLayout->Tabs(LayoutSlot::Center)[0]).c_str());
+			m_focusTabsOfLayout = nullptr;
 		}
 
 		// Project-defined editor windows (IEditorWindow): pump their ImGui after the built-in panels.

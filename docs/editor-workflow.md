@@ -13,6 +13,28 @@
 
 Each project is rooted by `ProjectSettings.toml` and owns its assets, scenes, prefabs, scripts, build intermediates, and publish settings. Engine resources mount through `engine://`, project content through `project://`.
 
+### Window layouts
+
+**Window > Layouts** arranges the panels for a task, and the same names work in the command palette and `apply_layout`. **Reset Layout** returns to Default. Save your own arrangement with **Save Current As...**.
+
+| Layout | Panels around the viewport |
+| --- | --- |
+| Default | Scene, files, inspector, console |
+| 3D / Scene | Inspector and post-processing, with files and the model library in a tray underneath |
+| 2D / Sprites | Tile palette, sprite animation, sprite slicer |
+| Pixel Art / Animation | A large pixel canvas over the animation timeline |
+| UI / HUD | A large UI canvas |
+| Materials / Shading | The material graph in the centre, textures beside it |
+| Effects / Particles | Particle editor, inspector and post-processing |
+| Rendering / Look-dev | Post-processing, render graph, textures |
+| Assets / Import | Wide file explorer and model library, inspector, texture preview |
+| Scripting / Debug | Tall console, control server, dev tools |
+| Performance / Profiling | Frame timings, render graph, settings, dev tools |
+| Build / Publish | Build, project, settings, console |
+| Minimal | Scene and inspector only |
+
+The built-in list is one table in [`WorkflowLayouts.hpp`](../src/editor/debug/WorkflowLayouts.hpp). A new panel must be added to at least one layout there; a unit test checks this.
+
 ## 2D workflow
 
 Choose **Blank 2D** in the Launcher for an orthographic camera, 2D viewport grid and XY tools, and sprite rendering. It is the same project structure and editor shell as 3D, so scenes still share assets, C# gameplay, UI, packaging, and the render graph.

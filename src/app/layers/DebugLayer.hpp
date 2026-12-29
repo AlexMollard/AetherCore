@@ -32,6 +32,7 @@ namespace aether::editor
 {
 	class ViewportPanel;
 	class HierarchyPanel;
+	struct WorkflowLayoutDef;
 
 	class DebugLayer final : public app::AppLayer
 	{
@@ -61,7 +62,7 @@ namespace aether::editor
 		void DeleteLayoutPreset(std::string_view name);
 		// Apply a built-in workflow layout (index into the workflow table): rebuilds the
 		// dockspace and shows the panels relevant to that workflow.
-		void ApplyWorkflowLayout(int index);
+		void ApplyWorkflowLayout(const WorkflowLayoutDef& layout);
 		[[nodiscard]] DebugPanel* FindPanelByName(std::string_view name) const;
 		void LoadSettings(app::LayerContext& context);
 		void SaveSettings(app::LayerContext& context);
@@ -147,15 +148,10 @@ namespace aether::editor
 		// Periodic crash insurance; writes a recovery copy, never the scene file itself.
 		editor::AutosaveService m_autosave;
 		bool m_dockspaceBuilt = false;
-		// Selected built-in workflow layout to apply on the next dock rebuild (-1 = the
-		// default layout). Consumed alongside m_resetLayout.
-		int m_pendingWorkflowLayout = -1;
-		// Set by the Window > Reset Layout menu item; forces the default dock layout
-		bool m_resetLayout = false;
-
-		// Set when a layout is rebuilt, spent one frame later to select the Viewport tab in
-		// the centre dock node (see the note at the panel draw loop).
-		bool m_focusViewportAfterLayout = false;
+		// Built-in layout to rebuild the dockspace with on the next frame.
+		const WorkflowLayoutDef* m_pendingWorkflowLayout = nullptr;
+		// Layout just rebuilt, spent once the panels have drawn (see the note at the panel draw loop).
+		const WorkflowLayoutDef* m_focusTabsOfLayout = nullptr;
 
 		// Raised by the Edit menu; the palette also opens itself on Ctrl+P.
 		bool m_openCommandPalette = false;
