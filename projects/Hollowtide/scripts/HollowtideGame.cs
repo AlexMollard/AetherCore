@@ -506,7 +506,8 @@ public sealed class HollowtideGame : EntityScript
 					(report.Capped ? " (as long as it will keep going unattended).\n\n" : ".\n\n") +
 					"It gathered " + Numbers.Short(report.Ichor) + " ichor at " +
 					Numbers.Percent(Vigil.OfflineEfficiency) + " of its usual pace, " +
-					"and the dark came " + Numbers.Percent(report.Dread) + " closer.");
+					(report.Dread < 0 ? "and the dark drew back " : "and the dark came closer by ") +
+					Numbers.Percent(Math.Abs(report.Dread)) + ".");
 			}
 			_offlinePanel.SetActive(true);
 			Ui.SetFocus(_offlineDismiss.Root);
