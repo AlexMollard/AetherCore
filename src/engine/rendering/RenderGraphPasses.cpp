@@ -58,26 +58,6 @@ namespace aether
 		return *this;
 	}
 
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::ReadStorageImage(RGImage image)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].imageAccesses.push_back(ImageAccessRef{
-		        .image = image,
-		        .type = ImageAccessType::StorageRead,
-		});
-		return *this;
-	}
-
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::WriteStorageImage(RGImage image)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].imageAccesses.push_back(ImageAccessRef{
-		        .image = image,
-		        .type = ImageAccessType::StorageWrite,
-		});
-		return *this;
-	}
-
 	RenderGraph::PassBuilder& RenderGraph::PassBuilder::ReadBuffer(RGBuffer buffer)
 	{
 		const std::scoped_lock lock(m_graph.m_debugStateMutex);
@@ -104,36 +84,6 @@ namespace aether
 		m_graph.m_passes[m_passIndex].bufferAccesses.push_back(BufferAccessRef{
 		        .buffer = buffer,
 		        .type = BufferAccessType::StorageReadWrite,
-		});
-		return *this;
-	}
-
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::ReadImageTransfer(RGImage image)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].imageAccesses.push_back(ImageAccessRef{
-		        .image = image,
-		        .type = ImageAccessType::TransferRead,
-		});
-		return *this;
-	}
-
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::WriteImageTransfer(RGImage image)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].imageAccesses.push_back(ImageAccessRef{
-		        .image = image,
-		        .type = ImageAccessType::TransferWrite,
-		});
-		return *this;
-	}
-
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::ReadBufferTransfer(RGBuffer buffer)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].bufferAccesses.push_back(BufferAccessRef{
-		        .buffer = buffer,
-		        .type = BufferAccessType::TransferRead,
 		});
 		return *this;
 	}
@@ -199,14 +149,6 @@ namespace aether
 		PassRecord& pass = m_graph.m_passes[m_passIndex];
 		pass.hasSideEffects = true;
 		pass.sideEffectReason = std::move(reason);
-		m_graph.m_compileDirty = true;
-		return *this;
-	}
-
-	RenderGraph::PassBuilder& RenderGraph::PassBuilder::DependsOn(std::string passNamePrefix)
-	{
-		const std::scoped_lock lock(m_graph.m_debugStateMutex);
-		m_graph.m_passes[m_passIndex].logicalDependencies.push_back(std::move(passNamePrefix));
 		m_graph.m_compileDirty = true;
 		return *this;
 	}
@@ -408,40 +350,6 @@ namespace aether
 		return pass;
 	}
 
-	RenderGraph::PassBuilder RenderGraph::AddComputeImagePass(ComputeImagePassDesc desc, std::source_location loc)
-	{
-		PassBuilder pass = AddComputePass(std::move(desc.name), loc);
-		pass.SetExtent(desc.extent);
-		for (const FrameProductRef& product: desc.consumes)
-		{
-			pass.ConsumesProductRef(product);
-		}
-		for (const FrameProductRef& product: desc.produces)
-		{
-			pass.ProducesProductRef(product);
-		}
-		if (desc.queueClass == QueueClass::AsyncCompute)
-		{
-			pass.SetAsyncCompute();
-		}
-		else
-		{
-			pass.DisableAsyncCompute();
-		}
-		if (desc.image.IsValid())
-		{
-			if (desc.readsStorageImage)
-			{
-				pass.ReadStorageImage(desc.image);
-			}
-			if (desc.writesStorageImage)
-			{
-				pass.WriteStorageImage(desc.image);
-			}
-		}
-		return pass;
-	}
-
 	RenderGraph::PassBuilder RenderGraph::AddComputeBufferPass(ComputeBufferPassDesc desc, std::source_location loc)
 	{
 		PassBuilder pass = AddComputePass(std::move(desc.name), loc);
@@ -486,26 +394,5 @@ namespace aether
 		(void) m_blackboard.Create<PreparedDrawList>(m_preparedDrawLists.back().name, drawList);
 		m_compileDirty = true;
 		return drawList;
-	}
-
-	void RenderGraph::RemovePreparedDrawList(PreparedDrawList drawList)
-	{
-		const std::scoped_lock lock(m_debugStateMutex);
-		if (!drawList.IsValid() || drawList.id >= m_preparedDrawLists.size())
-		{
-			return;
-		}
-
-		PreparedDrawListRecord& record = m_preparedDrawLists[drawList.id];
-		m_blackboard.Remove<PreparedDrawList>(record.name);
-		record.retired = true;
-		record.producerPass = std::numeric_limits<std::size_t>::max();
-		record.consumerPasses.clear();
-		for (PassRecord& pass: m_passes)
-		{
-			std::erase_if(pass.producedDrawLists, [&](const PreparedDrawList candidate) { return candidate.id == drawList.id; });
-			std::erase_if(pass.consumedDrawLists, [&](const PreparedDrawList candidate) { return candidate.id == drawList.id; });
-		}
-		m_compileDirty = true;
 	}
 } // namespace aether

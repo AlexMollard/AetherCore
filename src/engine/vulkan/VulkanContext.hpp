@@ -58,13 +58,11 @@ namespace aether
 		}
 		[[nodiscard]] VkPhysicalDevice GetPhysicalDevice() const;
 
-		[[nodiscard]] VkSurfaceKHR GetSurface() const;
 		[[nodiscard]] VmaAllocator GetAllocator() const;
 		[[nodiscard]] VkPipelineCache GetPipelineCache() const;
 		[[nodiscard]] VkQueue GetGraphicsQueue() const;
 		[[nodiscard]] VkQueue GetComputeQueue() const;
 		[[nodiscard]] VkQueue GetPresentQueue() const;
-		[[nodiscard]] VkQueue GetTransferQueue() const;
 		[[nodiscard]] std::uint32_t GetGraphicsQueueFamily() const;
 		[[nodiscard]] std::uint32_t GetComputeQueueFamily() const;
 		[[nodiscard]] std::uint32_t GetTransferQueueFamily() const;
@@ -79,7 +77,6 @@ namespace aether
 		// Only the binding plumbing differs - shaders, slot indices and the rest of the
 		// renderer are identical on both paths.
 		[[nodiscard]] bool SupportsDescriptorHeap() const;
-		[[nodiscard]] bool SupportsDescriptorBuffer() const;
 
 		[[nodiscard]] Expected<void> WaitIdle() const;
 

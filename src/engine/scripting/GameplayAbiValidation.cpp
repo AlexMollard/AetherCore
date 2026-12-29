@@ -54,15 +54,6 @@ namespace aether::scripting
 		return AE_GAMEPLAY_OK;
 	}
 
-	AetherGameplayStatus ValidateGameplayEngine(const AetherGameplayEngineApi& api) noexcept
-	{
-		if (api.abiMajor != AE_GAMEPLAY_ABI_MAJOR || api.structSize != sizeof(api))
-		{
-			return AE_GAMEPLAY_ABI_MISMATCH;
-		}
-		return api.context != 0 && api.entityValid != nullptr && api.getPosition != nullptr && api.setPosition != nullptr && api.reportDiagnostic != nullptr ? AE_GAMEPLAY_OK : AE_GAMEPLAY_INVALID_ARGUMENT;
-	}
-
 	AetherGameplayStatus PublishGameplayModule(const AetherGameplayModuleApi& source, uint32_t requestedMajor, uint32_t outSize, AetherGameplayModuleApi* outApi) noexcept
 	{
 		// Copy before clearing in case source aliases the destination.

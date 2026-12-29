@@ -82,20 +82,6 @@ namespace aether
 		return &m_products[index].value;
 	}
 
-	void FrameBlackboard::RemoveStorage(std::type_index type, std::string_view name)
-	{
-		const std::string key = MakeKey(type, name);
-		const auto keyIt = std::ranges::find(m_keys, key);
-		if (keyIt == m_keys.end())
-		{
-			return;
-		}
-
-		const std::size_t index = static_cast<std::size_t>(std::distance(m_keys.begin(), keyIt));
-		m_keys.erase(m_keys.begin() + static_cast<std::ptrdiff_t>(index));
-		m_products.erase(m_products.begin() + static_cast<std::ptrdiff_t>(index));
-	}
-
 	void FrameBlackboard::MarkProduced(std::type_index type, std::string_view name, std::string_view passName)
 	{
 		MarkProducer(type, name, passName, ProductSource::GraphPass);

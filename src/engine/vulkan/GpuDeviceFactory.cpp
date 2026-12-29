@@ -37,15 +37,6 @@ namespace aether::gpu::Factory
 		return static_cast<CommandPool>(vkPool);
 	}
 
-	void DestroyCommandPool(Device device, CommandPool pool) noexcept
-	{
-		if (pool == nullptr)
-		{
-			return;
-		}
-		vkDestroyCommandPool(static_cast<VkDevice>(device), static_cast<VkCommandPool>(pool), nullptr);
-	}
-
 	QueryPool CreateQueryPool(Device device, const QueryPoolDesc& desc) noexcept
 	{
 		AE_ASSERT(device != nullptr, "CreateQueryPool: device is null");
@@ -94,83 +85,6 @@ namespace aether::gpu::Factory
 			return;
 		}
 		vkResetQueryPool(static_cast<VkDevice>(device), static_cast<VkQueryPool>(pool), firstQuery, queryCount);
-	}
-
-	Pipeline CreateShaderModule(Device device, const SpirvBlob& spirv, const char* debugName) noexcept
-	{
-		AE_ASSERT(device != nullptr, "CreateShaderModule: device is null");
-		AE_ASSERT(spirv.data != nullptr && spirv.size > 0, "CreateShaderModule: empty SPIR-V blob");
-
-		const VkShaderModuleCreateInfo info{
-		        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-		        .codeSize = spirv.size,
-		        .pCode = reinterpret_cast<const std::uint32_t*>(spirv.data),
-		};
-
-		VkShaderModule mod = VK_NULL_HANDLE;
-		if (vkCreateShaderModule(static_cast<VkDevice>(device), &info, nullptr, &mod) != VK_SUCCESS)
-		{
-			return nullptr;
-		}
-		if (debugName != nullptr)
-		{
-			vkutil::SetObjectName(static_cast<VkDevice>(device), reinterpret_cast<std::uint64_t>(mod), VK_OBJECT_TYPE_SHADER_MODULE, debugName);
-		}
-		return static_cast<Pipeline>(mod);
-	}
-
-	void DestroyShaderModule(Device device, Pipeline shader) noexcept
-	{
-		if (shader == nullptr)
-		{
-			return;
-		}
-		vkDestroyShaderModule(static_cast<VkDevice>(device), static_cast<VkShaderModule>(shader), nullptr);
-	}
-
-	Fence CreateFence(Device device, const FenceDesc& desc) noexcept
-	{
-		AE_ASSERT(device != nullptr, "CreateFence: device is null");
-
-		const VkFenceCreateInfo info{
-		        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
-		        .flags = desc.signaled ? VK_FENCE_CREATE_SIGNALED_BIT : 0u,
-		};
-
-		VkFence fence = VK_NULL_HANDLE;
-		if (vkCreateFence(static_cast<VkDevice>(device), &info, nullptr, &fence) != VK_SUCCESS)
-		{
-			return nullptr;
-		}
-		return static_cast<Fence>(fence);
-	}
-
-	void DestroyFence(Device device, Fence fence) noexcept
-	{
-		if (fence == nullptr)
-		{
-			return;
-		}
-		vkDestroyFence(static_cast<VkDevice>(device), static_cast<VkFence>(fence), nullptr);
-	}
-
-	bool WaitFence(Device device, Fence fence, std::uint64_t timeoutNs) noexcept
-	{
-		if (fence == nullptr)
-		{
-			return false;
-		}
-		const VkResult res = vkWaitForFences(static_cast<VkDevice>(device), 1, reinterpret_cast<VkFence*>(&fence), VK_TRUE, timeoutNs);
-		return res == VK_SUCCESS;
-	}
-
-	void ResetFence(Device device, Fence fence) noexcept
-	{
-		if (fence == nullptr)
-		{
-			return;
-		}
-		vkResetFences(static_cast<VkDevice>(device), 1, reinterpret_cast<VkFence*>(&fence));
 	}
 
 	PhysicalDeviceProperties GetPhysicalDeviceProperties(PhysicalDevice physicalDevice) noexcept

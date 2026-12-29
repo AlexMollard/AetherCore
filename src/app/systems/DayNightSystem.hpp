@@ -44,8 +44,6 @@ namespace aether::app
 		void SetTimeSpeed(float secondsPerSecond);
 		[[nodiscard]] float GetTimeSpeed() const;
 
-		[[nodiscard]] bool HasDriver() const; // any DayNightComponent in the scene?
-
 		[[nodiscard]] glm::vec3 GetSunDirection() const
 		{
 			return m_sunDirection;

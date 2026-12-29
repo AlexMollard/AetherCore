@@ -706,11 +706,6 @@ namespace aether
 		g_minimumLevel.store(level, std::memory_order_relaxed);
 	}
 
-	LogLevel Logger::GetMinimumLevel()
-	{
-		return g_minimumLevel.load(std::memory_order_relaxed);
-	}
-
 	bool Logger::ShouldLog(const LogLevel level)
 	{
 		const LogLevel minimumLevel = g_minimumLevel.load(std::memory_order_relaxed);
@@ -745,19 +740,6 @@ namespace aether
 	void Logger::LogAtSource(const LogLevel level, const std::string_view category, const std::string_view message, const std::string_view filePath, const int line)
 	{
 		LogResolved(level, category, message, filePath, line);
-	}
-
-	void Logger::ErrorPlain(const std::string_view message)
-	{
-		if (!ShouldLog(LogLevel::Error))
-		{
-			return;
-		}
-
-		EnsureInitialized();
-		LoggerBackend& backend = GetBackend();
-		const std::scoped_lock writeLock(backend.outputMutex);
-		WritePlainError(message, backend.fileStream);
 	}
 
 	void Logger::InfoPlain(const std::string_view message)

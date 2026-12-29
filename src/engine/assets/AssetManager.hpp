@@ -17,7 +17,6 @@
 #include "material/Texture.hpp"
 #include "material/MaterialAsset.hpp"
 #include "material/TextureHandle.hpp"
-#include "utils/coro/Task.hpp"
 #include "gpu/UploadContext.hpp"
 
 namespace aether
@@ -59,9 +58,6 @@ namespace aether
 
 		[[nodiscard]] Expected<Texture> CreateTextureFromDisk(const std::filesystem::path& path);
 
-		// Async texture creation - co_await the file read on the I/O thread,
-		[[nodiscard]] coro::async<Expected<Texture>> CreateTextureAsync(std::string_view path);
-
 		[[nodiscard]] Expected<GraphicsPipeline> CreateGraphicsPipeline(const GraphicsPipeline::Desc& desc);
 		// The expensive half of the above, callable from any thread. See PipelineCache.
 		[[nodiscard]] gpu::ResourceRegistry::PreparedPipeline PrepareGraphicsPipeline(const GraphicsPipeline::Desc& desc);
@@ -90,9 +86,6 @@ namespace aether
 		[[nodiscard]] static Expected<ModelUploadSizes> PreparedModelUploadSizes(const assets::GltfAsset& source);
 
 		[[nodiscard]] Expected<LoadedModel> LoadModel(std::string_view path);
-
-		// Async model loading - co_await the .mesh file read on the I/O thread,
-		[[nodiscard]] coro::async<Expected<LoadedModel>> LoadModelAsync(std::string_view path);
 
 		struct PreparedModelUpload;
 		struct ModelUploadProgress

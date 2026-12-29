@@ -97,9 +97,6 @@ namespace aether
 			m_orbitTarget = target;
 		}
 
-		void SetOrbitDistance(float dist);
-		void SetOrbitYawPitch(float yaw, float pitch);
-
 		void SetPerspective(float fovDegrees, float nearPlane, float farPlane)
 		{
 			m_projection = CameraProjection::Perspective;

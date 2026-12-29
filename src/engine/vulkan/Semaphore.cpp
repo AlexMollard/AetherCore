@@ -42,39 +42,6 @@ namespace aether::gpu
 		return data;
 	}
 
-	bool WaitTimelineSemaphore(Device device, TimelineSemaphoreHandle sem, std::uint64_t value) noexcept
-	{
-		auto* vkDevice = static_cast<VkDevice>(device);
-		if (sem == nullptr)
-		{
-			return false;
-		}
-		VkSemaphore vkSem = sem->semaphore;
-		if (vkDevice == VK_NULL_HANDLE || vkSem == VK_NULL_HANDLE)
-		{
-			return false;
-		}
-
-		const VkSemaphoreWaitInfo waitInfo{
-		        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-		        .flags = 0,
-		        .semaphoreCount = 1,
-		        .pSemaphores = &vkSem,
-		        .pValues = &value,
-		};
-
-	const VkResult res = vkWaitSemaphores(vkDevice, &waitInfo, UINT64_MAX);
-	if (res != VK_SUCCESS)
-	{
-		// Even a VK_TIMEOUT against an infinite wait means the timeline never reached
-		// the value - device lost or hung. Reporting success would have callers consume
-		// GPU results that were never produced.
-		AE_WARN(LogCategory::Vulkan, "gpu::WaitTimelineSemaphore: vkWaitSemaphores returned {} (expected success).", static_cast<int>(res));
-		return false;
-	}
-	return true;
-	}
-
 	void DestroyTimelineSemaphore(Device device, TimelineSemaphoreHandle sem) noexcept
 	{
 		if (sem == nullptr)

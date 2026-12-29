@@ -349,9 +349,6 @@ namespace aether
 		void EndFrame(const RenderFramePacket& packet);
 		void RecreateSwapchain();
 
-		[[nodiscard]] std::vector<std::string> GetRenderPassNames() const;
-		[[nodiscard]] std::size_t GetRenderPassCount() const;
-
 		// Requested anisotropy waiting to be applied, or 0 for none. Atomic because the
 		// setting can change on any thread while the render loop reads it.
 		std::atomic<int> m_pendingAnisotropy{0};

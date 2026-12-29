@@ -119,33 +119,6 @@ namespace aether
 		return Texture::LoadFromDiskPath(path, m_context->GetDevice().device, m_context->GetGraphicsQueue(), m_uploadContext->GetCommandPool());
 	}
 
-	coro::async<Expected<Texture>> AssetManager::CreateTextureAsync(std::string_view path)
-	{
-		AE_PROFILE_ZONE();
-		const std::string pathStr = Texture::ResolveTexturePath(io::FileSystem::ResolveAssetPath(path));
-		auto pair = coro::task<Expected<Texture::Prepared>>::create();
-		io::FileSystem::Submit(io::IOPriority::Normal,
-		        [pathStr, completion = std::move(pair.second)]() mutable
-		        {
-			        try
-			        {
-				        auto data = io::FileSystem::ReadFile(pathStr);
-				        if (!data)
-					        completion.set_value(std::unexpected(data.error()));
-				        else
-					        completion.set_value(Texture::Decode(*data, pathStr));
-			        }
-			        catch (...)
-			        {
-				        completion.set_exception(std::current_exception());
-			        }
-		        });
-		auto prepared = co_await std::move(pair.first);
-		if (!prepared)
-			co_return std::unexpected(prepared.error());
-		co_return Texture::Upload(*prepared, pathStr, m_context->GetDevice().device, m_context->GetGraphicsQueue(), m_uploadContext->GetCommandPool());
-	}
-
 	Expected<GraphicsPipeline> AssetManager::CreateGraphicsPipeline(const GraphicsPipeline::Desc& desc)
 	{
 		return GraphicsPipeline::Create(m_context->GetDevice().device, desc);
@@ -278,51 +251,6 @@ namespace aether
 
 		(void) FinaliseModelLoad(loaded, *source, imageHandles, path);
 		return std::move(loaded);
-	}
-
-	coro::async<Expected<LoadedModel>> AssetManager::LoadModelAsync(std::string_view path)
-	{
-		AE_PROFILE_ZONE();
-		const std::string pathStr = io::FileSystem::ResolveAssetPath(path);
-		if (pathStr.empty())
-		{
-			co_return std::unexpected(AetherError::Asset("Unknown asset UID: " + std::string(path)));
-		}
-
-		std::string meshPath = assets::GltfAsset::ResolveMeshPath(pathStr);
-		if (meshPath.empty() || !io::FileSystem::Exists(meshPath))
-		{
-			meshPath = pathStr;
-		}
-
-		auto pair = coro::task<Expected<assets::GltfAsset>>::create();
-		io::FileSystem::Submit(io::IOPriority::Normal,
-		        [meshPath, completion = std::move(pair.second)]() mutable
-		        {
-			        try
-			        {
-				        auto data = io::FileSystem::ReadFile(meshPath);
-				        if (!data)
-					        completion.set_value(std::unexpected(data.error()));
-				        else
-					        completion.set_value(assets::GltfAsset::LoadFromMemory(*data, meshPath));
-			        }
-			        catch (...)
-			        {
-				        completion.set_exception(std::current_exception());
-			        }
-		        });
-		auto source = co_await std::move(pair.first);
-		if (!source.has_value())
-		{
-			co_return std::unexpected(source.error());
-		}
-		LoadedModel loaded;
-
-		const std::vector<TextureHandle> imageHandles;
-
-		(void) FinaliseModelLoad(loaded, *source, imageHandles, pathStr);
-		co_return std::move(loaded);
 	}
 
 	Expected<AssetManager::ModelUploadSizes> AssetManager::PreparedModelUploadSizes(const assets::GltfAsset& source)

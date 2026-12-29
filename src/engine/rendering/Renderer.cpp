@@ -30,11 +30,6 @@ namespace aether
 		}
 	}
 
-	bool Renderer::IsGtaoEnabled() const
-	{
-		return m_gtaoPass ? m_gtaoPass->IsEnabled() : false;
-	}
-
 	void Renderer::SetGtaoRadius(float radius)
 	{
 		if (m_gtaoPass)
@@ -43,22 +38,12 @@ namespace aether
 		}
 	}
 
-	float Renderer::GetGtaoRadius() const
-	{
-		return m_gtaoPass ? m_gtaoPass->GetRadius() : 0.0f;
-	}
-
 	void Renderer::SetGtaoStrength(float strength)
 	{
 		if (m_gtaoPass)
 		{
 			m_gtaoPass->SetStrength(strength);
 		}
-	}
-
-	float Renderer::GetGtaoStrength() const
-	{
-		return m_gtaoPass ? m_gtaoPass->GetStrength() : 0.0f;
 	}
 
 	void Renderer::SetTonemapMode(TonemapMode mode)
@@ -244,18 +229,6 @@ namespace aether
 		m_skyVoidColor = glm::vec4(color, 1.0f);
 	}
 
-	void Renderer::SetPointLights(std::vector<PointLight> lights)
-	{
-		AE_PROFILE_ZONE();
-		for (PointLight& light: lights)
-		{
-			light.radius = glm::max(light.radius, 0.01f);
-			light.intensity = glm::max(light.intensity, 0.0f);
-			light.color = glm::max(light.color, glm::vec3(0.0f));
-		}
-		m_pointLights = std::move(lights);
-	}
-
 	void Renderer::AddPointLight(PointLight light)
 	{
 		AE_PROFILE_ZONE();
@@ -292,22 +265,6 @@ namespace aether
 	void Renderer::ClearPointLights()
 	{
 		m_pointLights.clear();
-	}
-
-	void Renderer::SetSpotLights(std::vector<SpotLight> lights)
-	{
-		AE_PROFILE_ZONE();
-		for (SpotLight& light: lights)
-		{
-			light.radius = glm::max(light.radius, 0.01f);
-			light.intensity = glm::max(light.intensity, 0.0f);
-			light.color = glm::max(light.color, glm::vec3(0.0f));
-			const float dirLen2 = glm::dot(light.direction, light.direction);
-			light.direction = (dirLen2 > 1e-8f) ? glm::normalize(light.direction) : glm::vec3(0.0f, -1.0f, 0.0f);
-			light.innerAngleRad = glm::clamp(light.innerAngleRad, 0.01f, 1.54f);
-			light.outerAngleRad = glm::clamp(light.outerAngleRad, light.innerAngleRad + 0.01f, 1.55f);
-		}
-		m_spotLights = std::move(lights);
 	}
 
 	void Renderer::AddSpotLight(SpotLight light)
@@ -355,11 +312,6 @@ namespace aether
 	glm::vec3 Renderer::GetSkyVoidColor() const
 	{
 		return glm::vec3(m_skyVoidColor);
-	}
-
-	gpu::Format Renderer::GetColorFormat()
-	{
-		return PostProcessStack::GetForwardColorFormat();
 	}
 
 	gpu::Format Renderer::GetDepthFormat()

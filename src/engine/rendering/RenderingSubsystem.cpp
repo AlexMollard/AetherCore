@@ -812,14 +812,6 @@ namespace aether
 		return true;
 	}
 
-	void RenderingSubsystem::ApplyPendingSceneViewportChanges(ServiceContainer& services)
-	{
-		if (CommitPendingSceneViewportSettings())
-		{
-			RecreateSwapchainResources(services);
-		}
-	}
-
 	void RenderingSubsystem::DiscardPendingFrameQueues(const std::uint32_t slot)
 	{
 		m_renderQueue.DiscardPending(slot);

@@ -154,7 +154,6 @@ namespace aether
 		[[nodiscard]] const PipelineEntry* Resolve(gpu::PipelineHandle handle) const;
 
 		[[nodiscard]] TextureEntry* ResolveMutable(gpu::TextureHandle handle);
-		[[nodiscard]] BufferEntry* ResolveMutable(gpu::BufferHandle handle);
 
 		void AdvanceFrame();
 
@@ -181,9 +180,6 @@ namespace aether
 		void FlushMappedBuffer(gpu::BufferHandle handle, gpu::DeviceSize offset, gpu::DeviceSize size) noexcept;
 		void InvalidateMappedBuffer(gpu::BufferHandle handle, gpu::DeviceSize offset, gpu::DeviceSize size) noexcept;
 
-		void SetBufferName(gpu::BufferHandle handle, const char* name);
-		void SetTextureName(gpu::TextureHandle handle, const char* name);
-
 		[[nodiscard]] gpu::BufferHandle CreateAliasedBuffer(VkDeviceSize size, VkBufferUsageFlags2 usage, VmaAllocation existingAllocation, VkDeviceSize memoryOffset, std::string_view debugName = {});
 		[[nodiscard]] gpu::TextureHandle CreateAliasedTexture(const gpu::TextureDesc& desc, VmaAllocation existingAllocation, VkDeviceSize memoryOffset, std::string_view debugName = {});
 
@@ -191,7 +187,6 @@ namespace aether
 
 		void SetMemoryTracker(GpuMemoryTracker* tracker);
 		Expected<void> EnsureBindlessSampled(gpu::TextureHandle handle, gpu::ImageAspect aspectMask = gpu::ImageAspect::Color, gpu::ImageLayout descriptorLayout = gpu::ImageLayout::ShaderReadOnly);
-		[[nodiscard]] bool HasBindlessSampled(gpu::TextureHandle handle) const;
 		[[nodiscard]] std::uint32_t GetBindlessSampledSlot(gpu::TextureHandle handle) const;
 
 		// A descriptor slot with no image behind it yet. The caller owns it and must hand it
@@ -204,20 +199,11 @@ namespace aether
 		// that cached it keeps working while the image underneath is free to move.
 		Expected<void> BindSampledToSlot(gpu::TextureHandle handle, std::uint32_t slot, gpu::ImageAspect aspectMask, gpu::ImageLayout descriptorLayout);
 
-		[[nodiscard]] gpu::Format GetTextureFormat(gpu::TextureHandle handle) const;
-		[[nodiscard]] gpu::Extent2D GetTextureExtent(gpu::TextureHandle handle) const;
-		[[nodiscard]] std::uint32_t GetTextureMipLevels(gpu::TextureHandle handle) const;
-		[[nodiscard]] std::uint32_t GetTextureArrayLayers(gpu::TextureHandle handle) const;
-		[[nodiscard]] gpu::ImageUsage GetTextureUsage(gpu::TextureHandle handle) const;
 		[[nodiscard]] std::vector<gpu::DebugTextureInfo> ListDebugTextures() const;
 		[[nodiscard]] std::vector<gpu::DebugBufferInfo> ListDebugBuffers() const;
 		[[nodiscard]] gpu::GpuMemoryReport QueryMemoryReport() const;
 		// Resources destroyed but still held for the frames-in-flight ring.
 		[[nodiscard]] std::uint32_t GetPendingDestructionCount() const;
-
-		[[nodiscard]] gpu::DeviceSize GetBufferSize(gpu::BufferHandle handle) const;
-		[[nodiscard]] gpu::BufferUsage GetBufferUsage(gpu::BufferHandle handle) const;
-		[[nodiscard]] const void* GetViewCreateInfo(gpu::TextureHandle handle) const noexcept;
 
 	private:
 		// ownership flags. We use a std::function to keep the type simple

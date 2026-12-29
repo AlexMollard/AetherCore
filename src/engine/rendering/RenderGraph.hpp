@@ -107,18 +107,6 @@ namespace aether
 			std::vector<FrameProductRef> producesProducts;
 		};
 
-		struct ComputeImagePassDesc
-		{
-			std::string name;
-			RGImage image{};
-			gpu::Extent2D extent;
-			bool readsStorageImage = false;
-			bool writesStorageImage = true;
-			QueueClass queueClass = QueueClass::Graphics;
-			std::vector<FrameProductRef> consumes;
-			std::vector<FrameProductRef> produces;
-		};
-
 		struct ComputeBufferPassDesc
 		{
 			std::string name;
@@ -181,21 +169,11 @@ namespace aether
 
 			PassBuilder& ReadTexture(RGImage image);
 
-			PassBuilder& ReadStorageImage(RGImage image);
-
-			PassBuilder& WriteStorageImage(RGImage image);
-
 			PassBuilder& ReadBuffer(RGBuffer buffer);
 
 			PassBuilder& WriteBuffer(RGBuffer buffer);
 
 			PassBuilder& ReadWriteBuffer(RGBuffer buffer);
-
-			PassBuilder& ReadImageTransfer(RGImage image);
-
-			PassBuilder& WriteImageTransfer(RGImage image);
-
-			PassBuilder& ReadBufferTransfer(RGBuffer buffer);
 
 			PassBuilder& WriteBufferTransfer(RGBuffer buffer);
 
@@ -213,9 +191,6 @@ namespace aether
 
 			// Declare non-resource work that must not be culled or reordered
 			PassBuilder& HasSideEffects(std::string reason = {});
-
-			// name must match the stable user-facing pass name, e.g. "$CullDraws".
-			PassBuilder& DependsOn(std::string passNamePrefix);
 
 			PassBuilder& ProducesDrawList(PreparedDrawList drawList);
 			PassBuilder& ConsumesDrawList(PreparedDrawList drawList);
@@ -296,12 +271,6 @@ namespace aether
 
 		[[nodiscard]] RGBuffer RegisterBuffer(gpu::Buffer buffer);
 
-		// Graph-owned scratch storage. The graph decides where it lives and may hand the
-		// same memory to another transient whose lifetime does not overlap, so the buffer
-		// and its device address are only valid inside a pass Execute callback and only for
-		// the frame that reads them - never cache either across frames.
-		[[nodiscard]] RGBuffer CreateTransientBuffer(gpu::DeviceSize size, gpu::BufferUsage usage);
-		void ReleaseBuffer(RGBuffer buffer);
 		[[nodiscard]] gpu::Buffer ResolveBuffer(RGBuffer buffer) const;
 		[[nodiscard]] gpu::DeviceAddress GetBufferAddress(RGBuffer buffer) const;
 
@@ -309,20 +278,12 @@ namespace aether
 
 		[[nodiscard]] RGImage CreateTransientImage(const TransientImageDesc& desc);
 
-		// The image currently backing a resource, for the passes that name it directly rather
-		// than through an attachment - transfers, mostly. Same rule as ResolveBuffer: a pooled
-		// transient's image changes whenever the graph is rebuilt, so resolve inside Execute
-		// and never cache the result.
-		[[nodiscard]] gpu::Image ResolveImage(RGImage image) const;
-
 		[[nodiscard]] RGImage CreateTransientColor(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None, std::uint32_t samples = 1);
 		[[nodiscard]] RGImage CreateTransientDepth(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None, std::uint32_t samples = 1);
 
 		[[nodiscard]] std::uint32_t EnsureBindlessSampled(RGImage image, gpu::ImageLayout descriptorLayout = gpu::ImageLayout::ShaderReadOnly);
 
 		[[nodiscard]] std::uint32_t GetBindlessSampledSlot(RGImage image) const;
-
-		void ReleaseImage(RGImage image);
 
 		[[nodiscard]] PassBuilder AddPass(std::string name, std::source_location loc = std::source_location::current());
 
@@ -332,13 +293,10 @@ namespace aether
 		[[nodiscard]] PassBuilder AddDepthOnlyPass(DepthOnlyPassDesc desc, std::source_location loc = std::source_location::current());
 		[[nodiscard]] PassBuilder AddDrawQueuePass(DrawQueuePassDesc desc, std::source_location loc = std::source_location::current());
 		[[nodiscard]] PassBuilder AddQueuePreparePass(QueuePreparePassDesc desc, std::source_location loc = std::source_location::current());
-		[[nodiscard]] PassBuilder AddComputeImagePass(ComputeImagePassDesc desc, std::source_location loc = std::source_location::current());
 		[[nodiscard]] PassBuilder AddComputeBufferPass(ComputeBufferPassDesc desc, std::source_location loc = std::source_location::current());
 
 		[[nodiscard]] PreparedDrawList CreatePreparedDrawList(std::string name);
-		void RemovePreparedDrawList(PreparedDrawList drawList);
 
-		void RemovePass(const std::string& name);
 		void Clear();
 
 		[[nodiscard]] const FrameStats& GetFrameStats() const;
@@ -415,7 +373,6 @@ namespace aether
 
 		[[nodiscard]] std::vector<PassInfo> GetPasses() const;
 		void SetPassDebugDisabled(std::string_view name, bool disabled);
-		[[nodiscard]] bool IsPassDebugDisabled(std::string_view name) const;
 		void ClearDebugDisabledPasses();
 		void PopulateResourceTable(std::span<ResourceEntry> entries) const;
 
@@ -611,7 +568,6 @@ namespace aether
 		};
 
 		void Compile();
-		void RebuildPreparedDrawListLinks();
 
 #ifndef NDEBUG
 		struct BarrierIssue

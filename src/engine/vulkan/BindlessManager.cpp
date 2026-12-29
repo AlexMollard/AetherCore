@@ -530,40 +530,6 @@ namespace aether
 		return m_capacity;
 	}
 
-	Expected<gpu::Sampler> BindlessManager::CreateSampler(const gpu::Filter filter, const gpu::SamplerMipmapMode mipmap, const gpu::SamplerAddressMode address) const
-	{
-		const std::scoped_lock lock(m_mutex);
-		if (m_device == nullptr)
-		{
-			return Unexpected{AetherError::Engine("BindlessManager is not initialized.")};
-		}
-
-		const VkSamplerCreateInfo samplerInfo{
-		        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-		        .magFilter = gpu::ToVk(filter),
-		        .minFilter = gpu::ToVk(filter),
-		        .mipmapMode = gpu::ToVk(mipmap),
-		        .addressModeU = gpu::ToVk(address),
-		        .addressModeV = gpu::ToVk(address),
-		        .addressModeW = gpu::ToVk(address),
-		        .anisotropyEnable = m_maxAnisotropy > 1.0f ? VK_TRUE : VK_FALSE,
-		        .maxAnisotropy = m_maxAnisotropy,
-		        .compareEnable = VK_FALSE,
-		        .minLod = 0.0f,
-		        .maxLod = VK_LOD_CLAMP_NONE,
-		        .borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
-		        .unnormalizedCoordinates = VK_FALSE,
-		};
-
-		VkSampler sampler = VK_NULL_HANDLE;
-		if (vkCreateSampler(static_cast<VkDevice>(m_device), &samplerInfo, nullptr, &sampler) != VK_SUCCESS)
-		{
-			return Unexpected{AetherError::Vulkan(0, "BindlessManager: failed to create sampler.")};
-		}
-
-		return static_cast<gpu::Sampler>(sampler);
-	}
-
 	Expected<std::uint32_t> BindlessManager::AllocateSampledImageSlot()
 	{
 		const std::scoped_lock lock(m_mutex);
@@ -650,36 +616,6 @@ namespace aether
 
 		m_slotAllocated[slot] = false;
 		m_freeSlots.push_back(slot);
-	}
-
-	gpu::DeviceAddress BindlessManager::GetResourceHeapAddress() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_resourceHeapAddr;
-	}
-
-	gpu::DeviceAddress BindlessManager::GetSamplerHeapAddress() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_samplerHeapAddr;
-	}
-
-	gpu::DeviceSize BindlessManager::GetResourceHeapSize() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_resourceHeapSize;
-	}
-
-	gpu::DeviceSize BindlessManager::GetSamplerHeapSize() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_samplerHeapSize;
-	}
-
-	gpu::DeviceSize BindlessManager::GetImageDescriptorSize() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_imageDescriptorSize;
 	}
 
 	const void* BindlessManager::GetDescriptorHeapMappings() const
@@ -826,12 +762,6 @@ namespace aether
 		return true;
 	}
 
-	void BindlessManager::WriteLinearSampler()
-	{
-		const std::scoped_lock lock(m_mutex);
-		WriteLinearSamplerUnlocked();
-	}
-
 	void BindlessManager::WriteLinearSamplerUnlocked()
 	{
 		if (m_device == nullptr)
@@ -898,12 +828,6 @@ namespace aether
 		vkWriteSamplerDescriptorsEXT(static_cast<VkDevice>(m_device), 1, &samplerInfo, &hostRange);
 		const VkResult flushResult = vmaFlushAllocation(reinterpret_cast<VmaAllocator>(m_vmaAllocator), static_cast<VmaAllocation>(m_samplerHeapAlloc), 0, m_samplerDescriptorSize);
 		AE_ASSERT_ALWAYS(flushResult == VK_SUCCESS, "BindlessManager: failed to flush the sampler descriptor write.");
-	}
-
-	bool BindlessManager::UsesDescriptorHeap() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_useDescriptorHeap;
 	}
 
 	void BindlessManager::CmdBindGlobalResources(gpu::CommandList& cmd) const

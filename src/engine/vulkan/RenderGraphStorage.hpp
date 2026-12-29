@@ -121,10 +121,8 @@ namespace aether
 		uint32_t RegisterExternalImage(gpu::Image image, gpu::ImageView view, gpu::ImageAspect aspect);
 		[[nodiscard]] gpu::Image GetExternalImage(uint32_t idx) const;
 		[[nodiscard]] gpu::ImageView GetExternalView(uint32_t idx) const;
-		[[nodiscard]] gpu::ImageAspect GetExternalAspect(uint32_t idx) const;
 		[[nodiscard]] VkImage GetExternalImageVk(uint32_t idx) const;
 		[[nodiscard]] VkImageView GetExternalViewVk(uint32_t idx) const;
-		[[nodiscard]] VkImageAspectFlags GetExternalAspectVk(uint32_t idx) const;
 		void ReleaseExternal(uint32_t idx);
 		void ClearExternalImages();
 
@@ -139,7 +137,6 @@ namespace aether
 		void UpdateExternalBuffer(uint32_t idx, gpu::Buffer buffer);
 		[[nodiscard]] gpu::Buffer GetExternalBuffer(uint32_t idx) const;
 		[[nodiscard]] VkBuffer GetExternalBufferVk(uint32_t idx) const;
-		void ReleaseExternalBuffer(uint32_t idx);
 		void ClearExternalBuffers();
 
 		[[nodiscard]] std::size_t GetExternalBufferCount() const
@@ -156,8 +153,6 @@ namespace aether
 		[[nodiscard]] gpu::ImageAspect ResolveTransientAspect(uint32_t idx) const;
 		[[nodiscard]] VkImage ResolveTransientImageVk(uint32_t idx) const;
 		[[nodiscard]] VkImageView ResolveTransientViewVk(uint32_t idx) const;
-		[[nodiscard]] VkImageAspectFlags ResolveTransientAspectVk(uint32_t idx) const;
-		[[nodiscard]] gpu::Extent2D GetTransientAllocatedExtent(uint32_t idx) const;
 		[[nodiscard]] bool IsTransientSlotValid(uint32_t idx) const;
 
 		[[nodiscard]] std::size_t GetTransientCount() const
@@ -175,7 +170,6 @@ namespace aether
 		[[nodiscard]] gpu::Buffer ResolveTransientBuffer(uint32_t idx) const;
 		[[nodiscard]] gpu::BufferHandle ResolveTransientBufferHandle(uint32_t idx) const;
 		[[nodiscard]] VkBuffer ResolveTransientBufferVk(uint32_t idx) const;
-		[[nodiscard]] bool IsTransientBufferSlotValid(uint32_t idx) const;
 
 		[[nodiscard]] std::size_t GetTransientBufferCount() const
 		{
@@ -191,9 +185,6 @@ namespace aether
 		// Recomputes every level-class FrameStats field from live state. Must run after the
 		// transients for the frame have been materialised.
 		void RefreshTransientStats();
-
-		[[nodiscard]] bool IsTransientImageAliased(std::uint32_t idx) const;
-		[[nodiscard]] bool IsTransientBufferAliased(std::uint32_t idx) const;
 
 		void ReleaseTransient(uint32_t idx);
 		void ReleaseAllTransients();
@@ -234,7 +225,6 @@ namespace aether
 		std::uint32_t AllocateEvent();
 		[[nodiscard]] gpu::Event GetEvent(std::uint32_t eventIndex) const;
 		[[nodiscard]] VkEvent GetEventVk(std::uint32_t eventIndex) const;
-		void ReleaseEvent(std::uint32_t eventIndex);
 		void ResetEvents();
 
 		static void CmdSetEvent2(gpu::CommandBuffer cmd, gpu::Event event, std::span<const gpu::ImageMemoryBarrier> barriers);

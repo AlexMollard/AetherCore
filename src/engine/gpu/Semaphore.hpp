@@ -26,7 +26,6 @@ namespace aether::gpu
 	};
 
 	[[nodiscard]] TimelineSemaphoreHandle CreateTimelineSemaphore(const TimelineSemaphoreDesc& desc) noexcept;
-	[[nodiscard]] bool WaitTimelineSemaphore(Device device, TimelineSemaphoreHandle sem, std::uint64_t value) noexcept;
 	void DestroyTimelineSemaphore(Device device, TimelineSemaphoreHandle sem) noexcept;
 
 } // namespace aether::gpu

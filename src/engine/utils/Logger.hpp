@@ -42,7 +42,6 @@ namespace aether
 		static void Shutdown();
 		static void Flush();
 		static void SetMinimumLevel(LogLevel level);
-		[[nodiscard]] static LogLevel GetMinimumLevel();
 		[[nodiscard]] static bool ShouldLog(LogLevel level);
 		static void SetFrameNumber(std::uint64_t frameNumber);
 		static void ClearFrameNumber();
@@ -141,17 +140,6 @@ namespace aether
 		}
 
 		template<typename... Args>
-		static void ErrorPlain(std::format_string<Args...> formatText, Args&&... args)
-		{
-			if (!ShouldLog(LogLevel::Error))
-			{
-				return;
-			}
-
-			ErrorPlain(FormatMessage(formatText, std::forward<Args>(args)...));
-		}
-
-		template<typename... Args>
 		static void InfoPlain(std::format_string<Args...> formatText, Args&&... args)
 		{
 			if (!ShouldLog(LogLevel::Info))
@@ -162,7 +150,6 @@ namespace aether
 			InfoPlain(FormatMessage(formatText, std::forward<Args>(args)...));
 		}
 
-		static void ErrorPlain(std::string_view message);
 		static void InfoPlain(std::string_view message);
 		static void InfoPlain(std::string_view message, LogPlainColor color);
 

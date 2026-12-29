@@ -250,12 +250,8 @@ namespace aether::gpu
 		[[nodiscard]] static void* ResolveBufferVkHandle(BufferHandle handle) noexcept;
 		[[nodiscard]] static gpu::Image ResolveTextureImage(TextureHandle handle) noexcept;
 
-		static void SetBufferName(BufferHandle handle, const char* name);
-		static void SetTextureName(TextureHandle handle, const char* name);
-
 		static void SetBindlessManager(class aether::BindlessManager* mgr);
 		static void EnsureBindlessSampled(TextureHandle handle, ImageAspect aspectMask = ImageAspect::Color, ImageLayout descriptorLayout = ImageLayout::ShaderReadOnly);
-		[[nodiscard]] static bool HasBindlessSampled(TextureHandle handle);
 		[[nodiscard]] static std::uint32_t GetBindlessSampledSlot(TextureHandle handle);
 
 		// A descriptor slot with no image behind it yet, so a caller can hand the number out
@@ -266,19 +262,9 @@ namespace aether::gpu
 		static void ReleaseBindlessSampledSlot(std::uint32_t slot);
 		static bool BindSampledToSlot(TextureHandle handle, std::uint32_t slot, ImageAspect aspectMask = ImageAspect::Color, ImageLayout descriptorLayout = ImageLayout::ShaderReadOnly);
 
-		[[nodiscard]] static Format GetTextureFormat(TextureHandle handle);
-		[[nodiscard]] static Extent2D GetTextureExtent(TextureHandle handle);
-		[[nodiscard]] static std::uint32_t GetTextureMipLevels(TextureHandle handle);
-		[[nodiscard]] static std::uint32_t GetTextureArrayLayers(TextureHandle handle);
-		[[nodiscard]] static ImageUsage GetTextureUsage(TextureHandle handle);
 		[[nodiscard]] static std::vector<DebugTextureInfo> ListDebugTextures();
 		[[nodiscard]] static std::vector<DebugBufferInfo> ListDebugBuffers();
 		[[nodiscard]] static GpuMemoryReport QueryMemoryReport();
 		[[nodiscard]] static std::uint32_t GetPendingDestructionCount();
-
-		[[nodiscard]] static DeviceSize GetBufferSize(BufferHandle handle);
-		[[nodiscard]] static BufferUsage GetBufferUsage(BufferHandle handle);
-
-		[[nodiscard]] static const void* GetViewCreateInfo(TextureHandle handle) noexcept;
 	};
 } // namespace aether::gpu

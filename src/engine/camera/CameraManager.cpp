@@ -72,33 +72,6 @@ namespace aether
 		return TryGet(m_mainCamera);
 	}
 
-	glm::mat4 CameraManager::GetMainViewProjection(float aspect) const
-	{
-		if (const Camera* cam = TryGetMainCamera())
-		{
-			return cam->GetViewProjectionMatrix(aspect);
-		}
-		return glm::mat4{1.0f};
-	}
-
-	glm::mat4 CameraManager::GetMainView() const
-	{
-		if (const Camera* cam = TryGetMainCamera())
-		{
-			return cam->GetViewMatrix();
-		}
-		return glm::mat4{1.0f};
-	}
-
-	glm::mat4 CameraManager::GetMainProjection(float aspect) const
-	{
-		if (const Camera* cam = TryGetMainCamera())
-		{
-			return cam->GetProjectionMatrix(aspect);
-		}
-		return glm::mat4{1.0f};
-	}
-
 	void CameraManager::Update(const Input& input, float dt)
 	{
 		AE_PROFILE_ZONE();

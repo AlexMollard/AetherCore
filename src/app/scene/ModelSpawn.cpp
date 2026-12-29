@@ -107,36 +107,6 @@ namespace aether::app::scene
 		}
 	} // namespace
 
-	Entity SpawnModelEntity(World& world, AssetManager& assets, scripting::SceneContext& ctx, const std::string& path, const glm::mat4& localToWorld)
-	{
-		LoadedModel* modelPtr = LoadCachedModel(assets, ctx, path);
-		if (modelPtr == nullptr)
-		{
-			return {};
-		}
-
-		const std::string stem = ModelDisplayName(path);
-
-		const Entity root = world.Create();
-		world.Emplace<NameComponent>(root, NameComponent{.name = stem});
-		world.Emplace<TransformComponent>(root, TransformComponent{.localToWorld = localToWorld});
-		RememberSceneEntity(ctx, root);
-
-		std::vector<Entity> meshEntities = assets.SpawnModel(*modelPtr, root.id);
-		for (std::size_t i = 0; i < meshEntities.size(); ++i)
-		{
-			const Entity meshEntity = meshEntities[i];
-			if (auto* tc = world.TryGet<TransformComponent>(meshEntity))
-			{
-				tc->localToWorld = localToWorld * tc->localToWorld;
-			}
-			world.EmplaceOrReplace<NameComponent>(meshEntity, NameComponent{.name = stem + " mesh"});
-			world.EmplaceOrReplace<MeshSourceComponent>(meshEntity, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Model, .path = path, .primitiveIndex = static_cast<std::uint32_t>(i), .primitiveKey = modelPtr->primitives[i].primitiveKey});
-			RememberSceneEntity(ctx, meshEntity);
-		}
-		return root;
-	}
-
 	bool AssignModelToEntity(World& world, AssetManager& assets, scripting::SceneContext& ctx, Entity root, const std::string& path)
 	{
 		if (!root.IsValid() || !world.GetRegistry().valid(World::ToEntt(root)))

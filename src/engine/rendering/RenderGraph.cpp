@@ -182,54 +182,6 @@ namespace aether
 		return m_storage->GetLastFrameStats();
 	}
 
-	void RenderGraph::RemovePass(const std::string& name)
-	{
-		const std::scoped_lock lock(m_debugStateMutex);
-		const auto it = std::ranges::find_if(m_passes, [&](const PassRecord& p) { return p.name == name; });
-		if (it != m_passes.end())
-		{
-			m_passes.erase(it);
-			RebuildPreparedDrawListLinks();
-			m_compileDirty = true;
-		}
-	}
-
-	void RenderGraph::RebuildPreparedDrawListLinks()
-	{
-		for (PreparedDrawListRecord& drawList: m_preparedDrawLists)
-		{
-			drawList.producerPass = std::numeric_limits<std::size_t>::max();
-			drawList.consumerPasses.clear();
-		}
-
-		for (std::size_t passIndex = 0; passIndex < m_passes.size(); ++passIndex)
-		{
-			const PassRecord& pass = m_passes[passIndex];
-			for (const PreparedDrawList drawList: pass.producedDrawLists)
-			{
-				if (drawList.IsValid() && drawList.id < m_preparedDrawLists.size())
-				{
-					PreparedDrawListRecord& record = m_preparedDrawLists[drawList.id];
-					if (!record.retired)
-					{
-						record.producerPass = passIndex;
-					}
-				}
-			}
-			for (const PreparedDrawList drawList: pass.consumedDrawLists)
-			{
-				if (drawList.IsValid() && drawList.id < m_preparedDrawLists.size())
-				{
-					PreparedDrawListRecord& record = m_preparedDrawLists[drawList.id];
-					if (!record.retired)
-					{
-						record.consumerPasses.push_back(passIndex);
-					}
-				}
-			}
-		}
-	}
-
 	void RenderGraph::Clear()
 	{
 		const std::scoped_lock lock(m_debugStateMutex);
@@ -452,13 +404,6 @@ namespace aether
 		}
 	}
 
-	bool RenderGraph::IsPassDebugDisabled(std::string_view name) const
-	{
-		const std::scoped_lock lock(m_debugStateMutex);
-		const auto it = std::ranges::find_if(m_passes, [&](const PassRecord& pass) { return pass.name == name; });
-		return it != m_passes.end() && it->debugDisabled;
-	}
-
 	void RenderGraph::ClearDebugDisabledPasses()
 	{
 		const std::scoped_lock lock(m_debugStateMutex);
@@ -553,24 +498,6 @@ namespace aether
 		m_lastBufferStates.erase(buffer.id);
 	}
 
-	RGBuffer RenderGraph::CreateTransientBuffer(gpu::DeviceSize size, gpu::BufferUsage usage)
-	{
-		const uint32_t idx = m_storage->AddTransientBufferSlot(static_cast<VkDeviceSize>(size), static_cast<VkBufferUsageFlags2>(usage));
-		m_compileDirty = true;
-		return RGBuffer{kFirstTransientBufferId + idx};
-	}
-
-	void RenderGraph::ReleaseBuffer(RGBuffer buffer)
-	{
-		if (!IsTransientBufferId(buffer.id))
-		{
-			return;
-		}
-		m_storage->ReleaseTransientBuffer(TransientBufferIndex(buffer.id));
-		m_lastBufferStates.erase(buffer.id);
-		m_compileDirty = true;
-	}
-
 	gpu::Buffer RenderGraph::ResolveBuffer(RGBuffer buffer) const
 	{
 		if (IsTransientBufferId(buffer.id))
@@ -591,23 +518,6 @@ namespace aether
 		}
 		const gpu::BufferHandle handle = m_storage->ResolveTransientBufferHandle(TransientBufferIndex(buffer.id));
 		return gpu::GetBufferAddress(handle);
-	}
-
-	gpu::Image RenderGraph::ResolveImage(const RGImage image) const
-	{
-		if (IsTransientId(image.id))
-		{
-			return m_storage->ResolveTransientImage(TransientIndex(image.id));
-		}
-		if (image.id == kSwapchainColorId)
-		{
-			return m_lastFrameContext.target.colorImage;
-		}
-		if (image.id == kSwapchainDepthId)
-		{
-			return m_lastFrameContext.target.depthImage;
-		}
-		return m_storage->GetExternalImage(ExternalIndex(image.id));
 	}
 
 	RGImage RenderGraph::CreateTransientImage(const TransientImageDesc& desc)
@@ -659,28 +569,6 @@ namespace aether
 
 		const uint32_t idx = image.id - kFirstTransientId;
 		return m_storage->GetBindlessSampledSlot(idx);
-	}
-
-	void RenderGraph::ReleaseImage(RGImage image)
-	{
-		if (image.id == kSwapchainColorId || image.id == kSwapchainDepthId || image.id == RGImage::kInvalid)
-		{
-			return;
-		}
-
-		if (IsTransientId(image.id))
-		{
-			const uint32_t idx = TransientIndex(image.id);
-			m_storage->ReleaseTransient(idx);
-			return;
-		}
-
-		const uint32_t idx = ExternalIndex(image.id);
-		if (idx < m_externalImages.size())
-		{
-			m_externalImages[idx] = {};
-			m_storage->ReleaseExternal(idx);
-		}
 	}
 
 	bool RenderGraph::IsPoolableTransient(const uint32_t resourceId) const

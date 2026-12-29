@@ -101,13 +101,6 @@ namespace aether::net::stun
 		// server will accept.
 		void AppendMessageIntegrity(const crypto::Md5Digest& key);
 
-		// Appends FINGERPRINT after everything else, including MESSAGE-INTEGRITY if
-		// present. Its CRC32 is taken over the message with the length field set to
-		// include this attribute, then XORed with 0x5354554e (RFC 5389 s15.5) so a
-		// packet whose trailing bytes coincidentally look like a plain CRC is not
-		// mistaken for one carrying the real attribute.
-		void AppendFingerprint();
-
 		[[nodiscard]] std::span<const std::uint8_t> Bytes() const;
 
 	private:

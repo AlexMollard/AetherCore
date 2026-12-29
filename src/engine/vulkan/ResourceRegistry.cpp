@@ -565,31 +565,6 @@ namespace aether
 		vmaInvalidateAllocation(m_allocator, entry->allocation, offset, size);
 	}
 
-	void ResourceRegistry::SetBufferName(gpu::BufferHandle handle, const char* name)
-	{
-		const BufferEntry* entry = Resolve(handle);
-		if (!entry || entry->buffer == VK_NULL_HANDLE || !name)
-		{
-			return;
-		}
-		vkutil::SetObjectName(entry->device, reinterpret_cast<std::uint64_t>(entry->buffer), VK_OBJECT_TYPE_BUFFER, name);
-	}
-
-	void ResourceRegistry::SetTextureName(gpu::TextureHandle handle, const char* name)
-	{
-		const TextureEntry* entry = Resolve(handle);
-		if (!entry || entry->image == VK_NULL_HANDLE || !name)
-		{
-			return;
-		}
-		vkutil::SetObjectName(entry->device, reinterpret_cast<std::uint64_t>(entry->image), VK_OBJECT_TYPE_IMAGE, name);
-		if (entry->view != VK_NULL_HANDLE)
-		{
-			const std::string viewName = std::string(name) + ".View";
-			vkutil::SetObjectName(entry->device, reinterpret_cast<std::uint64_t>(entry->view), VK_OBJECT_TYPE_IMAGE_VIEW, viewName.c_str());
-		}
-	}
-
 	void ResourceRegistry::SetBindlessManager(BindlessManager* mgr)
 	{
 		m_bindlessManager = mgr;
@@ -936,46 +911,10 @@ namespace aether
 		return {};
 	}
 
-	bool ResourceRegistry::HasBindlessSampled(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? entry->hasBindlessSampled : false;
-	}
-
 	std::uint32_t ResourceRegistry::GetBindlessSampledSlot(gpu::TextureHandle handle) const
 	{
 		const TextureEntry* entry = Resolve(handle);
 		return entry ? entry->bindlessSampledSlot : TextureEntry::kInvalidBindlessSlot;
-	}
-
-	gpu::Format ResourceRegistry::GetTextureFormat(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? gpu::FromVk(entry->format) : gpu::Format::Undefined;
-	}
-
-	gpu::Extent2D ResourceRegistry::GetTextureExtent(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? gpu::Extent2D{entry->extent.width, entry->extent.height} : gpu::Extent2D{};
-	}
-
-	std::uint32_t ResourceRegistry::GetTextureMipLevels(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? entry->mipLevels : 0;
-	}
-
-	std::uint32_t ResourceRegistry::GetTextureArrayLayers(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? entry->arrayLayers : 0;
-	}
-
-	gpu::ImageUsage ResourceRegistry::GetTextureUsage(gpu::TextureHandle handle) const
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? static_cast<gpu::ImageUsage>(entry->usage) : gpu::ImageUsage::None;
 	}
 
 	std::vector<gpu::DebugTextureInfo> ResourceRegistry::ListDebugTextures() const
@@ -1073,24 +1012,6 @@ namespace aether
 			});
 		}
 		return report;
-	}
-
-	gpu::DeviceSize ResourceRegistry::GetBufferSize(gpu::BufferHandle handle) const
-	{
-		const BufferEntry* entry = Resolve(handle);
-		return entry ? entry->size : 0;
-	}
-
-	gpu::BufferUsage ResourceRegistry::GetBufferUsage(gpu::BufferHandle handle) const
-	{
-		const BufferEntry* entry = Resolve(handle);
-		return entry ? static_cast<gpu::BufferUsage>(entry->usage) : gpu::BufferUsage::None;
-	}
-
-	const void* ResourceRegistry::GetViewCreateInfo(gpu::TextureHandle handle) const noexcept
-	{
-		const TextureEntry* entry = Resolve(handle);
-		return entry ? &entry->viewCreateInfo : nullptr;
 	}
 
 	std::uint32_t ResourceRegistry::AcquireTextureSlot()
@@ -1427,32 +1348,6 @@ namespace aether
 		{
 #ifndef NDEBUG
 			AE_WARN(LogCategory::Vulkan, "ResolveMutable: handle index={} gen={} points to destroyed slot '{}' - use-after-free.", idx, handle.GetGeneration(), m_textures[idx].debugName);
-#endif
-			return nullptr;
-		}
-		return &*slot.entry;
-	}
-
-	ResourceRegistry::BufferEntry* ResourceRegistry::ResolveMutable(gpu::BufferHandle handle)
-	{
-		if (!handle.IsValid())
-		{
-			return nullptr;
-		}
-		const std::uint32_t idx = handle.GetIndex();
-		if (idx >= m_buffers.size())
-		{
-			return nullptr;
-		}
-		auto& slot = m_buffers[idx];
-		if (slot.generation != handle.GetGeneration())
-		{
-			return nullptr;
-		}
-		if (!slot.entry)
-		{
-#ifndef NDEBUG
-			AE_WARN(LogCategory::Vulkan, "ResolveMutable: handle index={} gen={} points to destroyed buffer slot '{}' - use-after-free.", idx, handle.GetGeneration(), m_buffers[idx].debugName);
 #endif
 			return nullptr;
 		}
@@ -1861,18 +1756,6 @@ namespace aether::gpu
 		return static_cast<gpu::Image>(entry->image);
 	}
 
-	void ResourceRegistry::SetBufferName(BufferHandle handle, const char* name)
-	{
-		const std::lock_guard lock(BufferMutex());
-		s_reg->SetBufferName(handle, name);
-	}
-
-	void ResourceRegistry::SetTextureName(TextureHandle handle, const char* name)
-	{
-		const std::lock_guard lock(BufferMutex());
-		s_reg->SetTextureName(handle, name);
-	}
-
 	void ResourceRegistry::SetBindlessManager(aether::BindlessManager* mgr)
 	{
 		s_reg->SetBindlessManager(mgr);
@@ -1886,12 +1769,6 @@ namespace aether::gpu
 		{
 			AE_WARN(LogCategory::Vulkan, "ResourceRegistry::EnsureBindlessSampled failed: {}", result.error());
 		}
-	}
-
-	bool ResourceRegistry::HasBindlessSampled(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->HasBindlessSampled(handle);
 	}
 
 	std::uint32_t ResourceRegistry::GetBindlessSampledSlot(TextureHandle handle)
@@ -1930,36 +1807,6 @@ namespace aether::gpu
 		return true;
 	}
 
-	Format ResourceRegistry::GetTextureFormat(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetTextureFormat(handle);
-	}
-
-	Extent2D ResourceRegistry::GetTextureExtent(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetTextureExtent(handle);
-	}
-
-	std::uint32_t ResourceRegistry::GetTextureMipLevels(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetTextureMipLevels(handle);
-	}
-
-	std::uint32_t ResourceRegistry::GetTextureArrayLayers(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetTextureArrayLayers(handle);
-	}
-
-	ImageUsage ResourceRegistry::GetTextureUsage(TextureHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetTextureUsage(handle);
-	}
-
 	std::vector<DebugTextureInfo> ResourceRegistry::ListDebugTextures()
 	{
 		const std::lock_guard lock(BufferMutex());
@@ -1982,22 +1829,5 @@ namespace aether::gpu
 	{
 		const std::lock_guard lock(BufferMutex());
 		return s_reg->GetPendingDestructionCount();
-	}
-
-	DeviceSize ResourceRegistry::GetBufferSize(BufferHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetBufferSize(handle);
-	}
-
-	BufferUsage ResourceRegistry::GetBufferUsage(BufferHandle handle)
-	{
-		const std::lock_guard lock(BufferMutex());
-		return s_reg->GetBufferUsage(handle);
-	}
-
-	const void* ResourceRegistry::GetViewCreateInfo(TextureHandle handle) noexcept
-	{
-		return s_reg->GetViewCreateInfo(handle);
 	}
 } // namespace aether::gpu

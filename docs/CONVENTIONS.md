@@ -55,7 +55,7 @@ Known categories include `Engine`, `Vulkan`, `Asset`, `Render`, `Scene`, `Camera
 ## Ownership
 
 - Use `std::unique_ptr` for exclusive subsystem/resource ownership.
-- Use `std::shared_ptr` only where existing code already requires shared lifetime, such as coroutine shared state.
+- Use `std::shared_ptr` only where existing code already requires shared lifetime.
 - GPU resource wrappers are move-only; follow the local deleted-copy/noexcept-move pattern.
 
 ---

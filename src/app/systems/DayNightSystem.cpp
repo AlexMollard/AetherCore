@@ -116,11 +116,6 @@ namespace aether::app
 		return driver != nullptr ? driver->timeSpeedSecondsPerSecond : kDefaultTimeSpeed;
 	}
 
-	bool DayNightSystem::HasDriver() const
-	{
-		return FindDriver(m_world) != nullptr;
-	}
-
 	// The first live entity carrying a Sky component wins, matching how the day/night
 	// driver is chosen, so two of them in a scene behave predictably rather than by
 	// iteration order.

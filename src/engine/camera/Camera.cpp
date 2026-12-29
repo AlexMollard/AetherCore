@@ -72,17 +72,6 @@ namespace aether
 		m_pitch = std::clamp(pitch, -kPitchLimit, kPitchLimit);
 	}
 
-	void Camera::SetOrbitDistance(float dist)
-	{
-		m_orbitDistance = std::max(0.1f, dist);
-	}
-
-	void Camera::SetOrbitYawPitch(float yaw, float pitch)
-	{
-		m_orbitYaw = yaw;
-		m_orbitPitch = std::clamp(pitch, -kPitchLimit, kPitchLimit);
-	}
-
 	void Camera::FocusOn(glm::vec3 target, float distance)
 	{
 		// pivot, and remember the distance so orbit + dolly work around it.

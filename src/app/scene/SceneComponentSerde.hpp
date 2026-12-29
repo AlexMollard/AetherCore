@@ -67,9 +67,6 @@ namespace aether::app::scene
 
 	void RegisterSceneComponentSerde(SceneComponentSerde serde);
 
-	// All registered serdes, ascending by `order` (stable within equal order).
-	const std::vector<SceneComponentSerde>& SceneComponentSerdes();
-
 	// Run every registered capture / apply serde for one entity.
 	void RunCaptureSerdes(SceneCaptureContext& ctx);
 	void RunApplySerdes(SceneApplyContext& ctx);

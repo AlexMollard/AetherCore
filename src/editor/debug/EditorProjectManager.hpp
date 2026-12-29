@@ -53,7 +53,6 @@ namespace aether::editor
 		[[nodiscard]] bool IsProjectLoaded() const noexcept;
 		[[nodiscard]] bool IsLauncherOpen() const noexcept;
 		[[nodiscard]] bool HasCurrentProject() const;
-		[[nodiscard]] std::uint64_t LogoTextureId() const noexcept;
 		[[nodiscard]] const app::EditorProjectContext& CurrentProject() const noexcept;
 		[[nodiscard]] app::EditorProjectContext& CurrentProject() noexcept;
 

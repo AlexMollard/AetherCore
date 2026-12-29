@@ -659,11 +659,6 @@ namespace aether::editor
 		return m_launcherOpen;
 	}
 
-	std::uint64_t EditorProjectManager::LogoTextureId() const noexcept
-	{
-		return m_logoTextureId;
-	}
-
 	const app::EditorProjectContext& EditorProjectManager::CurrentProject() const noexcept
 	{
 		return m_currentProject;

@@ -556,7 +556,6 @@ namespace aether
 			m_framePacer.Wait();
 			const auto afterPacer = std::chrono::steady_clock::now();
 
-			client.OnFrameBegin();
 			Logger::SetFrameNumber(m_producerFrameIndex);
 
 			// rawDt is CLAMPED so a hitch cannot explode physics. wallSeconds is the same
@@ -1033,31 +1032,6 @@ namespace aether
 		{
 			m_uiOverlay->FlushPendingTextureReleasesImmediate();
 		}
-	}
-
-	std::vector<std::string> AetherCore::GetRenderPassNames() const
-	{
-		if (!m_rendering)
-		{
-			return {};
-		}
-		const auto passes = m_rendering->GetRenderGraph().GetPasses();
-		std::vector<std::string> names;
-		names.reserve(passes.size());
-		for (const auto& pass: passes)
-		{
-			names.push_back(pass.name);
-		}
-		return names;
-	}
-
-	std::size_t AetherCore::GetRenderPassCount() const
-	{
-		if (!m_rendering)
-		{
-			return 0;
-		}
-		return m_rendering->GetRenderGraph().GetPasses().size();
 	}
 
 	void AetherCore::SetRenderScale(float scale)

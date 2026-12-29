@@ -22,11 +22,6 @@ namespace aether::app::scene
 		std::stable_sort(registry.begin(), registry.end(), [](const SceneComponentSerde& a, const SceneComponentSerde& b) { return a.order < b.order; });
 	}
 
-	const std::vector<SceneComponentSerde>& SceneComponentSerdes()
-	{
-		return Registry();
-	}
-
 	void RunCaptureSerdes(SceneCaptureContext& ctx)
 	{
 		for (const SceneComponentSerde& serde: Registry())

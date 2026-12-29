@@ -42,8 +42,6 @@ namespace aether
 		// instead, so callers pass both; each backend uses the one it can.
 		[[nodiscard]] Expected<void> WriteSampledImage(std::uint32_t slot, const void* viewCreateInfo, const void* imageView, gpu::ImageLayout layout);
 
-		void WriteLinearSampler();
-
 		// Change the anisotropy every sampler is created with, and rewrite the one
 		// shader-visible sampler so the change takes effect without recreating the device.
 		// Returns false when the value was already in force (or was clamped to it).
@@ -56,24 +54,11 @@ namespace aether
 		// must have the device idle. Returns whether the sampler was rewritten.
 		bool SetMipLodBias(float bias);
 
-		[[nodiscard]] gpu::DeviceAddress GetResourceHeapAddress() const;
-		[[nodiscard]] gpu::DeviceAddress GetSamplerHeapAddress() const;
-		[[nodiscard]] gpu::DeviceSize GetResourceHeapSize() const;
-		[[nodiscard]] gpu::DeviceSize GetSamplerHeapSize() const;
-		[[nodiscard]] gpu::DeviceSize GetImageDescriptorSize() const;
-
 		[[nodiscard]] const void* GetDescriptorHeapMappings() const;
 
 		// Binds whatever the active backend needs before draws: the two heaps, or the one
 		// global descriptor set.
 		void CmdBindGlobalResources(gpu::CommandList& cmd) const;
-
-		// True when the device had VK_EXT_descriptor_heap. False means the update-after-bind
-		// descriptor-set fallback is live - same slots, same shaders, different plumbing.
-		[[nodiscard]] bool UsesDescriptorHeap() const;
-
-		// must be destroyed by the caller via vkDestroySampler. Used by
-		[[nodiscard]] Expected<gpu::Sampler> CreateSampler(gpu::Filter filter, gpu::SamplerMipmapMode mipmap, gpu::SamplerAddressMode address) const;
 
 		[[nodiscard]] std::uint32_t GetCapacity() const;
 		[[nodiscard]] Expected<std::uint32_t> AllocateSampledImageSlot();

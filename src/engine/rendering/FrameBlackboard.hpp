@@ -115,12 +115,6 @@ namespace aether
 		}
 
 		template<typename T>
-		void Remove(std::string_view name)
-		{
-			RemoveStorage(std::type_index(typeid(T)), name);
-		}
-
-		template<typename T>
 		void MarkProduced(std::string_view name, std::string_view passName)
 		{
 			MarkProduced(std::type_index(typeid(T)), name, passName);
@@ -160,7 +154,6 @@ namespace aether
 		[[nodiscard]] ProductEntry& EnsureContractStorage(std::type_index type, std::string_view typeName, std::string name);
 		[[nodiscard]] std::any* TryGetStorage(std::type_index type, std::string_view name);
 		[[nodiscard]] const std::any* TryGetStorage(std::type_index type, std::string_view name) const;
-		void RemoveStorage(std::type_index type, std::string_view name);
 		void MarkProducer(std::type_index type, std::string_view name, std::string_view producerName, ProductSource source);
 
 		[[nodiscard]] static std::string MakeKey(std::type_index type, std::string_view name);

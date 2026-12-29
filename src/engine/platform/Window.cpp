@@ -237,24 +237,6 @@ namespace aether
 		        fit.clientHeight);
 	}
 
-	void Window::GetPrimaryWorkAreaCenter(int& outX, int& outY)
-	{
-		outX = 0;
-		outY = 0;
-		GLFWmonitor* primary = glfwGetPrimaryMonitor();
-		if (primary == nullptr)
-		{
-			return; // headless: leave it at the origin and let the clamp be a no-op
-		}
-		int areaX = 0;
-		int areaY = 0;
-		int areaW = 0;
-		int areaH = 0;
-		glfwGetMonitorWorkarea(primary, &areaX, &areaY, &areaW, &areaH);
-		outX = areaX + areaW / 2;
-		outY = areaY + areaH / 2;
-	}
-
 	void Window::GetDesktopCenter(int& outX, int& outY) const
 	{
 		outX = 0;
@@ -560,20 +542,5 @@ namespace aether
 			glfwGetWindowContentScale(m_window, &x, &y);
 		}
 		return std::isfinite(x) && std::isfinite(y) && x > 0.f && y > 0.f ? std::max(x, y) : 1.f;
-	}
-
-	int Window::GetDisplayRefreshRate() const
-	{
-		GLFWmonitor* monitor = glfwGetWindowMonitor(m_window);
-		if (monitor == nullptr)
-		{
-			monitor = glfwGetPrimaryMonitor();
-		}
-		if (monitor == nullptr)
-		{
-			return 0;
-		}
-		const GLFWvidmode* mode = glfwGetVideoMode(monitor);
-		return (mode != nullptr) ? mode->refreshRate : 0;
 	}
 } // namespace aether

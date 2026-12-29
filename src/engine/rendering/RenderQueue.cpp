@@ -1294,12 +1294,6 @@ namespace aether
 #endif
 	}
 
-	void RenderQueue::FlushDraw(gpu::CommandList& cmd, std::uint32_t frameIndex, const DrawContracts::LightingAddresses* lighting, const GraphicsPipeline* overridePipeline, std::uint32_t cascadeOffset, const gpu::CullMode* cullModeOverride)
-	{
-		const PreparedFrame& prepared = m_preparedFrames[frameIndex % kFramesInFlight];
-		FlushDrawImpl(cmd, frameIndex, prepared.frameAddr, lighting, overridePipeline, cascadeOffset, cullModeOverride, "RenderQueue.FlushDraw", 0.85f, 0.60f, 0.18f);
-	}
-
 	void RenderQueue::FlushDrawPush(gpu::CommandList& cmd, std::uint32_t frameIndex, const DrawContracts::LightingAddresses& lighting, const GraphicsPipeline* overridePipeline, std::uint32_t cascadeOffset, const gpu::CullMode* cullModeOverride)
 	{
 		const PreparedFrame& prepared = m_preparedFrames[frameIndex % kFramesInFlight];

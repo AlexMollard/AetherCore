@@ -215,12 +215,6 @@ namespace aether
 			return m_skinPalette[0].address;
 		}
 
-		void FlushDraw(gpu::CommandList& cmd,
-		        std::uint32_t frameIndex,
-		        const DrawContracts::LightingAddresses* lighting = nullptr,
-		        const GraphicsPipeline* overridePipeline = nullptr,
-		        std::uint32_t cascadeOffset = 0,
-		        const gpu::CullMode* cullModeOverride = nullptr);
 		void FlushDrawPush(
 		        gpu::CommandList& cmd, std::uint32_t frameIndex, const DrawContracts::LightingAddresses& lighting, const GraphicsPipeline* overridePipeline = nullptr, std::uint32_t cascadeOffset = 0, const gpu::CullMode* cullModeOverride = nullptr);
 

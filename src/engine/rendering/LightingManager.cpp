@@ -462,29 +462,6 @@ namespace aether
 		return true;
 	}
 
-	void LightingManager::RecordBinLights(const LightViewId viewId, const std::uint32_t frameSlot, gpu::CommandList cmd)
-	{
-		const std::uint32_t slot = frameSlot % kMaxFramesInFlight;
-		if (viewId >= kMaxLightViews || !m_views[viewId].registered)
-		{
-			return;
-		}
-		auto& vs = m_views[viewId].slots[slot];
-		if (!vs.ready)
-		{
-			return;
-		}
-		vs.ready = false;
-
-		const auto cullResolved = gpu::ResourceRegistry::ResolvePipeline(m_cullPipelineHandle);
-
-		cmd.PipelineMemoryBarrier(gpu::PipelineStage::Host, gpu::AccessFlags::HostWrite, gpu::PipelineStage::ComputeShader, gpu::AccessFlags::ShaderStorageRead | gpu::AccessFlags::ShaderStorageWrite);
-		cmd.BindComputePipeline(cullResolved.state);
-		cmd.PushDataRaw(0, gpu::AsPushConstantBytes(vs.push));
-		cmd.Dispatch(vs.tilesX, vs.tilesY, 1);
-		cmd.PipelineMemoryBarrier(gpu::PipelineStage::ComputeShader, gpu::AccessFlags::ShaderStorageWrite, gpu::PipelineStage::FragmentShader | gpu::PipelineStage::ComputeShader, gpu::AccessFlags::ShaderRead | gpu::AccessFlags::ShaderStorageRead);
-	}
-
 	void LightingManager::UpdateBufferHandles(RenderGraph& graph, const std::uint32_t frameSlot) const
 	{
 		const std::uint32_t slot = frameSlot % kMaxFramesInFlight;

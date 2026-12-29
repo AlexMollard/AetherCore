@@ -150,26 +150,6 @@ namespace aether::net::stun
 		SetLengthField(static_cast<std::uint16_t>(m_bytes.size() - kHeaderSize));
 	}
 
-	void MessageBuilder::AppendFingerprint()
-	{
-		constexpr std::uint16_t kAttributeSize = 4 + 4;
-		SetLengthField(static_cast<std::uint16_t>(m_bytes.size() - kHeaderSize + kAttributeSize));
-
-		const std::span<const std::byte> data(reinterpret_cast<const std::byte*>(m_bytes.data()), m_bytes.size());
-		const std::uint32_t crc = crypto::Crc32(data) ^ 0x5354554Eu;
-		const std::array<std::byte, 4> value{
-			static_cast<std::byte>((crc >> 24) & 0xFF),
-			static_cast<std::byte>((crc >> 16) & 0xFF),
-			static_cast<std::byte>((crc >> 8) & 0xFF),
-			static_cast<std::byte>(crc & 0xFF),
-		};
-
-		AppendAttributeHeader(Attribute::Fingerprint, static_cast<std::uint16_t>(value.size()));
-		const auto* p = reinterpret_cast<const std::uint8_t*>(value.data());
-		m_bytes.insert(m_bytes.end(), p, p + value.size());
-		SetLengthField(static_cast<std::uint16_t>(m_bytes.size() - kHeaderSize));
-	}
-
 	std::span<const std::uint8_t> MessageBuilder::Bytes() const
 	{
 		return m_bytes;

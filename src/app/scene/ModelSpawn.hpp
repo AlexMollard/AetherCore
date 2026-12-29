@@ -23,8 +23,6 @@ namespace aether::app::scripting
 
 namespace aether::app::scene
 {
-	// primitive - the exact layout das load_model produces. Loaded model data caches
-	Entity SpawnModelEntity(World& world, AssetManager& assets, scripting::SceneContext& ctx, const std::string& path, const glm::mat4& localToWorld);
 
 	// layout. This is the inspector/file-explorer workflow: create an entity, then
 	// Shared in-process model cache behind every script/serde model-load path: returns the

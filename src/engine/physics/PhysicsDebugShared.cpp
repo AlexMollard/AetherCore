@@ -301,34 +301,6 @@ namespace aether
 		AddDebugLine(out, c001, c011, color);
 	}
 
-	void AddDebugBox(std::vector<DebugVertex>& out, const glm::vec3& center, const glm::quat& rotation, const glm::vec3& halfExtents, const glm::vec4& color)
-	{
-		const glm::mat3 rot{rotation};
-		const std::array<glm::vec3, 8> corners{
-		        center + rot * glm::vec3{-halfExtents.x, -halfExtents.y, -halfExtents.z},
-		        center + rot * glm::vec3{halfExtents.x, -halfExtents.y, -halfExtents.z},
-		        center + rot * glm::vec3{halfExtents.x, -halfExtents.y, halfExtents.z},
-		        center + rot * glm::vec3{-halfExtents.x, -halfExtents.y, halfExtents.z},
-		        center + rot * glm::vec3{-halfExtents.x, halfExtents.y, -halfExtents.z},
-		        center + rot * glm::vec3{halfExtents.x, halfExtents.y, -halfExtents.z},
-		        center + rot * glm::vec3{halfExtents.x, halfExtents.y, halfExtents.z},
-		        center + rot * glm::vec3{-halfExtents.x, halfExtents.y, halfExtents.z},
-		};
-
-		AddDebugLine(out, corners[0], corners[1], color);
-		AddDebugLine(out, corners[1], corners[2], color);
-		AddDebugLine(out, corners[2], corners[3], color);
-		AddDebugLine(out, corners[3], corners[0], color);
-		AddDebugLine(out, corners[4], corners[5], color);
-		AddDebugLine(out, corners[5], corners[6], color);
-		AddDebugLine(out, corners[6], corners[7], color);
-		AddDebugLine(out, corners[7], corners[4], color);
-		AddDebugLine(out, corners[0], corners[4], color);
-		AddDebugLine(out, corners[1], corners[5], color);
-		AddDebugLine(out, corners[2], corners[6], color);
-		AddDebugLine(out, corners[3], corners[7], color);
-	}
-
 	void AddDebugSphere(std::vector<DebugVertex>& out, const glm::vec3& center, float radius, const glm::vec4& color, int segments)
 	{
 		constexpr float kPi = std::numbers::pi_v<float>;

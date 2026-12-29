@@ -61,8 +61,6 @@ namespace aether
 
 		[[nodiscard]] bool PrepareView(LightViewId viewId, std::uint32_t frameSlot, const glm::mat4& view, const glm::mat4& proj, float nearPlane, gpu::Extent2D extent, FrameConstants& fc);
 
-		void RecordBinLights(LightViewId viewId, std::uint32_t frameSlot, gpu::CommandList cmd);
-
 		void UpdateBufferHandles(RenderGraph& graph, std::uint32_t frameSlot) const;
 
 		[[nodiscard]] RGBuffer GetLightsBufferHandle() const

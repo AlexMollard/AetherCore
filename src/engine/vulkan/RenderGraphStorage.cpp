@@ -375,16 +375,6 @@ namespace aether
 		return GetExternalViewVk(idx);
 	}
 
-	VkImageAspectFlags RenderGraphStorage::GetExternalAspectVk(uint32_t idx) const
-	{
-		return (idx < m_externalImages.size()) ? m_externalImages[idx].aspect : VK_IMAGE_ASPECT_COLOR_BIT;
-	}
-
-	gpu::ImageAspect RenderGraphStorage::GetExternalAspect(uint32_t idx) const
-	{
-		return gpu::FromVk(GetExternalAspectVk(idx));
-	}
-
 	void RenderGraphStorage::ReleaseExternal(uint32_t idx)
 	{
 		if (idx < m_externalImages.size())
@@ -450,15 +440,6 @@ namespace aether
 	gpu::Buffer RenderGraphStorage::GetExternalBuffer(uint32_t idx) const
 	{
 		return GetExternalBufferVk(idx);
-	}
-
-	void RenderGraphStorage::ReleaseExternalBuffer(uint32_t idx)
-	{
-		if (idx < m_externalBuffers.size())
-		{
-			m_externalBuffers[idx] = VK_NULL_HANDLE;
-			m_freeExternalBufferSlots.push_back(idx);
-		}
 	}
 
 	void RenderGraphStorage::ClearExternalBuffers()
@@ -540,15 +521,6 @@ namespace aether
 		return VK_NULL_HANDLE;
 	}
 
-	VkImageAspectFlags RenderGraphStorage::ResolveTransientAspectVk(uint32_t idx) const
-	{
-		if (idx < m_transientImages.size())
-		{
-			return gpu::ToVk(m_transientImages[idx].aspect);
-		}
-		return VK_IMAGE_ASPECT_COLOR_BIT;
-	}
-
 	std::uint32_t RenderGraphStorage::ResolveTransientSamples(uint32_t idx) const
 	{
 		return idx < m_transientImages.size() ? m_transientImages[idx].samples : 1u;
@@ -571,15 +543,6 @@ namespace aether
 	gpu::ImageView RenderGraphStorage::ResolveTransientView(uint32_t idx) const
 	{
 		return ResolveTransientViewVk(idx);
-	}
-
-	gpu::Extent2D RenderGraphStorage::GetTransientAllocatedExtent(uint32_t idx) const
-	{
-		if (idx < m_transientImages.size())
-		{
-			return m_transientImages[idx].allocatedExtent;
-		}
-		return {};
 	}
 
 	bool RenderGraphStorage::IsTransientSlotValid(uint32_t idx) const
@@ -843,14 +806,6 @@ namespace aether
 	gpu::Event RenderGraphStorage::GetEvent(std::uint32_t eventIndex) const
 	{
 		return GetEventVk(eventIndex);
-	}
-
-	void RenderGraphStorage::ReleaseEvent(std::uint32_t eventIndex)
-	{
-		if (eventIndex < m_events.size())
-		{
-			m_freeEventSlots.push_back(eventIndex);
-		}
 	}
 
 	void RenderGraphStorage::ResetEvents()
@@ -1449,16 +1404,6 @@ namespace aether
 		        stats.cacheSize);
 	}
 
-	bool RenderGraphStorage::IsTransientImageAliased(std::uint32_t idx) const
-	{
-		return idx < m_transientImages.size() && m_transientImages[idx].aliased;
-	}
-
-	bool RenderGraphStorage::IsTransientBufferAliased(std::uint32_t idx) const
-	{
-		return idx < m_transientBuffers.size() && m_transientBuffers[idx].aliased;
-	}
-
 	void RenderGraphStorage::EnsureTransientImages(const FrameTarget& target)
 	{
 		AE_PROFILE_ZONE();
@@ -1656,15 +1601,6 @@ namespace aether
 	gpu::BufferHandle RenderGraphStorage::ResolveTransientBufferHandle(uint32_t idx) const
 	{
 		return idx < m_transientBuffers.size() ? m_transientBuffers[idx].buffer : gpu::BufferHandle{};
-	}
-
-	bool RenderGraphStorage::IsTransientBufferSlotValid(uint32_t idx) const
-	{
-		if (idx >= m_transientBuffers.size())
-		{
-			return false;
-		}
-		return m_transientBuffers[idx].buffer.IsValid();
 	}
 
 	void RenderGraphStorage::ReleaseTransientBuffer(uint32_t idx)

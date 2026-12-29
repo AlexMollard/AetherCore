@@ -64,7 +64,6 @@ namespace aether::editor
 	// Snapshot a component into history before a bespoke drawer's X removes it.
 	void RecordComponentRemoval(app::LayerContext& context, World& world, Entity entity, const char* componentName);
 	void AddScriptToEntity(World& world, Entity entity, std::string typeName = {});
-	bool AcceptScriptDropOnEntity(World& world, Entity entity);
 	void DrawScript(app::LayerContext& context, World& world, Entity entity);
 	void DrawSceneTransient(World& world, Entity entity);
 	void DrawPhysics(app::LayerContext& context, World& world, Entity entity);

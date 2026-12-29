@@ -118,7 +118,6 @@ namespace aether
 		void SetSceneViewportEnabled(ServiceContainer& services, bool enabled);
 		void SetSceneViewportSettings(ServiceContainer& services, const SceneViewportSettings& settings);
 		bool CommitPendingSceneViewportSettings();
-		void ApplyPendingSceneViewportChanges(ServiceContainer& services);
 
 		// Non-consuming peek used by the main-thread quiesced recreate to decide
 		[[nodiscard]] bool IsSceneViewportRebuildPending() const

@@ -5,7 +5,6 @@
 namespace aether::scripting
 {
 	[[nodiscard]] AetherGameplayStatus ValidateGameplayModule(const AetherGameplayModuleApi& api) noexcept;
-	[[nodiscard]] AetherGameplayStatus ValidateGameplayEngine(const AetherGameplayEngineApi& api) noexcept;
 	// Both helpers clear only min(outSize, sizeof(table)) bytes, including every failure path.
 	[[nodiscard]] AetherGameplayStatus QueryGameplayModule(AetherGameplayQuery query, uint32_t requestedMajor, uint32_t outSize, AetherGameplayModuleApi* outApi) noexcept;
 	[[nodiscard]] AetherGameplayStatus PublishGameplayModule(const AetherGameplayModuleApi& source, uint32_t requestedMajor, uint32_t outSize, AetherGameplayModuleApi* outApi) noexcept;

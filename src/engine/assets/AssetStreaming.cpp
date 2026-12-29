@@ -672,16 +672,6 @@ namespace aether
 		return {};
 	}
 
-	std::shared_ptr<const void> AssetStreaming::AcquireDocumentLease(std::string_view reference) const
-	{
-		auto it = m_impl->assets.find(AssetIdentity(reference));
-		if (it == m_impl->assets.end() || it->second->state != State::Loaded)
-		{
-			return {};
-		}
-		return it->second->documentLease;
-	}
-
 	std::shared_ptr<const void> AssetStreaming::AcquireFontLeaseBySlot(std::uint32_t slot) const
 	{
 		if (!m_impl->uiRenderer)

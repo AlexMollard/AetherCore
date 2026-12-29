@@ -52,11 +52,9 @@ namespace aether
 		[[nodiscard]] bool HasDedicatedComputeQueue() const;
 
 		[[nodiscard]] GpuFormat GetSwapchainColorFormat() const;
-		[[nodiscard]] GpuFormat GetSwapchainDepthFormat() const;
 		[[nodiscard]] gpu::Extent2D GetSwapchainExtent() const;
 		[[nodiscard]] std::uint32_t GetCurrentSwapchainImageIndex() const;
 		[[nodiscard]] bool SwapchainNeedsRecreation() const;
-		void ClearSwapchainRecreationFlag();
 		// Forces a swapchain recreate on the next producer-thread poll (VSync change).
 		void RequestSwapchainRecreation();
 		[[nodiscard]] bool IsSwapchainFrameValid() const;
@@ -71,8 +69,6 @@ namespace aether
 		[[nodiscard]] FrameTarget BuildFrameTarget() const;
 
 		void SetSwapchainRecreatedCallback(std::function<void()> cb);
-
-		void AdvanceBindlessFrame(std::uint64_t frameIndex);
 
 		// frame. Call once per frame from the engine thread at the same point
 		void AdvanceResourceRegistryFrame();

@@ -18,7 +18,6 @@ namespace aether::gpu::Factory
 	};
 
 	[[nodiscard]] CommandPool CreateCommandPool(Device device, const CommandPoolDesc& desc) noexcept;
-	void DestroyCommandPool(Device device, CommandPool pool) noexcept;
 
 	enum class QueryType : std::uint32_t
 	{
@@ -36,25 +35,6 @@ namespace aether::gpu::Factory
 	[[nodiscard]] QueryPool CreateQueryPool(Device device, const QueryPoolDesc& desc) noexcept;
 	void DestroyQueryPool(Device device, QueryPool pool) noexcept;
 	void ResetQueryPool(Device device, QueryPool pool, std::uint32_t firstQuery, std::uint32_t queryCount) noexcept;
-
-	struct SpirvBlob
-	{
-		const std::byte* data = nullptr;
-		std::size_t size = 0;
-	};
-
-	[[nodiscard]] Pipeline CreateShaderModule(Device device, const SpirvBlob& spirv, const char* debugName = nullptr) noexcept;
-	void DestroyShaderModule(Device device, Pipeline shader) noexcept;
-
-	struct FenceDesc
-	{
-		bool signaled = false;
-	};
-
-	[[nodiscard]] Fence CreateFence(Device device, const FenceDesc& desc) noexcept;
-	void DestroyFence(Device device, Fence fence) noexcept;
-	[[nodiscard]] bool WaitFence(Device device, Fence fence, std::uint64_t timeoutNs = UINT64_MAX) noexcept;
-	void ResetFence(Device device, Fence fence) noexcept;
 
 	// (mirroring the VkPhysicalDeviceProperties layout one-for-one).
 

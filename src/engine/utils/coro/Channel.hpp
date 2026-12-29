@@ -7,8 +7,6 @@
 #include <optional>
 #include <utility>
 
-#include "Executor.hpp"
-
 namespace aether::coro
 {
 
@@ -82,11 +80,6 @@ namespace aether::coro
 			return m_buffer.front();
 		}
 
-		// No coroutine waiters to resume on close: the former write_async/read_async
-		// awaiter paths were deleted rather than fixed - nothing used them, and
-		// close() resuming a waiter while holding m_mutex deadlocked any coroutine
-		// that re-entered the channel. Blocking readers and writers wake from the
-		// condition variables above.
 		void close()
 		{
 			const std::scoped_lock l(m_mutex);

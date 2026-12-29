@@ -30,16 +30,6 @@ namespace aether::io
 		m_workCv.notify_one();
 	}
 
-	void IoExecutor::schedule(std::coroutine_handle<> h)
-	{
-		{
-			const std::scoped_lock lock(m_mutex);
-			++m_pendingCount;
-			m_coroQueue.push_back(h);
-		}
-		m_workCv.notify_one();
-	}
-
 	void IoExecutor::Flush()
 	{
 		std::unique_lock lock(m_mutex);
@@ -52,35 +42,20 @@ namespace aether::io
 		while (true)
 		{
 			std::function<void()> work;
-			std::coroutine_handle<> coro = nullptr;
 
 			{
 				std::unique_lock lock(m_mutex);
-				m_workCv.wait(lock, [this] { return (!m_queue.empty() || !m_coroQueue.empty()) || m_shutdown; });
+				m_workCv.wait(lock, [this] { return !m_queue.empty() || m_shutdown; });
 
-				if (m_shutdown && m_queue.empty() && m_coroQueue.empty())
+				if (m_shutdown && m_queue.empty())
 				{
 					return;
 				}
 
-				if (!m_coroQueue.empty())
-				{
-					coro = m_coroQueue.back();
-					m_coroQueue.pop_back();
-				}
-				else
-				{
-					work = m_queue.top().work;
-					m_queue.pop();
-				}
+				work = m_queue.top().work;
+				m_queue.pop();
 			}
 
-			if (coro)
-			{
-				AE_PROFILE_ZONE();
-				coro.resume();
-			}
-			else
 			{
 				AE_PROFILE_ZONE();
 				work();

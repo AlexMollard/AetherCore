@@ -441,27 +441,6 @@ namespace aether::editor
 		AddScriptSlot(*sc, std::move(typeName));
 	}
 
-	bool AcceptScriptDropOnEntity(World& world, Entity entity)
-	{
-		if (!ImGui::BeginDragDropTarget())
-		{
-			return false;
-		}
-
-		bool accepted = false;
-		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(dragdrop::kScriptPayload))
-		{
-			if (payload->DataSize == sizeof(dragdrop::ScriptPayload))
-			{
-				const auto* script = static_cast<const dragdrop::ScriptPayload*>(payload->Data);
-				AddScriptToEntity(world, entity, script->typeName);
-				accepted = true;
-			}
-		}
-		ImGui::EndDragDropTarget();
-		return accepted;
-	}
-
 	void DrawScript(app::LayerContext& context, World& world, Entity entity)
 	{
 		auto* sc = world.TryGet<ScriptComponent>(entity);

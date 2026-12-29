@@ -50,10 +50,6 @@ namespace aether
 		[[nodiscard]] Camera* TryGetMainCamera();
 		[[nodiscard]] const Camera* TryGetMainCamera() const;
 
-		[[nodiscard]] glm::mat4 GetMainViewProjection(float aspect) const;
-		[[nodiscard]] glm::mat4 GetMainView() const;
-		[[nodiscard]] glm::mat4 GetMainProjection(float aspect) const;
-
 		void Update(const Input& input, float dt);
 
 	private:

@@ -846,41 +846,6 @@ namespace aether::io
 		return backend != nullptr ? backend->ContentStamp(relativePath) : 0;
 	}
 
-	coro::task<std::vector<std::byte>> FileSystem::ReadFileAsync(std::string_view virtualPath, IOPriority priority)
-	{
-		AE_PROFILE_ZONE();
-		if (s_backend == nullptr)
-		{
-			AE_ASSERT_ALWAYS(false, "FileSystem::ReadFileAsync() called before Initialize().");
-		}
-
-		auto pair = coro::task<std::vector<std::byte>>::create();
-		const std::string pathStr(virtualPath);
-
-		s_backend->ioThread->Submit(priority,
-		        [pathStr, source = std::move(pair.second)]() mutable
-		        {
-			        try
-			        {
-				        auto result = FileSystem::ReadFile(pathStr);
-				        if (result.has_value())
-				        {
-					        source.set_value(std::move(*result));
-				        }
-				        else
-				        {
-					        source.set_exception(std::make_exception_ptr(AssetError(result.error().ToString())));
-				        }
-			        }
-			        catch (...)
-			        {
-				        source.set_exception(std::current_exception());
-			        }
-		        });
-
-		return std::move(pair.first);
-	}
-
 	void FileSystem::Submit(IOPriority priority, std::function<void()> job)
 	{
 		AE_ASSERT_ALWAYS(s_backend != nullptr, "FileSystem::Submit() called before Initialize().");

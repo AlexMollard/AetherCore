@@ -10,10 +10,6 @@ namespace aether
 	public:
 		virtual ~EngineClient() = default;
 
-		virtual void OnFrameBegin()
-		{
-		}
-
 		virtual double GetTimeScale()
 		{
 			return 1.0;

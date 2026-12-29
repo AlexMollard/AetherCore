@@ -14,7 +14,6 @@
 #include "IOPriority.hpp"
 #include "OverlayBackend.hpp"
 #include "utils/Expected.hpp"
-#include "utils/coro/Task.hpp"
 
 namespace aether::io
 {
@@ -70,9 +69,6 @@ namespace aether::io
 		[[nodiscard]] static std::uint64_t ContentStamp(std::string_view virtualPath);
 		// Null for a missing file or one in a pak.
 		[[nodiscard]] static std::optional<std::filesystem::file_time_type> LastWriteTime(std::string_view virtualPath);
-
-		// file has been read on the background I/O thread.  The calling
-		[[nodiscard]] static coro::task<std::vector<std::byte>> ReadFileAsync(std::string_view virtualPath, IOPriority priority = IOPriority::Normal);
 
 		// Schedule immutable file/decode work on the existing priority I/O worker.
 		static void Submit(IOPriority priority, std::function<void()> job);

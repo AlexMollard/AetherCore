@@ -22,10 +22,6 @@ namespace aether
 		// values changed, so comments, order and layout survive. For files people also edit.
 		[[nodiscard]] std::string UpdateText(std::string_view original, std::string_view headerComment = {}) const;
 
-		[[nodiscard]] bool LoadFile(std::string_view fileName);
-		[[nodiscard]] bool SaveFile(std::string_view fileName, std::string_view headerComment = {}) const;
-		bool SaveIfDirty(std::string_view fileName, std::string_view headerComment = {});
-
 		[[nodiscard]] bool LoadFromPath(const std::filesystem::path& path);
 		[[nodiscard]] bool SaveToPath(const std::filesystem::path& path, std::string_view headerComment = {}) const;
 

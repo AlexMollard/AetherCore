@@ -44,7 +44,6 @@ namespace aether
 		[[nodiscard]] LoadedModel* FindModel(std::string_view reference) const;
 		[[nodiscard]] std::shared_ptr<const void> AcquireMeshLease(const Mesh* mesh) const;
 		[[nodiscard]] std::shared_ptr<const void> AcquireAnimationLease(const AnimationDatabase* animation) const;
-		[[nodiscard]] std::shared_ptr<const void> AcquireDocumentLease(std::string_view reference) const;
 		[[nodiscard]] std::shared_ptr<const void> AcquireFontLeaseBySlot(std::uint32_t slot) const;
 		Expected<void> SetBudgets(const streaming::Budgets& budgets);
 		streaming::BudgetLedger& GetBudget();

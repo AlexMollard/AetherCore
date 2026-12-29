@@ -11,7 +11,6 @@
 #include "utils/EngineSettings.hpp"
 #include "utils/SettingsService.hpp"
 #include "utils/FramePacer.hpp"
-#include "utils/coro/Executor.hpp"
 #include "layers/LayerStack.hpp"
 #include "rendering/RenderThread.hpp"
 
@@ -66,10 +65,6 @@ namespace aether::app
 			return m_engine.GetTargetFps();
 		}
 
-		[[nodiscard]] aether::AetherCore& GetEngine();
-		[[nodiscard]] const aether::AetherCore& GetEngine() const;
-
-		void OnFrameBegin() override;
 		void OnBeforeInput() override;
 		double GetTimeScale() override;
 		void OnUpdate(double gameDt, std::uint64_t frameIndex) override;
@@ -92,7 +87,6 @@ namespace aether::app
 		int m_windowCenterX = INT_MIN;
 		int m_windowCenterY = INT_MIN;
 		aether::SettingsService m_settingsService;
-		aether::coro::queued_executor m_coroExecutor;
 		LayerStack m_layers;
 		PlayState m_playState;
 		bool m_persist_settings = true;

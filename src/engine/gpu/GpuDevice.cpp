@@ -79,11 +79,6 @@ namespace aether
 		return m_gfx->GetSwapchain().GetImageFormat();
 	}
 
-	GpuFormat GpuDevice::GetSwapchainDepthFormat() const
-	{
-		return m_gfx->GetSwapchain().GetDepthFormat();
-	}
-
 	gpu::Extent2D GpuDevice::GetSwapchainExtent() const
 	{
 		const gpu::Extent2D extent = m_gfx->GetSwapchain().GetExtent();
@@ -98,11 +93,6 @@ namespace aether
 	bool GpuDevice::SwapchainNeedsRecreation() const
 	{
 		return m_gfx->GetSwapchain().NeedsRecreation();
-	}
-
-	void GpuDevice::ClearSwapchainRecreationFlag()
-	{
-		m_gfx->GetSwapchain().ClearRecreationFlag();
 	}
 
 	void GpuDevice::RequestSwapchainRecreation()
@@ -222,11 +212,6 @@ namespace aether
 	ResourceRegistry& GpuDevice::GetResourceRegistry()
 	{
 		return m_gfx->GetResourceRegistry();
-	}
-
-	void GpuDevice::AdvanceBindlessFrame(std::uint64_t frameIndex)
-	{
-		m_gfx->GetBindlessManager().AdvanceFrame(frameIndex);
 	}
 
 	void GpuDevice::AdvanceResourceRegistryFrame()

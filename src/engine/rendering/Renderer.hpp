@@ -197,11 +197,8 @@ namespace aether
 		}
 
 		void SetGtaoEnabled(bool enabled);
-		[[nodiscard]] bool IsGtaoEnabled() const;
 		void SetGtaoRadius(float radius);
-		[[nodiscard]] float GetGtaoRadius() const;
 		void SetGtaoStrength(float strength);
-		[[nodiscard]] float GetGtaoStrength() const;
 
 		void SetFogParams(glm::vec4 params)
 		{
@@ -269,7 +266,6 @@ namespace aether
 			return m_skyVoidColor;
 		}
 
-		void SetPointLights(std::vector<PointLight> lights);
 		void AddPointLight(PointLight light);
 		void SetPointLightPosition(std::uint32_t idx, glm::vec3 position);
 		void SetPointLightColor(std::uint32_t idx, glm::vec3 color);
@@ -281,7 +277,6 @@ namespace aether
 			return m_pointLights;
 		}
 
-		void SetSpotLights(std::vector<SpotLight> lights);
 		void AddSpotLight(SpotLight light);
 		void SetSpotLightPosition(std::uint32_t idx, glm::vec3 position);
 		void SetSpotLightColor(std::uint32_t idx, glm::vec3 color);
@@ -293,7 +288,6 @@ namespace aether
 			return m_spotLights;
 		}
 
-		[[nodiscard]] static gpu::Format GetColorFormat();
 		[[nodiscard]] static gpu::Format GetDepthFormat();
 		[[nodiscard]] static gpu::Extent2D GetExtent();
 

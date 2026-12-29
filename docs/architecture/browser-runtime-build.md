@@ -64,7 +64,7 @@ use that type include its definition directly.
 | Vulkan, VMA, Aftermath, GLFW | Not discovered, linked or compiled |
 | CoreCLR, hostfxr, nethost, managed assemblies | Not discovered, staged or linked |
 | Editor/Launcher, ENet/plum and native sockets | Excluded |
-| RenderThread and coroutine executors | Excluded; no browser frame loop yet |
+| RenderThread | Excluded; no browser frame loop yet |
 | IOThread and native VFS backends | Excluded; only Emscripten's preloaded virtual files are read |
 | AssetManager decode/upload queues | Excluded; native tools produce the foundation's input assets |
 | Jolt and its job workers | Excluded |

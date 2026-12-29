@@ -56,19 +56,9 @@ namespace aether
 			m_radius = std::clamp(radius, 0.1f, 5.0f);
 		}
 
-		[[nodiscard]] float GetRadius() const
-		{
-			return m_radius;
-		}
-
 		void SetStrength(float strength)
 		{
 			m_strength = std::clamp(strength, 0.0f, 3.0f);
-		}
-
-		[[nodiscard]] float GetStrength() const
-		{
-			return m_strength;
 		}
 
 		[[nodiscard]] std::uint32_t GetAoBindlessSlot() const

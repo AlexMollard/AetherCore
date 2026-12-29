@@ -175,12 +175,11 @@ namespace aether::app
 		// Run() starts the render thread long before AttachAll; if anything in
 		// between threw (layer attach, system registration, network context), there
 		// are no attached layers but a live render thread still running against the
-		// subsystem graph this destructor is tearing down. Join it and drop the
-		// coroutine executor whenever the thread was started, layers or not.
+		// subsystem graph this destructor is tearing down. Join it
+		// whenever the thread was started, layers or not.
 		if (m_renderThreadStarted)
 		{
 			m_engine.StopRenderThread();
-			aether::coro::set_default_executor(nullptr);
 		}
 
 #ifdef AETHERCORE_SCENE_APP
@@ -266,9 +265,6 @@ namespace aether::app
 			AE_WARN(LogCategory::FileSystem, "No compiled shader files found via shaders://**/*.spv");
 		}
 		Logger::SetFrameNumber(0);
-
-		// Set the coroutine default executor - all cross-thread continuation
-		aether::coro::set_default_executor(&m_coroExecutor);
 
 		// Start the engine-owned render thread early (also registers the
 		m_engine.StartRenderThread();
@@ -436,11 +432,6 @@ namespace aether::app
 		};
 	}
 
-	void Application::OnFrameBegin()
-	{
-		m_coroExecutor.drain();
-	}
-
 	double Application::GetTimeScale()
 	{
 		constexpr double kFastForwardScale = 10.0;
@@ -579,15 +570,5 @@ namespace aether::app
 	{
 		LayerContext ctx = MakeLayerContext(0.0, 0);
 		m_layers.RenderTargetsInvalidatedAll(ctx);
-	}
-
-	aether::AetherCore& Application::GetEngine()
-	{
-		return m_engine;
-	}
-
-	const aether::AetherCore& Application::GetEngine() const
-	{
-		return m_engine;
 	}
 } // namespace aether::app

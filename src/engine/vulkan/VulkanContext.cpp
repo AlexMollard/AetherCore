@@ -1194,11 +1194,6 @@ namespace aether
 		return m_device->physical_device;
 	}
 
-	VkSurfaceKHR VulkanContext::GetSurface() const
-	{
-		return m_surface;
-	}
-
 	VmaAllocator VulkanContext::GetAllocator() const
 	{
 		return m_allocator;
@@ -1271,11 +1266,6 @@ namespace aether
 		return m_computeQueueFamily;
 	}
 
-	VkQueue VulkanContext::GetTransferQueue() const
-	{
-		return m_transferQueue;
-	}
-
 	std::uint32_t VulkanContext::GetTransferQueueFamily() const
 	{
 		return m_transferQueueFamily;
@@ -1295,11 +1285,6 @@ namespace aether
 	bool VulkanContext::SupportsDescriptorHeap() const
 	{
 		return m_descriptorHeapSupported;
-	}
-
-	bool VulkanContext::SupportsDescriptorBuffer() const
-	{
-		return m_descriptorBufferSupported;
 	}
 
 	void VulkanContext::SetGlobalAddressBindingTracker(GpuMemoryTracker* tracker)
