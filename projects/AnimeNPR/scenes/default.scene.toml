@@ -1679,6 +1679,17 @@ path = 'project://assets/models/Ember/textures/Ember_embedded_18.png'
 type = 'texture'
 
 [[assets]]
+id = '10a5c8e1492ea9d4'
+path = 'project://assets/models/Ember/Ember.vrm'
+sub = 14
+type = 'mesh'
+
+[[assets]]
+id = 'be7a3cf94bd1b171'
+path = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
+type = 'texture'
+
+[[assets]]
 id = '94ebe9e9f2229d53'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 15
@@ -1723,17 +1734,6 @@ path = 'project://assets/models/Ember/textures/Ember_embedded_23.png'
 type = 'texture'
 
 [[assets]]
-id = '714eef5ecaae535f'
-path = 'project://assets/models/Ember/Ember.vrm'
-sub = 19
-type = 'mesh'
-
-[[assets]]
-id = 'e013cfea604737fd'
-path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
-type = 'texture'
-
-[[assets]]
 id = 'b6b8d1c8408ebb6a'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 20
@@ -1755,14 +1755,14 @@ path = 'project://assets/models/Ember/textures/Ember_embedded_26.png'
 type = 'texture'
 
 [[assets]]
-id = '10a5c8e1492ea9d4'
+id = '714eef5ecaae535f'
 path = 'project://assets/models/Ember/Ember.vrm'
-sub = 14
+sub = 19
 type = 'mesh'
 
 [[assets]]
-id = 'be7a3cf94bd1b171'
-path = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
+id = 'e013cfea604737fd'
+path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
 type = 'texture'
 
 [[entities]]
@@ -10074,6 +10074,60 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 14
+    kind = 'model'
+    path = 'project://assets/models/Ember/Ember.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ember mesh'
+node = -7579809137681291797
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
     albedo = 'project://assets/models/Ember/textures/Ember_embedded_20.png'
     alpha_blend = false
     alpha_cutoff = 0.5
@@ -10108,7 +10162,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     index = 15
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
-    primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH (Instance)'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
     schema_version = 1
 
     [entities.skinned]
@@ -10121,7 +10175,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Ember mesh'
-node = -7579809137681291797
+node = -695728221243805825
 parent = 240
 parent_node = -2267751565392882205
 position = [ 0.4, 0.1, 5.5 ]
@@ -10162,7 +10216,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     index = 16
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
-    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH_01 (Instance)'
     schema_version = 1
 
     [entities.skinned]
@@ -10175,7 +10229,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Ember mesh'
-node = -695728221243805825
+node = 4812466324954303544
 parent = 240
 parent_node = -2267751565392882205
 position = [ 0.4, 0.1, 5.5 ]
@@ -10216,7 +10270,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     index = 17
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
-    primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH (Instance)'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_01 (Instance)'
     schema_version = 1
 
     [entities.skinned]
@@ -10229,7 +10283,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Ember mesh'
-node = 4812466324954303544
+node = 6260831626215370123
 parent = 240
 parent_node = -2267751565392882205
 position = [ 0.4, 0.1, 5.5 ]
@@ -10268,60 +10322,6 @@ scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.mesh]
     index = 18
-    kind = 'model'
-    path = 'project://assets/models/Ember/Ember.vrm'
-    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_01 (Instance)'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Ember mesh'
-node = 6260831626215370123
-parent = 240
-parent_node = -2267751565392882205
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
-        outline_width = 1.5999999
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'cloth'
-        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
-        shade_softness = 0.06
-        shade_threshold = 0.050000012
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 19
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_02 (Instance)'
@@ -10398,7 +10398,7 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
@@ -10429,10 +10429,10 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 14
+    index = 19
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
-    primitive_key = 'logical:4:Body13:Body (merged)material:N00_001_02_Bottoms_01_CLOTH (Instance)'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH_02 (Instance)'
     schema_version = 1
 
     [entities.skinned]
