@@ -342,6 +342,11 @@ namespace aether::app::scene
 								liveC.scale = prefC.scale;
 							}
 						}
+						// Loading fills in the key for a prefab saved before keys existed; that is not an edit.
+						if (liveC.mesh && prefC.mesh && prefC.mesh->primitiveKey.empty() && liveC.mesh->path == prefC.mesh->path && liveC.mesh->primitiveIndex == prefC.mesh->primitiveIndex)
+						{
+							liveC.mesh->primitiveKey.clear();
+						}
 						CanonicalizeRecordTransform(liveC);
 						CanonicalizeRecordTransform(prefC);
 						std::string partial = ComputePrefabOverrideToml(liveC, prefC);

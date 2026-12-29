@@ -306,7 +306,12 @@ namespace aether::app::scene
 						continue;
 					}
 					const std::size_t target = base + found->second;
-					EntityRecord merged = MergePrefabOverride(source->entities[found->second], overrideRecord.partialToml);
+					// The pose comes from the placed record: the source's own is relative to the prefab origin.
+					EntityRecord placed = source->entities[found->second];
+					placed.position = output.entities[target].position;
+					placed.eulerDeg = output.entities[target].eulerDeg;
+					placed.scale = output.entities[target].scale;
+					EntityRecord merged = MergePrefabOverride(placed, overrideRecord.partialToml);
 					merged.parentIndex = -1;
 					if (auto status = Rebase(merged, base, source->entities.size()); !status)
 					{

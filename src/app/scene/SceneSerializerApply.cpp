@@ -321,8 +321,14 @@ namespace aether::app::scene
 				}
 				// Merge the instance's changed keys onto a fresh copy of the *current*
 				// prefab record, so un-overridden keys (incl. later prefab edits) win.
+				// The pose comes from the placed entity: the prefab's own is relative to its origin.
+				EntityRecord placed = *pit->second;
+				if (const auto* tc = world.TryGet<TransformComponent>(target); tc != nullptr && placed.hasTransform)
+				{
+					DecomposeTRS(tc->localToWorld, placed.position, placed.eulerDeg, placed.scale);
+				}
 				SceneDescription mini;
-				mini.entities.push_back(MergePrefabOverride(*pit->second, ov.partialToml));
+				mini.entities.push_back(MergePrefabOverride(placed, ov.partialToml));
 				EntityRecord& merged = mini.entities.front();
 				merged.parentIndex = -1;
 				merged.entityId = target.id;

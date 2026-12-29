@@ -130,7 +130,7 @@ TEST_CASE("SceneDocumentExpansion GUID overrides preserve instance root and sour
 	CHECK(result->entities[0].position.x == doctest::Approx(10.0f));
 	CHECK(result->entities[0].disabled);
 	CHECK(result->entities[1].name == "edited");
-	CHECK(result->entities[1].position.x == doctest::Approx(3.0f));
+	CHECK(result->entities[1].position.x == doctest::Approx(11.0f));
 	CHECK(result->entities[1].tags == std::vector<std::string>{"kept"});
 	CHECK(result->entities[1].parentIndex == 0);
 }

@@ -2137,6 +2137,7 @@ TEST_CASE("Moving a prefab instance root does not override its children's transf
     Entity prefabBarrel = authoring.Create();
     authoring.Emplace<NameComponent>(prefabBarrel, NameComponent{.name = "Barrel"});
     authoring.Emplace<TransformComponent>(prefabBarrel, TransformComponent{.localToWorld = ComposeTransform({0, 2, 0}, {0, 0, 0}, {1, 1, 1})});
+    authoring.Emplace<MeshSourceComponent>(prefabBarrel, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Model, .path = "project://barrel.gltf"});
     ecs::SetParent(authoring, prefabBarrel, prefabRoot);
     REQUIRE(SavePrefabFile("Turret", CapturePrefab(authoring, prefabRoot, mreg, treg)));
 
@@ -2148,12 +2149,32 @@ TEST_CASE("Moving a prefab instance root does not override its children's transf
     const Entity instance = InstantiatePrefabInstance("Turret", *prefab, live, ApplySceneDeps{}, glm::mat4(1.0f));
     REQUIRE(instance.IsValid());
     ecs::SetWorldTransform(live, instance, ComposeTransform({10, 0, -4}, {0, 90, 0}, {1, 1, 1}));
+    const Entity barrel = live.TryGet<HierarchyComponent>(instance)->children.front();
+    // What loading the model does for a prefab saved without a primitive key.
+    live.EmplaceOrReplace<MeshSourceComponent>(barrel, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Model, .path = "project://barrel.gltf", .primitiveKey = "logical:0"});
 
     const SceneDescription captured = CaptureScene(live, mreg, treg);
     REQUIRE(captured.prefabInstances.size() == 1);
     // The move belongs to the instance record itself, not to per-child overrides.
     CHECK(captured.prefabInstances[0].position.x == doctest::Approx(10.0f));
     CHECK(captured.prefabInstances[0].overrides.empty());
+
+    // Changing something else about the child must not send it back to the prefab's origin on reload.
+    live.TryGet<NameComponent>(barrel)->name = "Long Barrel";
+    const SceneDescription renamed = CaptureScene(live, mreg, treg);
+    REQUIRE(renamed.prefabInstances[0].overrides.size() == 1);
+    World reloaded = MakeWorld();
+    ApplyScene(renamed, reloaded, ApplySceneDeps{});
+    bool found = false;
+    for (const auto [e, name, transform]: reloaded.GetRegistry().view<NameComponent, TransformComponent>().each())
+    {
+        if (name.name == "Long Barrel")
+        {
+            found = true;
+            CHECK(glm::length(glm::vec3(transform.localToWorld[3]) - glm::vec3(10, 2, -4)) < 1e-3f);
+        }
+    }
+    CHECK(found);
 
     ClearProjectSceneDirectories();
     std::filesystem::remove_all(dir);
