@@ -140,6 +140,8 @@ namespace aether
 		m_sceneDepthBindlessSlot = 0xFFFFFFFFu;
 		m_sceneDepth = {};
 		m_forwardDepth = {};
+		m_sceneColorMs = {};
+		m_sceneDepthMs = {};
 	}
 
 	void RenderingSubsystem::RegisterTexturePreviewImage()
@@ -311,6 +313,14 @@ namespace aether
 		// it, so the graph decides where it lives.
 		m_sceneDepth = graph.CreateTransientDepth(depthFormat, extent, gpu::ImageUsage::Sampled);
 		m_forwardDepth = graph.CreateTransientDepth(depthFormat, extent);
+		m_sceneColorMs = {};
+		m_sceneDepthMs = {};
+		if (m_msaa)
+		{
+			// Four: the one count above 1 that Vulkan guarantees for every attachment format.
+			m_sceneColorMs = graph.CreateTransientColor(PostProcessStack::GetForwardColorFormat(), extent, gpu::ImageUsage::None, 4);
+			m_sceneDepthMs = graph.CreateTransientDepth(depthFormat, extent, gpu::ImageUsage::None, 4);
+		}
 		m_sceneDepthBindlessSlot = graph.EnsureBindlessSampled(m_sceneDepth);
 		if (m_sceneDepthBindlessSlot == 0xFFFFFFFFu)
 		{
@@ -1000,7 +1010,7 @@ namespace aether
 			m_renderGraph
 			        .AddFullscreenPass({
 			                .name = "$Skybox",
-			                .color = hdrColor,
+			                .color = m_sceneColorMs.IsValid() ? m_sceneColorMs : hdrColor,
 			                .extent = sceneExtent,
 			                .loadOp = gpu::LoadOp::Clear,
 			                .consumes = {RenderGraph::Product<MainViewProduct>(kFrameProductMainView)},
@@ -1050,16 +1060,23 @@ namespace aether
 			{
 				forwardConsumes.push_back(RenderGraph::Product<LightBuffersProduct>(kFrameProductLightBuffers));
 			}
+			const bool msaa = m_sceneColorMs.IsValid();
 			auto pass = m_renderGraph.AddDrawQueuePass({
 			        .name = "$EngineForward",
-			        .color = hdrColor,
-			        .depth = depth,
+			        .color = msaa ? m_sceneColorMs : hdrColor,
+			        .depth = msaa ? m_sceneDepthMs : depth,
 			        .draws = mainSceneDraws,
 			        .extent = sceneExtent,
+			        .colorStoreOp = msaa ? gpu::StoreOp::DontCare : gpu::StoreOp::Store,
 			        .depthLoadOp = gpu::LoadOp::Clear,
+			        .depthStoreOp = msaa ? gpu::StoreOp::DontCare : gpu::StoreOp::Store,
 			        .consumes = std::move(forwardConsumes),
 			        .produces = {RenderGraph::Product<FrameTextureProduct>(kFrameProductHdrColor)},
 			});
+			if (msaa)
+			{
+				pass.ResolveTo(hdrColor).ResolveTo(m_forwardDepth);
+			}
 
 			if (m_sceneDepth.IsValid())
 			{

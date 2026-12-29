@@ -266,6 +266,7 @@ namespace aether
 		// recreate (present-mode change) on the next producer-thread poll. No-op
 		void SetVsync(bool enabled);
 		void SetRenderScale(float scale);
+		void SetMsaa(bool enabled);
 
 		// Switch presentation live. The window keeps its identity - and so does every Vulkan
 		// object tied to it except the swapchain, which the resize path recreates.

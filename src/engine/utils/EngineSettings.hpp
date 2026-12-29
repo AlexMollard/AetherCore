@@ -79,6 +79,8 @@ namespace aether
 			// where covering the output means 2.25x the pixels of a 1440p window.
 			float renderScale = 1.0f;
 			bool fxaa = true;
+			// Four coverage samples a pixel in the scene pass. Rebuilds the targets when changed.
+			bool msaa = true;
 			// Colour grade. These defaults are the identity transform.
 			float gradeContrast = 1.0f;
 			float gradeSaturation = 1.0f;
@@ -324,6 +326,7 @@ namespace aether
 		f("graphics.renderScale", settings.graphics.renderScale);
 		f("graphics.latencyPacing", settings.graphics.latencyPacing);
 		f("graphics.fxaa", settings.graphics.fxaa);
+		f("graphics.msaa", settings.graphics.msaa);
 		f("graphics.gradeContrast", settings.graphics.gradeContrast);
 		f("graphics.gradeSaturation", settings.graphics.gradeSaturation);
 		f("graphics.gradeTemperature", settings.graphics.gradeTemperature);

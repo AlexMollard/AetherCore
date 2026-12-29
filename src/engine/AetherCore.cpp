@@ -130,6 +130,7 @@ namespace aether
 		// afterwards only takes effect on the next swapchain recreate - which a correct run
 		// never performs.
 		m_rendering->SetRenderScale(m_settings.graphics.renderScale);
+		m_rendering->SetMsaa(m_settings.graphics.msaa);
 
 		auto& platform = m_services.Get<PlatformSubsystem>();
 		auto& sceneSub = m_services.Get<SceneSubsystem>();
@@ -1072,6 +1073,20 @@ namespace aether
 			// The scale only feeds the extent calculation, so the new value is picked up
 			// when the targets are next resolved - which is exactly what the rebuild does.
 			m_rendering->SetRenderScale(clamped);
+			m_rendering->RequestResourceRebuild();
+		}
+	}
+
+	void AetherCore::SetMsaa(bool enabled)
+	{
+		if (m_settings.graphics.msaa == enabled)
+		{
+			return;
+		}
+		m_settings.graphics.msaa = enabled;
+		if (m_rendering)
+		{
+			m_rendering->SetMsaa(enabled);
 			m_rendering->RequestResourceRebuild();
 		}
 	}

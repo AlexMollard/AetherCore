@@ -29,7 +29,7 @@ float4 SampleAnimeBaseColor(FrameConstantsData* fc, GpuMaterial material, float2
     {
         // Centre the edge on the cutoff over one pixel, so cloth and hair cut-outs do not crawl.
         baseColor.a = saturate((baseColor.a - material.alphaCutoff) / max(fwidth(baseColor.a), 1e-4) + 0.5);
-        if (baseColor.a < 0.5)
+        if (baseColor.a < kMinCutoutCoverage)
         {
             discard;
         }

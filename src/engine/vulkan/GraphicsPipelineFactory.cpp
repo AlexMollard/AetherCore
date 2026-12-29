@@ -175,7 +175,6 @@ namespace aether::vkutil
 		entry.depthTestEnable = desc.depthTestEnable ? VK_TRUE : VK_FALSE;
 		entry.depthWriteEnable = desc.depthWriteEnable ? VK_TRUE : VK_FALSE;
 		entry.depthCompareOp = vkDepthCompareOp;
-		entry.rasterizationSampleCount = VK_SAMPLE_COUNT_1_BIT;
 		entry.lineWidth = 1.0f;
 		entry.hasLineWidth = desc.lineWidthDynamic;
 

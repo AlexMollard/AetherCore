@@ -147,7 +147,8 @@ namespace aether
 			return m_externalBuffers.size();
 		}
 
-		uint32_t AddTransientSlot(gpu::Format format, gpu::ImageUsage usage, gpu::ImageAspect aspect, gpu::Extent2D extent);
+		uint32_t AddTransientSlot(gpu::Format format, gpu::ImageUsage usage, gpu::ImageAspect aspect, gpu::Extent2D extent, std::uint32_t samples = 1);
+		[[nodiscard]] std::uint32_t ResolveTransientSamples(uint32_t idx) const;
 		void EnsureTransientImages(const FrameTarget& target);
 
 		[[nodiscard]] gpu::Image ResolveTransientImage(uint32_t idx) const;
@@ -283,6 +284,7 @@ namespace aether
 			gpu::ImageUsage usage = gpu::ImageUsage::None;
 			gpu::ImageAspect aspect = gpu::ImageAspect::Color;
 			gpu::Extent2D extent;
+			std::uint32_t samples = 1;
 			// The slot has been handed to a caller and not given back. Releasing a slot that
 			// is already free would push its index onto the free list twice and let two
 			// unrelated resources be handed the same slot, so release checks this first.

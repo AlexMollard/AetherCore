@@ -25,6 +25,17 @@ namespace aether
 		return *this;
 	}
 
+	RenderGraph::PassBuilder& RenderGraph::PassBuilder::ResolveTo(RGImage image)
+	{
+		const std::scoped_lock lock(m_graph.m_debugStateMutex);
+		m_graph.m_passes[m_passIndex].colorWrites.push_back(AttachmentRef{
+		        .image = image,
+		        .loadOp = gpu::LoadOp::DontCare,
+		        .resolve = true,
+		});
+		return *this;
+	}
+
 	RenderGraph::PassBuilder& RenderGraph::PassBuilder::WriteDepth(RGImage image, gpu::LoadOp loadOp, gpu::StoreOp storeOp, gpu::ClearValue clearValue)
 	{
 		const std::scoped_lock lock(m_graph.m_debugStateMutex);

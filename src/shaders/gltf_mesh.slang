@@ -160,8 +160,9 @@ float3 CloudShade(Texture2D tex, float2 uv, float alpha0, float3 worldPos, float
 }
 
 [shader("fragment")]
-float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Target0
+float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint samples : SV_Coverage) : SV_Target0
 {
+    samples = 0xFu;
     FrameConstantsData* fc        = pc.frame.Ptr();
     GpuMaterial*        materials = (GpuMaterial*)(fc->materialBufferAddr);
 
@@ -259,10 +260,14 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Targ
         }
         edgeCoverage = saturate((baseColor.a - (mat.alphaCutoff - band)) / band);
 #else
-        if (baseColor.a < mat.alphaCutoff)
+        // Scenery foliage gets its soft edge from the second pass instead.
+        const float cutout = sceneryFoliage ? (baseColor.a >= mat.alphaCutoff ? 1.0 : 0.0)
+                                            : saturate((baseColor.a - mat.alphaCutoff) / max(alphaWidth, 1e-4) + 0.5);
+        if (cutout < kMinCutoutCoverage)
         {
             discard;
         }
+        samples = CutoutSampleMask(cutout);
 #endif
     }
 

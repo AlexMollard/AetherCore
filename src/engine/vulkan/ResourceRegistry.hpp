@@ -101,7 +101,6 @@ namespace aether
 			VkBool32 stencilTestEnable = VK_FALSE;
 			VkLogicOp logicOp = VK_LOGIC_OP_COPY;
 			float blendConstants[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-			VkSampleCountFlags rasterizationSampleCount = VK_SAMPLE_COUNT_1_BIT;
 			VkSampleMask sampleMask = 0xFFFFFFFFu;
 			VkBool32 alphaToCoverageEnable = VK_FALSE;
 			VkBool32 alphaToOneEnable = VK_FALSE;

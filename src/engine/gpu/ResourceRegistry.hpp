@@ -49,6 +49,7 @@ namespace aether::gpu
 		ImageAspect aspect = ImageAspect::Color;
 		std::uint32_t mipLevels = 1;
 		std::uint32_t arrayLayers = 1;
+		std::uint32_t samples = 1;
 		gpu::ComponentSwizzle r = gpu::ComponentSwizzle::Identity;
 		gpu::ComponentSwizzle g = gpu::ComponentSwizzle::Identity;
 		gpu::ComponentSwizzle b = gpu::ComponentSwizzle::Identity;

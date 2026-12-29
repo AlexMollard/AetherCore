@@ -41,4 +41,13 @@ struct GpuMaterial
     [[vk::offset(96)]] float4 grassParams; // kFlagGrass: blade width, widen start, far width, backlight
 };
 
+// Which of four samples a cutout texel's coverage reaches. Sample 0 is set from one half up, so
+// a single-sampled target gets the plain cutoff test.
+static const float kMinCutoutCoverage = 0.125;
+
+uint CutoutSampleMask(float coverage)
+{
+    return coverage >= 0.875 ? 0xFu : coverage >= 0.625 ? 0xBu : coverage >= 0.5 ? 0x9u : coverage >= kMinCutoutCoverage ? 0x2u : 0u;
+}
+
 #endif

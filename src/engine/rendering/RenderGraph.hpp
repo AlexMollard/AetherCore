@@ -40,6 +40,7 @@ namespace aether
 			gpu::ImageUsage usage = gpu::ImageUsage::None;
 			gpu::ImageAspect aspect = gpu::ImageAspect::Color;
 			gpu::Extent2D extent;
+			std::uint32_t samples = 1;
 		};
 
 		struct FrameProductRef
@@ -173,6 +174,9 @@ namespace aether
 
 			PassBuilder& WriteColor(RGImage image, gpu::LoadOp loadOp = gpu::LoadOp::Clear, gpu::StoreOp storeOp = gpu::StoreOp::Store, gpu::ClearValue clearValue = {});
 
+			// Average the pass's last multisampled colour attachment into `image`, or its depth if
+			// `image` is a depth target.
+			PassBuilder& ResolveTo(RGImage image);
 			PassBuilder& WriteDepth(RGImage image, gpu::LoadOp loadOp = gpu::LoadOp::Clear, gpu::StoreOp storeOp = gpu::StoreOp::DontCare, gpu::ClearValue clearValue = {});
 
 			PassBuilder& ReadTexture(RGImage image);
@@ -311,8 +315,8 @@ namespace aether
 		// and never cache the result.
 		[[nodiscard]] gpu::Image ResolveImage(RGImage image) const;
 
-		[[nodiscard]] RGImage CreateTransientColor(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None);
-		[[nodiscard]] RGImage CreateTransientDepth(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None);
+		[[nodiscard]] RGImage CreateTransientColor(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None, std::uint32_t samples = 1);
+		[[nodiscard]] RGImage CreateTransientDepth(gpu::Format format, gpu::Extent2D extent = {}, gpu::ImageUsage extraUsage = gpu::ImageUsage::None, std::uint32_t samples = 1);
 
 		[[nodiscard]] std::uint32_t EnsureBindlessSampled(RGImage image, gpu::ImageLayout descriptorLayout = gpu::ImageLayout::ShaderReadOnly);
 
@@ -455,6 +459,8 @@ namespace aether
 			gpu::LoadOp loadOp = gpu::LoadOp::Clear;
 			gpu::StoreOp storeOp = gpu::StoreOp::Store;
 			gpu::ClearValue clearValue{};
+			// Not drawn to: the multisampled colour before it (or the depth) lands here at the end.
+			bool resolve = false;
 		};
 
 		enum class ImageAccessType

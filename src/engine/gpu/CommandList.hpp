@@ -37,6 +37,7 @@ namespace aether::gpu
 		{
 			CommandList out{};
 			out.m_cmd = m_cmd;
+			out.m_samples = m_samples;
 			return out;
 		}
 
@@ -112,5 +113,7 @@ namespace aether::gpu
 
 	private:
 		void* m_cmd = nullptr;
+		// Of the attachments being rendered to; every pipeline bound meanwhile takes it.
+		std::uint32_t m_samples = 1;
 	};
 } // namespace aether::gpu

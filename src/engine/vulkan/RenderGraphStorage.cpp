@@ -467,7 +467,7 @@ namespace aether
 		m_freeExternalBufferSlots.clear();
 	}
 
-	uint32_t RenderGraphStorage::AddTransientSlot(gpu::Format format, gpu::ImageUsage usage, gpu::ImageAspect aspect, gpu::Extent2D extent)
+	uint32_t RenderGraphStorage::AddTransientSlot(gpu::Format format, gpu::ImageUsage usage, gpu::ImageAspect aspect, gpu::Extent2D extent, std::uint32_t samples)
 	{
 		if (m_device == VK_NULL_HANDLE || m_allocator == VK_NULL_HANDLE)
 		{
@@ -485,6 +485,7 @@ namespace aether
 			entry.usage = usage;
 			entry.aspect = aspect;
 			entry.extent = extent;
+			entry.samples = samples;
 			return idx;
 		}
 
@@ -494,6 +495,7 @@ namespace aether
 		entry.usage = usage;
 		entry.aspect = aspect;
 		entry.extent = extent;
+		entry.samples = samples;
 		m_transientImages.push_back(entry);
 		return static_cast<uint32_t>(m_transientImages.size() - 1);
 	}
@@ -545,6 +547,11 @@ namespace aether
 			return gpu::ToVk(m_transientImages[idx].aspect);
 		}
 		return VK_IMAGE_ASPECT_COLOR_BIT;
+	}
+
+	std::uint32_t RenderGraphStorage::ResolveTransientSamples(uint32_t idx) const
+	{
+		return idx < m_transientImages.size() ? m_transientImages[idx].samples : 1u;
 	}
 
 	gpu::ImageAspect RenderGraphStorage::ResolveTransientAspect(uint32_t idx) const
@@ -709,6 +716,7 @@ namespace aether
 		entry.usage = gpu::ImageUsage::None;
 		entry.aspect = gpu::ImageAspect::Color;
 		entry.extent = {};
+		entry.samples = 1;
 		m_freeTransientSlots.push_back(idx);
 	}
 
@@ -721,7 +729,7 @@ namespace aether
 		        .width = extent.width,
 		        .height = extent.height,
 		        .mipLevels = 1,
-		        .samples = VK_SAMPLE_COUNT_1_BIT,
+		        .samples = static_cast<VkSampleCountFlagBits>(entry.samples),
 		};
 	}
 
@@ -1071,7 +1079,7 @@ namespace aether
 			        .extent = {.width = entry.extent.width, .height = entry.extent.height, .depth = 1u},
 			        .mipLevels = 1,
 			        .arrayLayers = 1,
-			        .samples = VK_SAMPLE_COUNT_1_BIT,
+			        .samples = static_cast<VkSampleCountFlagBits>(entry.samples),
 			        .tiling = VK_IMAGE_TILING_OPTIMAL,
 			        .usage = gpu::ToVk(entry.usage),
 			        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
@@ -1508,6 +1516,7 @@ namespace aether
 				                .aspect = entry.aspect,
 				                .mipLevels = 1,
 				                .arrayLayers = 1,
+				                .samples = entry.samples,
 				        },
 				        static_cast<void*>(m_transientHeapAllocation),
 				        static_cast<gpu::DeviceSize>(entry.heapOffset),
@@ -1534,6 +1543,7 @@ namespace aether
 			        .aspect = entry.aspect,
 			        .mipLevels = 1,
 			        .arrayLayers = 1,
+			        .samples = entry.samples,
 			        .debugName = entryName.c_str(),
 			});
 			if (!entry.image.IsValid())

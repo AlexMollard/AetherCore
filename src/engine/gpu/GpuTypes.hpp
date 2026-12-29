@@ -113,6 +113,8 @@ namespace aether::gpu
 		LoadOp loadOp = LoadOp::Load;
 		StoreOp storeOp = StoreOp::Store;
 		ClearValue clearValue{};
+		// Single-sampled image the attachment is averaged into (depth: sample zero) at the end.
+		ImageView resolveView = nullptr;
 	};
 
 	struct RenderingInfo
@@ -120,6 +122,7 @@ namespace aether::gpu
 		std::uint32_t width = 0;
 		std::uint32_t height = 0;
 		std::uint32_t layerCount = 1;
+		std::uint32_t samples = 1;
 		std::span<const RenderingAttachmentInfo> colorAttachments;
 		const RenderingAttachmentInfo* depthAttachment = nullptr;
 	};

@@ -95,9 +95,10 @@ float3 ApplyNormalMap(float3 normal, float3 worldPos, float2 uv, uint slot, floa
 }
 
 [shader("fragment")]
-float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Target0
+float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint samples : SV_Coverage) : SV_Target0
 {
     FrameConstantsData* fc = pc.frame.Ptr();
+    samples = 0xFu;
     if (input.materialIndex == kNoTexture)
     {
         discard;
@@ -106,6 +107,10 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_Targ
     const GpuAnimeMaterial anime = LoadAnimeMaterial(fc, input.materialIndex);
     const float2 uv = input.uv + fract(material.uvScroll * fc->elapsedTime);
     float4 baseColor = SampleAnimeBaseColor(fc, material, uv, input.vertexColor);
+    if ((material.flags & kFlagAlphaMask) != 0u)
+    {
+        samples = CutoutSampleMask(baseColor.a);
+    }
     if ((material.flags & kFlagModulateVertexColor) != 0u)
     {
         baseColor.a *= input.vertexOpacity;

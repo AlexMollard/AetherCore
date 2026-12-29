@@ -401,7 +401,7 @@ namespace aether
 				info.resources.push_back(PassInfo::ResourceAccessInfo{
 				        .kind = PassInfo::ResourceAccessInfo::Kind::Image,
 				        .id = attachment.image.id,
-				        .usage = "Color write",
+				        .usage = attachment.resolve ? "Resolve" : "Color write",
 				        .writes = true,
 				});
 			}
@@ -612,28 +612,30 @@ namespace aether
 
 	RGImage RenderGraph::CreateTransientImage(const TransientImageDesc& desc)
 	{
-		const uint32_t idx = m_storage->AddTransientSlot(desc.format, desc.usage, desc.aspect, desc.extent);
+		const uint32_t idx = m_storage->AddTransientSlot(desc.format, desc.usage, desc.aspect, desc.extent, desc.samples);
 		const uint32_t id = kFirstTransientId + idx;
 		return RGImage{id};
 	}
 
-	RGImage RenderGraph::CreateTransientColor(gpu::Format format, gpu::Extent2D extent, gpu::ImageUsage extraUsage)
+	RGImage RenderGraph::CreateTransientColor(gpu::Format format, gpu::Extent2D extent, gpu::ImageUsage extraUsage, std::uint32_t samples)
 	{
 		return CreateTransientImage({
 		        .format = format,
 		        .usage = gpu::ImageUsage::ColorAttachment | extraUsage,
 		        .aspect = gpu::ImageAspect::Color,
 		        .extent = extent,
+		        .samples = samples,
 		});
 	}
 
-	RGImage RenderGraph::CreateTransientDepth(gpu::Format format, gpu::Extent2D extent, gpu::ImageUsage extraUsage)
+	RGImage RenderGraph::CreateTransientDepth(gpu::Format format, gpu::Extent2D extent, gpu::ImageUsage extraUsage, std::uint32_t samples)
 	{
 		return CreateTransientImage({
 		        .format = format,
 		        .usage = gpu::ImageUsage::DepthStencilAttachment | extraUsage,
 		        .aspect = gpu::ImageAspect::Depth,
 		        .extent = extent,
+		        .samples = samples,
 		});
 	}
 
@@ -1494,8 +1496,12 @@ namespace aether
 			for (const AttachmentRef& a: pass.colorWrites)
 			{
 				const uint32_t resId = a.image.id;
+				// Depth resolves in the colour stage with colour access, which only the general layout
+				// allows on a depth image.
+				const bool depthResolve = a.resolve && IsTransientId(resId) && m_storage->ResolveTransientAspect(TransientIndex(resId)) == gpu::ImageAspect::Depth;
 #ifndef NDEBUG
 				// A depth-format resource must never reach a color-attachment slot:
+				if (!depthResolve)
 				{
 					gpu::ImageAspect attachmentAspect = gpu::ImageAspect::Color;
 					if (IsTransientId(resId))
@@ -1517,7 +1523,8 @@ namespace aether
 					AE_ASSERT(attachmentAspect != gpu::ImageAspect::Depth, std::format("RenderGraph: depth-format resource id={} declared as a COLOR attachment in pass '{}' (dangling/aliased external handle?)", resId, pass.name));
 				}
 #endif
-				constexpr gpu::ImageLayout kTarget = gpu::ImageLayout::ColorAttachment;
+				const gpu::ImageLayout kTarget = depthResolve ? gpu::ImageLayout::General : gpu::ImageLayout::ColorAttachment;
+				const gpu::ImageAspect aspect = depthResolve ? gpu::ImageAspect::Depth : gpu::ImageAspect::Color;
 				constexpr auto kDstStage = static_cast<std::uint64_t>(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
 				constexpr auto kDstWrite = static_cast<std::uint64_t>(VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 				constexpr auto kDstReadWrite = static_cast<std::uint64_t>(VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -1543,7 +1550,7 @@ namespace aether
 						        .srcAccess = isWAR ? 0u : s.writeAccess,
 						        .dstStage = kDstStage,
 						        .dstAccess = loadRead ? kDstReadWrite : kDstWrite,
-						        .aspect = gpu::ImageAspect::Color,
+						        .aspect = aspect,
 						        .isWAR = isWAR,
 						});
 					}
@@ -1558,7 +1565,7 @@ namespace aether
 					        .srcAccess = FirstUseSrcAccess(resId),
 					        .dstStage = kDstStage,
 					        .dstAccess = loadRead ? kDstReadWrite : kDstWrite,
-					        .aspect = gpu::ImageAspect::Color,
+					        .aspect = aspect,
 					});
 				}
 
@@ -2255,6 +2262,8 @@ namespace aether
 
 			auto& scratchColorInfos = m_storage->GetScratchColorInfos();
 			scratchColorInfos.clear();
+			gpu::ImageView depthResolveView = nullptr;
+			std::uint32_t samples = 1;
 			for (const AttachmentRef& a: pass.colorWrites)
 			{
 				gpu::ImageView view = nullptr;
@@ -2269,6 +2278,17 @@ namespace aether
 				else
 				{
 					view = m_storage->GetExternalView(ExternalIndex(a.image.id));
+				}
+
+				if (a.resolve)
+				{
+					const bool isDepth = m_storage->ResolveTransientAspect(TransientIndex(a.image.id)) == gpu::ImageAspect::Depth;
+					(isDepth ? depthResolveView : scratchColorInfos.back().resolveView) = view;
+					continue;
+				}
+				if (IsTransientId(a.image.id))
+				{
+					samples = m_storage->ResolveTransientSamples(TransientIndex(a.image.id));
 				}
 
 				scratchColorInfos.push_back(gpu::RenderingAttachmentInfo{
@@ -2304,6 +2324,7 @@ namespace aether
 				        .loadOp = da.loadOp,
 				        .storeOp = da.storeOp,
 				        .clearValue = da.clearValue,
+				        .resolveView = depthResolveView,
 				};
 			}
 
@@ -2324,6 +2345,7 @@ namespace aether
 				        .width = passExtent.width,
 				        .height = passExtent.height,
 				        .layerCount = 1,
+				        .samples = samples,
 				        .colorAttachments = std::span<const gpu::RenderingAttachmentInfo>(scratchColorInfos),
 				        .depthAttachment = depthInfo.has_value() ? &depthInfo.value() : nullptr,
 				};

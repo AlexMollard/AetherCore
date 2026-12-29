@@ -80,6 +80,12 @@ namespace aether
 			m_renderScale = std::clamp(scale, 0.25f, 2.0f);
 		}
 
+		// Takes effect when the targets are next created, as the render scale does.
+		void SetMsaa(bool enabled)
+		{
+			m_msaa = enabled;
+		}
+
 		// Scales BOTH ways. Below 1 the scene renders small and is upscaled on present, which
 		// is the performance dial. Above 1 it renders large and is downsampled, which is
 		// supersampling - every output pixel becomes the average of several shaded samples,
@@ -393,6 +399,10 @@ namespace aether
 		// $EngineForward's own depth. Its shaders sample m_sceneDepth (contact shadows, water,
 		// toon rims), so it cannot also be the attachment they write.
 		RGImage m_forwardDepth;
+		// What the sky and forward passes draw into when multisampling; resolved into the HDR
+		// colour and m_forwardDepth. Invalid otherwise.
+		RGImage m_sceneColorMs;
+		RGImage m_sceneDepthMs;
 		// Thin G-buffer written alongside depth in the prepass: octahedral normal,
 		// roughness, metallic. Transient - only screen-space passes read it.
 		RGImage m_sceneGBuffer;
@@ -443,6 +453,7 @@ namespace aether
 		mutable std::mutex m_sceneViewportMutex;
 		bool m_sceneViewportEnabled = false;
 		float m_renderScale = 1.0f;
+		bool m_msaa = true;
 		bool m_requestedSceneViewportEnabled = false;
 		SceneViewportSettings m_sceneViewportSettings;
 		SceneViewportSettings m_requestedSceneViewportSettings;

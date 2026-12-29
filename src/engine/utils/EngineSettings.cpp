@@ -43,6 +43,7 @@ namespace aether
 		        {"graphics.latencyPacing", {.description = "Idle out most of the display interval and latch input just before the flip. Needs a measured flip phase; does nothing without one."}},
 		        {"graphics.renderScale", {.description = "Scene resolution as a multiple of the output. Below 1 renders small and upscales, for performance. Above 1 renders large and downsamples - supersampling, the bluntest and best antialiasing, at 4x the pixels for 2x. UI always draws at native resolution.", .minValue = 0.25, .maxValue = 2.0}},
 		        {"graphics.fxaa", {.description = "Cheap post-process antialiasing."}},
+		        {"graphics.msaa", {.description = "4x multisampling: smooth edges on geometry, outlines and cutout textures. Shading still runs once a pixel. Native only."}},
 		        {"graphics.gradeContrast", {.description = "Contrast about middle grey, applied in linear light before tonemapping. 1 leaves the image untouched.", .minValue = 0.25, .maxValue = 2.5}},
 		        {"graphics.gradeSaturation", {.description = "Colour saturation. 1 leaves the image untouched, 0 is greyscale, above 1 pushes further from grey.", .minValue = 0.0, .maxValue = 2.5}},
 		        {"graphics.gradeTemperature", {.description = "White balance along the warm/cool axis. Negative is cooler (bluer), positive warmer (redder); 0 is neutral. Luminance is preserved, so this does not double as an exposure control.", .minValue = -1.0, .maxValue = 1.0}},

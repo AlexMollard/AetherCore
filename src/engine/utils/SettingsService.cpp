@@ -239,6 +239,13 @@ namespace aether
 				engine->SetRenderScale(m_values.graphics.renderScale);
 			}
 		}
+		else if (key == "graphics.msaa")
+		{
+			if (auto* engine = m_services.TryGet<AetherCore>())
+			{
+				engine->SetMsaa(m_values.graphics.msaa);
+			}
+		}
 		else if (key == "graphics.asyncCompute")
 		{
 			if (auto* engine = m_services.TryGet<AetherCore>())

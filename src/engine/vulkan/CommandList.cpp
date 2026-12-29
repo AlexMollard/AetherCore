@@ -118,8 +118,8 @@ namespace aether::gpu
 		vkCmdSetStencilTestEnableEXT(cmd, entry->stencilTestEnable);
 		vkCmdSetLogicOpEXT(cmd, entry->logicOp);
 		vkCmdSetBlendConstants(cmd, entry->blendConstants);
-		vkCmdSetRasterizationSamplesEXT(cmd, static_cast<VkSampleCountFlagBits>(entry->rasterizationSampleCount));
-		vkCmdSetSampleMaskEXT(cmd, static_cast<VkSampleCountFlagBits>(entry->rasterizationSampleCount), &entry->sampleMask);
+		vkCmdSetRasterizationSamplesEXT(cmd, static_cast<VkSampleCountFlagBits>(m_samples));
+		vkCmdSetSampleMaskEXT(cmd, static_cast<VkSampleCountFlagBits>(m_samples), &entry->sampleMask);
 		vkCmdSetAlphaToCoverageEnableEXT(cmd, entry->alphaToCoverageEnable);
 		if (s_alphaToOneDynamicStateSupported)
 		{
@@ -497,6 +497,7 @@ namespace aether::gpu
 		{
 			return;
 		}
+		m_samples = info.samples;
 		std::vector<VkRenderingAttachmentInfo> vkColorAttachments;
 		vkColorAttachments.reserve(info.colorAttachments.size());
 		for (const auto& a: info.colorAttachments)
@@ -520,6 +521,7 @@ namespace aether::gpu
 		{
 			return;
 		}
+		m_samples = 1;
 		vkCmdEndRendering(AsVkCmd(m_cmd));
 	}
 

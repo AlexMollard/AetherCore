@@ -665,6 +665,11 @@ namespace aether::gpu
 		        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
 		        .imageView = static_cast<VkImageView>(info.imageView),
 		        .imageLayout = ToVk(info.imageLayout),
+		        .resolveMode = info.resolveView == nullptr ? VK_RESOLVE_MODE_NONE
+		                : info.imageLayout == ImageLayout::DepthAttachment ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_AVERAGE_BIT,
+		        .resolveImageView = static_cast<VkImageView>(info.resolveView),
+		        .resolveImageLayout = info.resolveView == nullptr ? VK_IMAGE_LAYOUT_UNDEFINED
+		                : info.imageLayout == ImageLayout::DepthAttachment ? VK_IMAGE_LAYOUT_GENERAL : ToVk(info.imageLayout),
 		        .loadOp = ToVk(info.loadOp),
 		        .storeOp = ToVk(info.storeOp),
 		        .clearValue = ToVk(info.clearValue, info.imageLayout == ImageLayout::DepthAttachment),

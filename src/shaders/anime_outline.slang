@@ -23,17 +23,22 @@
 [[vk::push_constant]] DrawPushConstants pc;
 
 [shader("fragment")]
-float4 fragmentMain(VSOutput input) : SV_Target0
+float4 fragmentMain(VSOutput input, out uint samples : SV_Coverage) : SV_Target0
 {
     FrameConstantsData* fc = pc.frame.Ptr();
+    samples = 0xFu;
     if (input.materialIndex == kNoTexture)
     {
         discard;
     }
     const GpuMaterial material = ((GpuMaterial*)(fc->materialBufferAddr))[input.materialIndex];
     const GpuAnimeMaterial anime = LoadAnimeMaterial(fc, input.materialIndex);
-    const float3 baseColor = SampleAnimeBaseColor(fc, material, input.uv + fract(material.uvScroll * fc->elapsedTime), input.vertexColor).rgb;
+    const float4 baseColor = SampleAnimeBaseColor(fc, material, input.uv + fract(material.uvScroll * fc->elapsedTime), input.vertexColor);
+    if ((material.flags & kFlagAlphaMask) != 0u)
+    {
+        samples = CutoutSampleMask(baseColor.a);
+    }
     const float3 L = normalize(fc->sunDirectionIntensity.xyz);
     const float3 light = AnimeAmbient(fc, float3(0.0, 1.0, 0.0), L) + AnimeSun(fc) * (kAnimeShadeSun * AnimeEnvironmentVisibility(fc, input.worldPos, L));
-    return float4(ApplyAnimeAtmosphere(fc, baseColor * anime.outline.rgb * light, input.worldPos, L), 1.0);
+    return float4(ApplyAnimeAtmosphere(fc, baseColor.rgb * anime.outline.rgb * light, input.worldPos, L), 1.0);
 }
