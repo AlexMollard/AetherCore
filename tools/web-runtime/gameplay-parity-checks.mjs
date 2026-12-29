@@ -3,7 +3,7 @@ import {readFile, writeFile, realpath, stat} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {isHardwareAdapter} from '../experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from './browser-checks.mjs';
 
 // Steps the browser runtime to the requested checkpoint ticks and records the read-only
 // aetherTest.entities() state. Never writes ECS state; input uses the same key-down bridge as tests.
@@ -19,7 +19,7 @@ let browser, server, timer, active;
 try {
     const request = JSON.parse(await readFile(options.request,'utf8'));
     const root = await realpath(request.root);
-    const pins = JSON.parse(await readFile(new URL('../experiments/rust-webgpu/toolchain.json',import.meta.url),'utf8'));
+    const pins = JSON.parse(await readFile(new URL('./toolchain.json',import.meta.url),'utf8'));
     const require = createRequire(import.meta.url), module = request.playwright || process.env.AETHER_PLAYWRIGHT_MODULE || 'playwright';
     const {chromium} = require(module);
     assert.equal(require(path.join(module,'package.json')).version,pins.playwright);

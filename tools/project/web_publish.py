@@ -564,7 +564,7 @@ def publish(request, directory, output=None):
                     ledger=ledger['effects']['ledger'], qualification='Not individually range-qualified by this export')
                     for name, value in sorted(graphics.items())])
         report['requiredChecks'].append(dict(name='web-preflight', status='passed'))
-        pins = json.loads((REPO / 'tools/experiments/rust-webgpu/toolchain.json').read_text(encoding='utf-8'))
+        pins = json.loads((REPO / 'tools/web-runtime/toolchain.json').read_text(encoding='utf-8'))
         sdk = Path(os.environ.get('EMSDK', REPO / '.temp/toolchains/emsdk-main')).resolve()
         if not (sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake').is_file():
             reject('WEB_TOOLCHAIN_MISSING', 'Install the pinned Emscripten SDK; no tools are installed automatically')

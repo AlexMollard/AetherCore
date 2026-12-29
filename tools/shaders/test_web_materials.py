@@ -28,7 +28,7 @@ class WebMaterialCookTests(unittest.TestCase):
             output = root/'cooked/Fixture.wshader'
             output.parent.mkdir()
             output.write_bytes(b'previous verified shader')
-            pin = json.loads((web_materials.ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text())['slang']
+            pin = json.loads((web_materials.ROOT/'tools/web-runtime/toolchain.json').read_text())['slang']
             def failing_run(command, log, deadline):
                 if '-version' in command:
                     log.write_text(pin)

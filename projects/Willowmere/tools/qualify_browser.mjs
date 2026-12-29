@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {isHardwareAdapter} from '../../../tools/experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from '../../../tools/web-runtime/browser-checks.mjs';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.AETHER_PLAYWRIGHT_MODULE || 'playwright');

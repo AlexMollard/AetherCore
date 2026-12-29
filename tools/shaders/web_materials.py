@@ -126,7 +126,7 @@ def check_slang_version(slang, scratch, deadline):
     """Run the pinned-version check shared by every Slang cook; returns the reported version."""
     version_log = scratch/'slang-version.log'
     run([slang, '-version'], version_log, deadline)
-    pin = json.loads((ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text())['slang']
+    pin = json.loads((ROOT/'tools/web-runtime/toolchain.json').read_text())['slang']
     version = version_log.read_text(encoding='utf-8', errors='replace').strip()
     if pin not in version:
         raise ValueError('WEB_SHADER_TOOLCHAIN: expected Slang '+pin+'; got '+version)
@@ -415,7 +415,7 @@ def cook_native(project, material, output_dir, compiler, slang, timeout=120):
         version_log = scratch/'slang-version.log'
         run([slang, '-version'], version_log, deadline)
         version = version_log.read_text(encoding='utf-8', errors='replace').strip()
-        pin = json.loads((ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text())['slang']
+        pin = json.loads((ROOT/'tools/web-runtime/toolchain.json').read_text())['slang']
         if pin not in version:
             raise ValueError('NATIVE_GRAPH_TOOLCHAIN: expected pinned Slang '+pin+'; got '+version)
         generated = scratch/'material.slang'

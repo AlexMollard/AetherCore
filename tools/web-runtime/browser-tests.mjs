@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 
-import {isHardwareAdapter} from '../experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from './browser-checks.mjs';
 
 const require = createRequire(import.meta.url);
 const options = Object.fromEntries(process.argv.slice(2).map(value => {
@@ -89,7 +89,7 @@ function neutralAces(value) {
 }
 try {
     await mkdir(path.dirname(reportPath), {recursive : true});
-    const pins = JSON.parse(await readFile(new URL('../experiments/rust-webgpu/toolchain.json', import.meta.url), 'utf8'));
+    const pins = JSON.parse(await readFile(new URL('./toolchain.json', import.meta.url), 'utf8'));
     assert.equal(report.playwrightVersion, pins.playwright, 'Browser qualification requires pinned Playwright');
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     browser = await chromium.launch({

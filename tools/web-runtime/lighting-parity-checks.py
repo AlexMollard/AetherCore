@@ -273,7 +273,7 @@ def native_custom_pass_cook(project, build, deadline, scenes, *, slang=None, run
     version_log = scratch/'slang-version.log'
     run([slang, '-version'], version_log, deadline)
     version = version_log.read_text(encoding='utf-8', errors='replace').strip()
-    pin = json.loads((ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text(encoding='utf-8'))['slang']
+    pin = json.loads((ROOT/'tools/web-runtime/toolchain.json').read_text(encoding='utf-8'))['slang']
     if pin not in version:
         raise ValueError('NATIVE_CUSTOM_PASS_TOOLCHAIN: expected pinned Slang '+pin+'; got '+version)
     compiled = []
@@ -308,7 +308,7 @@ def native_ui_shader_cook(project, build, deadline, scenes):
     version_log = scratch/'slang-version.log'
     run([slang, '-version'], version_log, deadline)
     version = version_log.read_text(encoding='utf-8', errors='replace').strip()
-    pin = json.loads((ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text(encoding='utf-8'))['slang']
+    pin = json.loads((ROOT/'tools/web-runtime/toolchain.json').read_text(encoding='utf-8'))['slang']
     if pin not in version:
         raise ValueError('NATIVE_UI_TOOLCHAIN: expected pinned Slang '+pin+'; got '+version)
     compiled = []

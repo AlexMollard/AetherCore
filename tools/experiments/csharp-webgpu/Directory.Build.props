@@ -1,5 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <ArtifactsPath>$(MSBuildThisFileDirectory)../../../.temp/task14/managed</ArtifactsPath>
-  </PropertyGroup>
-</Project>

@@ -169,7 +169,7 @@ def publish(project, build):
     os.environ.update(installed_environment(dotnet_root, scratch))
     os.environ.update(EMSDK=str(sdk), EM_CONFIG=str(sdk / '.emscripten'))
     output = scratch / ('publish-' + uuid.uuid4().hex)
-    compat = ROOT / 'tools/experiments/csharp-webgpu/emscripten6-compat.js'
+    compat = ROOT / 'tools/web-runtime/emscripten6-compat.js'
     command = [dotnet, 'publish', ROOT / 'managed/AetherCore.Interop.Browser/AetherCore.Interop.Browser.csproj',
                '-c', 'Release', '-o', output, '-p:ArtifactsPath=' + str(scratch / 'artifacts'),
                '-p:AetherBrowser=true', '-p:AetherGameProject=' + str(project),

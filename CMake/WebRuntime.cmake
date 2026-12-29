@@ -8,7 +8,7 @@ option(AETHERCORE_WEB_MANAGED "Build the experimental managed-owned browser runt
 enable_language(C)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 execute_process(COMMAND "${CMAKE_CXX_COMPILER}" --version OUTPUT_VARIABLE _em_version RESULT_VARIABLE _em_exit)
-file(READ "${CMAKE_SOURCE_DIR}/tools/experiments/rust-webgpu/toolchain.json" _pins)
+file(READ "${CMAKE_SOURCE_DIR}/tools/web-runtime/toolchain.json" _pins)
 string(JSON _emscripten_pin GET "${_pins}" emscripten)
 string(FIND "${_em_version}" "${_emscripten_pin}" _pin_offset)
 if(NOT _em_exit EQUAL 0 OR _pin_offset EQUAL -1)

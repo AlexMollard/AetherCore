@@ -7,7 +7,7 @@ from unittest.mock import patch
 import cook_project_materials
 import web_materials
 
-PIN = json.loads((web_materials.ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text())['slang']
+PIN = json.loads((web_materials.ROOT/'tools/web-runtime/toolchain.json').read_text())['slang']
 REAL_SLANGC = Path('C:/VulkanSDK/1.4.350.0/Bin/slangc.exe')
 GOOD_WGSL = ('@binding(0) @group(0) var<uniform> g_customPassFrame_0 : Frame;\n'
              '@binding(1) @group(0) var<storage, read> g_customPassData_0 : array<vec4<f32>>;\n'

@@ -8,7 +8,7 @@ python tools/project/distribution.py `
     --slang-compiler <absolute-path-to-pinned-slangc>
 ```
 
-It writes `logs/distribution-report.json` and stops after 1200 seconds; `--help` lists the options that change either. Prerequisites and tool pins are in [Web exports](web-export.md) and [toolchain.json](../tools/experiments/rust-webgpu/toolchain.json). Missing tools fail the run; there is no automatic installation.
+It writes `logs/distribution-report.json` and stops after 1200 seconds; `--help` lists the options that change either. Prerequisites and tool pins are in [Web exports](web-export.md) and [toolchain.json](../tools/web-runtime/toolchain.json). Missing tools fail the run; there is no automatic installation.
 
 ## Acceptance and artifacts
 

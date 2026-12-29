@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {isHardwareAdapter} from '../experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from '../web-runtime/browser-checks.mjs';
 
 import {stopTree} from './processes.mjs';
 import {legacyCaseNames, qualify, requiredBridgeCases} from './report.mjs';
@@ -128,7 +128,7 @@ try {
     const require = createRequire(import.meta.url);
     const module = options.playwright || process.env.AETHER_PLAYWRIGHT_MODULE || 'playwright';
     const {chromium} = require(module);
-    const pins = JSON.parse(await readFile(path.join(repo, 'tools/experiments/rust-webgpu/toolchain.json'), 'utf8'));
+    const pins = JSON.parse(await readFile(path.join(repo, 'tools/web-runtime/toolchain.json'), 'utf8'));
     report.toolchain = pins;
     report.environment.playwrightVersion = require(path.join(module, 'package.json')).version;
     assert.equal(report.environment.playwrightVersion, pins.playwright, 'Pinned Playwright required');

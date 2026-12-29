@@ -3,7 +3,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {isHardwareAdapter} from '../experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from './browser-checks.mjs';
 
 if (process.argv.includes('--help')) {
     console.log('Private authored 3D language qualifier: node authored-language-checks.mjs --packages=packages.json --report=logs/report.json [--playwright=module] [--executable=chrome]');
@@ -71,7 +71,7 @@ try {
     assert.deepEqual(packages.map(item => item.language).sort(), ['csharp', 'rust']);
     const require = createRequire(import.meta.url);
     const module = options.playwright || process.env.AETHER_PLAYWRIGHT_MODULE || 'playwright';
-    const pins = JSON.parse(await readFile(new URL('../experiments/rust-webgpu/toolchain.json', import.meta.url), 'utf8'));
+    const pins = JSON.parse(await readFile(new URL('./toolchain.json', import.meta.url), 'utf8'));
     assert.equal(require(path.join(module, 'package.json')).version, pins.playwright);
     const {chromium} = require(module);
     browser = await chromium.launch({...options.executable ? {executablePath:options.executable} : {channel:'chrome'}, headless:true, args:['--enable-gpu'], timeout:20000});

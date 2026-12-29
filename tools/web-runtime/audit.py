@@ -153,7 +153,7 @@ def main():
         command = [str(args.path), "-version" if args.kind == "slang" else "--help"]
         result = subprocess.run(command, capture_output=True, timeout=15)
         output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
-        pins = json.loads((Path(__file__).resolve().parents[2] / "tools/experiments/rust-webgpu/toolchain.json").read_text(encoding="utf-8"))
+        pins = json.loads((Path(__file__).resolve().parents[2] / "tools/web-runtime/toolchain.json").read_text(encoding="utf-8"))
         expected = pins["slang"] if args.kind == "slang" else "Usage: AssetPacker"
         if expected not in output or result.returncode not in (0, 1):
             raise ValueError("Host tool identity/version check failed: " + output)

@@ -333,7 +333,7 @@ class LightingParityTests(unittest.TestCase):
     def test_native_custom_pass_cook_compiles_portable_shaders_into_overlay(self):
         parent = parity.ROOT/'.temp/lighting-parity'
         parent.mkdir(parents=True, exist_ok=True)
-        pin = __import__('json').loads((parity.ROOT/'tools/experiments/rust-webgpu/toolchain.json').read_text(encoding='utf-8'))['slang']
+        pin = __import__('json').loads((parity.ROOT/'tools/web-runtime/toolchain.json').read_text(encoding='utf-8'))['slang']
         commands = []
         def fake_run(command, log, deadline):
             commands.append([str(part) for part in command])

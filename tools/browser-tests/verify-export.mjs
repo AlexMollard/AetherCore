@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {checkBudgets, measureDistribution, qualifyAgentGame} from './distribution-metrics.mjs';
-import {isHardwareAdapter} from '../experiments/rust-webgpu/browser-checks.mjs';
+import {isHardwareAdapter} from '../web-runtime/browser-checks.mjs';
 import {isExportPath, pakPaths, streamingPaths, validate3dAssets} from './export-paths.mjs';
 import {overrideVerificationGateway} from './gateway-override.mjs';
 
