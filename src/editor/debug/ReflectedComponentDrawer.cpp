@@ -13,6 +13,7 @@
 #include "Icons.hpp"
 #include "Color.hpp"
 #include "debug/ComponentDrawers.hpp"
+#include "debug/FieldLabel.hpp"
 #include "debug/InspectorWidgets.hpp"
 #include "SceneSelection.hpp"
 #include "editor/UndoStack.hpp"
@@ -169,7 +170,7 @@ namespace aether::editor
 		{
 			bool changed = false;
 			ImGui::PushID(f.name.c_str());
-			if (ImGui::TreeNodeEx(f.name.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth))
+			if (ImGui::TreeNodeEx(FieldLabel(f.name).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth))
 			{
 				for (std::size_t r = 0; r < v.list.size();)
 				{
@@ -177,7 +178,7 @@ namespace aether::editor
 					std::vector<reflect::FieldValue>& row = v.list[r];
 					for (std::size_t i = 0; i < f.elementFields.size() && i < row.size(); ++i)
 					{
-						changed |= DrawScalarField(f.elementFields[i].name.c_str(), f.elementFields[i].type, reflect::FieldMeta{}, row[i]);
+						changed |= DrawScalarField(FieldLabel(f.elementFields[i].name).c_str(), f.elementFields[i].type, reflect::FieldMeta{}, row[i]);
 					}
 					const bool removed = ImGui::SmallButton("Remove");
 					ImGui::Separator();
@@ -286,7 +287,7 @@ namespace aether::editor
 		{
 			reflect::FieldValue v = f.get(comp);
 			const reflect::FieldValue before = v; // the widget mutates v in place
-			const bool changed = f.type == FieldType::List ? DrawListField(f, v) : DrawScalarField(f.name.c_str(), f.type, f.meta, v);
+			const bool changed = f.type == FieldType::List ? DrawListField(f, v) : DrawScalarField(FieldLabel(f.name).c_str(), f.type, f.meta, v);
 			if (changed)
 			{
 				f.set(comp, v);

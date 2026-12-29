@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 
+#include "debug/FieldLabel.hpp"
 #include "debug/WorkflowLayouts.hpp"
 
 using namespace aether::editor;
@@ -81,4 +82,14 @@ TEST_CASE("Every editor panel has a place in some built-in layout")
 		CAPTURE(panel);
 		CHECK(std::ranges::any_of(kWorkflowLayouts, [&](const WorkflowLayoutDef& layout) { return layout.Shows(panel); }));
 	}
+}
+
+TEST_CASE("Component field names read as words in the Inspector")
+{
+	using aether::editor::FieldLabel;
+	CHECK(FieldLabel("minDistance") == "Min distance");
+	CHECK(FieldLabel("cone_inner_degrees") == "Cone inner degrees");
+	CHECK(FieldLabel("castAO") == "Cast AO");
+	CHECK(FieldLabel("bus") == "Bus");
+	CHECK(FieldLabel("") == "");
 }
