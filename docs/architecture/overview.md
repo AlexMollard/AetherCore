@@ -108,7 +108,7 @@ managed/AetherCore.Interop/ Managed ABI and CoreCLR boot assembly
 rust/aethercore/            Safe Rust gameplay SDK
 projects/AnimeNPR/          Reference scene: F5 and the gauntlet's GPU smokes open this anime street
 projects/Sandbox/           Physics sandbox: spawning, wiring, tool guns and online play
-projects/FoxShowcase/       Rust web demo, published on the website
+projects/SunsetSanctuary/       Rust web demo, published on the website
 website/                   Static product site and engineering articles
 resources/                  Engine-owned config, fonts, branding, and templates
 tools/assetpack/            Asset processing and PAK tooling

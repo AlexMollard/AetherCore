@@ -19,11 +19,11 @@
     "expected-failure": "Should fail"
   },
   "projects": {
-    "FoxShowcase": {
-      "directory": "projects/FoxShowcase/Builds/Web/FoxShowcase",
+    "SunsetSanctuary": {
+      "directory": "projects/SunsetSanctuary/Builds/Web/Sunset Sanctuary",
       "area": "play",
       "status": "playable",
-      "title": "Fox sunset world",
+      "title": "Sunset Sanctuary",
       "summary": "A third-person sunset valley with an animated explorer, roaming wildlife, dense wind-swept grass, forests, mountains, a beach and an illustrated field journal.",
       "lookFor": "WASD walks, Shift moves briskly and Space jumps; drag orbits and the wheel zooms. Follow the trails and press E near five field-note sites. The journal has an illustrated map and real pointer/keyboard UI controls. F and G operate the sanctuary relic."
     }

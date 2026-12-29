@@ -96,7 +96,7 @@ project's `scripts/` directory because the 2D production publisher scans everyth
 it; the harness injects them into its private staged project (`--stage-project` stages
 one without running). Run them with `--scenes <names> --checkpoints 1,10,30,60,120,150`;
 C# needs `--web-root` pointing at a managed export (`tools/web-runtime/managed-parity-build.py`).
-The Human model they use is copied from `projects/FoxShowcase` by `prepare_reference.mjs`.
+The Human model they use is copied from `projects/SunsetSanctuary` by `prepare_reference.mjs`.
 Collider `half_extents` are world-space sizes, never multiplied by the entity scale.
 Ragdoll bones are named by role so their world transforms are compared like any entity.
 

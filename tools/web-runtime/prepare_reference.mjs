@@ -28,7 +28,7 @@ await cp(path.join(repo, 'resources/fonts/fa-solid-900.ttf'), path.join(director
 // copied from its source project so the 10 MB buffer is not duplicated in the repository again.
 await mkdir(path.join(directory, 'assets/models/Human'), {recursive : true});
 for (const file of ['Human.gltf', 'buffer.bin', 'walk.bin'])
-    await cp(path.join(repo, 'projects/FoxShowcase/assets/models/Human', file), path.join(directory, 'assets/models/Human', file));
+    await cp(path.join(repo, 'projects/SunsetSanctuary/assets/models/Human', file), path.join(directory, 'assets/models/Human', file));
 const u32 = value => {
     const bytes = Buffer.alloc(4);
     bytes.writeUInt32LE(value);

@@ -19,4 +19,4 @@ Full Mixamo humanoid and Idle/Walking animations reused from this repository's S
 Source setup and in-place walking receipt: projects/Sandbox/scripts/PlayerBody.cs.
 The model's existing provenance is retained; no additional CC0 claim is made for the humanoid.
 
-Field journal, illustrated world map and HUD ornaments: original procedural FoxShowcase artwork.
+Field journal, illustrated world map and HUD ornaments: original procedural SunsetSanctuary artwork.

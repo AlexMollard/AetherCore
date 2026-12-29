@@ -1,4 +1,4 @@
-"""Height in world units for the FoxShowcase landscape."""
+"""Height in world units for the SunsetSanctuary landscape."""
 import math
 
 

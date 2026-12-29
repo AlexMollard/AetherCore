@@ -159,7 +159,7 @@ uses the scene's subtree-aware transform edit and synchronizes physics state.
 The browser accumulates focused-canvas pointer and wheel events until a fixed
 simulation tick, then clears the deltas so catch-up ticks do not replay a drag.
 Blur and hidden-document transitions release buttons and clear pending motion.
-`projects/FoxShowcase` uses these services for drag orbit, wheel zoom and
+`projects/SunsetSanctuary` uses these services for drag orbit, wheel zoom and
 keyboard navigation rather than a page-only camera override.
 
 ## Declaration generation and compatibility checks

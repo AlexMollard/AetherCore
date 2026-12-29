@@ -15,25 +15,25 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | Asset in `website/assets/` | Pixels | Source |
 | --- | --- | --- |
 | `website-hero.webp` | 2560 × 1440 | AnimeNPR street, Ember and Ash at the crossing, native renderer |
-| `native-authoring.webp` | 2560 × 1440 | Native FoxShowcase meadow, selected deer and component Inspector |
-| `engine-frame.webp` | 2560 × 1440 | Native FoxShowcase pond and bridge, Render Graph and texture diagnostics |
+| `native-authoring.webp` | 2560 × 1440 | Native SunsetSanctuary meadow, selected deer and component Inspector |
+| `engine-frame.webp` | 2560 × 1440 | Native SunsetSanctuary pond and bridge, Render Graph and texture diagnostics |
 | `engine-tools.webp` | 2560 × 1440 | Native material graph, sphere preview and scene viewport together; full 16:9 editor capture |
 | `engine-inspector.webp` | 2560 × 1440 | Whisper’s title canvas and actual C# ConnectScreen references and timeout |
 | `engine-publish.webp` | 2560 × 1440 | The exported WebGPU game and browser-player controls; a distinct woodland view |
-| `engine-assets.webp` | 2560 × 1440 | FoxShowcase asset folders, selected tree, material and mesh references |
+| `engine-assets.webp` | 2560 × 1440 | SunsetSanctuary asset folders, selected tree, material and mesh references |
 | `editor-2d.png` | 2560 × 1440 | INKBOUND Level1, Tile World and Tile Palette |
 | `launcher.png` | 866 × 537 | Launcher’s Create Project dialog; no project was created |
-| `fox-showcase.webp` | 1798 × 1011 | Hardware WebGPU gameplay after correcting the lower HUD edge anchors |
+| `sunset-sanctuary.webp` | 1798 × 1011 | Hardware WebGPU gameplay after correcting the lower HUD edge anchors |
 | `fox-journal.webp` | 840 × 490 | Illustrated journal, cropped from the same refreshed browser build |
-| `feature-animation.webp` | 2560 × 1440 | FoxShowcase deer and its SkinnedMesh component |
-| `feature-physics.webp` | 2560 × 1440 | FoxShowcase bridge with mesh collider and static-body properties |
-| `feature-audio.webp` | 2560 × 1440 | Temporarily configured FoxShowcase Ruin chime entity with real clip and spatial Audio Source controls |
+| `feature-animation.webp` | 2560 × 1440 | SunsetSanctuary deer and its SkinnedMesh component |
+| `feature-physics.webp` | 2560 × 1440 | SunsetSanctuary bridge with mesh collider and static-body properties |
+| `feature-audio.webp` | 2560 × 1440 | Temporarily configured SunsetSanctuary Ruin chime entity with real clip and spatial Audio Source controls |
 | `feature-networking.webp` | 2560 × 1440 | Whisper Arena session Inspector; authoring, not a live connection |
-| `feature-ui.webp` | 2000 × 1125 | Browser FoxShowcase journal and field atlas over the sunset scene |
+| `feature-ui.webp` | 2000 × 1125 | Browser SunsetSanctuary journal and field atlas over the sunset scene |
 | `note-csharp.webp` | 2560 × 1440 | INKBOUND Level3 with PlayerController and AetherInk fields |
 | `archive-csharp.webp` | 2560 × 1440 | Whisper Arena pause canvas with session, roster and pause-menu script fields |
 | `article-csharp.webp` | 2560 × 1440 | INKBOUND Sandbox NpcWraith with DialogueTrigger and Npc properties |
-| `article-tools.webp` | 2560 × 1440 | FoxShowcase project folders, selected tree and native material/mesh Inspector |
+| `article-tools.webp` | 2560 × 1440 | SunsetSanctuary project folders, selected tree and native material/mesh Inspector |
 | `archive-tools.webp` | 2560 × 1440 | INKBOUND Sandbox multi-platform layout and populated Tile Palette |
 | `article-render.webp` | 2560 × 1440 | Walking figure, pillar shadows and reflective sphere in the native editor |
 | `archive-render.webp` | 2560 × 1440 | Separate sphere and pillar framing with live Render Graph diagnostics |
@@ -44,17 +44,17 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `anime-golden.webp` | 2560 × 1440 | AnimeNPR shot 4, from the far side of the junction |
 | `note-tools.webp` | 2560 × 1440 | INKBOUND’s existing wraith sprite opened in the Pixel Art editor; no pixels edited |
 
-Raw PNGs, owned-process receipts and preference restoration evidence are in ignored `logs/website/current-captures/`. Native sessions used internal render readback, including the launcher, without desktop interaction. Scene framing and panel arrangement were staged in memory; editors closed with Discard. All five backed-up preferences/layout files were restored with matching SHA-256 hashes (`restored-final.json`). The final material, asset and C# sessions also restored their project-file baselines (`material-context/`, `asset-context/`, `whisper-script/`). Whisper’s screenshot shows the real `ConnectScreen` binding in `projects/Whisper/scenes/Title.scene.toml` and class in `projects/Whisper/scripts/ConnectScreen.cs`, not a fabricated FoxShowcase C# component. Native editor captures and browser captures remain explicitly distinguished; editor idle timings are not benchmarks.
+Raw PNGs, owned-process receipts and preference restoration evidence are in ignored `logs/website/current-captures/`. Native sessions used internal render readback, including the launcher, without desktop interaction. Scene framing and panel arrangement were staged in memory; editors closed with Discard. All five backed-up preferences/layout files were restored with matching SHA-256 hashes (`restored-final.json`). The final material, asset and C# sessions also restored their project-file baselines (`material-context/`, `asset-context/`, `whisper-script/`). Whisper’s screenshot shows the real `ConnectScreen` binding in `projects/Whisper/scenes/Title.scene.toml` and class in `projects/Whisper/scripts/ConnectScreen.cs`, not a fabricated SunsetSanctuary C# component. Native editor captures and browser captures remain explicitly distinguished; editor idle timings are not benchmarks.
 
-Feature captures retain their raw evidence under `logs/website/feature-captures/`; distinct editorial captures use `logs/website/unique-captures/`. The editorial pass covers a since-removed character demo, INKBOUND and Whisper as well as FoxShowcase. Empty or clipped tooling views and unsuitable scene framings were rejected before integration. Editor camera guides remain visible where captured; screenshots are not retouched to remove them.
+Feature captures retain their raw evidence under `logs/website/feature-captures/`; distinct editorial captures use `logs/website/unique-captures/`. The editorial pass covers a since-removed character demo, INKBOUND and Whisper as well as SunsetSanctuary. Empty or clipped tooling views and unsuitable scene framings were rejected before integration. Editor camera guides remain visible where captured; screenshots are not retouched to remove them.
 
 The audio image stages a functional “Ruin chime” entity in memory using `project://assets/audio/ruin-chime.wav`. Runtime evidence records `Play3D` with one active voice; the hidden session was muted, so audible output was not verified. This demonstrates component authoring, not an entity saved in the shipped scene. The session closed with changes discarded. Evidence: `logs/website/unique-captures/feature-audio-source.png` and `logs/agent-editor/1d3a25d4955e40fabeb40c4ee6537199/stderr.log`.
 
 The bottom controls and journal hint now anchor flush to their respective canvas corners while retaining internal text padding. The production Web publisher passed after that source-scene correction; the staged package matches its manifest and publisher output byte-for-byte. Fresh browser captures exercised Play, journal open/close and resizing at 1920- and 1280-pixel viewport widths. This is local evidence, not target-host verification.
 
-The final browser images were retaken after fixing graphics-key serialization. Native TOML keys are case-insensitive, while the runtime manifest reads camelCase names such as `exposureKey` and `gtaoStrength`. The previous export passed lowercase keys through and silently used defaults for those fields. The replacement applies FoxShowcase’s authored exposure key `0.06`, exposure speed `0.8`, GTAO strength `0.65` and grading controls. Manual exposure `0.85` was already read correctly. Images were not darkened in post.
+The final browser images were retaken after fixing graphics-key serialization. Native TOML keys are case-insensitive, while the runtime manifest reads camelCase names such as `exposureKey` and `gtaoStrength`. The previous export passed lowercase keys through and silently used defaults for those fields. The replacement applies Sunset Sanctuary’s authored exposure key `0.06`, exposure speed `0.8`, GTAO strength `0.65` and grading controls. Manual exposure `0.85` was already read correctly. Images were not darkened in post.
 
-The README opens with the `docs/images/showcase.webp` composite (2048 × 1776), retaining its badges and logo. A fresh browser capture at FoxShowcase’s shrine leads the image; larger supporting crops show INKBOUND’s 2D viewport and the native material graph with its sphere preview. Each capture has a padded, rounded frame with a subtle warm border and short amber accent. The outer background and gutters are transparent so the image sits naturally on light or dark README backgrounds; the frames and screenshots remain opaque. The shrine source is `logs/website/current-captures/browser/readme-shrine-angle.png`. Assembly only crops, resizes, letterboxes and frames real captures; it does not repaint scenes or fabricate UI. Update the README image URL’s content-version query when replacing the image to avoid stale cached previews.
+The README opens with the `docs/images/showcase.webp` composite (2048 × 1776), retaining its badges and logo. A fresh browser capture at Sunset Sanctuary’s shrine leads the image; larger supporting crops show INKBOUND’s 2D viewport and the native material graph with its sphere preview. Each capture has a padded, rounded frame with a subtle warm border and short amber accent. The outer background and gutters are transparent so the image sits naturally on light or dark README backgrounds; the frames and screenshots remain opaque. The shrine source is `logs/website/current-captures/browser/readme-shrine-angle.png`. Assembly only crops, resizes, letterboxes and frames real captures; it does not repaint scenes or fabricate UI. Update the README image URL’s content-version query when replacing the image to avoid stale cached previews.
 
 ### Anime captures
 
@@ -114,9 +114,9 @@ See [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-
 
 Use self-contained published game output described in [Web export](web-export.md), not the Python development-gallery server. A static demo must load entirely over HTTPS with project-relative paths and be verified in a WebGPU-capable browser.
 
-### FoxShowcase
+### SunsetSanctuary
 
-FoxShowcase's self-contained package is tracked in `website/demos/fox-showcase/`. It is copied byte-for-byte from the verified local publisher output, including the manifest and exactly its listed files. The homepage links to [the published player](https://alexmollard.github.io/AetherCore/demos/fox-showcase/) without downloading the game during ordinary homepage browsing.
+SunsetSanctuary's self-contained package is tracked in `website/demos/sunset-sanctuary/`. It is copied byte-for-byte from the verified local publisher output, including the manifest and exactly its listed files. The homepage links to [the published player](https://alexmollard.github.io/AetherCore/demos/sunset-sanctuary/) without downloading the game during ordinary homepage browsing.
 
 The package includes the completed grass, direct third-person camera and illustrated journal work. Manual Pages run `40637287836` deployed the authored-graphics fix. The actual HTTPS player was then exercised on hardware WebGPU (NVIDIA, non-fallback): Play, keyboard movement, journal open/close, Stop and Restart all worked with no browser runtime errors or engine diagnostics. Hosted `project.js` exposed the authored `exposureKey: 0.06` and `gtaoStrength: 0.65`. Evidence images are `logs/website/current-captures/browser/hosted-journal.png` and `hosted-movement.png`. Replacement packages still require local export and nested-path/iframe checks followed by target-host verification.
 
@@ -126,7 +126,7 @@ Run the existing production-export verifier against the replacement:
 
 ```powershell
 $env:AETHER_PLAYWRIGHT_MODULE = (Resolve-Path .temp/website-checks/node_modules/playwright).Path
-node tools/browser-tests/verify-export.mjs --root=website/demos/fox-showcase --report=logs/website/fox-staged-export.json
+node tools/browser-tests/verify-export.mjs --root=website/demos/sunset-sanctuary --report=logs/website/fox-staged-export.json
 ```
 
 Build updates with the normal publisher described in [Web export](web-export.md). Distribute the manifest and exactly its listed files; preserve their bytes and hashes rather than editing generated loader/runtime files. Requalify the replacement before deployment. Keep ZIPs, verification reports, toolchains, and build caches out of `website/`.
@@ -141,7 +141,7 @@ The player heading omits gallery category and qualification badges; those belong
 
 The fullscreen player focuses the canvas and requests Keyboard Lock for `Escape` only. With browser permission, a short Escape press reaches the game without leaving fullscreen; Chrome retains its roughly two-second held-Escape exit gesture. Unsupported or denied capture leaves the browser's normal Escape behavior intact. This applies to JavaScript fullscreen, not the browser's F11 mode. Keyboard Lock support in embedded players is browser-limited. See Chrome's [Keyboard Lock behavior](https://developer.chrome.com/docs/capabilities/web-apis/keyboard-lock) and [permission requirements](https://developer.chrome.com/blog/keyboard-lock-pointer-lock-permission).
 
-Layout verification exercised the source shell against the existing Ember Run standalone payload using a temporary browser document override, without rewriting that package or its manifest. Play, canvas focus, fullscreen, Stop, Restart and missing-WebGPU guidance were exercised. Responsive checks covered 1920, 1440, 768 and 390 pixels plus an 844 × 390 landscape viewport. This verifies the player shell, not a newly published FoxShowcase build.
+Layout verification exercised the source shell against the existing Ember Run standalone payload using a temporary browser document override, without rewriting that package or its manifest. Play, canvas focus, fullscreen, Stop, Restart and missing-WebGPU guidance were exercised. Responsive checks covered 1920, 1440, 768 and 390 pixels plus an 844 × 390 landscape viewport. This verifies the player shell, not a newly published SunsetSanctuary build.
 
 ### Hard requirement: free playable games and tests
 

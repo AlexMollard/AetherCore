@@ -155,9 +155,9 @@ This checks immediate keyboard movement/scoring, audible collection, retry, a co
 round and best-score persistence after reload, alongside normal export/iframe checks.
 Set `AETHER_PLAYWRIGHT_MODULE` to the pinned dependency as for publishing.
 
-## Animated 3D fox showcase
+## Animated 3D sunset world
 
-`projects/FoxShowcase` is a Rust `webgpu-3d-v1` third-person sunset world.
+`projects/SunsetSanctuary` is a Rust `webgpu-3d-v1` third-person sunset world.
 A continuous 160-by-160 landscape connects the fox meadow and ruined sanctuary
 to forests, rocky mountain trails and a western beach. The fox, two deer and
 two wolves travel through their habitats and alternate walking with resting
@@ -191,11 +191,11 @@ Fox attribution and the Kenney/Quaternius CC0 notices are packaged in
 `assets/credits.txt` and `assets/licenses/`. Source scene includes separate
 landscape, wildlife, ground-cover, player, terrain-collision and interaction scenes.
 
-Publish through the normal Web pipeline with `-Project projects/FoxShowcase`.
+Publish through the normal Web pipeline with `-Project projects/SunsetSanctuary`.
 The development gallery at `http://127.0.0.1:18989/` lists the project and
-serves its published package at `/projects/FoxShowcase/`. Registered project
+serves its published package at `/projects/SunsetSanctuary/`. Registered project
 routes cannot escape their package roots; unknown projects/files return 404.
-The ZIP is `projects/FoxShowcase/Builds/Web/FoxShowcase/FoxShowcase.zip`.
+The ZIP is `projects/SunsetSanctuary/Builds/Web/Sunset Sanctuary/Sunset Sanctuary.zip`.
 This combined artistic map is not an additional native/WebGPU cross-product
 parity guarantee.
 

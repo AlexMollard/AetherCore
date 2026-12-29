@@ -1,7 +1,7 @@
 # AetherCore project file.
 
 [app]
-startupscene = 'FoxShowcase'
+startupscene = 'SunsetSanctuary'
 
 [graphics]
 autoexposure = false
@@ -32,13 +32,13 @@ scripts = 'scripts'
 
 [project]
 kind = '3d'
-name = 'FoxShowcase'
+name = 'SunsetSanctuary'
 template = 'blank_3d'
 version = 2
 
 [publish]
 platformname = 'Windows'
-productname = 'FoxShowcase'
+productname = 'Sunset Sanctuary'
 web.additional_assets = [
     'project://assets/credits.txt',
     'project://assets/licenses/kenney-nature.txt',
@@ -49,6 +49,8 @@ web.additional_assets = [
     'project://assets/prefabs/FieldJournal.prefab.toml',
     'project://assets/audio/ruin-chime.wav'
 ]
+# The browser save namespace; keeps journals saved before the project was renamed.
+web.id = 'FoxShowcase'
 web.instructions = 'WASD walks; Shift moves briskly; Space jumps. Left-drag orbits the third-person camera; wheel zooms; R respawns. Follow the dirt trails to discover the pond, ruins, forest shrine and coastal lookout. E reads nearby field notes and opens the interactive journal; Escape closes it. At the ruins, F launches the relic experiment and G resets it.'
 web.profile = 'webgpu-3d-v1'
 
