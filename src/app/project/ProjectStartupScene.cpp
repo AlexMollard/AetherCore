@@ -1,6 +1,5 @@
 #include "project/ProjectStartupScene.hpp"
 
-#include <sstream>
 #include <string>
 #include <system_error>
 
@@ -45,6 +44,7 @@ namespace aether::app
 		}
 
 		TomlConfig config;
+		std::string original;
 		{
 			auto text = io::file_util::ReadText(projectFile);
 			std::error_code ec;
@@ -63,6 +63,7 @@ namespace aether::app
 				error = "Could not parse project settings; refusing to overwrite " + projectFile.generic_string();
 				return false;
 			}
+			original = text ? std::move(*text) : std::string{};
 		}
 
 		config.Set(kStartupSceneKey, sceneName);
@@ -83,9 +84,12 @@ namespace aether::app
 			config.Erase(retired);
 		}
 
-		std::ostringstream buffer;
-		config.Save(buffer, "AetherCore project file.");
-		if (auto result = io::file_util::WriteText(projectFile, buffer.str()); !result)
+		const std::string updated = config.UpdateText(original, "AetherCore project file.");
+		if (updated == original)
+		{
+			return true;
+		}
+		if (auto result = io::file_util::WriteText(projectFile, updated); !result)
 		{
 			error = "Could not write project settings: " + result.error().message;
 			return false;

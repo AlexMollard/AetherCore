@@ -18,6 +18,10 @@ namespace aether
 		[[nodiscard]] bool Load(std::string_view tomlText);
 		void Save(std::ostream& out, std::string_view headerComment = {}) const;
 
+		// Applies this config to the text it was loaded from, touching only the lines whose
+		// values changed, so comments, order and layout survive. For files people also edit.
+		[[nodiscard]] std::string UpdateText(std::string_view original, std::string_view headerComment = {}) const;
+
 		[[nodiscard]] bool LoadFile(std::string_view fileName);
 		[[nodiscard]] bool SaveFile(std::string_view fileName, std::string_view headerComment = {}) const;
 		bool SaveIfDirty(std::string_view fileName, std::string_view headerComment = {});
@@ -58,6 +62,10 @@ namespace aether
 		}
 
 		[[nodiscard]] bool Has(std::string_view key) const;
+
+		// True when both hold the same value however it was written: 40 and 40.0, or an
+		// asset's path and its uid.
+		[[nodiscard]] bool SameValue(const TomlConfig& other, std::string_view key) const;
 
 		// Removes a key if present. Used to drop settings that have been retired, so a file
 		// heals on the next write instead of carrying dead keys forever.

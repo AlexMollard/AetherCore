@@ -1,10 +1,12 @@
 #include "utils/TomlConfig.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "io/FileSystem.hpp"
 #include "io/FileUtil.hpp"
@@ -24,6 +26,79 @@ namespace aether
 			std::ostringstream out;
 			out << toml::toml_formatter{toml::value{std::string(value)}};
 			return out.str();
+		}
+
+		struct TextEdit
+		{
+			std::size_t begin = 0;
+			std::size_t end = 0;
+			std::string text;
+		};
+
+		// toml++ reports one-based lines and columns, with columns counted in code points.
+		std::size_t ByteOffset(std::string_view text, toml::source_position position)
+		{
+			std::size_t offset = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+			for (toml::source_index line = 1; line < position.line; ++line)
+			{
+				const std::size_t newline = text.find('\n', offset);
+				if (newline == std::string_view::npos)
+				{
+					return text.size();
+				}
+				offset = newline + 1;
+			}
+			for (toml::source_index column = 1; column < position.column && offset < text.size(); ++column)
+			{
+				++offset;
+				while (offset < text.size() && (static_cast<unsigned char>(text[offset]) & 0xC0) == 0x80)
+				{
+					++offset;
+				}
+			}
+			return offset;
+		}
+
+		std::size_t NextLine(std::string_view text, std::size_t offset)
+		{
+			const std::size_t newline = text.find('\n', offset);
+			return newline == std::string_view::npos ? text.size() : newline + 1;
+		}
+
+		struct TomlLayout
+		{
+			struct Entry
+			{
+				std::size_t keyBegin = 0;
+				std::size_t valueBegin = 0;
+				std::size_t valueEnd = 0;
+			};
+			std::map<std::string, Entry, std::less<>> entries;
+			// Where a new key goes: after the section's last key, or its header when empty.
+			std::map<std::string, std::size_t, std::less<>> sectionEnds;
+			std::map<std::string, std::size_t, std::less<>> sectionBegins;
+		};
+
+		void ReadLayout(std::string_view text, const toml::table& table, const std::string& prefix, TomlLayout& layout)
+		{
+			for (const auto& [key, node]: table)
+			{
+				const std::string fullKey = prefix + (prefix.empty() ? "" : ".") + text::ToLowerAscii(std::string(key.str()));
+				if (const auto* child = node.as_table(); child != nullptr && !child->is_inline())
+				{
+					layout.sectionBegins[fullKey] = ByteOffset(text, child->source().begin);
+					layout.sectionEnds[fullKey] = NextLine(text, layout.sectionBegins[fullKey]);
+					ReadLayout(text, *child, fullKey, layout);
+					continue;
+				}
+				const TomlLayout::Entry entry{ByteOffset(text, key.source().begin), ByteOffset(text, node.source().begin), ByteOffset(text, node.source().end)};
+				layout.entries[fullKey] = entry;
+				if (!prefix.empty())
+				{
+					auto& end = layout.sectionEnds[prefix];
+					end = std::max(end, NextLine(text, entry.valueEnd));
+				}
+			}
 		}
 
 	} // namespace
@@ -84,6 +159,99 @@ namespace aether
 
 			out << key << " = " << rawValue << "\n";
 		}
+	}
+
+	std::string TomlConfig::UpdateText(std::string_view original, std::string_view headerComment) const
+	{
+		const auto rewrite = [&]
+		{
+			std::ostringstream out;
+			Save(out, headerComment);
+			return out.str();
+		};
+
+		TomlConfig before;
+		const auto document = ParseTomlDocument(original);
+		if (original.empty() || !document || !before.Load(original))
+		{
+			return rewrite();
+		}
+		if (before.m_serialized_values == m_serialized_values)
+		{
+			return std::string(original);
+		}
+
+		TomlLayout layout;
+		ReadLayout(original, *document, {}, layout);
+		const std::string newline = original.contains("\r\n") ? "\r\n" : "\n";
+
+		std::vector<TextEdit> edits;
+		for (const auto& [key, entry]: layout.entries)
+		{
+			const auto value = m_serialized_values.find(key);
+			if (value == m_serialized_values.end())
+			{
+				const std::size_t previousLine = original.substr(0, entry.keyBegin).rfind('\n');
+				edits.push_back({previousLine == std::string_view::npos ? 0 : previousLine + 1, NextLine(original, entry.valueEnd), {}});
+			}
+			else if (const auto old = before.m_serialized_values.find(key); old == before.m_serialized_values.end() || old->second != value->second)
+			{
+				edits.push_back({entry.valueBegin, entry.valueEnd, value->second});
+			}
+		}
+
+		// A section whose last key was just removed goes too, unless it still holds comments.
+		for (const auto& [section, begin]: layout.sectionBegins)
+		{
+			const auto inSection = [&section](const auto& entry) { return entry.first.starts_with(section + "."); };
+			const std::size_t end = layout.sectionEnds.at(section);
+			if (std::ranges::any_of(layout.entries, inSection) && std::ranges::none_of(m_serialized_values, inSection)
+			        && !original.substr(begin, end - begin).contains('#'))
+			{
+				edits.push_back({begin, NextLine(original, begin), {}});
+			}
+		}
+
+		std::string appended;
+		std::string appendedSection;
+		for (const auto& [key, value]: m_serialized_values)
+		{
+			const auto dot = key.find('.');
+			if (layout.entries.contains(key) || dot == std::string::npos)
+			{
+				continue;
+			}
+			const std::string section = key.substr(0, dot);
+			const std::string line = key.substr(dot + 1) + " = " + value + newline;
+			if (const auto end = layout.sectionEnds.find(section); end != layout.sectionEnds.end())
+			{
+				const bool needsNewline = end->second == original.size() && !original.ends_with('\n');
+				edits.push_back({end->second, end->second, needsNewline ? newline + line.substr(0, line.size() - newline.size()) : line});
+				continue;
+			}
+			if (section != appendedSection)
+			{
+				appendedSection = section;
+				appended += newline + "[" + section + "]" + newline;
+			}
+			appended += line;
+		}
+
+		std::string updated(original);
+		std::ranges::stable_sort(edits, {}, &TextEdit::begin);
+		for (auto edit = edits.rbegin(); edit != edits.rend(); ++edit)
+		{
+			updated.replace(edit->begin, edit->end - edit->begin, edit->text);
+		}
+		if (!appended.empty())
+		{
+			updated += (updated.ends_with('\n') ? "" : newline) + appended;
+		}
+
+		// Layouts the line edits cannot express (dotted or inline tables, new top-level keys)
+		// must still save the right values, so anything that reads back differently is rewritten.
+		TomlConfig after;
+		return after.Load(updated) && after.m_serialized_values == m_serialized_values ? updated : rewrite();
 	}
 
 	bool TomlConfig::LoadFile(std::string_view fileName)
@@ -301,6 +469,21 @@ namespace aether
 	bool TomlConfig::Has(std::string_view key) const
 	{
 		return m_values.contains(text::ToLowerAscii(std::string(key)));
+	}
+
+	bool TomlConfig::SameValue(const TomlConfig& other, std::string_view key) const
+	{
+		if (!Has(key) || !other.Has(key))
+		{
+			return false;
+		}
+		const auto number = GetNumber(key);
+		const auto otherNumber = other.GetNumber(key);
+		if (number && otherNumber)
+		{
+			return static_cast<float>(*number) == static_cast<float>(*otherNumber);
+		}
+		return number.has_value() == otherNumber.has_value() && GetString(key) == other.GetString(key);
 	}
 
 	void TomlConfig::Erase(std::string_view key)

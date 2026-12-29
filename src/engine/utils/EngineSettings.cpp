@@ -336,6 +336,7 @@ namespace aether
 		// graphics keys because it happened to be locked or malformed would be far worse than
 		// declining to save. Same guard as WriteProjectStartupScene, for the same reason.
 		TomlConfig config;
+		std::string original;
 		{
 			auto text = io::file_util::ReadText(projectFile);
 			std::error_code ec;
@@ -349,6 +350,7 @@ namespace aether
 				error = "Could not parse project settings; refusing to overwrite " + io::PlatformPaths::PathToUtf8(projectFile);
 				return false;
 			}
+			original = text ? std::move(*text) : std::string{};
 		}
 
 		// Walk both structs in lockstep. ForEachSettingField visits in a fixed order, so an
@@ -362,6 +364,14 @@ namespace aether
 		        {
 			        const std::size_t i = index++;
 			        if (SettingsHomeFor(key) != SettingsHome::Project)
+			        {
+				        return;
+			        }
+
+			        // Already what the file says, even if someone wrote out the engine's default.
+			        TomlConfig wanted;
+			        wanted.Set(key, field);
+			        if (config.SameValue(wanted, key))
 			        {
 				        return;
 			        }
@@ -403,9 +413,12 @@ namespace aether
 			        }
 		        });
 
-		std::ostringstream buffer;
-		config.Save(buffer, "AetherCore project file.");
-		if (auto result = io::file_util::WriteTextAtomic(projectFile, buffer.str()); !result)
+		const std::string updated = config.UpdateText(original, "AetherCore project file.");
+		if (updated == original)
+		{
+			return true;
+		}
+		if (auto result = io::file_util::WriteTextAtomic(projectFile, updated); !result)
 		{
 			error = "Could not write project settings: " + result.error().message;
 			return false;

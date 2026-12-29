@@ -510,6 +510,42 @@ name = "Demo"
 	std::filesystem::remove(path, ec);
 }
 
+TEST_CASE("SaveProjectOverrides leaves an unchanged project file exactly as written") {
+	const std::string body = "# Mine.\r\n\r\n[graphics]\r\nfxaa = true # pinned\r\nbloomStrength = 1\r\n\r\n[network]\r\n# rendezvoushost = \"later\"\r\n";
+	const auto path = WriteTempProject("untouched", body);
+	EngineSettings shippedBase;
+	EngineSettings current = shippedBase;
+	EngineSettingsIO::Apply(body, current);
+	shippedBase.graphics.fxaa = current.graphics.fxaa; // written out although it is the default
+
+	std::string error;
+	REQUIRE(EngineSettingsIO::SaveProjectOverrides(current, shippedBase, path, error));
+	CHECK(aether::io::file_util::ReadText(path).value() == body);
+
+	std::error_code ec;
+	std::filesystem::remove(path, ec);
+}
+
+TEST_CASE("SaveProjectOverrides changes only the lines whose settings changed") {
+	const auto path = WriteTempProject("comments",
+	        "# Caf\xC3\xA9 notes.\n[project]\nname = \"D\xC3\xA9mo\"\n\n# Look.\n[graphics]\nbloomStrength = 0.5 # soft\n# Gone soon.\ngradesaturation = 0.25\n\n[network]\n# later\n");
+	EngineSettings shippedBase;
+	EngineSettings current = shippedBase;
+	current.graphics.bloomStrength = 0.75f;
+	current.graphics.filmGrain = 0.125f;
+	current.cursor.custom = !shippedBase.cursor.custom;
+
+	std::string error;
+	REQUIRE(EngineSettingsIO::SaveProjectOverrides(current, shippedBase, path, error));
+	const std::string custom = current.cursor.custom ? "true" : "false";
+	CHECK(aether::io::file_util::ReadText(path).value()
+	        == "# Caf\xC3\xA9 notes.\n[project]\nname = \"D\xC3\xA9mo\"\n\n# Look.\n[graphics]\nbloomStrength = 0.75 # soft\n# Gone soon.\nfilmgrain = 0.125\n\n[network]\n# later\n\n[cursor]\ncustom = "
+	                + custom + "\n");
+
+	std::error_code ec;
+	std::filesystem::remove(path, ec);
+}
+
 TEST_CASE("SaveProjectOverrides refuses to overwrite a project file it cannot parse") {
 	const auto path = WriteTempProject("broken", R"([project
 name = oops
