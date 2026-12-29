@@ -155,10 +155,19 @@ def loop(phase, knots):
 
 
 def run(hands):
-    stance, front = 0.32, 0.32  # share of the cycle a foot is down, and how far ahead of the hips it lands
+    stance, front = 0.32, 0.27  # share of the cycle a foot is down, and how far ahead of the hips it lands
     toe = np.array([0.11, -0.063])  # ankle to ball of the foot: forward, up
     phase = np.linspace(0, 1, 33)
     down = np.linspace(0, stance, 6)
+    keys = len(phase)
+
+    # Once a stride and twice a stride, both peaking over the planted right foot. `late` makes a part
+    # follow the one it hangs from, which is what keeps the body from moving as one stiff piece.
+    def once(late=0.0):
+        return np.cos(2 * np.pi * (phase - 0.17 - late))
+
+    def twice(late=0.0):
+        return np.cos(4 * np.pi * (phase - 0.17 - late))
 
     def ankle_down(p, pitch):
         c, s = np.cos(np.radians(pitch)), np.sin(np.radians(pitch))
@@ -168,19 +177,22 @@ def run(hands):
     # Heel lift through the stride, then where the ankle is: planted on the ground, then through the air.
     lifts = np.interp(down, [0, 0.14, stance], [0, 0, 50])
     foot = [(p, *ankle_down(p, lift), lift) for p, lift in zip(down, lifts)]
-    foot += [(0.46, -0.42, 0.36, 72), (0.60, -0.22, 0.40, 50), (0.74, 0.10, 0.30, 12), (0.88, 0.29, 0.19, -8)]
-    height = lambda p: 0.825 - 0.028 * np.cos(4 * np.pi * (p - 0.17))  # lowest over the planted foot
+    foot += [(0.46, -0.45, 0.39, 80), (0.60, -0.20, 0.45, 62), (0.74, 0.13, 0.35, 22), (0.88, 0.31, 0.20, -10)]
 
-    yaw = 8 * np.cos(2 * np.pi * (phase - 0.9))  # the hips follow the right leg forward, the chest counters
-    pelvis = chain(turn("y", yaw), turn("z", 3 * np.sin(2 * np.pi * (phase - 0.05))), turn("x", 8))
+    def yaw(late=0.0):
+        return 10 * np.cos(2 * np.pi * (phase - 0.9 - late))  # the hips follow the right leg forward
+
+    # The hips dip and lean over the planted foot, dropping on the side that is in the air.
+    pelvis = chain(turn("y", yaw()), turn("z", 5 * once(0.02)), turn("x", 5 + 2 * twice(0.04)))
+    centre = np.stack([-0.014 * once(), 0.845 - 0.034 * twice(), np.zeros(keys)], -1)
     turns = {"Hips": pelvis}
     for side, late in (("Right", 0.0), ("Left", 0.5)):
         s = 1 if side == "Left" else -1
         curve = loop((phase + late) % 1, foot)
-        hip = np.stack([np.full(33, s * HIP_WIDTH), height(phase), np.zeros(33)], -1)
-        ankle = np.stack([np.full(33, s * 0.05), curve[:, 1], curve[:, 0]], -1)
+        hip = centre + rotate(pelvis, [s * HIP_WIDTH, -0.04, 0])
+        ankle = np.stack([np.full(keys, s * 0.045), curve[:, 1], curve[:, 0]], -1)
         reach = ankle - hip
-        length = np.minimum(np.linalg.norm(reach, axis=1), (THIGH + SHIN) * 0.998)
+        length = np.minimum(np.linalg.norm(reach, axis=1), (THIGH + SHIN) * 0.995)
         along = reach / np.linalg.norm(reach, axis=1)[:, None]
         hinge = np.cross(along, [0, 0, 1])
         hinge *= np.sign(hinge[:, :1]) / np.linalg.norm(hinge, axis=1)[:, None]
@@ -199,18 +211,25 @@ def run(hands):
         for bone, q in world.items():
             turns[f"{side}{bone}"] = mul(inv(parent), q)
             parent = q
-        forward = np.cos(2 * np.pi * (phase - 0.87 + late + 0.5))
-        turns.update(arm(side, -10 + 36 * forward, 13, 92 + 14 * forward, 2))
-        turns[f"{side}Shoulder"] = turn("y", -s * 6 * forward)
-        turns[f"{side}Hand"] = turn("x", 0)
-    twist = -2.2 * yaw / 3
-    for bone in ("Spine", "Spine1", "Spine2"):
-        turns[bone] = chain(turn("y", twist), turn("x", 3))
-    # The head keeps looking where she is going.
-    turns["Neck"] = chain(turn("x", -7), turn("y", 0.6 * yaw))
-    turns["Head"] = chain(turn("x", -7), turn("y", 0.6 * yaw))
-    hips = np.stack([np.zeros(33), (height(phase) + 0.04 - ANKLE) / HIP_HEIGHT - 1, np.zeros(33)], -1)
-    save("Street_Run", phase * RUN_SECONDS, {**turns, **{b: hands[b] for b in THUMBS}, **curl(48)}, hips)
+
+        # Each arm swings with the opposite leg; the forearm, then the hand, trail behind it.
+        def swing(lag):
+            at = 2 * np.pi * (phase - 0.87 + late + 0.5 - lag)
+            return np.cos(at) + 0.15 * np.cos(2 * at)
+
+        size = 1.0 if side == "Left" else 0.9  # nobody runs evenly
+        turns.update(arm(side, -8 + size * 36 * swing(0), 15 - 4 * swing(0.04), 92 + 17 * swing(0.07), 7 + 8 * swing(0.02)))
+        turns[f"{side}Shoulder"] = chain(turn("y", -s * 8 * swing(-0.03)), turn("z", s * (2 - 4 * twice(0.09))))
+        turns[f"{side}Hand"] = chain(turn("z", -s * (6 - 12 * swing(0.16))), turn("y", s * 5 * twice(0.14)))
+    # The twist, the lean and the give of each landing travel up the back a little later at every bone.
+    for i, bone in enumerate(("Spine", "Spine1", "Spine2")):
+        lag = 0.03 * (i + 1)
+        turns[bone] = chain(turn("y", -0.8 * yaw(lag)), turn("z", -2 * once(0.02 + lag)), turn("x", 2.5 + 2 * twice(lag)))
+    # The head keeps looking where she is going, with a small nod after each landing.
+    turns["Neck"] = chain(turn("y", 0.6 * yaw(0.09)), turn("z", 0.5 * once(0.1)), turn("x", -9 - 2.5 * twice(0.06)))
+    turns["Head"] = chain(turn("y", 0.6 * yaw(0.09)), turn("z", 0.5 * once(0.1)), turn("x", -8 - 1.5 * twice(0.02)))
+    hips = np.stack([centre[:, 0] / HIP_HEIGHT, (centre[:, 1] - ANKLE) / HIP_HEIGHT - 1, np.zeros(keys)], -1)
+    save("Street_Run", phase * RUN_SECONDS, {**turns, **{b: hands[b] for b in THUMBS}, **curl(36)}, hips)
 
 
 if __name__ == "__main__":

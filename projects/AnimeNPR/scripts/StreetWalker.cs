@@ -38,7 +38,6 @@ public sealed class StreetWalker : EntityScript
     private float _facing;
     private float _speed;
     private float _nextBlink = 1.5f;
-    private Vector2 _look;
     private Vector3 _pivot;
     private float _distance;
     private float _orbit;
@@ -50,7 +49,7 @@ public sealed class StreetWalker : EntityScript
 
     private enum Gesture { None, Wave, LookAround, Stretch }
 
-    private const float GestureSeconds = 3.4f;
+    private const float GestureSeconds = 3.9f;
     // The leg of her route she runs: the one leading to this stop.
     private const int RunLeg = 3;
     private float _untouched = float.MaxValue;
@@ -58,8 +57,15 @@ public sealed class StreetWalker : EntityScript
     private Gesture _gesture;
     private Gesture _lastGesture;
     private float _gestureTime;
-    private float _wave;
-    private float _stretch;
+    private float _clock;
+    private float _lastSpeed;
+    private float _lastFacing;
+    // Springs, so nothing starts or stops dead: each part of an arm trails the one it hangs from.
+    private Spring _waveArm, _waveForearm, _waveHand, _stretchArms, _stretchElbows, _dip, _side;
+    private Spring _lean, _bank, _lookYaw, _lookPitch, _eyeYaw, _eyePitch;
+    // How far she still has to turn to face where she is going.
+    private float _ahead;
+    private FootPlacementAnimator? _feet;
 
     public override void OnAttach()
     {
@@ -103,7 +109,11 @@ public sealed class StreetWalker : EntityScript
                 return;
             }
             Animation.Compile(Self);
+            // The playtest's proof that the game's scripts run. Not a stop on her walk: a nudge of the
+            // real mouse takes over from it.
+            Log.Info("Lead is ready");
         }
+        _feet ??= FindFeet();
 
         ChooseShot();
         if (_shot >= 0)
@@ -131,10 +141,12 @@ public sealed class StreetWalker : EntityScript
             _gesture = Gesture.None;
         }
 
+        _ahead = 0.0f;
         if (push > 0.05f)
         {
             float target = MathF.Atan2(-wanted.X, -wanted.Z) * Mathf.Rad2Deg;
             float turn = MathF.IEEERemainder(target - _facing, 360.0f);
+            _ahead = turn;
             _facing += turn * (1.0f - MathF.Exp((alone ? -4.0f : -9.0f) * dt));
         }
         float heading = _facing * Mathf.Deg2Rad;
@@ -146,6 +158,7 @@ public sealed class StreetWalker : EntityScript
         Play(_speed > running ? _run : _speed > 0.15f ? _walk : _idle);
         Animation.SetPlaybackSpeed(Self, _clip == _idle ? 1.0f : Mathf.Clamp(_speed / (_clip == _run ? RunClipSpeed : WalkClipSpeed), 0.5f, 2.0f));
         Gesticulate(dt);
+        Carry(dt);
 
         if (DriveCamera)
         {
@@ -165,6 +178,8 @@ public sealed class StreetWalker : EntityScript
         }
         Glance(dt);
         Blink();
+        // Last, on the finished pose. Running feet are down too briefly to be worth holding.
+        _feet?.Update(MathF.Max(dt, 0.0001f), dt, Ground, _speed < 2.0f);
     }
 
     // Her own round of the crossing, kept on the road between the kerbs, and what she does at each stop.
@@ -187,7 +202,6 @@ public sealed class StreetWalker : EntityScript
         if (to.Length() < 0.25f)
         {
             Begin(Route[_stop].Then);
-            Log.Info($"Lead reached stop {_stop}"); // The gauntlet's proof that the game's scripts run.
             _stop = (_stop + 1) % Route.Length;
             return Vector3.Zero;
         }
@@ -215,22 +229,89 @@ public sealed class StreetWalker : EntityScript
                 Begin((Gesture)((int)_lastGesture % 3 + 1));
             }
         }
-        float ease = 1.0f - MathF.Exp(-6.0f * dt);
         float time = _gestureTime;
-        _wave += ((_gesture == Gesture.Wave ? 1.0f : 0.0f) - _wave) * ease;
-        _stretch += ((_gesture == Gesture.Stretch ? 1.0f : 0.0f) - _stretch) * ease * 0.6f;
+        float waving = _gesture == Gesture.Wave && time < 2.7f ? 1.0f : 0.0f;
+        _waveArm.Step(waving, 9.0f, 0.75f, dt);
+        _waveForearm.Step(waving * Smooth(0.08f, 0.2f, time), 10.0f, 0.55f, dt);
+        _waveHand.Step(_waveForearm.Value, 11.0f, 0.45f, dt);
 
-        // The forearm twist turns raised palms forward.
-        float swing = 20.0f * MathF.Sin(time * 11.0f);
-        Pose("J_Bip_R_UpperArm", Turn(0.0f, 0.0f, 58.0f * _wave + 142.0f * _stretch));
-        Pose("J_Bip_R_LowerArm", Turn(80.0f * (_wave + _stretch), 0.0f, (86.0f + swing) * _wave + 25.0f * _stretch));
-        Pose("J_Bip_L_UpperArm", Turn(0.0f, 0.0f, -142.0f * _stretch));
-        Pose("J_Bip_L_LowerArm", Turn(80.0f * _stretch, 0.0f, -25.0f * _stretch));
-        Pose("J_Bip_C_Spine", Turn(6.0f * _stretch, 0.0f, 5.0f * _stretch * MathF.Sin(time * 1.6f)));
-        foreach (string finger in Fingers)
+        // A stretch starts with a dip, goes up slowly, sways once each way and drops.
+        bool stretching = _gesture == Gesture.Stretch;
+        _dip.Step(stretching && time < 0.35f ? 1.0f : 0.0f, 9.0f, 0.7f, dt);
+        _stretchArms.Step(stretching && time is > 0.3f and < 3.1f ? 1.0f : 0.0f, time < 3.1f ? 4.2f : 6.0f, 0.8f, dt);
+        _stretchElbows.Step(_stretchArms.Value, 7.0f, 0.7f, dt);
+        _side.Step(stretching && time is > 1.3f and < 3.0f ? MathF.Sin((time - 1.3f) * 3.7f) : 0.0f, 6.0f, 0.8f, dt);
+
+        float wave = _waveArm.Value, fore = _waveForearm.Value, hand = _waveHand.Value;
+        float up = _stretchArms.Value, straight = _stretchElbows.Value;
+        float beat = time * 10.5f - 1.0f;
+        float swing = MathF.Sin(beat) * Smooth(0.35f, 0.7f, time) * waving;
+        float drag = MathF.Sin(beat - 0.9f) * Smooth(0.4f, 0.8f, time) * waving;
+        // Lifting an arm starts at the collarbone, and the turn that brings the palm round is shared
+        // by the whole arm: all of it at one joint wrings the sleeve like a sweet wrapper.
+        Pose("J_Bip_R_Shoulder", Turn(0.0f, 0.0f, 13.0f * wave + 28.0f * up - 5.0f * _dip.Value));
+        Pose("J_Bip_L_Shoulder", Turn(0.0f, 0.0f, -28.0f * up + 5.0f * _dip.Value + 2.0f * wave));
+        float roll = 45.0f * MathF.Max(wave, up);
+        Pose("J_Bip_R_UpperArm", Turn(roll, 0.0f, (40.0f + 4.0f * swing) * wave + 112.0f * up));
+        Pose("J_Bip_L_UpperArm", Turn(45.0f * up, 0.0f, -112.0f * up));
+        float bend = 26.0f * straight + 45.0f * MathF.Max(up - straight, 0.0f);
+        Pose("J_Bip_R_LowerArm", Turn(-roll, 0.0f, 0.0f, (76.0f + 15.0f * swing) * fore + bend, roll + 18.0f * MathF.Max(fore, up)));
+        Pose("J_Bip_L_LowerArm", Turn(-45.0f * up, 0.0f, 0.0f, -bend, 63.0f * up));
+        Pose("J_Bip_R_Hand", Turn(17.0f * MathF.Max(hand, up), 0.0f, 16.0f * drag + 10.0f * (hand - fore)));
+        Pose("J_Bip_L_Hand", Turn(17.0f * up, 0.0f, 0.0f));
+        for (int i = 0; i < Fingers.Length; ++i)
         {
-            Pose("J_Bip_R_" + finger, Turn(0.0f, 0.0f, 14.0f * (_wave + _stretch)));
-            Pose("J_Bip_L_" + finger, Turn(0.0f, 0.0f, -14.0f * _stretch));
+            // Little finger last, so the hand opens like a fan.
+            float late = 1.0f + 0.12f * (i / 3);
+            Pose("J_Bip_R_" + Fingers[i], Turn(0.0f, 0.0f, 14.0f * MathF.Max(MathF.Pow(MathF.Max(hand, 0.0f), late), up) + 5.0f * drag));
+            Pose("J_Bip_L_" + Fingers[i], Turn(0.0f, 0.0f, -14.0f * up));
+        }
+    }
+
+    // Her body answering what she is doing: weight, lean, and small wandering that never repeats in step.
+    private void Carry(float dt)
+    {
+        _clock += dt;
+        if (dt > 0.0f)
+        {
+            _lean.Step(Mathf.Clamp((_speed - _lastSpeed) / dt * 1.6f, -9.0f, 9.0f), 7.0f, 0.55f, dt);
+            float turning = MathF.IEEERemainder(_facing - _lastFacing, 360.0f) / dt;
+            _bank.Step(Mathf.Clamp(turning * _speed * 0.025f, -9.0f, 9.0f), 6.0f, 0.7f, dt);
+        }
+        _lastSpeed = _speed;
+        _lastFacing = _facing;
+
+        float drift = MathF.Sin(_clock * 0.71f) + 0.6f * MathF.Sin(_clock * 1.13f + 1.0f);
+        float still = 1.0f - Mathf.Clamp(_speed / 0.8f, 0.0f, 1.0f);
+        // Hips go one way and the chest the other; the feet stay put because they are placed afterwards.
+        float weight = still * (1.6f * drift + 3.0f * _waveArm.Value + 3.5f * _side.Value);
+        float forward = _lean.Value + 6.0f * _dip.Value - 7.0f * _stretchArms.Value;
+        float twist = 0.9f * drift + 7.0f * _waveArm.Value + 0.16f * _lookYaw.Value;
+        Pose("J_Bip_C_Hips", Turn(-0.25f * _lean.Value, 0.0f, weight));
+        Pose("J_Bip_C_Spine", Turn(-0.45f * forward, 0.4f * twist, 0.5f * _bank.Value - 1.1f * weight - 5.0f * _side.Value));
+        Pose("J_Bip_C_Chest", Turn(-0.35f * forward, 0.6f * twist, 0.5f * _bank.Value - 0.4f * weight - 6.0f * _side.Value));
+    }
+
+    private static float Smooth(float from, float to, float value)
+    {
+        float t = Mathf.Clamp((value - from) / (to - from), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    // `speed` is roughly how many radians a second it moves at; damping under 1 overshoots a little.
+    private struct Spring
+    {
+        public float Value;
+        private float _velocity;
+
+        public void Step(float target, float speed, float damping, float dt)
+        {
+            for (float left = MathF.Min(dt, 0.25f); left > 0.0f; left -= 1.0f / 120.0f)
+            {
+                float step = MathF.Min(left, 1.0f / 120.0f);
+                _velocity += ((target - Value) * speed * speed - 2.0f * damping * speed * _velocity) * step;
+                Value += _velocity * step;
+            }
         }
     }
 
@@ -239,6 +320,22 @@ public sealed class StreetWalker : EntityScript
     {
         "Index1", "Index2", "Index3", "Middle1", "Middle2", "Middle3", "Ring1", "Ring2", "Ring3", "Little1", "Little2", "Little3",
     };
+
+    // The engine's leg IK, which holds a planted foot still and follows kerbs. Null until the model loads.
+    private FootPlacementAnimator? FindFeet()
+    {
+        int Joint(string name) => Animation.FindJoint(Self, "J_Bip_" + name);
+        FootPlacementLeg Leg(string side) => new(Joint(side + "_UpperLeg"), Joint(side + "_LowerLeg"), Joint(side + "_Foot"), Joint(side + "_ToeBase"), AnkleHeight);
+        return Joint("C_Hips") < 0 ? null : new FootPlacementAnimator(Self, Self, new FootPlacementRig(Joint("C_Hips"), Leg("L"), Leg("R")));
+    }
+
+    private const float AnkleHeight = 0.122f;
+
+    private static GroundContact? Ground(Vector3 at)
+    {
+        RaycastHit hit = Physics.Raycast(at + new Vector3(0.0f, 0.3f, 0.0f), -Vector3.UnitY, 0.9f);
+        return hit.DidHit ? new GroundContact(hit.Position, hit.Normal) : null;
+    }
 
     private void Stand(Vector3 at) => Self.SetTransform(at, new Vector3(0.0f, FacesPlusZ ? _facing + 180.0f : _facing, 0.0f), Self.Scale);
 
@@ -251,6 +348,10 @@ public sealed class StreetWalker : EntityScript
         => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, z * Mathf.Deg2Rad)
            * Quaternion.CreateFromAxisAngle(Vector3.UnitY, y * Mathf.Deg2Rad)
            * Quaternion.CreateFromAxisAngle(Vector3.UnitX, x * Mathf.Deg2Rad);
+
+    // The same, but with the bone rolled back by `unroll` first, for a bend below an already rolled joint.
+    private static Quaternion Turn(float unroll, float x, float y, float z, float roll)
+        => Turn(unroll, 0.0f, 0.0f) * Turn(x, y, z) * Turn(roll, 0.0f, 0.0f);
 
     /// <summary>A composed photo: where she stands, the frame of the clip she holds, and the lens.</summary>
     private readonly record struct Shot(Vector3 Stand, float Facing, bool Walking, float ClipTime, float HeadTilt,
@@ -291,7 +392,12 @@ public sealed class StreetWalker : EntityScript
         Shot shot = Shots[_shot];
         _facing = shot.Facing;
         _speed = 0.0f;
-        _look = Vector2.Zero;
+        _lookYaw = _lookPitch = _eyeYaw = _eyePitch = _lean = _bank = default;
+        _waveArm = _waveForearm = _waveHand = _stretchArms = _stretchElbows = _dip = _side = default;
+        _lastSpeed = 0.0f;
+        _lastFacing = _facing;
+        _clock = 0.0f;
+        _feet?.Clear();
         CharacterController.Move(_body, Vector3.Zero, 0.0f);
         _body.Position = shot.Stand + new Vector3(0.0f, 0.05f, 0.0f);
         Stand(shot.Stand);
@@ -301,8 +407,8 @@ public sealed class StreetWalker : EntityScript
         Animation.SetPlaybackSpeed(Self, 0.0f);
         Animation.SetMorphWeight(Self, "blink", 0.0f);
         _gesture = Gesture.None;
-        _wave = _stretch = 0.0f;
         Gesticulate(0.0f);
+        Carry(0.0f);
 
         Vector3 view = Vector3.Normalize(shot.Target - shot.Eye);
         Camera.SetPosition(_camera, shot.Eye);
@@ -351,6 +457,11 @@ public sealed class StreetWalker : EntityScript
         {
             target = new Vector2(48.0f * MathF.Sin(_gestureTime * 1.85f), 5.0f);
         }
+        else if (MathF.Abs(_ahead) > 12.0f && _shot < 0)
+        {
+            // Into the turn, before the body gets there.
+            target = new Vector2(Mathf.Clamp(_ahead, -55.0f, 55.0f), 0.0f);
+        }
         else if (camera.IsValid)
         {
             Vector3 to = camera.Position - (Self.Position + new Vector3(0.0f, 1.45f, 0.0f));
@@ -361,12 +472,29 @@ public sealed class StreetWalker : EntityScript
                 target = new Vector2(Mathf.Clamp(side, -50.0f, 50.0f), Mathf.Clamp(lift, -15.0f, 20.0f));
             }
         }
-        _look = Vector2.Lerp(_look, target, 1.0f - MathF.Exp(-5.0f * dt));
-        Quaternion half = Quaternion.CreateFromYawPitchRoll(_look.X * 0.45f * Mathf.Deg2Rad, _look.Y * 0.45f * Mathf.Deg2Rad, 0.0f);
+        _lookYaw.Step(target.X, 6.0f, 0.75f, dt);
+        _lookPitch.Step(target.Y, 6.0f, 0.75f, dt);
+        // The chest has already taken a share of the turn.
+        Quaternion half = Quaternion.CreateFromYawPitchRoll(_lookYaw.Value * 0.38f * Mathf.Deg2Rad, _lookPitch.Value * 0.45f * Mathf.Deg2Rad, 0.0f);
         Pose("J_Bip_C_Neck", half);
         float tilt = _shot >= 0 ? Shots[_shot].HeadTilt * Mathf.Deg2Rad : 0.0f;
         Pose("J_Bip_C_Head", half * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, tilt));
+
+        // The eyes jump to the target and give the turn back as the head catches up. Between jumps
+        // they flick about a little, as eyes do.
+        float flick = MathF.Floor(_clock * 0.8f);
+        _eyeYaw.Step(target.X - 0.92f * _lookYaw.Value + 3.0f * MathF.Sin(flick * 12.9898f), 26.0f, 0.9f, dt);
+        _eyePitch.Step(target.Y - 0.9f * _lookPitch.Value + 2.0f * MathF.Sin(flick * 78.233f), 26.0f, 0.9f, dt);
+        float up = EyeTurn(_eyePitch.Value, 10.0f);
+        Pose("J_Adj_L_FaceEye", Eye(EyeTurn(_eyeYaw.Value, _eyeYaw.Value > 0.0f ? 12.0f : 8.0f), up));
+        Pose("J_Adj_R_FaceEye", Eye(EyeTurn(_eyeYaw.Value, _eyeYaw.Value > 0.0f ? 8.0f : 12.0f), up));
     }
+
+    // Eases into the limit her VRM file gives the eyes, reaching most of it at 30 degrees off centre.
+    private static float EyeTurn(float degrees, float limit) => limit * MathF.Tanh(degrees / 25.0f);
+
+    private static Quaternion Eye(float yaw, float pitch)
+        => Quaternion.CreateFromYawPitchRoll(yaw * Mathf.Deg2Rad, pitch * Mathf.Deg2Rad, 0.0f);
 
     private void Blink()
     {
