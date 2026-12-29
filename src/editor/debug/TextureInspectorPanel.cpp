@@ -120,7 +120,6 @@ namespace aether::editor
 		AE_PROFILE_ZONE();
 
 		ImGui::Begin("Textures", VisiblePtr());
-		chrome::PanelHeader("TEXTURES");
 
 		const std::vector<gpu::DebugTextureInfo> textures = gpu::ResourceRegistry::ListDebugTextures();
 		if (auto* imgui = context.TryGet<aether::ImguiSubsystem>())

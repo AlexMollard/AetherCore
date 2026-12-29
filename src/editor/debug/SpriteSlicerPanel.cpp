@@ -78,15 +78,11 @@ namespace aether::editor
 		DrawUnsavedAtlasPrompt(context);
 
 		char stat[96]{};
-		if (m_texturePath.empty())
+		if (!m_texturePath.empty())
 		{
-			std::snprintf(stat, sizeof(stat), "NO SOURCE");
+			std::snprintf(stat, sizeof(stat), "%d x %d, %zu regions", m_textureWidth, m_textureHeight, m_atlas.sprites.size());
 		}
-		else
-		{
-			std::snprintf(stat, sizeof(stat), "%d x %d  \xC2\xB7  %zu REGIONS", m_textureWidth, m_textureHeight, m_atlas.sprites.size());
-		}
-		chrome::PanelHeader("SPRITE ATLAS AUTHORING", stat);
+		chrome::PanelHeader("SPRITE SLICER", stat);
 
 		if (const spriteui::AssetSlotChange source = spriteui::DrawAssetSlot(context, "sourceTexture", ICON_FA_IMAGE, "Source Texture", m_texturePath, spriteui::AssetRole::Texture, "Select or drop a texture"); source.changed && !source.path.empty())
 		{
@@ -107,7 +103,7 @@ namespace aether::editor
 
 		if (m_texturePath.empty())
 		{
-			spriteui::DrawEmptyState(ICON_FA_IMAGE, "Choose a source texture", "Select a texture in File Explorer and click Use Selected, or drag it onto the Source Texture field. The atlas output path will be created beside it automatically.");
+			chrome::EmptyState(ICON_FA_IMAGE, "Choose a source texture", "Select a texture in File Explorer and click Use Selected, or drag it onto the Source Texture field. The atlas output path will be created beside it automatically.");
 		}
 		else if (ImGui::BeginTable("##slicerLayout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
 		{
@@ -118,7 +114,7 @@ namespace aether::editor
 
 			ImGui::TableNextColumn();
 			ImGui::BeginChild("##slicerAuthoring", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-			chrome::SectionTag("SLICE GRID");
+			ImGui::SeparatorText("Slice grid");
 			const char* presets[] = {"16 px grid", "32 px grid", "64 px grid", "Custom"};
 			ImGui::SetNextItemWidth(-1.0f);
 			if (ImGui::Combo("##slicePreset", &m_preset, presets, static_cast<int>(std::size(presets))))
@@ -188,7 +184,7 @@ namespace aether::editor
 			}
 
 			ImGui::Dummy(ImVec2(0.0f, 4.0f));
-			chrome::SectionTag("REGIONS");
+			ImGui::SeparatorText("Regions");
 			if (chrome::OutlineButton(ICON_FA_PLUS "  Add"))
 			{
 				m_atlas.texturePath = m_texturePath;
@@ -217,7 +213,7 @@ namespace aether::editor
 			}
 			DrawRegionEditor();
 
-			if (ImGui::CollapsingHeader("Aseprite import"))
+			if (chrome::Section("Aseprite import"))
 			{
 				if (const spriteui::AssetSlotChange aseprite = spriteui::DrawAssetSlot(context, "asepriteJson", ICON_FA_FILE, "Aseprite JSON", m_asepritePath, spriteui::AssetRole::AsepriteJson, "Select or drop exported JSON", true); aseprite.changed)
 				{
@@ -229,7 +225,7 @@ namespace aether::editor
 				}
 			}
 
-			if (ImGui::CollapsingHeader("Advanced file locations"))
+			if (chrome::Section("Advanced file locations"))
 			{
 				ImGui::InputText("Texture path", &m_texturePath);
 				ImGui::InputText("Atlas path", &m_atlasPath);
@@ -494,7 +490,7 @@ namespace aether::editor
 
 	void SpriteSlicerPanel::DrawPreview()
 	{
-		chrome::SectionTag("PREVIEW");
+		ImGui::SeparatorText("Preview");
 		ImGui::TextDisabled("%d x %d", m_textureWidth, m_textureHeight);
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(130.0f);

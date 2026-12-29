@@ -176,7 +176,6 @@ namespace aether::editor
 		ImGui::SetNextWindowSizeConstraints(ImVec2(340.0f, 320.0f), ImVec2(FLT_MAX, FLT_MAX));
 		ImGui::SetNextWindowSize(ImVec2(380.0f, 560.0f), ImGuiCond_FirstUseEver);
 		ImGui::Begin("Tile Palette", VisiblePtr());
-		chrome::PanelHeader("TILE PALETTE");
 
 		auto* state = context.TryGet<TilePaintingState>();
 		auto* tiles = context.TryGet<TileAssetStore>();
@@ -193,8 +192,7 @@ namespace aether::editor
 		auto* component = entity.IsValid() && world.GetRegistry().valid(World::ToEntt(entity)) ? world.TryGet<TileMapComponent>(entity) : nullptr;
 		if (component == nullptr)
 		{
-			ImGui::TextDisabled("Select an entity with a Tile Map component.");
-			ImGui::TextDisabled("(Hierarchy > + > 2D > Tile Map creates one.)");
+			chrome::EmptyState(ICON_FA_TABLE_CELLS_LARGE, "No tile map selected", "Select an entity with a Tile Map, or make one in the Scene window with + > 2D > Tile Map.");
 			state->tool = TileTool::None;
 			ImGui::End();
 			return;
@@ -203,7 +201,7 @@ namespace aether::editor
 		// ── Assets row ────────────────────────────────────────────────────────
 		if (component->tilemapPath.empty())
 		{
-			spriteui::DrawEmptyState(ICON_FA_IMAGE, "No tilemap asset yet", "Pick a sprite atlas below - every sprite in it becomes a paintable tile - and Create builds the tileset + tilemap under project://assets/tilemaps/.");
+			ImGui::TextWrapped("%s", "Pick a sprite atlas below - every sprite in it becomes a paintable tile - and Create builds the tileset + tilemap under project://assets/tilemaps/.");
 			const spriteui::AssetSlotChange atlasSlot = spriteui::DrawAssetSlot(context, "tileAtlas", ICON_FA_IMAGE, "Atlas", m_atlasInput, spriteui::AssetRole::Atlas, "Choose a sprite atlas...", true);
 			if (atlasSlot.changed)
 			{

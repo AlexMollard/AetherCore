@@ -199,9 +199,8 @@ namespace aether::editor
 	{
 		AE_PROFILE_ZONE();
 		ImGui::Begin(GetName().data(), VisiblePtr());
-		chrome::PanelHeader("THEME", m_loaded ? "CUSTOM" : "NIGHT AMBER");
 
-		chrome::SectionTag("PRESETS");
+		ImGui::SeparatorText("Presets");
 		ImGui::Spacing();
 		{
 			const auto presets = Presets();
@@ -241,7 +240,7 @@ namespace aether::editor
 		};
 
 		ImGui::Spacing();
-		chrome::SectionTag("ACCENT");
+		ImGui::SeparatorText("Accent");
 		ImGui::Spacing();
 		swatch("Accent (Primary)", m_theme.accent);
 		swatch("Accent Hover", m_theme.accentHover);
@@ -249,7 +248,7 @@ namespace aether::editor
 		swatch("On Accent (text on fills)", m_theme.onAccent);
 
 		ImGui::Spacing();
-		chrome::SectionTag("SURFACES");
+		ImGui::SeparatorText("Surfaces");
 		ImGui::Spacing();
 		swatch("Background", m_theme.background);
 		swatch("Surface (panels)", m_theme.surface);
@@ -257,14 +256,14 @@ namespace aether::editor
 		swatch("Border / hairline", m_theme.border);
 
 		ImGui::Spacing();
-		chrome::SectionTag("TEXT");
+		ImGui::SeparatorText("Text");
 		ImGui::Spacing();
 		swatch("Primary", m_theme.textPrimary);
 		swatch("Secondary", m_theme.textSecondary);
 		swatch("Faint", m_theme.textFaint);
 
 		ImGui::Spacing();
-		chrome::SectionTag("SEMANTIC");
+		ImGui::SeparatorText("Semantic");
 		ImGui::Spacing();
 		swatch("Success", m_theme.success);
 		swatch("Warning", m_theme.warning);

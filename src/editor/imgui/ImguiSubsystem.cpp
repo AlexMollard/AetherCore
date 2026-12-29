@@ -42,18 +42,23 @@ namespace aether
 			style.PopupRounding = 3.0f;
 			style.TabRounding = 3.0f;
 			style.WindowRounding = 0.0f;
-			style.FrameBorderSize = 0.0f;
+			style.FrameBorderSize = 1.0f;
 			style.WindowBorderSize = 1.0f;
 			style.ChildBorderSize = 0.0f;
 			style.PopupBorderSize = 1.0f;
 			style.TabBorderSize = 0.0f;
 			style.ScrollbarSize = 12.0f;
 			style.WindowMenuButtonPosition = ImGuiDir_Right;
-			style.ItemSpacing = ImVec2(10.0f, 3.0f);
-			style.ItemInnerSpacing = ImVec2(4.0f, 4.0f);
-			style.IndentSpacing = 10.0f;
+			style.FramePadding = ImVec2(6.0f, 4.0f);
+			style.CellPadding = ImVec2(6.0f, 3.0f);
+			style.ItemSpacing = ImVec2(8.0f, 5.0f);
+			style.ItemInnerSpacing = ImVec2(6.0f, 4.0f);
+			style.IndentSpacing = 12.0f;
+			style.SeparatorTextBorderSize = 1.0f;
+			style.SeparatorTextAlign = ImVec2(0.0f, 0.5f);
+			style.SeparatorTextPadding = ImVec2(0.0f, 6.0f);
 			style.ScrollbarRounding = 0.0f;
-			style.GrabMinSize = 5.0f;
+			style.GrabMinSize = 6.0f;
 
 			editor::chrome::RefreshTokens();
 			editor::chrome::ApplyImGuiColors(style);

@@ -1347,8 +1347,7 @@ namespace aether::editor
 
 		if (m_path.empty())
 		{
-			ImGui::TextDisabled("Nothing open.");
-			ImGui::TextDisabled("Select a material in the File Explorer.");
+			chrome::EmptyState(ICON_FA_PALETTE, "No material open", "Select a material in the File Explorer.");
 			ImGui::End();
 			return;
 		}

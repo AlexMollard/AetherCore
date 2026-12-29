@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 #include <imgui.h>
@@ -234,7 +235,8 @@ namespace aether::editor::chrome
 		c[ImGuiCol_ResizeGripHovered] = A(t.accent, 0.55f);
 		c[ImGuiCol_ResizeGripActive] = t.accent;
 
-		c[ImGuiCol_FrameBg] = t.surface;
+		// Lifted off the panel, or an empty field and an unticked box cannot be seen.
+		c[ImGuiCol_FrameBg] = t.surfaceElevated;
 		c[ImGuiCol_FrameBgHovered] = A(t.accent, 0.24f);
 		c[ImGuiCol_FrameBgActive] = A(t.accent, 0.39f);
 		c[ImGuiCol_InputTextCursor] = t.textPrimary;
@@ -313,16 +315,16 @@ namespace aether::editor::chrome
 		drawList->AddRectFilledMultiColor(ImVec2(midX, min.y), ImVec2(min.x + width, min.y + 2.0f), solid, clear, clear, solid);
 	}
 
-	inline void PanelHeader(const char* eyebrow, const char* stat = nullptr)
+	inline void PanelHeader(const char* title, const char* stat = nullptr)
 	{
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 p = ImGui::GetCursorScreenPos();
 		const float bandW = ImGui::GetContentRegionAvail().x;
 		const float labelSize = ImGui::GetFontSize();
 		const float statSize = ImGui::GetFontSize() * 0.82f;
-		const float th = MeasureSized(labelSize, eyebrow).y;
+		const float th = MeasureSized(labelSize, title).y;
 		drawList->AddRectFilled(ImVec2(p.x, p.y + 1.0f), ImVec2(p.x + 3.0f, p.y + th), U32(kAccent));
-		TextSized(drawList, labelSize, ImVec2(p.x + 11.0f, p.y), kMuted, eyebrow);
+		TextSized(drawList, labelSize, ImVec2(p.x + 11.0f, p.y), kMuted, title);
 		if (stat != nullptr && stat[0] != '\0')
 		{
 			const ImVec2 sm = MeasureSized(statSize, stat);
@@ -333,15 +335,39 @@ namespace aether::editor::chrome
 		ImGui::Dummy(ImVec2(0.0f, 4.0f));
 	}
 
-	inline void SectionTag(const char* label)
+	// What a panel shows when it has nothing to work on: centred in the space it leaves empty.
+	inline void EmptyState(const char* icon, const char* title, const char* detail = nullptr)
 	{
+		const ImVec2 room = ImGui::GetContentRegionAvail();
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const float fontSize = ImGui::GetFontSize();
+		const float iconSize = fontSize * 2.2f;
+		const float wrap = std::min(room.x - fontSize * 2.0f, fontSize * 26.0f);
+		const ImVec2 detailExtent = detail != nullptr ? ImGui::CalcTextSize(detail, nullptr, false, wrap) : ImVec2(0.0f, 0.0f);
+		const float height = iconSize + fontSize * 1.8f + detailExtent.y;
+		float y = origin.y + std::max(fontSize, (room.y - height) * 0.4f);
+
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const ImVec2 pos = ImGui::GetCursorScreenPos();
-		const float size = ImGui::GetFontSize() * 0.92f;
-		const float th = MeasureSized(size, label).y;
-		drawList->AddRectFilled(ImVec2(pos.x, pos.y + 1.0f), ImVec2(pos.x + 3.0f, pos.y + th), U32(kAccent));
-		TextSized(drawList, size, ImVec2(pos.x + 11.0f, pos.y), kMuted, label);
-		ImGui::Dummy(ImVec2(11.0f + MeasureSized(size, label).x, th + 2.0f));
+		const float centre = origin.x + room.x * 0.5f;
+		TextSized(drawList, iconSize, ImVec2(centre - MeasureSized(iconSize, icon).x * 0.5f, y), kFaint, icon);
+		y += iconSize + fontSize * 0.6f;
+		TextSized(drawList, fontSize, ImVec2(centre - MeasureSized(fontSize, title).x * 0.5f, y), kText, title);
+		y += fontSize * 1.4f;
+		if (detail != nullptr)
+		{
+			drawList->AddText(ImGui::GetFont(), fontSize, ImVec2(centre - detailExtent.x * 0.5f, y), U32(kMuted), detail, nullptr, wrap);
+			y += detailExtent.y;
+		}
+		ImGui::Dummy(ImVec2(room.x, y - origin.y));
+	}
+
+	// A fold-out section. Its filled bar is enough on its own, without a frame around it.
+	inline bool Section(const char* label, const ImGuiTreeNodeFlags flags = 0)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		const bool open = ImGui::CollapsingHeader(label, flags);
+		ImGui::PopStyleVar();
+		return open;
 	}
 
 	inline bool PrimaryButton(const char* label, const ImVec2 size = ImVec2(0.0f, 0.0f))
@@ -407,8 +433,9 @@ namespace aether::editor::chrome
 		ImGui::PushStyleColor(ImGuiCol_ButtonActive, WithAlpha(kAccent, 0.20f));
 		ImGui::PushStyleColor(ImGuiCol_Text, textColor);
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 		const bool pressed = ImGui::Button(label, size);
-		ImGui::PopStyleVar();
+		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor(4);
 		return pressed;
 	}

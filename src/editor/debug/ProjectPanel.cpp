@@ -262,8 +262,6 @@ namespace aether::editor
 
 		if (project == nullptr || !project->IsLoaded())
 		{
-			chrome::PanelHeader("PROJECT");
-
 			const char* icon = ICON_FA_CUBE;
 			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.32f));
 			ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(icon).x) * 0.5f);
@@ -293,8 +291,6 @@ namespace aether::editor
 			Refresh(*project);
 		}
 
-		const std::string sceneStat = std::to_string(m_sceneNames.size()) + (m_sceneNames.size() == 1 ? " scene" : " scenes");
-		chrome::PanelHeader("PROJECT", sceneStat.c_str());
 		ImGui::TextUnformatted(project->name.c_str());
 		MutedWrapped(DisplayPath(project->root));
 		if (!m_status.empty())
@@ -418,7 +414,7 @@ namespace aether::editor
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kWarning);
 		}
-		const bool foldersOpen = ImGui::CollapsingHeader(foldersLabel);
+		const bool foldersOpen = chrome::Section(foldersLabel);
 		if (missing > 0)
 		{
 			ImGui::PopStyleColor();

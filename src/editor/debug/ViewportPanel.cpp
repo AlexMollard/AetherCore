@@ -455,7 +455,7 @@ namespace aether::editor
 			ImGui::SetItemTooltip("Play speed (slow-mo / fast-forward)");
 			if (ImGui::BeginPopup("##vpSpeed"))
 			{
-				chrome::SectionTag("PLAY SPEED");
+				ImGui::SeparatorText("Play speed");
 				ImGui::Spacing();
 				const float current = playState->TimeScale();
 				for (std::size_t i = 0; i < std::size(kSpeedPresets); ++i)
@@ -1742,7 +1742,7 @@ namespace aether::editor
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, pillSpacing);
 		ImGui::BeginChild("##vpCameraPreview", ImVec2(pillW, pillH), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-		chrome::SectionTag(previewing ? "CAMERA VIEW · LIVE" : "CAMERA VIEW");
+		ImGui::SeparatorText(previewing ? "Camera view, live" : "Camera view");
 
 		if (enabled)
 		{
@@ -2257,7 +2257,7 @@ namespace aether::editor
 			if (ImGui::BeginPopup("##vpSettings"))
 			{
 				toolbarControlActive = true;
-				chrome::SectionTag("VIEW SETTINGS");
+				ImGui::SeparatorText("View settings");
 				ImGui::Spacing();
 				const char* const resolutionModes[] = {"Native", "720p", "1080p", "1440p", "Custom", "Match Panel"};
 				int resolutionMode = static_cast<int>(viewportSettings.resolutionMode);
@@ -2286,7 +2286,7 @@ namespace aether::editor
 				ImGui::Combo("Aspect", &m_viewportAspectMode, aspectModes, static_cast<int>(std::size(aspectModes)));
 
 				ImGui::Spacing();
-				chrome::SectionTag("PLAY");
+				ImGui::SeparatorText("Play");
 				ImGui::Spacing();
 				ImGui::Checkbox("Maximize on Play", &m_maximizeOnPlay);
 				ImGui::SetItemTooltip("Fullscreen the viewport while playing; re-docks on Stop");
@@ -2294,7 +2294,7 @@ namespace aether::editor
 				ImGui::SetItemTooltip("Show the state / elapsed / FPS chip over the game view while playing");
 
 				ImGui::Spacing();
-				chrome::SectionTag("SCENE");
+				ImGui::SeparatorText("Scene");
 				ImGui::Spacing();
 				{
 					// Scene-kind override. Drives the editor camera (2D = orthographic +
@@ -2313,7 +2313,7 @@ namespace aether::editor
 				}
 
 				ImGui::Spacing();
-				chrome::SectionTag("OVERLAYS");
+				ImGui::SeparatorText("Overlays");
 				ImGui::Spacing();
 				if (context.Get<World>().GetSceneKind() == SceneKind::Scene2D)
 				{
@@ -2331,7 +2331,7 @@ namespace aether::editor
 					ImGui::SetItemTooltip("Play sprite animations while editing. Turn off to freeze every\nanimated sprite on its current frame (Play mode is unaffected).\nNot saved; resets on restart.");
 				}
 				ImGui::Spacing();
-				chrome::SectionTag("DEBUG VIEW");
+				ImGui::SeparatorText("Debug view");
 				ImGui::Spacing();
 				bool debugRendering = IsDebugRenderingEnabled();
 				if (ImGui::Checkbox("Debug rendering", &debugRendering))

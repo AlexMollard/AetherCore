@@ -121,9 +121,9 @@ namespace aether::editor::spriteui
 		auto* database = context.TryGet<AssetDatabase>();
 
 		const float rowStart = ImGui::GetCursorPosX();
-		ImGui::TextColored(chrome::kAccentHi, "%s", icon);
-		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(chrome::kMuted, "%s", icon);
+		ImGui::SameLine(rowStart + ImGui::GetFontSize() * 1.6f);
 		ImGui::TextDisabled("%s", title);
 		ImGui::SameLine(rowStart + 128.0f);
 
@@ -131,7 +131,7 @@ namespace aether::editor::spriteui
 		const float selectedWidth = 112.0f;
 		const float fieldWidth = std::max(160.0f, ImGui::GetContentRegionAvail().x - selectedWidth - clearWidth - ImGui::GetStyle().ItemSpacing.x);
 		const std::string fieldLabel = std::string(hasCurrent ? DisplayName(currentPath) : emptyHint) + "##assetField";
-		ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.02f, 0.5f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 		if (ImGui::Button(fieldLabel.c_str(), ImVec2(fieldWidth, 0.0f)) && assetType != AssetType::Unknown && database != nullptr)
 		{
 			ImGui::OpenPopup("##assetPicker");
@@ -238,25 +238,6 @@ namespace aether::editor::spriteui
 		ImGui::PushStyleColor(ImGuiCol_Border, chrome::WithAlpha(tint, 0.45f));
 		ImGui::BeginChild("##spriteStatus", ImVec2(0.0f, 38.0f), ImGuiChildFlags_Borders);
 		ImGui::TextColored(tint, "%s  %s", error ? "!" : "OK", std::string(message).c_str());
-		ImGui::EndChild();
-		ImGui::PopStyleColor(2);
-	}
-
-	inline void DrawEmptyState(const char* icon, const char* title, const char* detail)
-	{
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::kPanel);
-		ImGui::PushStyleColor(ImGuiCol_Border, chrome::WithAlpha(chrome::kStroke, 0.70f));
-		ImGui::BeginChild("##spriteEmpty", ImVec2(0.0f, 150.0f), ImGuiChildFlags_Borders);
-		ImGui::Dummy(ImVec2(0.0f, 24.0f));
-		const float titleWidth = ImGui::CalcTextSize(title).x + ImGui::CalcTextSize(icon).x + 8.0f;
-		ImGui::SetCursorPosX(std::max(8.0f, (ImGui::GetContentRegionAvail().x - titleWidth) * 0.5f));
-		ImGui::TextColored(chrome::kAccentHi, "%s", icon);
-		ImGui::SameLine();
-		ImGui::TextUnformatted(title);
-		ImGui::SetCursorPosX(24.0f);
-		ImGui::PushTextWrapPos(ImGui::GetWindowWidth() - 24.0f);
-		ImGui::TextColored(chrome::kMuted, "%s", detail);
-		ImGui::PopTextWrapPos();
 		ImGui::EndChild();
 		ImGui::PopStyleColor(2);
 	}

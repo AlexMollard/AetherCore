@@ -234,8 +234,8 @@ namespace aether::editor
 		        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
 
 		char heading[64];
-		std::snprintf(heading, sizeof(heading), "%zu SCRIPT ERROR%s", m_toasts.size(), m_toasts.size() == 1 ? "" : "S");
-		chrome::SectionTag(heading);
+		std::snprintf(heading, sizeof(heading), "%zu script error%s", m_toasts.size(), m_toasts.size() == 1 ? "" : "s");
+		ImGui::SeparatorText(heading);
 
 		bool showAll = false;
 		const std::size_t shown = std::min(m_toasts.size(), kMaxRows);

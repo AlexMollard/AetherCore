@@ -355,7 +355,6 @@ namespace aether::editor
 
 		if (ImGui::Begin("Particles", VisiblePtr()))
 		{
-			chrome::PanelHeader("PARTICLE STUDIO", m_playing ? "LIVE" : "PAUSED");
 
 			// ── Live preview ──────────────────────────────────────────────────
 			DrawPreviewCanvas(m_preview, m_darkBg);
@@ -381,11 +380,11 @@ namespace aether::editor
 			}
 			ImGui::SetItemTooltip("Fire a one-shot burst");
 			ImGui::SameLine();
-			ImGui::Checkbox("Dark bg", &m_darkBg);
+			ImGui::Checkbox("Dark background", &m_darkBg);
 
 			// ── Presets ───────────────────────────────────────────────────────
 			ImGui::Spacing();
-			chrome::SectionTag("PRESETS");
+			ImGui::SeparatorText("Presets");
 			ImGui::Spacing();
 			static constexpr const char* kPresets[] = {"Fountain", "Explosion", "Fire", "Smoke", "Sparkle", "Rain", "Confetti"};
 			const float avail = ImGui::GetContentRegionAvail().x;

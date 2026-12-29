@@ -1,5 +1,6 @@
 #include "DevToolsPanel.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/InspectorWidgets.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -41,7 +42,6 @@ namespace aether::editor
 		// shared a name with it - two tabs both reading "Debug", and anything looking the
 		// window up by name found ImGui's rather than this one.
 		ImGui::Begin("Dev Tools", VisiblePtr());
-		chrome::PanelHeader("DEV TOOLS");
 		{
 			Renderer& cullRenderer = context.Get<Renderer>();
 
@@ -52,12 +52,12 @@ namespace aether::editor
 			const std::optional<gpu::CullMode> currentCull = cullRenderer.GetCullMode();
 			int cullMode = currentCull ? static_cast<int>(*currentCull) + 1 : 0;
 			const char* const cullModeNames[] = {"Per material", "None", "Front", "Back", "Front + Back"};
-			if (ImGui::Combo("Cull mode", &cullMode, cullModeNames, static_cast<int>(std::size(cullModeNames))))
+			if (iw::PropCombo("Cull mode", &cullMode, cullModeNames, static_cast<int>(std::size(cullModeNames))))
 			{
 				cullRenderer.SetCullMode(cullMode == 0 ? std::nullopt : std::optional<gpu::CullMode>(static_cast<aether::gpu::CullMode>(cullMode - 1)));
 			}
-			ImGui::Separator();
 		}
+		ImGui::SeparatorText("Overlays");
 		{
 			bool debugRenderer = aether::IsDebugRenderingEnabled();
 			if (ImGui::Checkbox("Debug overlay", &debugRenderer))
@@ -80,7 +80,7 @@ namespace aether::editor
 				ImGui::Checkbox("Spot cones", &m_lightGizmos.spotCones);
 				ImGui::Checkbox("Sun direction", &m_lightGizmos.sunDirection);
 				ImGui::Checkbox("Shadow markers", &m_lightGizmos.shadowMarkers);
-				ImGui::SliderFloat("Gizmo scale", &m_lightGizmos.scale, 0.25f, 2.0f, "%.2f");
+				iw::PropSlider("Gizmo scale", &m_lightGizmos.scale, 0.25f, 2.0f, "%.2f");
 				ImGui::Unindent();
 			}
 

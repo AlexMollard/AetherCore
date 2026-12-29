@@ -222,9 +222,34 @@ namespace aether::editor
 			return buf;
 		}
 
-		bool IsIgnoredDirectory(const std::string& name)
+		// Build output, and the dot-folders and dot-files that tools keep for themselves.
+		bool IsIgnoredName(const std::string& name)
 		{
-			return name == "bin" || name == "obj" || name == ".git" || name == ".vs" || name == ".idea" || name == ".vscode" || name == ".asset-migration-backups";
+			return name == "bin" || name == "obj" || name.starts_with('.');
+		}
+
+		// One spacing step for the whole panel: around the panes, inside a tile, between rows.
+		constexpr float kGap = 8.0f;
+
+		// Tree and list rows share a height, so the two panes line up.
+		float RowHeight()
+		{
+			return ImGui::GetFontSize() + kGap;
+		}
+
+		// A row's name, cut with an ellipsis where the row runs out.
+		void DrawRowName(ImDrawList* drawList, const float x, const float y, const float maxX, const std::string& name)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kText);
+			ImGui::RenderTextEllipsis(drawList, ImVec2(x, y), ImVec2(maxX, y + ImGui::GetFontSize() + 2.0f), maxX, name.c_str(), name.c_str() + name.size(), nullptr);
+			ImGui::PopStyleColor();
+		}
+
+		// Every icon button in the toolbar, so the search field can be sized to leave room for them.
+		ImVec2 ToolbarIconSize()
+		{
+			const float height = ImGui::GetFrameHeight();
+			return {height * 1.2f, height};
 		}
 
 		void OpenInOS(const std::filesystem::path& path)
@@ -551,12 +576,12 @@ namespace aether::editor
 			std::error_code typeEc;
 			if (entry.is_directory(typeEc))
 			{
-				if (!IsIgnoredDirectory(entry.path().filename().generic_string()))
+				if (!IsIgnoredName(entry.path().filename().generic_string()))
 				{
 					dirs.push_back(entry);
 				}
 			}
-			else if (entry.is_regular_file(typeEc) && entry.path().extension() != ".uid" && entry.path().filename() != "asset-catalog.toml")
+			else if (entry.is_regular_file(typeEc) && entry.path().extension() != ".uid" && !IsIgnoredName(entry.path().filename().generic_string()) && entry.path().filename() != "asset-catalog.toml")
 			{
 				files.push_back(entry);
 			}
@@ -1122,7 +1147,7 @@ namespace aether::editor
 		// The open FOLDER is deliberately not restored: it is a project path, and these
 		// settings outlive the project they were written in.
 		m_viewMode = config.GetFloat("fileexplorer.viewmode", 0.0f) >= 0.5f ? ViewMode::List : ViewMode::Grid;
-		m_tileSize = std::clamp(config.GetFloat("fileexplorer.tilesize", m_tileSize), 56.0f, 160.0f);
+		m_tileSize = std::clamp(config.GetFloat("fileexplorer.picturesize", m_tileSize), 40.0f, 160.0f);
 		const int sort = std::clamp(static_cast<int>(config.GetFloat("fileexplorer.sortmode", 0.0f)), 0, static_cast<int>(SortMode::Modified));
 		m_sortMode = static_cast<SortMode>(sort);
 		m_sortDescending = config.GetBool("fileexplorer.sortdescending", m_sortDescending);
@@ -1132,7 +1157,7 @@ namespace aether::editor
 	{
 		(void) context;
 		config.Set("fileexplorer.viewmode", m_viewMode == ViewMode::List ? 1.0f : 0.0f);
-		config.Set("fileexplorer.tilesize", m_tileSize);
+		config.Set("fileexplorer.picturesize", m_tileSize);
 		config.Set("fileexplorer.sortmode", static_cast<float>(static_cast<int>(m_sortMode)));
 		config.Set("fileexplorer.sortdescending", m_sortDescending);
 	}
@@ -1148,16 +1173,9 @@ namespace aether::editor
 
 		ImGui::Begin("File Explorer", VisiblePtr());
 
-		char stat[64]{};
-		if (m_rootAvailable)
-		{
-			std::snprintf(stat, sizeof(stat), "%d FILES \xC2\xB7 %d FOLDERS", m_fileCount, m_dirCount);
-		}
-		chrome::PanelHeader("PROJECT FILES", stat);
-
 		if (!m_rootAvailable)
 		{
-			ImGui::TextDisabled("Open a project to browse its files.");
+			chrome::EmptyState(ICON_FA_FOLDER_OPEN, "No project open");
 			ImGui::End();
 			return;
 		}
@@ -1234,6 +1252,7 @@ namespace aether::editor
 		m_thumbnailLoadsThisFrame = 0;
 
 		DrawToolbar(context);
+		ImGui::Dummy(ImVec2(0.0f, kGap - ImGui::GetStyle().ItemSpacing.y));
 
 		if (!m_opError.empty() || !m_scanError.empty())
 		{
@@ -1244,70 +1263,64 @@ namespace aether::editor
 		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::kHoverBg);
 		ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::WithAlpha(chrome::kAccent, 0.35f));
 
-		// Folders on the left, the open folder's contents on the right. A resizable table is
-		// the splitter: ImGui already remembers the column width per user, so there is no
-		// bespoke drag handle or saved setting to maintain.
-		const ImGuiTableFlags splitFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoSavedSettings;
-		ImGui::BeginChild("##feRows", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-		if (m_search[0] != '\0')
+		const bool searching = m_search[0] != '\0';
+		const float statusH = searching ? 0.0f : ImGui::GetFrameHeightWithSpacing();
+		// Only the panes inside scroll while browsing; a second scrollbar out here had nothing to move.
+		const ImGuiWindowFlags rowFlags = searching ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+		ImGui::BeginChild("##feRows", ImVec2(0.0f, -statusH), ImGuiChildFlags_None, rowFlags);
+		const auto drawContents = [&](const float height)
+		{
+			const float top = ImGui::GetCursorPosY();
+			DrawBreadcrumb(context);
+			ImGui::BeginChild("##feContents", ImVec2(0.0f, height - (ImGui::GetCursorPosY() - top)));
+			DrawFolderContents(context);
+			HandleContentsSelectionGestures(context);
+			HandleContentsShortcuts(context);
+			ImGui::EndChild();
+		};
+		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(kGap, 0.0f));
+		if (searching)
 		{
 			// A search is about finding a file anywhere, so it takes the whole pane and shows
 			// matches from the entire project rather than only the open folder.
 			DrawSearchResults(context, m_tree);
 		}
-		// A table cell does not know its own height while it is being filled, so a child sized
-		// 0 inside one collapses to nothing. Both panes are given the height measured before
-		// the table instead.
-		else if (const float paneH = ImGui::GetContentRegionAvail().y; ImGui::BeginTable("##feSplit", 2, splitFlags))
+		else if (ImGui::GetContentRegionAvail().x < ImGui::GetFontSize() * 28.0f)
 		{
-			ImGui::TableSetupColumn("##folders", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+			// Docked as a side strip there is no room for both panes. The contents win: the
+			// breadcrumb and double-click still reach every folder.
+			drawContents(ImGui::GetContentRegionAvail().y);
+		}
+		// Folders on the left, the open folder's contents on the right. A resizable table is the
+		// splitter: ImGui already remembers the column width per user, so there is no bespoke
+		// drag handle or saved setting to maintain. A table cell does not know its own height
+		// while it is being filled, so both panes are given the height measured before the table.
+		else if (const float paneH = ImGui::GetContentRegionAvail().y;
+		        ImGui::BeginTable("##feSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoSavedSettings))
+		{
+			ImGui::TableSetupColumn("##folders", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 13.0f);
 			ImGui::TableSetupColumn("##contents", ImGuiTableColumnFlags_WidthStretch);
 			ImGui::TableNextRow();
 
 			ImGui::TableSetColumnIndex(0);
 			ImGui::BeginChild("##feFolders", ImVec2(0.0f, paneH));
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kGap * 0.5f, kGap * 0.5f));
 			DrawFolderTree(context, m_tree);
+			ImGui::PopStyleVar(2);
+			m_revealInTree = false;
 			ImGui::EndChild();
 
 			ImGui::TableSetColumnIndex(1);
-			const float contentsTop = ImGui::GetCursorPosY();
-			DrawBreadcrumb(context);
-			// Straight after the breadcrumb, NOT right-aligned. Both attempts at right-aligning
-			// pushed the controls out of the table cell and ImGui clipped them away entirely -
-			// there is no reliable cell-relative width here, since GetContentRegionAvail and
-			// GetContentRegionMax are both window-relative inside a cell. A visible control
-			// beats a tidily placed one that disappears when the pane is narrow.
-			ImGui::SameLine(0.0f, 16.0f);
-			if (chrome::GhostButton(m_viewMode == ViewMode::Grid ? ICON_FA_LIST : ICON_FA_TABLE_CELLS_LARGE))
-			{
-				m_viewMode = m_viewMode == ViewMode::Grid ? ViewMode::List : ViewMode::Grid;
-			}
-			ImGui::SetItemTooltip(m_viewMode == ViewMode::Grid ? "Switch to list view" : "Switch to grid view");
-			ImGui::SameLine();
-			DrawSortMenu();
-			ImGui::SameLine();
-			DrawFilterMenu();
-			if (m_viewMode == ViewMode::Grid)
-			{
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(110.0f);
-				ImGui::SliderFloat("##feTileSize", &m_tileSize, 56.0f, 160.0f, "%.0f px");
-				ImGui::SetItemTooltip("Thumbnail size");
-			}
-			// The status line gets a row of its own reserved here, or the contents child would
-			// take the height and push it out of the cell.
-			const float statusH = ImGui::GetTextLineHeightWithSpacing();
-			const float used = ImGui::GetCursorPosY() - contentsTop + ImGui::GetTextLineHeightWithSpacing() + statusH;
-			ImGui::BeginChild("##feContents", ImVec2(0.0f, std::max(40.0f, paneH - used)));
-			DrawFolderContents(context);
-			HandleContentsSelectionGestures(context);
-			HandleContentsShortcuts(context);
-			ImGui::EndChild();
-			DrawContentsStatus();
-
+			drawContents(paneH);
 			ImGui::EndTable();
 		}
+		ImGui::PopStyleVar();
 		ImGui::EndChild();
+		if (!searching)
+		{
+			DrawContentsStatus();
+		}
 		ImGui::PopStyleColor(3);
 
 		PumpMaterialThumbnailBakes(context);
@@ -1345,17 +1358,28 @@ namespace aether::editor
 		}
 
 		ImGui::SameLine();
-		const float btnH = ImGui::GetFrameHeight();
-		const float refreshW = std::max(btnH, ImGui::CalcTextSize(ICON_FA_ROTATE).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-		if (chrome::GhostIconButton(ICON_FA_ROTATE, "##feRefresh", ImVec2(refreshW, btnH)))
+		const ImVec2 iconSize = ToolbarIconSize();
+		if (chrome::GhostIconButton(ICON_FA_ROTATE, "##feRefresh", iconSize))
 		{
 			m_treeDirty = true;
 		}
 		ImGui::SetItemTooltip("Rescan (auto-rescans every few seconds)");
 
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 3.0f * (iconSize.x + ImGui::GetStyle().ItemSpacing.x)));
 		ImGui::InputTextWithHint("##feSearch", "Search files...", m_search, sizeof(m_search));
+
+		ImGui::SameLine();
+		const bool grid = m_viewMode == ViewMode::Grid;
+		if (chrome::GhostIconButton(grid ? ICON_FA_LIST : ICON_FA_TABLE_CELLS_LARGE, "##feView", iconSize))
+		{
+			m_viewMode = grid ? ViewMode::List : ViewMode::Grid;
+		}
+		ImGui::SetItemTooltip(grid ? "Switch to list view" : "Switch to grid view");
+		ImGui::SameLine();
+		DrawSortMenu();
+		ImGui::SameLine();
+		DrawFilterMenu();
 	}
 
 	// Draws the inline rename input when `entry` is the active rename target. Returns
@@ -1366,7 +1390,6 @@ namespace aether::editor
 		{
 			return false;
 		}
-		ImGui::SetNextItemWidth(-1.0f);
 		if (m_renameFocusPending)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -1388,6 +1411,7 @@ namespace aether::editor
 	{
 		ImGui::PushID(ToUtf8Path(entry.path).c_str());
 
+		ImGui::SetNextItemWidth(-1.0f);
 		if (DrawActiveRename(context, entry))
 		{
 			ImGui::PopID();
@@ -1396,22 +1420,22 @@ namespace aether::editor
 
 		const bool isScript = entry.kind == dragdrop::FileKind::Script;
 		const bool selected = IsSelected(ToUtf8Path(entry.path));
-		ImGui::Selectable("##feRow", selected, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap);
+		ImGui::Selectable("##feRow", selected, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, RowHeight()));
 
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 rowMin = ImGui::GetItemRectMin();
 			const ImVec2 rowMax = ImGui::GetItemRectMax();
 			const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
-			const float iconX = rowMin.x + 4.0f;
+			const float iconX = rowMin.x + kGap;
 			const float nameX = iconX + ImGui::GetFontSize() * 1.5f;
 			const char* icon = entry.isDirectory ? ICON_FA_FOLDER : KindIcon(entry.kind, isScript);
 			const ImVec4 tint = entry.isDirectory ? chrome::WithAlpha(chrome::kAccent, 0.9f) : KindTint(entry.kind, isScript);
 			drawList->AddText(ImVec2(iconX, textY), chrome::U32(tint), icon);
-			drawList->AddText(ImVec2(nameX, textY), chrome::U32(chrome::kText), entry.name.c_str());
 			const std::string trailing = entry.isDirectory ? FolderCountText(entry) : FormatSize(entry.sizeBytes);
 			const float trailingW = chrome::MeasureSized(12.0f, trailing.c_str()).x;
-			chrome::TextSized(drawList, 12.0f, ImVec2(rowMax.x - trailingW - 8.0f, textY + 2.0f), chrome::kFaint, trailing.c_str());
+			chrome::TextSized(drawList, 12.0f, ImVec2(rowMax.x - trailingW - kGap, textY + 1.0f), chrome::kFaint, trailing.c_str());
+			DrawRowName(drawList, nameX, textY, rowMax.x - trailingW - kGap * 2.0f, entry.name);
 			if (selected)
 			{
 				drawList->AddRectFilled(rowMin, ImVec2(rowMin.x + 3.0f, rowMax.y), chrome::U32(chrome::kSelectionBar));
@@ -1529,6 +1553,7 @@ namespace aether::editor
 		ReleaseThumbnails(context);
 		m_currentDir = dir;
 		m_createDir = dir;
+		m_revealInTree = true;
 		m_selectedPaths.clear();
 	}
 
@@ -1536,6 +1561,7 @@ namespace aether::editor
 	{
 		ImGui::PushID(ToUtf8Path(entry.path).c_str());
 
+		ImGui::SetNextItemWidth(-1.0f);
 		if (DrawActiveRename(context, entry))
 		{
 			ImGui::PopID();
@@ -1552,7 +1578,7 @@ namespace aether::editor
 			}
 		}
 
-		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap;
+		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_AllowOverlap;
 		if (!hasSubdirs)
 		{
 			flags |= ImGuiTreeNodeFlags_Leaf;
@@ -1560,6 +1586,15 @@ namespace aether::editor
 		if (m_currentDir == entry.path)
 		{
 			flags |= ImGuiTreeNodeFlags_Selected;
+		}
+		// The project itself starts open, and so does the way down to a folder opened elsewhere.
+		if (entry.path == m_root)
+		{
+			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+		}
+		if (m_revealInTree && m_currentDir != entry.path && IsSubpath(m_currentDir.lexically_relative(entry.path)))
+		{
+			ImGui::SetNextItemOpen(true);
 		}
 		const bool open = ImGui::TreeNodeEx("##dir", flags);
 
@@ -1570,12 +1605,8 @@ namespace aether::editor
 			const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
 			const float iconX = rowMin.x + ImGui::GetTreeNodeToLabelSpacing();
 			const float nameX = iconX + ImGui::GetFontSize() * 1.5f;
-			drawList->AddText(ImVec2(iconX, textY), chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.85f)), open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
-			drawList->AddText(ImVec2(nameX, textY), chrome::U32(chrome::kText), entry.name.c_str());
-			// The same count the contents pane shows, so the tree agrees with the grid.
-			const std::string countText = FolderCountText(entry);
-			const float countW = chrome::MeasureSized(12.0f, countText.c_str()).x;
-			chrome::TextSized(drawList, 12.0f, ImVec2(rowMax.x - countW - 6.0f, textY + 2.0f), chrome::kFaint, countText.c_str());
+			drawList->AddText(ImVec2(iconX, textY), chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.85f)), open && hasSubdirs ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
+			DrawRowName(drawList, nameX, textY, rowMax.x - kGap * 0.5f, entry.name);
 			if (m_currentDir == entry.path)
 			{
 				drawList->AddRectFilled(rowMin, ImVec2(rowMin.x + 3.0f, rowMax.y), chrome::U32(chrome::kSelectionBar));
@@ -1620,22 +1651,55 @@ namespace aether::editor
 		}
 		std::reverse(crumbs.begin(), crumbs.end());
 
-		for (std::size_t i = 0; i < crumbs.size(); ++i)
+		const auto label = [&](const std::size_t i)
 		{
-			if (i > 0)
+			return crumbs[i] == m_root ? m_projectName : crumbs[i].filename().generic_string();
+		};
+		const auto crumbWidth = [&](const std::string& text)
+		{
+			return ImGui::CalcTextSize(text.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::CalcTextSize("/").x + 8.0f;
+		};
+		// The open folder is the end of the path, so a narrow panel drops steps from the front.
+		std::size_t first = crumbs.size() - 1;
+		float room = ImGui::GetContentRegionAvail().x - crumbWidth(label(first)) - crumbWidth("\xE2\x80\xA6");
+		while (first > 0 && room >= crumbWidth(label(first - 1)))
+		{
+			--first;
+			room -= crumbWidth(label(first));
+		}
+
+		std::filesystem::path open;
+		const auto separator = []()
+		{
+			ImGui::SameLine(0.0f, 4.0f);
+			ImGui::TextDisabled("/");
+			ImGui::SameLine(0.0f, 4.0f);
+		};
+		if (first > 0)
+		{
+			if (chrome::GhostButton("\xE2\x80\xA6", ImVec2(0.0f, 0.0f), chrome::kMuted))
 			{
-				ImGui::SameLine(0.0f, 4.0f);
-				ImGui::TextDisabled("/");
-				ImGui::SameLine(0.0f, 4.0f);
+				open = crumbs[first - 1];
 			}
-			const std::string label = crumbs[i] == m_root ? m_projectName : crumbs[i].filename().generic_string();
+			separator();
+		}
+		for (std::size_t i = first; i < crumbs.size(); ++i)
+		{
+			if (i > first)
+			{
+				separator();
+			}
 			ImGui::PushID(static_cast<int>(i));
 			const bool last = i + 1 == crumbs.size();
-			if (chrome::GhostButton(label.c_str(), ImVec2(0.0f, 0.0f), last ? chrome::kText : chrome::kMuted))
+			if (chrome::GhostButton(label(i).c_str(), ImVec2(0.0f, 0.0f), last ? chrome::kText : chrome::kMuted))
 			{
-				OpenDirectory(context, crumbs[i]);
+				open = crumbs[i];
 			}
 			ImGui::PopID();
+		}
+		if (!open.empty())
+		{
+			OpenDirectory(context, open);
 		}
 	}
 
@@ -2064,7 +2128,7 @@ namespace aether::editor
 		m_bakeInFlight.clear();
 	}
 
-	void FileExplorerPanel::DrawFileTile(app::LayerContext& context, const Entry& entry, const float tileSize)
+	void FileExplorerPanel::DrawFileTile(app::LayerContext& context, const Entry& entry, const float tileSize, const float cellWidth)
 	{
 		ImGui::PushID(ToUtf8Path(entry.path).c_str());
 
@@ -2073,8 +2137,12 @@ namespace aether::editor
 		// the rename simply never appeared.
 		if (m_renameTarget == entry.path)
 		{
+			// Stands in the cell exactly as the tile did, so the grid does not shift.
+			const ImVec2 cell = ImGui::GetCursorScreenPos();
 			ImGui::BeginGroup();
-			ImGui::PushItemWidth(tileSize);
+			ImGui::Dummy(ImVec2(cellWidth, kGap * 0.5f + tileSize + ImGui::GetFontSize() + kGap));
+			ImGui::SetCursorScreenPos(ImVec2(cell.x + 2.0f, cell.y + tileSize));
+			ImGui::PushItemWidth(cellWidth - 4.0f);
 			const bool handled = DrawActiveRename(context, entry);
 			ImGui::PopItemWidth();
 			ImGui::EndGroup();
@@ -2087,8 +2155,7 @@ namespace aether::editor
 
 		const bool isScript = entry.kind == dragdrop::FileKind::Script;
 		const bool selected = IsSelected(ToUtf8Path(entry.path));
-		const float labelH = ImGui::GetFontSize() * 1.9f;
-		const ImVec2 tile(tileSize, tileSize + labelH);
+		const ImVec2 tile(cellWidth, kGap * 0.5f + tileSize + ImGui::GetFontSize() + kGap);
 
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImGui::InvisibleButton("##tile", tile);
@@ -2096,8 +2163,9 @@ namespace aether::editor
 
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 tileMax(origin.x + tile.x, origin.y + tile.y);
-		const ImVec2 artMin(origin.x + 4.0f, origin.y + 4.0f);
-		const ImVec2 artMax(tileMax.x - 4.0f, origin.y + tileSize - 4.0f);
+		const float artX = origin.x + (cellWidth - tileSize) * 0.5f;
+		const ImVec2 artMin(artX, origin.y + kGap * 0.5f);
+		const ImVec2 artMax(artX + tileSize, artMin.y + tileSize);
 
 		if (selected || ImGui::IsItemHovered())
 		{
@@ -2113,23 +2181,13 @@ namespace aether::editor
 		{
 			const float iconSize = tileSize * scale;
 			const ImVec2 iconExtent = chrome::MeasureSized(iconSize, icon);
-			const ImVec2 centre((artMin.x + artMax.x) * 0.5f, (artMin.y + artMax.y) * 0.5f);
+			const ImVec2 centre((artMin.x + artMax.x) * 0.5f, (artMin.y + artMax.y) * 0.5f + kGap * 0.5f);
 			chrome::TextSized(drawList, iconSize, ImVec2(centre.x - iconExtent.x * 0.5f, centre.y - iconExtent.y * 0.5f), tint, icon);
 		};
 
 		if (entry.isDirectory)
 		{
-			drawKindIcon(ICON_FA_FOLDER, chrome::WithAlpha(chrome::kAccent, 0.9f), 0.44f);
-			// Under the icon: how much is in there, which is the one thing a folder tile can
-			// say about itself that its name does not.
-			const std::string countText = FolderCountText(entry);
-			const float countSize = ImGui::GetFontSize() * 0.8f;
-			const ImVec2 countExtent = chrome::MeasureSized(countSize, countText.c_str());
-			chrome::TextSized(drawList,
-			        countSize,
-			        ImVec2((artMin.x + artMax.x) * 0.5f - countExtent.x * 0.5f, artMax.y - countExtent.y - 2.0f),
-			        chrome::kFaint,
-			        countText.c_str());
+			drawKindIcon(ICON_FA_FOLDER, chrome::WithAlpha(chrome::kAccent, entry.children.empty() ? 0.35f : 0.9f), 0.88f);
 		}
 		else if (thumb != nullptr && thumb->bakeReady && thumb->atlasSlot >= 0 && m_atlasImGuiId != 0)
 		{
@@ -2142,6 +2200,8 @@ namespace aether::editor
 		}
 		else if (thumb != nullptr && thumb->imguiId != 0)
 		{
+			// Dark art with a transparent background would vanish into the panel.
+			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::WithAlpha(chrome::kText, 0.10f)), 4.0f);
 			drawList->AddImageRounded(static_cast<ImTextureID>(thumb->imguiId), artMin, artMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 4.0f);
 		}
 		else if (thumb != nullptr && thumb->hasSwatch)
@@ -2156,14 +2216,14 @@ namespace aether::editor
 		{
 			// Everything that is not a picture still gets a face: a large tinted kind icon,
 			// which is what makes a grid scannable at all.
-			drawKindIcon(KindIcon(entry.kind, isScript), KindTint(entry.kind, isScript), 0.42f);
+			drawKindIcon(KindIcon(entry.kind, isScript), KindTint(entry.kind, isScript), 0.72f);
 		}
 
 		// A grid tile is far narrower than a filename, and hard-clipping made
 		// "X.material.toml" and "X.materialgraph.toml" render identically. Dropping the
 		// middle keeps both the head and the tail that tell them apart.
-		const float nameSize = ImGui::GetFontSize() * 0.85f;
-		const float nameRoom = tile.x - 6.0f;
+		const float nameSize = ImGui::GetFontSize() * 0.92f;
+		const float nameRoom = tile.x - kGap;
 		std::string label = entry.name;
 		// ".toml" is on every material and every graph, so it is the first thing to go: it
 		// costs five characters and distinguishes nothing. What is left ("...material" vs
@@ -2189,7 +2249,7 @@ namespace aether::editor
 		}
 		const ImVec2 nameExtent = chrome::MeasureSized(nameSize, label.c_str());
 		const float nameX = std::max(origin.x + 3.0f, (origin.x + tileMax.x) * 0.5f - nameExtent.x * 0.5f);
-		chrome::TextSized(drawList, nameSize, ImVec2(nameX, artMax.y + 4.0f), selected ? chrome::kText : chrome::kMuted, label.c_str());
+		chrome::TextSized(drawList, nameSize, ImVec2(nameX, artMax.y + kGap * 0.25f), chrome::kText, label.c_str());
 
 		if (entry.isDirectory)
 		{
@@ -2575,8 +2635,24 @@ namespace aether::editor
 		}
 
 		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kFaint);
+		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted(status.c_str());
 		ImGui::PopStyleColor();
+		ImGui::SetItemTooltip("%d files and %d folders in the project", m_fileCount, m_dirCount);
+
+		constexpr float kSliderWidth = 110.0f;
+		ImGui::SameLine();
+		if (const float room = ImGui::GetContentRegionAvail().x; m_viewMode == ViewMode::Grid && room > kSliderWidth)
+		{
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room - kSliderWidth);
+			ImGui::SetNextItemWidth(kSliderWidth);
+			ImGui::SliderFloat("##feTileSize", &m_tileSize, 40.0f, 160.0f, "%.0f px");
+			ImGui::SetItemTooltip("Thumbnail size");
+		}
+		else
+		{
+			ImGui::NewLine();
+		}
 	}
 
 	void FileExplorerPanel::DrawFilterMenu()
@@ -2584,14 +2660,14 @@ namespace aether::editor
 		// Tinted while filtering, and the count of what it is hiding is printed in the pane.
 		// A filter you cannot see is indistinguishable from a browser that has lost your files.
 		const bool filtering = AnyKindHidden();
-		if (chrome::GhostButton(ICON_FA_FILTER "##feFilter", ImVec2(0.0f, 0.0f), filtering ? chrome::kAccentHi : chrome::kMuted))
+		if (chrome::GhostButton(ICON_FA_FILTER "##feFilter", ToolbarIconSize(), filtering ? chrome::kAccentHi : chrome::kMuted))
 		{
 			ImGui::OpenPopup("##feFilterMenu");
 		}
 		ImGui::SetItemTooltip(filtering ? "Filtering by type" : "Filter by type");
 		if (ImGui::BeginPopup("##feFilterMenu"))
 		{
-			chrome::SectionTag("SHOW");
+			ImGui::SeparatorText("Show");
 			const struct
 			{
 				dragdrop::FileKind kind;
@@ -2626,14 +2702,14 @@ namespace aether::editor
 
 	void FileExplorerPanel::DrawSortMenu()
 	{
-		if (chrome::GhostButton(ICON_FA_ARROW_DOWN_SHORT_WIDE "##feSort"))
+		if (chrome::GhostButton(ICON_FA_ARROW_DOWN_SHORT_WIDE "##feSort", ToolbarIconSize()))
 		{
 			ImGui::OpenPopup("##feSortMenu");
 		}
 		ImGui::SetItemTooltip("Sort the folder");
 		if (ImGui::BeginPopup("##feSortMenu"))
 		{
-			chrome::SectionTag("SORT BY");
+			ImGui::SeparatorText("Sort by");
 			const struct
 			{
 				SortMode mode;
@@ -2681,10 +2757,16 @@ namespace aether::editor
 		int shown = 0;
 		if (m_viewMode == ViewMode::Grid)
 		{
+			// The names under the pictures need a little more width than the pictures do. What is
+			// left over is shared out, so a row always reaches the edge of the pane.
 			const float avail = ImGui::GetContentRegionAvail().x;
-			const float stride = m_tileSize + ImGui::GetStyle().ItemSpacing.x;
-			const int columns = std::max(1, static_cast<int>(avail / std::max(1.0f, stride)));
+			const float roomy = m_tileSize + kGap * 5.0f;
+			// A narrow pane tightens the names before it falls back to a single column.
+			const float cellMin = avail >= roomy * 2.0f ? roomy : std::max(m_tileSize + kGap, std::min(roomy, std::floor(avail * 0.5f)));
+			const int columns = std::max(1, static_cast<int>(avail / cellMin));
 			m_gridColumns = columns;
+			const float cellWidth = std::max(cellMin, std::floor(avail / static_cast<float>(columns)));
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, kGap * 0.5f));
 			int column = 0;
 			for (const Entry* child: SortedChildren(*dir))
 			{
@@ -2692,20 +2774,23 @@ namespace aether::editor
 				{
 					ImGui::SameLine();
 				}
-				DrawFileTile(context, *child, m_tileSize);
+				DrawFileTile(context, *child, m_tileSize, cellWidth);
 				++shown;
 				column = (column + 1) % columns;
 			}
+			ImGui::PopStyleVar();
 		}
 		else
 		{
 			// Folders included. The list used to draw files only, so switching view made every
 			// folder vanish and read as though the browser had jumped somewhere else.
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
 			for (const Entry* child: SortedChildren(*dir))
 			{
 				DrawFileRow(context, *child);
 				++shown;
 			}
+			ImGui::PopStyleVar();
 		}
 
 		m_shownCount = shown;
@@ -2740,7 +2825,7 @@ namespace aether::editor
 		// is where you already are rather than a toolbar at the other end of the panel.
 		if (ImGui::BeginPopupContextWindow("##feCreateHere", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
 		{
-			chrome::SectionTag("CREATE");
+			ImGui::SeparatorText("Create");
 			DrawCreateMenuItems(m_currentDir);
 			ImGui::EndPopup();
 		}

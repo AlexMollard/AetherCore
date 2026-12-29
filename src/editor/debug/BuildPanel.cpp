@@ -133,7 +133,11 @@ namespace aether::editor
 			ImGui::TextColored(chrome::kSuccess, "%s build.", plan.configName.c_str());
 		}
 		ImGui::PushTextWrapPos(0.0f);
-		ImGui::TextDisabled("Publishes to %s", DisplayPath(plan.outputDir).c_str());
+		// Inside the project the short path says enough; the tooltip has the whole of it.
+		const std::filesystem::path shortDir = plan.outputDir.lexically_relative(project.root);
+		const bool inside = !shortDir.empty() && *shortDir.begin() != "..";
+		ImGui::TextDisabled("Publishes to %s", inside ? shortDir.generic_string().c_str() : DisplayPath(plan.outputDir).c_str());
+		ImGui::SetItemTooltip("%s", DisplayPath(plan.outputDir).c_str());
 		ImGui::PopTextWrapPos();
 	}
 
@@ -212,7 +216,7 @@ namespace aether::editor
 
 		ImGui::SeparatorText("Build");
 		ImGui::BeginDisabled(m_publishFuture.valid());
-		ImGui::Combo("Publish target", &m_publish_target, "Desktop\0Web (WebGPU 2D)\0");
+		iw::PropComboStr("Publish target", &m_publish_target, "Desktop\0Web (WebGPU 2D)\0");
 		ImGui::EndDisabled();
 		const bool publishing = m_publishFuture.valid();
 		ButtonRow row;
@@ -386,13 +390,11 @@ namespace aether::editor
 		const auto* project = context.TryGet<app::EditorProjectContext>();
 		if (project == nullptr || !project->IsLoaded())
 		{
-			chrome::PanelHeader("BUILD");
-			ImGui::TextDisabled("No project is open.");
+			chrome::EmptyState(ICON_FA_CUBE, "No project open");
 			ImGui::End();
 			return;
 		}
 
-		chrome::PanelHeader("BUILD", project->name.c_str());
 		DrawConfigBanner(*project);
 		DrawScriptDebuggerRow(context);
 		DrawActionRow(context, *project);

@@ -11,6 +11,7 @@
 #include <imgui.h>
 
 #include "debug/EditorChrome.hpp"
+#include "debug/SettingLabel.hpp"
 #include "Icons.hpp"
 #include "layers/AppLayer.hpp"
 #include "utils/EngineSettings.hpp"
@@ -123,6 +124,7 @@ namespace aether::editor
 			};
 			const std::string needle = lower(std::string(filter));
 			return lower(std::string(key)).find(needle) != std::string::npos
+			        || lower(SettingLabel(key.substr(key.rfind('.') + 1))).find(needle) != std::string::npos
 			        || lower(std::string(description)).find(needle) != std::string::npos;
 		}
 	} // namespace
@@ -145,7 +147,6 @@ namespace aether::editor
 			return;
 		}
 
-		chrome::PanelHeader("SETTINGS");
 
 		const bool hasProject = !settingsService->ProjectFile().empty();
 
@@ -236,7 +237,7 @@ namespace aether::editor
 			        {
 				        closeTable();
 				        currentSection = sectionLabel;
-				        sectionOpen = ImGui::CollapsingHeader(currentSection.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+				        sectionOpen = chrome::Section((SettingLabel(currentSection) + "###" + currentSection).c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 			        }
 			        if (!sectionOpen)
 			        {
@@ -250,8 +251,8 @@ namespace aether::editor
 					        return;
 				        }
 				        tableOpen = true;
-				        ImGui::TableSetupColumn("c", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x * 0.38f);
-				        ImGui::TableSetupColumn("n", ImGuiTableColumnFlags_WidthStretch);
+				        ImGui::TableSetupColumn("n", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x * 0.44f);
+				        ImGui::TableSetupColumn("c", ImGuiTableColumnFlags_WidthStretch);
 				        ImGui::TableSetupColumn("m", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 1.6f);
 			        }
 			        ++shown;
@@ -260,15 +261,11 @@ namespace aether::editor
 			        ImGui::PushID(std::string(name).c_str());
 
 			        ImGui::TableSetColumnIndex(0);
-			        ImGui::SetNextItemWidth(-FLT_MIN);
-			        const bool changed = DrawSettingWidget("##v", field, info);
-
-			        ImGui::TableSetColumnIndex(1);
 			        ImGui::AlignTextToFramePadding();
 			        // A changed setting is the one that ends up in a file and the one to
 			        // suspect when a build looks wrong, so it reads at full strength and
 			        // everything still at its default recedes.
-			        ImGui::TextColored(modified ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : chrome::kMuted, "%s", std::string(name).c_str());
+			        ImGui::TextColored(modified ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : chrome::kMuted, "%s", SettingLabel(name).c_str());
 
 			        const bool project = aether::SettingsHomeFor(key) == aether::SettingsHome::Project;
 			        if (ImGui::IsItemHovered() && ImGui::BeginTooltip())
@@ -279,6 +276,7 @@ namespace aether::editor
 					        ImGui::TextUnformatted(std::string(info.description).c_str());
 					        ImGui::Spacing();
 				        }
+				        ImGui::TextColored(chrome::kFaint, "%s", std::string(key).c_str());
 				        ImGui::TextColored(chrome::kMuted, "%s",
 				                project ? "Saved with the project - ships with the game."
 				                        : "Saved for this machine only - not published.");
@@ -289,6 +287,10 @@ namespace aether::editor
 				        ImGui::PopTextWrapPos();
 				        ImGui::EndTooltip();
 			        }
+
+			        ImGui::TableSetColumnIndex(1);
+			        ImGui::SetNextItemWidth(-FLT_MIN);
+			        const bool changed = DrawSettingWidget("##v", field, info);
 
 			        // One marker column. Only project-homed settings are badged: "ships with
 			        // the game" is the surprising half, and drawing a glyph on every row for

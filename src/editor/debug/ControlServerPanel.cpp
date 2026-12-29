@@ -1,5 +1,6 @@
 #include "debug/ControlServerPanel.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/InspectorWidgets.hpp"
 
 #include <algorithm>
 #include <ranges>
@@ -42,7 +43,6 @@ namespace aether::editor
 	{
 		if (ImGui::Begin("Control Server", VisiblePtr()))
 		{
-			chrome::PanelHeader("CONTROL SERVER");
 			auto* server = context.TryGet<editor::ControlServer>();
 			if (server == nullptr)
 			{
@@ -62,9 +62,10 @@ namespace aether::editor
 					ImGui::TextColored(chrome::kMuted, "%s", "\xE2\x97\x8B Stopped");
 				}
 
-				ImGui::Spacing();
 				ImGui::BeginDisabled(running);
-				if (ImGui::InputInt("Port", &m_port))
+				iw::LabelColumn("Port");
+				ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+				if (ImGui::InputInt("##port", &m_port))
 				{
 					m_port = std::clamp(m_port, 1, 65535);
 				}
@@ -85,14 +86,13 @@ namespace aether::editor
 				ImGui::Checkbox("Auto-start on launch", &m_autoStart);
 
 				ImGui::SeparatorText("Stats");
-				ImGui::Text("Requests handled: %llu", static_cast<unsigned long long>(server->RequestCount()));
-				ImGui::Text("Connected clients: %d", server->ConnectedClients());
+				ImGui::TextDisabled("%llu requests handled, %d connected", static_cast<unsigned long long>(server->RequestCount()), server->ConnectedClients());
 
 				const auto log = server->RecentRequests();
-				if (!log.empty() && ImGui::BeginTable("recent_requests", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+				if (!log.empty() && ImGui::BeginTable("recent_requests", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit))
 				{
-					ImGui::TableSetupColumn("Method");
-					ImGui::TableSetupColumn("Result");
+					ImGui::TableSetupColumn("Method", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 18.0f);
+					ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthStretch);
 					ImGui::TableHeadersRow();
 					for (const auto& it: std::views::reverse(log))
 					{

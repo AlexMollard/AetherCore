@@ -128,7 +128,7 @@ namespace aether::editor::iw
 		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, WithAlpha(colors::Orange, 0.14f));
 		ImGui::PushStyleColor(ImGuiCol_HeaderActive, WithAlpha(colors::Orange, 0.24f));
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
-		const bool open = ImGui::CollapsingHeader(label, flags | ImGuiTreeNodeFlags_AllowOverlap);
+		const bool open = chrome::Section(label, flags | ImGuiTreeNodeFlags_AllowOverlap);
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor(3);
 		{

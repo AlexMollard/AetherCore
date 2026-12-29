@@ -89,7 +89,7 @@ namespace aether::editor
 		}
 
 		char stat[96]{};
-		std::snprintf(stat, sizeof(stat), "%zu FRAMES  \xC2\xB7  %zu EVENTS", m_animation.frames.size(), m_animation.events.size());
+		std::snprintf(stat, sizeof(stat), "%zu frames, %zu events", m_animation.frames.size(), m_animation.events.size());
 		chrome::PanelHeader("SPRITE ANIMATION", stat);
 		DrawUnsavedAnimationPrompt(context);
 
@@ -121,7 +121,7 @@ namespace aether::editor
 
 		if (m_atlasPath.empty() || m_atlas.sprites.empty())
 		{
-			spriteui::DrawEmptyState(
+			chrome::EmptyState(
 			        ICON_FA_FILM, "Choose a sprite atlas", "Select an atlas in File Explorer and click Use Selected, drag one onto the Sprite Atlas field, or choose it from the asset catalogue. Double-click regions to build the timeline.");
 		}
 		else if (ImGui::BeginTable("##animationEditorLayout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
@@ -131,7 +131,7 @@ namespace aether::editor
 			ImGui::TableNextColumn();
 			ImGui::BeginChild("##animationTimelineColumn", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
 
-			chrome::SectionTag("CLIP SETTINGS");
+			ImGui::SeparatorText("Clip settings");
 			if (ImGui::BeginTable("##clipSettings", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
 			{
 				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 92.0f);
@@ -156,7 +156,7 @@ namespace aether::editor
 				ImGui::EndTable();
 			}
 
-			chrome::SectionTag("PREVIEW");
+			ImGui::SeparatorText("Preview");
 			const SpriteRegion* previewRegion = nullptr;
 			std::uint32_t previewIndex = 0;
 			if (!m_animation.frames.empty())
@@ -205,7 +205,7 @@ namespace aether::editor
 				AdvancePreview(ImGui::GetIO().DeltaTime * m_previewSpeed);
 			}
 
-			chrome::SectionTag("TIMELINE");
+			ImGui::SeparatorText("Timeline");
 			ImGui::BeginChild("##spriteTimeline", ImVec2(0.0f, 122.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
 			for (std::size_t index = 0; index < m_animation.frames.size(); ++index)
 			{
@@ -287,7 +287,7 @@ namespace aether::editor
 				}
 			}
 
-			if (ImGui::CollapsingHeader("Animation events"))
+			if (chrome::Section("Animation events"))
 			{
 				if (chrome::OutlineButton(ICON_FA_PLUS "  Add Event"))
 				{
@@ -345,7 +345,7 @@ namespace aether::editor
 
 			ImGui::TableNextColumn();
 			ImGui::BeginChild("##animationAtlasColumn", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-			chrome::SectionTag("ATLAS REGIONS");
+			ImGui::SeparatorText("Atlas regions");
 			ImGui::SetNextItemWidth(-1.0f);
 			ImGui::InputTextWithHint("##regionFilter", ICON_FA_MAGNIFYING_GLASS "  Filter regions", m_regionFilter, sizeof(m_regionFilter));
 			const std::string filter = spriteui::Lower(m_regionFilter);
@@ -402,7 +402,7 @@ namespace aether::editor
 				m_selectedFrame = m_animation.frames.empty() ? -1 : static_cast<std::int32_t>(m_animation.frames.size() - 1);
 			}
 
-			if (ImGui::CollapsingHeader("Advanced file locations"))
+			if (chrome::Section("Advanced file locations"))
 			{
 				ImGui::InputText("Animation path", &m_animationPath);
 				ImGui::InputText("Atlas path", &m_atlasPath);

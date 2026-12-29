@@ -1092,6 +1092,8 @@ namespace aether::editor
 
 		if (!canvas.IsValid())
 		{
+			ImGui::SetCursorScreenPos(contentMin);
+			chrome::EmptyState(ICON_FA_WINDOW_MAXIMIZE, "No UI in this scene", "Add Element creates a canvas and puts the first element on it.");
 			ImGui::End();
 			return;
 		}

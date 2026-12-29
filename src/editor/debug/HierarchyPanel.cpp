@@ -1856,7 +1856,7 @@ namespace aether::editor
 				const auto* scenes = context.TryGet<aether::SceneSubsystem>();
 				const char* sceneName = (scenes != nullptr && !scenes->GetCurrentScene().empty()) ? scenes->GetCurrentScene().c_str() : "Untitled";
 				char countText[32]{};
-				std::snprintf(countText, sizeof(countText), "%zu ENTITIES", count);
+				std::snprintf(countText, sizeof(countText), "%zu entities", count);
 				chrome::PanelHeader(sceneName, countText);
 			}
 
@@ -2156,6 +2156,8 @@ namespace aether::editor
 			};
 
 			ImGui::BeginChild("SceneList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoNavFocus);
+			// Rows bring their own height, so they need almost nothing between them.
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 1.0f));
 			const ImVec2 sceneListMin = ImGui::GetWindowPos();
 			const ImVec2 sceneListMax(sceneListMin.x + ImGui::GetWindowSize().x, sceneListMin.y + ImGui::GetWindowSize().y);
 			UpdateKeyboardFocusScopeFromMouse(sceneListMin, sceneListMax);
@@ -2334,6 +2336,7 @@ namespace aether::editor
 					}
 				}
 			}
+			ImGui::PopStyleVar();
 			ImGui::EndChild();
 
 			if (!filtering && SceneListOwnsKeyboard())

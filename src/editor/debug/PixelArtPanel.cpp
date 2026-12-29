@@ -216,7 +216,7 @@ namespace aether::editor
 
 	void PixelArtPanel::DrawPalette(PixelArtDocument& doc)
 	{
-		chrome::SectionTag("COLOUR");
+		ImGui::SeparatorText("Colour");
 		ImGui::Spacing();
 		ImVec4 col = ToVec4(doc.Color());
 		if (ImGui::ColorPicker4("##color", &col.x, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoSmallPreview))
@@ -225,7 +225,7 @@ namespace aether::editor
 		}
 
 		ImGui::Spacing();
-		chrome::SectionTag("PALETTE");
+		ImGui::SeparatorText("Palette");
 		ImGui::Spacing();
 		auto& palette = doc.Palette();
 		const float swatch = 22.0f;

@@ -1,5 +1,6 @@
 #include "debug/PostProcessingPanel.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/InspectorWidgets.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -178,10 +179,11 @@ namespace aether::editor
 			return;
 		}
 		stack.SetHistogramCaptureEnabled(true);
-		chrome::PanelHeader("TONEMAP");
+		ImGui::SeparatorText("Tonemap");
 
 		const char* preview = kTonemapDefs[static_cast<std::size_t>(stack.GetTonemapMode())].name;
-		if (ImGui::BeginCombo("Operator", preview))
+		iw::PropLabel("Operator");
+		if (ImGui::BeginCombo("##operator", preview))
 		{
 			for (std::size_t i = 0; i < kTonemapCount; ++i)
 			{
@@ -231,14 +233,14 @@ namespace aether::editor
 		};
 
 		bool autoExposure = stack.IsAutoExposureEnabled();
-		if (ImGui::Checkbox("Auto exposure", &autoExposure))
+		if (iw::PropCheckbox("Auto exposure", &autoExposure))
 		{
 			commit(
 			        "graphics.autoExposure", [&](auto& g) { g.autoExposure = autoExposure; }, [&] { stack.SetAutoExposureEnabled(autoExposure); });
 		}
 
 		float exposure = stack.GetExposure();
-		if (ImGui::SliderFloat(autoExposure ? "Exposure compensation" : "Exposure", &exposure, 0.01f, 10.0f, "%.2f"))
+		if (iw::PropSlider(autoExposure ? "Compensation" : "Exposure", &exposure, 0.01f, 10.0f, "%.2f"))
 		{
 			commit(
 			        "graphics.exposure", [&](auto& g) { g.exposure = exposure; }, [&] { stack.SetExposure(exposure); });
@@ -247,7 +249,7 @@ namespace aether::editor
 		if (autoExposure)
 		{
 			float key = stack.GetAutoExposureKey();
-			if (ImGui::SliderFloat("Key", &key, 0.02f, 0.6f, "%.3f"))
+			if (iw::PropSlider("Key", &key, 0.02f, 0.6f, "%.3f"))
 			{
 				commit(
 				        "graphics.exposureKey", [&](auto& g) { g.exposureKey = key; }, [&] { stack.SetAutoExposureKey(key); });
@@ -257,7 +259,7 @@ namespace aether::editor
 				ImGui::SetTooltip("Middle grey the scene average is driven toward. Higher is a brighter image.");
 			}
 			float speed = stack.GetAutoExposureSpeed();
-			if (ImGui::SliderFloat("Adaptation", &speed, 0.05f, 8.0f, "%.2f"))
+			if (iw::PropSlider("Adaptation", &speed, 0.05f, 8.0f, "%.2f"))
 			{
 				commit(
 				        "graphics.exposureSpeed", [&](auto& g) { g.exposureSpeed = speed; }, [&] { stack.SetAutoExposureSpeed(speed); });
@@ -271,7 +273,7 @@ namespace aether::editor
 
 		ImGui::SeparatorText("Bloom");
 		float bloomStrength = stack.GetBloomStrength();
-		if (ImGui::SliderFloat("Strength", &bloomStrength, 0.0f, 0.5f, "%.3f"))
+		if (iw::PropSlider("Strength", &bloomStrength, 0.0f, 0.5f, "%.3f"))
 		{
 			commit(
 			        "graphics.bloomStrength", [&](auto& g) { g.bloomStrength = bloomStrength; }, [&] { stack.SetBloomStrength(bloomStrength); });
@@ -281,7 +283,7 @@ namespace aether::editor
 			ImGui::SetTooltip("How far the image is blended toward the blurred chain. 0 disables bloom.");
 		}
 		float bloomRadius = stack.GetBloomFilterRadius();
-		if (ImGui::SliderFloat("Radius", &bloomRadius, 0.5f, 4.0f, "%.2f"))
+		if (iw::PropSlider("Radius", &bloomRadius, 0.5f, 4.0f, "%.2f"))
 		{
 			commit(
 			        "graphics.bloomRadius", [&](auto& g) { g.bloomRadius = bloomRadius; }, [&] { stack.SetBloomFilterRadius(bloomRadius); });
@@ -305,61 +307,61 @@ namespace aether::editor
 			auto& g = settings->Values().graphics;
 
 			bool changed = false;
-			changed |= ImGui::SliderFloat("Contrast", &g.gradeContrast, 0.25f, 2.5f, "%.2f");
+			changed |= iw::PropSlider("Contrast", &g.gradeContrast, 0.25f, 2.5f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Contrast about middle grey, in linear light before the tonemap curve. 1 leaves the image untouched.");
 			}
-			changed |= ImGui::SliderFloat("Saturation", &g.gradeSaturation, 0.0f, 2.5f, "%.2f");
+			changed |= iw::PropSlider("Saturation", &g.gradeSaturation, 0.0f, 2.5f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("0 is greyscale, 1 is untouched, above 1 pushes further from grey.");
 			}
-			changed |= ImGui::SliderFloat("Temperature", &g.gradeTemperature, -1.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Temperature", &g.gradeTemperature, -1.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Warm/cool white balance. Luminance is held constant, so this does not double as an exposure control.");
 			}
-			changed |= ImGui::SliderFloat("Tint", &g.gradeTint, -1.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Tint", &g.gradeTint, -1.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Green/magenta white balance.");
 			}
 
 			ImGui::SeparatorText("Vignette");
-			changed |= ImGui::SliderFloat("Amount", &g.vignetteIntensity, 0.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Amount", &g.vignetteIntensity, 0.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Lens falloff toward the edge of frame, in linear light so corner highlights roll off rather than just dimming. 0 is off.");
 			}
-			changed |= ImGui::SliderFloat("Roundness", &g.vignetteRoundness, 0.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Roundness", &g.vignetteRoundness, 0.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("1 is circular on screen; 0 follows the aspect ratio, darkening the sides of a wide frame rather than only the corners.");
 			}
 
 			ImGui::SeparatorText("Chromatic aberration");
-			changed |= ImGui::SliderFloat("Fringing", &g.chromaticAberration, 0.0f, 16.0f, "%.2f px");
+			changed |= iw::PropSlider("Fringing", &g.chromaticAberration, 0.0f, 16.0f, "%.2f px");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Red/blue separation at the corner of frame, in pixels. Zero at the centre and strongest at the edges, as on a real lens. 0 is off.");
 			}
 
 			ImGui::SeparatorText("Film grain");
-			changed |= ImGui::SliderFloat("Amount##grain", &g.filmGrain, 0.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Grain", &g.filmGrain, 0.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Animated grain, strongest in the midtones and fading out of the blacks and highlights. 0 is off.");
 			}
 
 			ImGui::SeparatorText("Sharpening");
-			changed |= ImGui::SliderFloat("Amount##sharpen", &g.sharpness, 0.0f, 1.0f, "%.2f");
+			changed |= iw::PropSlider("Sharpness", &g.sharpness, 0.0f, 1.0f, "%.2f");
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip("Contrast-adaptive sharpening after antialiasing, to recover the detail FXAA softens. 0 is off.");
 			}
 
-			if (ImGui::SmallButton("Reset grade"))
+			if (ImGui::Button("Reset grade"))
 			{
 				g.gradeContrast = 1.0f;
 				g.gradeSaturation = 1.0f;
@@ -406,7 +408,8 @@ namespace aether::editor
 			}
 			ImGui::Indent();
 			int modeCount = static_cast<int>(stack.GetDebugModeCount());
-			if (ImGui::SliderInt("Visible modes", &modeCount, 1, static_cast<int>(kTonemapCount)))
+			iw::PropLabel("Visible modes");
+			if (ImGui::SliderInt("##modes", &modeCount, 1, static_cast<int>(kTonemapCount)))
 			{
 				stack.SetDebugModeCount(static_cast<std::uint32_t>(modeCount));
 			}
@@ -550,14 +553,16 @@ namespace aether::editor
 		{
 			int updatePeriod = static_cast<int>(stack.GetHistogramUpdatePeriod());
 			ImGui::SetNextItemWidth(120.0f);
-			if (ImGui::SliderInt("Histogram period", &updatePeriod, 1, 30))
+			iw::PropLabel("Histogram period");
+			if (ImGui::SliderInt("##period", &updatePeriod, 1, 30))
 			{
 				stack.SetHistogramUpdatePeriod(static_cast<std::uint32_t>(updatePeriod));
 			}
 
 			int sampleStride = static_cast<int>(stack.GetHistogramSampleStride());
 			ImGui::SetNextItemWidth(120.0f);
-			if (ImGui::SliderInt("Histogram stride", &sampleStride, 1, 16))
+			iw::PropLabel("Histogram stride");
+			if (ImGui::SliderInt("##stride", &sampleStride, 1, 16))
 			{
 				stack.SetHistogramSampleStride(static_cast<std::uint32_t>(sampleStride));
 			}

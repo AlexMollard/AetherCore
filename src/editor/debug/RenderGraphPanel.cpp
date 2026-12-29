@@ -191,7 +191,6 @@ namespace aether::editor
 			return;
 		}
 
-		chrome::PanelHeader("RENDER GRAPH");
 
 		if (auto* rg = context.TryGet<aether::RenderGraph>())
 		{
@@ -395,14 +394,16 @@ namespace aether::editor
 		ImGui::Checkbox("Track hottest", &m_renderGraphAutoSelectHotPass);
 
 		const std::string filterLower = LowerCopy(m_renderGraphFilter);
-		if (ImGui::BeginTable("RenderGraphPassTable", 10, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 300.0f)))
+		if (ImGui::BeginTable("RenderGraphPassTable", 10, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 340.0f)))
 		{
-			ImGui::TableSetupScrollFreeze(0, 1);
+			// Pass and what comes before it stay put while the measurements scroll sideways.
+			ImGui::TableSetupScrollFreeze(3, 1);
+			const bool anySource = std::ranges::any_of(passes, [](const auto& pass) { return !pass.declaredFile.empty(); });
 			ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 34.0f);
 			ImGui::TableSetupColumn("Queue", ImGuiTableColumnFlags_WidthFixed, 78.0f);
-			ImGui::TableSetupColumn("Pass");
-			ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed, 132.0f);
-			ImGui::TableSetupColumn("Contract", ImGuiTableColumnFlags_WidthFixed, 96.0f);
+			ImGui::TableSetupColumn("Pass", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+			ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed | (anySource ? 0 : ImGuiTableColumnFlags_Disabled), 132.0f);
+			ImGui::TableSetupColumn("Contract", ImGuiTableColumnFlags_WidthFixed, 150.0f);
 			ImGui::TableSetupColumn("Last", ImGuiTableColumnFlags_WidthFixed, 74.0f);
 			ImGui::TableSetupColumn("Avg", ImGuiTableColumnFlags_WidthFixed, 74.0f);
 			ImGui::TableSetupColumn("Max", ImGuiTableColumnFlags_WidthFixed, 74.0f);
@@ -622,7 +623,7 @@ namespace aether::editor
 			ImGui::EndTable();
 		}
 
-		if (!products.empty() && ImGui::CollapsingHeader("Frame Products", ImGuiTreeNodeFlags_DefaultOpen))
+		if (!products.empty() && chrome::Section("Frame Products", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			if (ImGui::BeginTable("RenderGraphFrameProducts", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
 			{

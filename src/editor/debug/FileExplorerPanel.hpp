@@ -163,7 +163,7 @@ namespace aether::editor
 		void HandleContentsShortcuts(app::LayerContext& context);
 		[[nodiscard]] const Entry* FindEntryByPath(const std::string& path) const;
 		void SelectOnly(app::LayerContext& context, const Entry& entry);
-		void DrawFileTile(app::LayerContext& context, const Entry& entry, float tileSize);
+		void DrawFileTile(app::LayerContext& context, const Entry& entry, float tileSize, float cellWidth);
 		// Selecting, opening, dragging and the context menu, shared by the list row and the
 		// grid tile so the two views cannot drift apart in what an asset does.
 		void ApplyEntryInteractions(app::LayerContext& context, const Entry& entry);
@@ -244,7 +244,9 @@ namespace aether::editor
 		// thumbnail cache that the remaining tiles are still reading from.
 		std::filesystem::path m_pendingOpenDir;
 		ViewMode m_viewMode = ViewMode::Grid;
-		float m_tileSize = 104.0f;
+		float m_tileSize = 72.0f;
+		// The open folder changed: unfold the tree down to it on the next draw.
+		bool m_revealInTree = false;
 		// Rubber-band selection. Anchor is where the drag started, in screen space; the tiles
 		// drawn this frame are collected so the band can test what it covers.
 		bool m_marqueeActive = false;

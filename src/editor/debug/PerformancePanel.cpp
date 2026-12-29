@@ -249,8 +249,7 @@ namespace aether::editor
 		ImGui::SameLine();
 		if (const float slack = ImGui::GetContentRegionAvail().x - directionWidth; slack > 0.0f)
 		{
-			ImGui::Dummy(ImVec2(slack, 0.0f));
-			ImGui::SameLine();
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + slack);
 		}
 		ImGui::TextDisabled("%s", direction);
 	}
@@ -258,8 +257,10 @@ namespace aether::editor
 	void PerformancePanel::DrawPhaseBreakdown() const
 	{
 		ImGui::SeparatorText("Where the time goes (mean ms)");
-		if (ImGui::BeginTable("##phases", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+		if (ImGui::BeginTable("##phases", 2, ImGuiTableFlags_RowBg))
 		{
+			ImGui::TableSetupColumn("Phase", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 14.0f);
+			ImGui::TableSetupColumn("Mean", ImGuiTableColumnFlags_WidthStretch);
 			const struct
 			{
 				const char* label;
@@ -397,7 +398,6 @@ namespace aether::editor
 		if (timeline == nullptr)
 		{
 			ImGui::Begin("Performance###Performance", VisiblePtr());
-			chrome::PanelHeader("PERFORMANCE");
 			// Deliberately no fallback to context.deltaTimeSeconds: reporting the clamped
 			// simulation delta as if it were frame time is the bug this panel was rewritten
 			// to remove, and a silent fallback would quietly reintroduce it.
@@ -429,7 +429,6 @@ namespace aether::editor
 		        static_cast<double>(m_titleFps), idle ? " (idle)" : "", static_cast<double>(m_titleMs));
 
 		ImGui::Begin(title, VisiblePtr());
-		chrome::PanelHeader("PERFORMANCE");
 		DrawVerdict(stats);
 		DrawPacingStrip();
 		DrawPhaseBreakdown();

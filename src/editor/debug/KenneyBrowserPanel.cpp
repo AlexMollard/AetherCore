@@ -323,18 +323,29 @@ namespace aether::editor
 
 	void KenneyBrowserPanel::DrawPackList()
 	{
-		ImGui::SeparatorText("Packs");
-		ImGui::BeginChild("##kenneyPackList", ImVec2(0.0f, 110.0f), ImGuiChildFlags_Borders);
+		if (!ImGui::BeginTable("##kenneyPackList", 3, ImGuiTableFlags_RowBg))
+		{
+			return;
+		}
+		ImGui::TableSetupColumn("Pack", ImGuiTableColumnFlags_WidthStretch);
+		ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableSetupColumn("Licence", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableHeadersRow();
 		for (const kenney::PackInfo& pack: m_packs)
 		{
 			const bool selected = pack.slug == m_selectedSlug;
-			const std::string label = std::format("{}  (v{}, {})", pack.name, pack.version, pack.license);
-			if (ImGui::Selectable(label.c_str(), selected))
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			if (ImGui::Selectable(pack.name.c_str(), selected, ImGuiSelectableFlags_SpanAllColumns))
 			{
 				SelectPack(pack.slug);
 			}
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("%s", pack.version.c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("%s", pack.license.c_str());
 		}
-		ImGui::EndChild();
+		ImGui::EndTable();
 	}
 
 	void KenneyBrowserPanel::DrawModelList(app::LayerContext& context, const kenney::PackInfo& pack, const PackModelsResult& loaded)
@@ -605,7 +616,6 @@ namespace aether::editor
 	void KenneyBrowserPanel::OnImGui(app::LayerContext& context)
 	{
 		ImGui::Begin("Kenney Browser", VisiblePtr());
-		chrome::PanelHeader("KENNEY BROWSER");
 
 		EnsureManifestLoaded();
 
@@ -632,7 +642,7 @@ namespace aether::editor
 		}
 		else
 		{
-			ImGui::TextDisabled("Select a pack above.");
+			chrome::EmptyState(ICON_FA_CUBES, "No pack selected", "Pick one above to see its models, sprites and fonts.");
 		}
 
 		DrawImportResult();
