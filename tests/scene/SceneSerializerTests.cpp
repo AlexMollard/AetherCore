@@ -640,6 +640,15 @@ TEST_CASE("Effect records apply through the real effect path on load") {
     CHECK(factory.buildCount == 1);
 }
 
+TEST_CASE("A mesh written without a position still gets a Transform so it draws") {
+    const auto parsed = ParseToml("[scene]\nversion = 16\n\n[[entities]]\nname = 'Ground'\nmesh_renderer = true\n[entities.mesh]\nkind = 'primitive'\npath = 'cube'\n\n[[entities]]\nname = 'Manager'\n");
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->entities.size() == 2);
+    CHECK(parsed->entities[0].hasTransform);
+    CHECK(parsed->entities[0].scale == glm::vec3(1.0f));
+    CHECK_FALSE(parsed->entities[1].hasTransform);
+}
+
 TEST_CASE("Pre-versioning scene files parse as format v1") {
     const char* oldToml = "[scene]\nname = 'legacy'\n\n[[entities]]\nname = 'Box'\nposition = [1.0, 2.0, 3.0]\neuler = [0.0, 0.0, 0.0]\nscale = [1.0, 1.0, 1.0]\n";
     const auto parsed = ParseToml(oldToml);

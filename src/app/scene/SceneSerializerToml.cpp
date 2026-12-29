@@ -1900,7 +1900,8 @@ namespace aether::app::scene
 			rec.meshRendererVisible = tv["mesh_renderer_visible"].value_or(true);
 			rec.meshRendererCastShadows = tv["mesh_renderer_cast_shadows"].value_or(true);
 			rec.parentIndex = static_cast<int>(tv["parent"].value_or(std::int64_t{-1}));
-			if (tv["position"] || tv["euler"] || tv["scale"])
+			// A mesh without a Transform never draws, so one at the origin may omit all three keys.
+			if (tv["position"] || tv["euler"] || tv["scale"] || tv["mesh"])
 			{
 				rec.hasTransform = true;
 				rec.position = Vec3FromToml(tv["position"], glm::vec3(0.0f));
