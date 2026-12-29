@@ -238,16 +238,12 @@ public sealed class PropSpawner : EntityScript
 
     private Entity _player;
     private Entity _pauseMenuEntity;
-    private MeshHandle _cube;
-    private MeshHandle _sphere;
     private readonly Queue<Entity> _spawned = new();
     private int _nextCatalogIndex;
 
     public override void OnAttach()
     {
         _player = Self.Parent;
-        _cube = World.CreateMesh("cube");
-        _sphere = World.CreateMesh("sphere");
         // Bug found while building: this used to hardcode Key.F unconditionally, so a
         // player who rebinds Spawn Prop in Settings has that saved to
         // SandboxSettings.BoundKeys, but the NEXT attach (every reconnect, every new
@@ -329,10 +325,18 @@ public sealed class PropSpawner : EntityScript
         Vector3 forward = Camera.GetForward(Self);
         Vector3 spawnPos = Self.Position + forward * SpawnDistance;
 
+        Entity prop = Create(def, spawnPos, Vector3.Zero);
+        Physics.SetLinearVelocity(prop, forward * SpawnSpeed);
+        Tags.Add(prop, Tags.Create("grabbable"));
+    }
+
+    /// <summary>Creates one catalogue prop as a transient physics body. Also fills the menu backdrop.</summary>
+    public static Entity Create(PropDef def, Vector3 position, Vector3 eulerDegrees)
+    {
         Entity prop = World.Create();
         prop.Name = $"Spawned {def.Name}";
         prop.AddTransform();
-        prop.SetTransform(spawnPos, Vector3.Zero, def.ModelPath != null ? Vector3.One : new Vector3(def.Size, def.Size, def.Size));
+        prop.SetTransform(position, eulerDegrees, def.ModelPath != null ? Vector3.One : new Vector3(def.Size, def.Size, def.Size));
         prop.MarkTransient(); // never pollute the saved scene
         // Grouped under one Hierarchy panel entry instead of flooding the scene root -
         // SetParent never moves a child's world position in this engine (confirmed by
@@ -353,13 +357,13 @@ public sealed class PropSpawner : EntityScript
         }
         else if (def.IsSphere)
         {
-            prop.AddMesh(_sphere);
+            prop.AddMesh(World.CreateMesh("sphere"));
             prop.SetMaterialColor(def.Color);
             Physics.AddSphereBody(prop, def.Size * 0.5f, dynamic: true);
         }
         else
         {
-            prop.AddMesh(_cube);
+            prop.AddMesh(World.CreateMesh("cube"));
             prop.SetMaterialColor(def.Color);
             Physics.AddBoxBody(prop, new Vector3(def.Size * 0.5f, def.Size * 0.5f, def.Size * 0.5f), dynamic: true);
         }
@@ -368,8 +372,6 @@ public sealed class PropSpawner : EntityScript
         // default - this is what actually makes "Heavy Ball" heavier than "Marble"
         // rather than the two only differing in radius.
         prop.Component("Rigid Body").SetFloat("mass", def.Mass);
-
-        Physics.SetLinearVelocity(prop, forward * SpawnSpeed);
-        Tags.Add(prop, Tags.Create("grabbable"));
+        return prop;
     }
 }

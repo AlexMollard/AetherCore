@@ -107,3 +107,6 @@ any of these licences but is recorded here per project convention.
 - Files used:
   - `kenney_input_keyboard_&_mouse.ttf` -> `assets/fonts/InputPromptsKeyboardMouse.ttf` (+ glyph map `InputPromptsKeyboardMouse.charmap.txt`)
   - `kenney_input_playstation_series.ttf` -> `assets/fonts/InputPromptsPlayStation.ttf` (+ glyph map `InputPromptsPlayStation.charmap.txt`)
+
+## Arena textures
+- `assets/textures/ArenaFloor.png` and `assets/textures/ArenaWall.png` were painted for this project.

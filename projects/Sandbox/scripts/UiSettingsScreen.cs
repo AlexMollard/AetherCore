@@ -89,11 +89,11 @@ public sealed class UiSettingsScreen : EntityScript
     }
 
     // Shared geometry for every stepper's fill bar/track (see CreateStepper and SetFill).
-    private const float FillX = -160.0f;
+    private const float FillX = -20.0f;
     private const float FillWidth = 144.0f;
     private const float FillHeight = 6.0f;
 
-    private const float ControlsStartY = 130.0f;
+    private const float ControlsStartY = 10.0f;
     private const float RowHeight = 36.0f;
 
     // Never assignable to a rebindable action. Movement (W/A/S/D) is fixed by design (see
@@ -131,8 +131,7 @@ public sealed class UiSettingsScreen : EntityScript
     {
         SandboxSettings.EnsureLoaded();
 
-        _canvas = Ui.CreateCanvas();
-        _canvas.MarkTransient(); // runtime UI, never save-worthy - see PhysicsGun.EnsureHud's own comment on why
+        _canvas = UiTheme.CreateCanvas();
 
         _panel = Ui.CreateImage(_canvas);
         Ui.SetAnchors(_panel, Vector2.Zero, Vector2.One);
@@ -140,26 +139,26 @@ public sealed class UiSettingsScreen : EntityScript
         Ui.SetImageColor(_panel, UiTheme.PanelBackground);
 
         Entity title = Ui.CreateText(_canvas, "SETTINGS");
-        PlaceCentered(title, -200.0f, 300.0f, 36.0f);
+        PlaceCentered(title, -330.0f, 300.0f, 36.0f);
         Ui.SetTextAlign(title, UiHAlign.Center, UiVAlign.Middle);
         Ui.SetFontSize(title, UiTheme.FontSizeHeader);
         Ui.SetTextColor(title, UiTheme.TextColor);
 
-        _sensitivity = CreateStepper(-130.0f, "Look Sensitivity");
-        _fov = CreateStepper(-40.0f, "Field of View");
+        _sensitivity = CreateStepper(-240.0f, "Look Sensitivity");
+        _fov = CreateStepper(-190.0f, "Field of View");
 
         Entity invertLabel = Ui.CreateText(_canvas, "Invert Y Look");
-        PlaceCentered(invertLabel, 30.0f, 300.0f, 28.0f, UiHAlign.Left);
+        PlaceCentered(invertLabel, -140.0f, 300.0f, 28.0f, UiHAlign.Left);
         Ui.SetFontSize(invertLabel, UiTheme.FontSizeBody);
         Ui.SetTextColor(invertLabel, UiTheme.TextColor);
 
         _invertYButton = Ui.CreateButton(_canvas);
         Ui.SetAnchors(_invertYButton, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         Ui.SetPivot(_invertYButton, new Vector2(0.0f, 1.0f));
-        Ui.SetRect(_invertYButton, 100.0f, 30.0f, 100.0f, 32.0f);
+        Ui.SetRect(_invertYButton, 204.0f, -140.0f, 100.0f, 32.0f);
 
         Entity controlsLabel = Ui.CreateText(_canvas, "CONTROLS");
-        PlaceCentered(controlsLabel, 90.0f, 300.0f, 24.0f);
+        PlaceCentered(controlsLabel, -60.0f, 300.0f, 24.0f);
         Ui.SetTextAlign(controlsLabel, UiHAlign.Center, UiVAlign.Middle);
         Ui.SetFontSize(controlsLabel, UiTheme.FontSizeHint);
         Ui.SetTextColor(controlsLabel, UiTheme.TextMuted);
@@ -201,22 +200,22 @@ public sealed class UiSettingsScreen : EntityScript
             Entity button = Ui.CreateButton(_canvas);
             Ui.SetAnchors(button, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
             Ui.SetPivot(button, new Vector2(0.0f, 1.0f));
-            Ui.SetRect(button, 100.0f, y, 100.0f, 32.0f);
+            Ui.SetRect(button, 204.0f, y, 100.0f, 32.0f);
             Ui.SetButtonLabel(button, string.Empty); // the icon/text overlay below is the button's visible content
 
             Entity icon = Ui.CreateText(_canvas, string.Empty);
             Ui.SetAnchors(icon, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
             Ui.SetPivot(icon, new Vector2(0.0f, 1.0f));
-            Ui.SetRect(icon, 100.0f, y, 100.0f, 32.0f);
+            Ui.SetRect(icon, 204.0f, y - 5.0f, 100.0f, 32.0f);
             Ui.SetTextAlign(icon, UiHAlign.Center, UiVAlign.Middle);
             Ui.SetFont(icon, InputGlyphs.FontName);
-            Ui.SetFontSize(icon, UiTheme.FontSizeBody);
+            Ui.SetFontSize(icon, 44.0f); // the glyph fills about a third of its em box
             Ui.SetTextColor(icon, UiTheme.TextColor);
 
             Entity text = Ui.CreateText(_canvas, string.Empty);
             Ui.SetAnchors(text, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
             Ui.SetPivot(text, new Vector2(0.0f, 1.0f));
-            Ui.SetRect(text, 100.0f, y, 100.0f, 32.0f);
+            Ui.SetRect(text, 204.0f, y, 100.0f, 32.0f);
             Ui.SetTextAlign(text, UiHAlign.Center, UiVAlign.Middle);
             Ui.SetFontSize(text, UiTheme.FontSizeBody);
             Ui.SetTextColor(text, UiTheme.TextColor);
@@ -260,7 +259,7 @@ public sealed class UiSettingsScreen : EntityScript
         Entity fillTrack = Ui.CreateImage(_canvas);
         Ui.SetAnchors(fillTrack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         Ui.SetPivot(fillTrack, new Vector2(0.0f, 1.0f));
-        Ui.SetRect(fillTrack, FillX, y + 14.0f, FillWidth, FillHeight);
+        Ui.SetRect(fillTrack, FillX, y - 13.0f, FillWidth, FillHeight);
         Ui.SetImageColor(fillTrack, UiTheme.TextMuted);
 
         Entity fillBar = Ui.CreateImage(_canvas);
@@ -268,7 +267,7 @@ public sealed class UiSettingsScreen : EntityScript
         Ui.SetPivot(fillBar, new Vector2(0.0f, 1.0f));
         Ui.SetImageColor(fillBar, UiTheme.Accent);
 
-        return new Stepper(dec, inc, valueText, fillBar, y + 14.0f);
+        return new Stepper(dec, inc, valueText, fillBar, y - 13.0f);
     }
 
     private static void PlaceCentered(Entity e, float y, float width, float height, UiHAlign align = UiHAlign.Center)
@@ -299,11 +298,15 @@ public sealed class UiSettingsScreen : EntityScript
 
     private void Close()
     {
+        bool wasOpen = IsOpen;
         IsOpen = false;
         _capturingRebind = false;
         _rebindIndex = -1;
         _canvas.SetActive(false);
-        Ui.ClearFocus();
+        if (wasOpen)
+        {
+            Ui.ClearFocus(); // not from OnAttach: the menu beside this screen already holds focus
+        }
     }
 
     public override void OnUpdate(float deltaTime)

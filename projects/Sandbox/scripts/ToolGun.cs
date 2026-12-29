@@ -148,16 +148,16 @@ public sealed class ToolGun : EntityScript
         {
             if (HasPendingSource())
             {
-                return $"{Mode} \u2014 aim at {SecondClickNoun(Mode)} (RMB to cancel)";
+                return $"{Mode}: aim at {SecondClickNoun(Mode)} (RMB to cancel)";
             }
             return Mode switch
             {
-                ToolMode.Wire => "Wire \u2014 aim at a source (scroll to change tool)",
-                ToolMode.Weld => "Weld \u2014 aim at the first body (scroll to change tool)",
-                ToolMode.Rope => "Rope \u2014 aim at the first body (scroll to change tool)",
-                ToolMode.Light => "Light \u2014 aim and fire to add/edit (scroll to change tool)",
-                ToolMode.Colour => "Paint \u2014 aim and fire to recolour (scroll to change tool)",
-                ToolMode.Remove => "Remove \u2014 aim at a prop and fire (scroll to change tool)",
+                ToolMode.Wire => "Wire: aim at a source (scroll to change tool)",
+                ToolMode.Weld => "Weld: aim at the first body (scroll to change tool)",
+                ToolMode.Rope => "Rope: aim at the first body (scroll to change tool)",
+                ToolMode.Light => "Light: aim and fire to add/edit (scroll to change tool)",
+                ToolMode.Colour => "Paint: aim and fire to recolour (scroll to change tool)",
+                ToolMode.Remove => "Remove: aim at a prop and fire (scroll to change tool)",
                 _ => $"{Mode} tool (scroll to change)",
             };
         }
@@ -218,7 +218,8 @@ public sealed class ToolGun : EntityScript
     public Entity InteractTarget { get; private set; }
     private const string ViewmodelPath = "project://assets/models/Viewmodels/ToolGunViewmodel.glb";
     private const float ViewmodelForwardOffset = 0.5f;
-    private const float ViewmodelRightOffset = 0.22f;
+    private const float ViewmodelScale = 0.3f;
+    private const float ViewmodelRightOffset = -0.26f; // left hand: the physics gun is in the right
 
     /// <summary>Vertical offset along the camera's own up direction - NEGATIVE holds
     /// the gun below the view centre, the usual first-person look. The up vector's
@@ -411,7 +412,7 @@ public sealed class ToolGun : EntityScript
         Vector3 right = Camera.GetRight(Self);
         Vector3 up = CameraBasis.Up(Self);
         Vector3 position = Self.Position + forward * ViewmodelForwardOffset + right * ViewmodelRightOffset + up * ViewmodelUpOffset;
-        _viewmodel.SetTransform(position, Self.EulerDegrees, Vector3.One);
+        _viewmodel.SetTransform(position, Self.EulerDegrees, new Vector3(ViewmodelScale));
     }
 
     private void TryToolAction()

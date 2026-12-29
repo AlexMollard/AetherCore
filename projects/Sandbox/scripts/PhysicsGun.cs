@@ -199,7 +199,8 @@ public sealed class PhysicsGun : EntityScript
     // engine's own basis exports - see CameraBasis.cs's header for the derivation.
     private const string ViewmodelPath = "project://assets/models/Viewmodels/PhysicsGunViewmodel.glb";
     private const float ViewmodelForwardOffset = 0.5f;
-    private const float ViewmodelRightOffset = 0.26f;
+    private const float ViewmodelScale = 0.55f;
+    private const float ViewmodelRightOffset = 0.24f;
     private const float ViewmodelUpOffset = -0.17f;
 
     /// <summary>The barrel's muzzle in the VIEWMODEL's own local space, measured from
@@ -275,8 +276,7 @@ public sealed class PhysicsGun : EntityScript
         {
             return;
         }
-        _hud = Ui.CreateCanvas();
-        _hud.MarkTransient(); // runtime UI, never save-worthy - confirmed live: an accidental save during Play previously baked a duplicate crosshair canvas permanently into Sandbox.scene.toml
+        _hud = UiTheme.CreateCanvas();
         _crosshair = Ui.CreateImage(_hud);
         Ui.SetAnchors(_crosshair, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         Ui.SetPivot(_crosshair, new Vector2(0.5f, 0.5f));
@@ -309,7 +309,7 @@ public sealed class PhysicsGun : EntityScript
     /// ViewmodelMuzzleLocal for the measured local offset). The AIM ray still starts at
     /// the camera - aim from the eye, draw from the gun; moving the ray instead would
     /// make close-range aiming wrong and the crosshair lie.</summary>
-    private Vector3 MuzzleWorld() => CameraBasis.TransformOffset(_viewmodel, ViewmodelMuzzleLocal);
+    private Vector3 MuzzleWorld() => CameraBasis.TransformOffset(_viewmodel, ViewmodelMuzzleLocal * ViewmodelScale);
 
     private Beam EnsureBeam() => _beam ??= Beam.Create("PhysicsGun Beam");
     /// <summary>Spawns the held viewmodel once - same shape as ToolGun.EnsureViewmodel
@@ -343,7 +343,7 @@ public sealed class PhysicsGun : EntityScript
                 + Camera.GetForward(Self) * ViewmodelForwardOffset
                 + Camera.GetRight(Self) * ViewmodelRightOffset
                 + CameraBasis.Up(Self) * ViewmodelUpOffset;
-        _viewmodel.SetTransform(position, Self.EulerDegrees, Vector3.One);
+        _viewmodel.SetTransform(position, Self.EulerDegrees, new Vector3(ViewmodelScale));
     }
 
     public override void OnUpdate(float deltaTime)

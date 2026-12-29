@@ -86,7 +86,7 @@ public sealed class NetSandboxConnectMenu : NetConnectMenu
     {
         ArenaScene = "Sandbox";
 
-        _canvas = Ui.CreateCanvas();
+        _canvas = UiTheme.CreateCanvas();
         // Missing before this pass - every other runtime canvas in this project already
         // calls this (see PhysicsGun.EnsureHud's own comment: an accidental save during
         // Play previously baked a duplicate crosshair canvas permanently into
@@ -95,61 +95,42 @@ public sealed class NetSandboxConnectMenu : NetConnectMenu
         // a loose root entity - safe to combine with a transient container since this
         // canvas is transient too (see RuntimeContainers' own file comment on why that
         // pairing matters and the Wires case does not use it).
-        _canvas.MarkTransient();
         _canvas.SetParent(RuntimeContainers.Get("Runtime UI"));
 
-        Entity title = Ui.CreateText(_canvas, "AETHERCORE SANDBOX");
-        Ui.SetAnchors(title, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(title, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(title, 0.0f, -150.0f, 420.0f, 40.0f);
-        Ui.SetTextAlign(title, UiHAlign.Center, UiVAlign.Middle);
-        Ui.SetFontSize(title, 28.0f);
+        UiTheme.CreateMenuHeading(_canvas, "Multiplayer");
 
-        // The room code's own line, above the code box in the previously-empty space
-        // between it and the title - a status sentence alone is easy to misread, so the
+        // The room code's own line - a status sentence alone is easy to misread, so the
         // minted code gets a large, dedicated display the instant Host() succeeds.
         _roomCodeLabel = Ui.CreateText(_canvas, string.Empty);
-        Ui.SetAnchors(_roomCodeLabel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_roomCodeLabel, new Vector2(1.0f, 1.0f));
-        Ui.SetRect(_roomCodeLabel, -6.0f, -120.0f, 200.0f, 28.0f);
-        Ui.SetTextAlign(_roomCodeLabel, UiHAlign.Right, UiVAlign.Middle);
-        Ui.SetFontSize(_roomCodeLabel, 24.0f);
+        Place(_roomCodeLabel, 0.0f, 46.0f, 260.0f, 56.0f);
+        Ui.SetTextAlign(_roomCodeLabel, UiHAlign.Left, UiVAlign.Middle);
+        Ui.SetFontSize(_roomCodeLabel, 46.0f);
         Ui.SetTextColor(_roomCodeLabel, UiTheme.Accent);
 
         _copyButton = Ui.CreateButton(_canvas);
-        Ui.SetAnchors(_copyButton, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_copyButton, new Vector2(0.0f, 1.0f));
-        Ui.SetRect(_copyButton, 6.0f, -120.0f, 90.0f, 28.0f);
+        Place(_copyButton, 270.0f, 50.0f, 110.0f, 48.0f);
         Ui.SetButtonLabel(_copyButton, "Copy");
         _copyButton.SetActive(false); // nothing to copy until a Host() succeeds below
 
         _codeBox = Ui.CreateTextBox(_canvas);
-        Ui.SetAnchors(_codeBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_codeBox, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(_codeBox, 0.0f, -60.0f, 240.0f, 36.0f);
+        Place(_codeBox, 0.0f, -100.0f, 380.0f, 58.0f);
         Ui.SetPlaceholder(_codeBox, "ROOM CODE");
         Ui.SetContentType(_codeBox, UiContentType.Alphanumeric);
         Ui.SetMaxLength(_codeBox, RoomCodeLength);
-        Ui.SetFontSize(_codeBox, 22.0f);
+        Ui.SetFontSize(_codeBox, 26.0f);
         Ui.SetTextAlign(_codeBox, UiHAlign.Center, UiVAlign.Middle);
 
         _hostButton = Ui.CreateButton(_canvas);
-        Ui.SetAnchors(_hostButton, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_hostButton, new Vector2(1.0f, 1.0f));
-        Ui.SetRect(_hostButton, -6.0f, 0.0f, 117.0f, 36.0f);
+        Place(_hostButton, 0.0f, -26.0f, 182.0f, 52.0f);
         Ui.SetButtonLabel(_hostButton, "Host");
 
         _joinButton = Ui.CreateButton(_canvas);
-        Ui.SetAnchors(_joinButton, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_joinButton, new Vector2(0.0f, 1.0f));
-        Ui.SetRect(_joinButton, 6.0f, 0.0f, 117.0f, 36.0f);
+        Place(_joinButton, 198.0f, -26.0f, 182.0f, 52.0f);
         Ui.SetButtonLabel(_joinButton, "Join");
 
         _statusLabel = Ui.CreateText(_canvas, string.Empty);
-        Ui.SetAnchors(_statusLabel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_statusLabel, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(_statusLabel, 0.0f, 100.0f, 420.0f, 90.0f);
-        Ui.SetTextAlign(_statusLabel, UiHAlign.Center, UiVAlign.Top);
+        Place(_statusLabel, 0.0f, 116.0f, 460.0f, 96.0f);
+        Ui.SetTextAlign(_statusLabel, UiHAlign.Left, UiVAlign.Top);
         Ui.SetFontSize(_statusLabel, UiTheme.FontSizeBody);
         Ui.SetTextColor(_statusLabel, UiTheme.TextColor);
 
@@ -159,13 +140,20 @@ public sealed class NetSandboxConnectMenu : NetConnectMenu
         _backButton = Ui.CreateButton(_canvas);
         Ui.SetAnchors(_backButton, Vector2.Zero, Vector2.Zero);
         Ui.SetPivot(_backButton, Vector2.Zero);
-        Ui.SetRect(_backButton, UiTheme.SpacingLarge, UiTheme.SpacingLarge, 100.0f, 36.0f);
+        Ui.SetRect(_backButton, UiTheme.MenuLeft, 48.0f, 110.0f, 44.0f);
         Ui.SetButtonLabel(_backButton, "Back");
 
         // Typing a code and clicking buttons, not looking around - nothing here should
         // fight the OS cursor away from the UI the way a gameplay scene's FirstPersonPlayer
         // would (this scene never spawns one).
         Input.CursorLockRequested = false;
+    }
+
+    private static void Place(Entity e, float x, float y, float width, float height)
+    {
+        Ui.SetAnchors(e, new Vector2(0.0f, 0.5f), new Vector2(0.0f, 0.5f));
+        Ui.SetPivot(e, Vector2.Zero);
+        Ui.SetRect(e, UiTheme.MenuLeft + x, y, width, height);
     }
 
     public override void OnUpdate(float deltaTime)

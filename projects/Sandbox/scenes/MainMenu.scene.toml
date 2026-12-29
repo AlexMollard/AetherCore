@@ -6,7 +6,7 @@
 # repointed here, is what restores that path, not merely a nicer front end for one that
 # already worked. See UiMainMenu.cs's own file comment for the fuller reasoning.
 #
-# Pure chrome: no networking, no session, no player. "Play" -> Scene.Load("SandboxMenu")
+# No networking, no session, no player. "Play" -> Scene.Load("SandboxMenu")
 # (the existing connect ceremony, untouched). "Play Solo" -> Scene.Load("Sandbox") directly,
 # skipping the lobby - NetSessionDirector's own no-session fallback spawns one local player
 # exactly as it does when that scene is opened directly in the editor.
@@ -15,22 +15,22 @@
 # PublishVerify.cpp warns on a startup scene with no main camera (see SandboxMenu.scene.toml's
 # own comment for the same reasoning), and this may now be exactly that scene.
 [environment]
-ambient = [ 0.05, 0.05, 0.06 ]
-sky_horizon = [ 0.1, 0.1, 0.13 ]
+ambient = [ 0.12, 0.11, 0.12 ]
+sky_horizon = [ 0.08, 0.07, 0.075 ]
 sky_void = [ 0.0, 0.0, 0.0 ]
 sky_zenith = [ 0.02, 0.02, 0.03 ]
-sun_color = [ 1.0, 1.0, 1.0 ]
-sun_direction = [ 0.0, 1.0, 0.0 ]
-sun_intensity = 0.0
+sun_color = [ 1.0, 0.8, 0.6 ]
+sun_direction = [ 0.62, 0.62, 0.48 ]
+sun_intensity = 6.0
 
 [scene]
-features = [ 'meshes_3d', 'lighting_3d' ]
+features = [ 'meshes_3d', 'lighting_3d', 'physics_3d' ]
 kind = '3d'
 name = ''
 version = 16
 
-# --- index 0: Menu Camera - plain perspective camera, no gameplay features needed (no
-# physics, no character controller: this scene never spawns a body). ---
+# --- index 0: camera. MenuBackdrop.cs drifts it around the props it drops onto the
+# Floor at the end of this file. ---
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Menu Camera'
@@ -41,7 +41,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.camera]
     aperture = 2.0
     background = 'solid_color'
-    clear_color = [ 0.05, 0.05, 0.06 ]
+    clear_color = [ 0.03, 0.03, 0.035 ]
     depth_of_field = false
     far = 1000.0
     focal_length_mm = 50.0
@@ -52,6 +52,9 @@ scale = [ 1.0, 1.0, 1.0 ]
     near = 0.1
     orthographic_height = 10.0
     projection = 'perspective'
+
+    [[entities.scripts]]
+    type = 'MenuBackdrop'
 
 # --- index 1: MainMenuRoot - title/Play/Play Solo/Settings/Quit UI, built entirely from
 # script (UiMainMenu), plus the shared Settings screen (UiSettingsScreen) it shows and
@@ -71,3 +74,59 @@ scale = [ 1.0, 1.0, 1.0 ]
 
     [[entities.scripts]]
     type = 'UiSettingsScreen'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Floor'
+parent = -1
+position = [ 0.0, -0.5, 0.0 ]
+scale = [ 24.0, 1.0, 32.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/textures/ArenaFloor.png'
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    emissive = [ 0.0, 0.0, 0.0 ]
+    metallic = 0.0
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.8
+
+    [entities.mesh]
+    index = 0
+    kind = 'primitive'
+    path = 'cube'
+
+    [entities.physics]
+    center = [ 0.0, 0.0, 0.0 ]
+    friction = 0.6
+    half_extents = [ 12.0, 0.5, 16.0 ]
+    motion = 'static'
+    shape = 'box'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Back Wall'
+parent = -1
+position = [ 0.0, 2.25, -7.0 ]
+scale = [ 24.0, 4.5, 0.6 ]
+
+    [entities.material]
+    albedo = 'project://assets/textures/ArenaWall.png'
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    emissive = [ 0.0, 0.0, 0.0 ]
+    metallic = 0.0
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.8
+
+    [entities.mesh]
+    index = 0
+    kind = 'primitive'
+    path = 'cube'
+
+    [entities.physics]
+    center = [ 0.0, 0.0, 0.0 ]
+    friction = 0.6
+    half_extents = [ 12.0, 2.25, 0.3 ]
+    motion = 'static'
+    shape = 'box'

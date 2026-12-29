@@ -163,8 +163,7 @@ public sealed class UiSpawnCatalog : EntityScript
 
     public override void OnAttach()
     {
-        _canvas = Ui.CreateCanvas();
-        _canvas.MarkTransient(); // runtime UI, never save-worthy - see PhysicsGun.EnsureHud's own comment on why
+        _canvas = UiTheme.CreateCanvas();
 
         Entity dim = Ui.CreateImage(_canvas);
         Ui.SetAnchors(dim, Vector2.Zero, Vector2.One);

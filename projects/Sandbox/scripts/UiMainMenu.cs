@@ -41,53 +41,23 @@ public sealed class UiMainMenu : EntityScript
     private enum Screen { Title, Settings }
 
     private Entity _canvas;
-    private Entity _titlePanel;
-    private Entity _titleText;
-    private Entity _playButton;
-    private Entity _playSoloButton;
-    private Entity _settingsButton;
-    private Entity _quitButton;
+    private MenuList _menu = null!;
 
     private Screen _screen = Screen.Title;
 
     public override void OnAttach()
     {
-        _canvas = Ui.CreateCanvas();
-        _canvas.MarkTransient(); // runtime UI, never save-worthy - see PhysicsGun.EnsureHud's own comment on why
+        _canvas = UiTheme.CreateCanvas();
 
-        _titlePanel = Ui.CreateImage(_canvas);
-        Ui.SetAnchors(_titlePanel, Vector2.Zero, Vector2.One);
-        Ui.SetOffsets(_titlePanel, Vector2.Zero, Vector2.Zero);
-        Ui.SetImageColor(_titlePanel, UiTheme.PanelBackground);
-
-        _titleText = Ui.CreateText(_canvas, "AETHERCORE SANDBOX");
-        Ui.SetAnchors(_titleText, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(_titleText, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(_titleText, 0.0f, -170.0f, 480.0f, 44.0f);
-        Ui.SetTextAlign(_titleText, UiHAlign.Center, UiVAlign.Middle);
-        Ui.SetFontSize(_titleText, UiTheme.FontSizeHeader);
-        Ui.SetTextColor(_titleText, UiTheme.TextColor);
-
-        _playButton = CreateMenuButton(0, "Play");
-        _playSoloButton = CreateMenuButton(1, "Play Solo");
-        _settingsButton = CreateMenuButton(2, "Settings");
-        _quitButton = CreateMenuButton(3, "Quit");
+        UiTheme.CreateMenuHeading(_canvas, "Sandbox");
+        _menu = new MenuList(_canvas, new Vector2(0.0f, 0.5f), new Vector2(UiTheme.MenuLeft, -110.0f), 380.0f,
+                "Play", "Play Solo", "Settings", "Quit");
+        _menu.SetActive(true);
 
         // Typing nothing, looking at nothing here - no pointer lock wanted, same
         // reasoning as NetSandboxConnectMenu's own OnAttach.
         Input.CursorLockRequested = false;
         Input.OsCursorVisible = true;
-        Ui.SetFocus(_playButton);
-    }
-
-    private Entity CreateMenuButton(int index, string label)
-    {
-        Entity button = Ui.CreateButton(_canvas);
-        Ui.SetAnchors(button, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(button, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(button, 0.0f, -70.0f + index * UiTheme.ButtonRowHeight, UiTheme.ButtonWidth, UiTheme.ButtonHeight);
-        Ui.SetButtonLabel(button, label);
-        return button;
     }
 
     public override void OnUpdate(float deltaTime)
@@ -106,46 +76,29 @@ public sealed class UiMainMenu : EntityScript
             return;
         }
 
-        if (Ui.WasActivated(_playButton))
+        switch (_menu.Tick(deltaTime))
         {
-            Scene.Load("SandboxMenu");
-            return;
-        }
-        if (Ui.WasActivated(_playSoloButton))
-        {
-            Scene.Load("Sandbox");
-            return;
-        }
-        if (Ui.WasActivated(_settingsButton))
-        {
-            if (settings != null)
-            {
-                SetTitleVisible(false);
+            case 0:
+                Scene.Load("SandboxMenu");
+                break;
+            case 1:
+                Scene.Load("Sandbox");
+                break;
+            case 2 when settings != null:
+                _canvas.SetActive(false);
                 settings.Open();
                 _screen = Screen.Settings;
-            }
-            return;
-        }
-        if (Ui.WasActivated(_quitButton))
-        {
-            App.Quit();
+                break;
+            case 3:
+                App.Quit();
+                break;
         }
     }
 
     private void ShowTitle()
     {
         _screen = Screen.Title;
-        SetTitleVisible(true);
-        Ui.SetFocus(_playButton);
-    }
-
-    private void SetTitleVisible(bool visible)
-    {
-        _titlePanel.SetActive(visible);
-        _titleText.SetActive(visible);
-        _playButton.SetActive(visible);
-        _playSoloButton.SetActive(visible);
-        _settingsButton.SetActive(visible);
-        _quitButton.SetActive(visible);
+        _canvas.SetActive(true);
+        _menu.SetActive(true);
     }
 }

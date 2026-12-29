@@ -152,7 +152,7 @@ public sealed class UiHud : EntityScript
         Ui.SetRect(_interactIcon, -2.0f, 40.0f, 22.0f, 24.0f);
         Ui.SetTextAlign(_interactIcon, UiHAlign.Right, UiVAlign.Middle);
         Ui.SetFont(_interactIcon, InputGlyphs.FontName);
-        Ui.SetFontSize(_interactIcon, UiTheme.FontSizeHint);
+        Ui.SetFontSize(_interactIcon, 52.0f);
         Ui.SetTextColor(_interactIcon, UiTheme.TextColor);
 
         _interactLabel = Ui.CreateText(hud, string.Empty);
@@ -168,37 +168,39 @@ public sealed class UiHud : EntityScript
         // pulling it up from the edge - the previous anchor.y = 0.0 put this at the TOP
         // of the canvas instead of "a low hint row", never actually rendering near the
         // bottom it was meant for.
-        _hintLabel = Ui.CreateText(hud, "F spawn \u00b7 Q menu");
-        Ui.SetAnchors(_hintLabel, new Vector2(0.5f, 1.0f), new Vector2(0.5f, 1.0f));
-        Ui.SetPivot(_hintLabel, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(_hintLabel, 0.0f, -24.0f, 320.0f, 20.0f);
-        Ui.SetTextAlign(_hintLabel, UiHAlign.Center, UiVAlign.Middle);
+        Entity panel = Ui.CreateImage(hud);
+        PlaceHint(panel, 0.0f, 20.0f, HintWidth, 68.0f);
+        Ui.SetImageColor(panel, new Vector4(0.03f, 0.03f, 0.04f, 0.62f));
+        Ui.SetImageCornerRadius(panel, UiTheme.PanelCornerRadius);
+
+        _toolModeIcon = Ui.CreateText(hud, string.Empty);
+        PlaceHint(_toolModeIcon, 14.0f, 54.0f, 26.0f, 28.0f);
+        Ui.SetFont(_toolModeIcon, InputGlyphs.FontName);
+        Ui.SetFontSize(_toolModeIcon, 52.0f);
+        Ui.SetTextColor(_toolModeIcon, UiTheme.Accent);
+
+        _toolModeLabel = Ui.CreateText(hud, string.Empty);
+        PlaceHint(_toolModeLabel, 46.0f, 54.0f, HintWidth - 60.0f, 28.0f);
+        Ui.SetFontSize(_toolModeLabel, UiTheme.FontSizeBody);
+        Ui.SetTextColor(_toolModeLabel, UiTheme.TextColor);
+
+        _hintLabel = Ui.CreateText(hud, string.Empty);
+        PlaceHint(_hintLabel, 46.0f, 28.0f, HintWidth - 60.0f, 24.0f);
         Ui.SetFontSize(_hintLabel, UiTheme.FontSizeHint);
         Ui.SetTextColor(_hintLabel, UiTheme.TextMuted);
 
-        // Directly above the F/Q hint row, same anchor/pivot convention - one more
-        // static-position readout, always visible while the gun is present rather than
-        // show/hide like _interactLabel, so scrolling to a new mode is confirmed
-        // immediately without needing to fire it first. Icon/text split, same reasoning
-        // and same centre-meeting layout as _interactIcon/_interactLabel above.
-        _toolModeIcon = Ui.CreateText(hud, string.Empty);
-        Ui.SetAnchors(_toolModeIcon, new Vector2(0.5f, 1.0f), new Vector2(0.5f, 1.0f));
-        Ui.SetPivot(_toolModeIcon, new Vector2(1.0f, 1.0f));
-        Ui.SetRect(_toolModeIcon, -2.0f, -48.0f, 22.0f, 18.0f);
-        Ui.SetTextAlign(_toolModeIcon, UiHAlign.Right, UiVAlign.Middle);
-        Ui.SetFont(_toolModeIcon, InputGlyphs.FontName);
-        Ui.SetFontSize(_toolModeIcon, UiTheme.FontSizeHint);
-        Ui.SetTextColor(_toolModeIcon, UiTheme.TextMuted);
-
-        _toolModeLabel = Ui.CreateText(hud, string.Empty);
-        Ui.SetAnchors(_toolModeLabel, new Vector2(0.5f, 1.0f), new Vector2(0.5f, 1.0f));
-        Ui.SetPivot(_toolModeLabel, new Vector2(0.0f, 1.0f));
-        Ui.SetRect(_toolModeLabel, 2.0f, -48.0f, 256.0f, 18.0f);
-        Ui.SetTextAlign(_toolModeLabel, UiHAlign.Left, UiVAlign.Middle);
-        Ui.SetFontSize(_toolModeLabel, UiTheme.FontSizeHint);
-        Ui.SetTextColor(_toolModeLabel, UiTheme.TextMuted);
-
         _hudRoot = hud;
+    }
+
+    private const float HintWidth = 520.0f;
+
+    /// <summary>Places a piece of the hint panel: left from the panel's edge, bottom from the screen's.</summary>
+    private static void PlaceHint(Entity e, float left, float bottom, float width, float height)
+    {
+        Ui.SetAnchors(e, new Vector2(0.5f, 1.0f), new Vector2(0.5f, 1.0f));
+        Ui.SetPivot(e, new Vector2(0.0f, 1.0f));
+        Ui.SetRect(e, left - HintWidth * 0.5f, -bottom, width, height);
+        Ui.SetTextAlign(e, UiHAlign.Left, UiVAlign.Middle);
     }
 
     /// <summary>Updates the held-item label text. The crosshair dot itself stays
@@ -223,7 +225,7 @@ public sealed class UiHud : EntityScript
         Entity pending = gun.PendingClaim;
         if (pending.IsValid)
         {
-            Ui.SetText(_heldLabel, $"Claiming: {pending.Name}\u2026");
+            Ui.SetText(_heldLabel, $"Claiming: {pending.Name}...");
             return;
         }
         Ui.SetText(_heldLabel, string.Empty);
@@ -243,6 +245,7 @@ public sealed class UiHud : EntityScript
         ToolGun? tool = camera.GetScript<ToolGun>();
         bool showInteract = tool != null && tool.InteractTarget.IsValid;
         SetKeyHint(_interactIcon, _interactLabel, showInteract ? tool!.InteractKey : null, tool?.InteractPromptSuffix ?? string.Empty);
+        Ui.SetText(_hintLabel, $"{InputActions.GetPrimary("spawn_prop")} spawn prop   \u00b7   {InputActions.GetPrimary("open_menu")} spawn menu   \u00b7   Esc pause");
         SetKeyHint(_toolModeIcon, _toolModeLabel, tool?.ToolFireKey, tool?.ModeLabelSuffix ?? string.Empty);
     }
 

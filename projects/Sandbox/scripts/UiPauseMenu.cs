@@ -51,9 +51,7 @@ public sealed class UiPauseMenu : EntityScript
     private Entity _dimOverlay;
     private Entity _panel;
     private Entity _title;
-    private Entity _resumeButton;
-    private Entity _settingsButton;
-    private Entity _disconnectButton;
+    private MenuList _menu = null!;
 
     private Screen _screen = Screen.Closed;
 
@@ -61,8 +59,7 @@ public sealed class UiPauseMenu : EntityScript
 
     public override void OnAttach()
     {
-        _canvas = Ui.CreateCanvas();
-        _canvas.MarkTransient(); // runtime UI, never save-worthy - see PhysicsGun.EnsureHud's own comment on why
+        _canvas = UiTheme.CreateCanvas();
 
         _dimOverlay = Ui.CreateImage(_canvas);
         Ui.SetAnchors(_dimOverlay, Vector2.Zero, Vector2.One);
@@ -72,33 +69,21 @@ public sealed class UiPauseMenu : EntityScript
         _panel = Ui.CreateImage(_canvas);
         Ui.SetAnchors(_panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         Ui.SetPivot(_panel, new Vector2(0.5f, 0.5f));
-        Ui.SetRect(_panel, 0.0f, 0.0f, 340.0f, 260.0f);
+        Ui.SetRect(_panel, 0.0f, 0.0f, 420.0f, 330.0f);
         Ui.SetImageColor(_panel, UiTheme.PanelBackground);
         Ui.SetImageCornerRadius(_panel, UiTheme.PanelCornerRadius);
 
         _title = Ui.CreateText(_canvas, "PAUSED");
         Ui.SetAnchors(_title, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         Ui.SetPivot(_title, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(_title, 0.0f, -90.0f, 260.0f, 32.0f);
+        Ui.SetRect(_title, 0.0f, -100.0f, 340.0f, 36.0f);
         Ui.SetTextAlign(_title, UiHAlign.Center, UiVAlign.Middle);
         Ui.SetFontSize(_title, UiTheme.FontSizeHeader);
         Ui.SetTextColor(_title, UiTheme.TextColor);
 
-        _resumeButton = CreateMenuButton(0, "Resume");
-        _settingsButton = CreateMenuButton(1, "Settings");
-        _disconnectButton = CreateMenuButton(2, "Disconnect");
+        _menu = new MenuList(_canvas, new Vector2(0.5f, 0.5f), new Vector2(-170.0f, -72.0f), 340.0f, "Resume", "Settings", "Disconnect");
 
         Close();
-    }
-
-    private Entity CreateMenuButton(int index, string label)
-    {
-        Entity button = Ui.CreateButton(_canvas);
-        Ui.SetAnchors(button, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        Ui.SetPivot(button, new Vector2(0.5f, 1.0f));
-        Ui.SetRect(button, 0.0f, -30.0f + index * UiTheme.ButtonRowHeight, UiTheme.ButtonWidth, UiTheme.ButtonHeight);
-        Ui.SetButtonLabel(button, label);
-        return button;
     }
 
     public override void OnUpdate(float deltaTime)
@@ -109,7 +94,7 @@ public sealed class UiPauseMenu : EntityScript
                 TickClosed();
                 break;
             case Screen.Menu:
-                TickMenu();
+                TickMenu(deltaTime);
                 break;
             case Screen.Settings:
                 TickSettings();
@@ -135,26 +120,27 @@ public sealed class UiPauseMenu : EntityScript
         Open();
     }
 
-    private void TickMenu()
+    private void TickMenu(float deltaTime)
     {
-        if (Input.IsKeyPressed(Key.Escape) || Ui.WasActivated(_resumeButton))
+        int choice = _menu.Tick(deltaTime);
+        if (Input.IsKeyPressed(Key.Escape) || choice == 0)
         {
             Close();
             return;
         }
-        if (Ui.WasActivated(_settingsButton))
+        if (choice == 1)
         {
             if (GetScript<UiSettingsScreen>() is { } settings)
             {
                 _panel.SetActive(false);
-                SetMenuButtonsActive(false);
+                _menu.SetActive(false);
                 _title.SetActive(false);
                 settings.Open();
                 _screen = Screen.Settings;
             }
             return;
         }
-        if (Ui.WasActivated(_disconnectButton))
+        if (choice == 2)
         {
             // Through the session, not Net.Disconnect directly - leaving is a session
             // decision (hand spawn points back, clear reconnect state, load ReturnScene)
@@ -180,8 +166,7 @@ public sealed class UiPauseMenu : EntityScript
             _screen = Screen.Menu;
             _panel.SetActive(true);
             _title.SetActive(true);
-            SetMenuButtonsActive(true);
-            Ui.SetFocus(_resumeButton);
+            _menu.SetActive(true);
         }
     }
 
@@ -191,13 +176,12 @@ public sealed class UiPauseMenu : EntityScript
         _dimOverlay.SetActive(true);
         _panel.SetActive(true);
         _title.SetActive(true);
-        SetMenuButtonsActive(true);
+        _menu.SetActive(true);
         // Free to click the same frame the menu opens, not one frame later - same
         // reasoning as SpawnMenu.Open()'s own comment. FirstPersonPlayer re-requests the
         // lock every active frame it runs, so it comes back on its own once this closes.
         Input.CursorLockRequested = false;
         Input.OsCursorVisible = true;
-        Ui.SetFocus(_resumeButton);
     }
 
     private void Close()
@@ -206,14 +190,7 @@ public sealed class UiPauseMenu : EntityScript
         _dimOverlay.SetActive(false);
         _panel.SetActive(false);
         _title.SetActive(false);
-        SetMenuButtonsActive(false);
+        _menu.SetActive(false);
         Ui.ClearFocus();
-    }
-
-    private void SetMenuButtonsActive(bool active)
-    {
-        _resumeButton.SetActive(active);
-        _settingsButton.SetActive(active);
-        _disconnectButton.SetActive(active);
     }
 }
