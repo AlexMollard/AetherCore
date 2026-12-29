@@ -1501,257 +1501,257 @@ type = 'texture'
 
 [[assets]]
 id = '509fbba0d7c7ba16'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 0
 type = 'mesh'
 
 [[assets]]
 id = 'ea4d6d8bcda5f865'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_0.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_0.png'
 type = 'texture'
 
 [[assets]]
 id = '433109907452a65f'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
 type = 'texture'
 
 [[assets]]
 id = '4ba218a945c81292'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
 type = 'texture'
 
 [[assets]]
 id = '8f5450dd1ee434b5'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 1
 type = 'mesh'
 
 [[assets]]
 id = 'a6c2b082d139a62c'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_3.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_3.png'
 type = 'texture'
 
 [[assets]]
 id = '77a67715af760390'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 2
 type = 'mesh'
 
 [[assets]]
 id = '9de4a169ff676819'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_4.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_4.png'
 type = 'texture'
 
 [[assets]]
 id = 'd54158eee1f61a67'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 3
 type = 'mesh'
 
 [[assets]]
 id = 'a8474c8c5f2b5b66'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_5.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_5.png'
 type = 'texture'
 
 [[assets]]
 id = '20e93e7aa727b813'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_6.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_6.png'
 type = 'texture'
 
 [[assets]]
 id = '09c8b920fec9ca02'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 4
 type = 'mesh'
 
 [[assets]]
 id = 'da02e785074abe80'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_7.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_7.png'
 type = 'texture'
 
 [[assets]]
 id = '6338daa12b7aad11'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 5
 type = 'mesh'
 
 [[assets]]
 id = '25f1e6591af4e3bd'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_8.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_8.png'
 type = 'texture'
 
 [[assets]]
 id = '5edff4453812f42c'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 6
 type = 'mesh'
 
 [[assets]]
 id = '47c6af5f2d9250aa'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_9.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_9.png'
 type = 'texture'
 
 [[assets]]
 id = 'ea645f248bab2fa3'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 7
 type = 'mesh'
 
 [[assets]]
 id = '05a309a4cf89662c'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_10.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_10.png'
 type = 'texture'
 
 [[assets]]
 id = 'a21162b272a2665f'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_11.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_11.png'
 type = 'texture'
 
 [[assets]]
 id = 'f67174be0164955e'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 8
 type = 'mesh'
 
 [[assets]]
 id = 'aa8271cb4417d292'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_12.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_12.png'
 type = 'texture'
 
 [[assets]]
 id = '5a4e37888a072d5d'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 9
 type = 'mesh'
 
 [[assets]]
 id = '492dc6adcbf5b865'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_13.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_13.png'
 type = 'texture'
 
 [[assets]]
 id = '1a2dac063ecb8c98'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 10
 type = 'mesh'
 
 [[assets]]
 id = '38e340a7059a7e80'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_14.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_14.png'
 type = 'texture'
 
 [[assets]]
 id = '3d7f8199378c510f'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 11
 type = 'mesh'
 
 [[assets]]
 id = '7fc9979ca5777813'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_15.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_15.png'
 type = 'texture'
 
 [[assets]]
 id = '0727a5ae5d7b1b66'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_16.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_16.png'
 type = 'texture'
 
 [[assets]]
 id = '6c70a7bbaa70328a'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 12
 type = 'mesh'
 
 [[assets]]
 id = 'fcc4fa8bfdb72819'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_17.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_17.png'
 type = 'texture'
 
 [[assets]]
 id = '81c91cc12a099839'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 13
 type = 'mesh'
 
 [[assets]]
 id = 'd2b9a596bb4439c4'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_18.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_18.png'
 type = 'texture'
 
 [[assets]]
 id = 'da424e4d0243ff94'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 14
 type = 'mesh'
 
 [[assets]]
 id = '0bbd97a19c675ee3'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_20.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_20.png'
 type = 'texture'
 
 [[assets]]
 id = 'e53f7ae839623cab'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 15
 type = 'mesh'
 
 [[assets]]
 id = '6ee33e93f8f33fd0'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_21.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_21.png'
 type = 'texture'
 
 [[assets]]
 id = '4fc63128a928e6c6'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 16
 type = 'mesh'
 
 [[assets]]
 id = '3459fca40f894ba9'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_22.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_22.png'
 type = 'texture'
 
 [[assets]]
 id = '332d5efdb19c0ca5'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 17
 type = 'mesh'
 
 [[assets]]
 id = 'e9a1a5ae6c6e0a36'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_23.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_23.png'
 type = 'texture'
 
 [[assets]]
 id = 'b538b602eabb9340'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 18
 type = 'mesh'
 
 [[assets]]
 id = 'db76609f68dc9daf'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_24.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
 type = 'texture'
 
 [[assets]]
 id = 'ed49902597a2ef57'
-path = 'project://assets/models/Mascot/Mascot.vrm'
+path = 'project://assets/models/Ember/Ember.vrm'
 sub = 19
 type = 'mesh'
 
 [[assets]]
 id = '90be09a9c5c15c3c'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_25.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_25.png'
 type = 'texture'
 
 [[assets]]
 id = '8c2271cb52511da2'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_27.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_27.png'
 type = 'texture'
 
 [[assets]]
 id = '80c2c8c5ddc7dbf5'
-path = 'project://assets/models/Mascot/textures/Mascot_embedded_26.png'
+path = 'project://assets/models/Ember/textures/Ember_embedded_26.png'
 type = 'texture'
 
 [[entities]]
@@ -9283,7 +9283,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot'
+name = 'Ember'
 node = -2267751565392882205
 parent = -1
 position = [ 0.4, 0.1, 5.5 ]
@@ -9299,7 +9299,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 5113722474531458310
 parent = 240
 parent_node = -2267751565392882205
@@ -9307,16 +9307,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_0.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_0.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = false
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9340,7 +9340,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 0
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceMouth_00_FACE (Instance)'
     schema_version = 1
 
@@ -9353,7 +9353,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 65463533338468023
 parent = 240
 parent_node = -2267751565392882205
@@ -9361,16 +9361,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_3.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_3.png'
     alpha_blend = true
     alpha_cutoff = 0.5
     alpha_mask = false
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = false
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9394,7 +9394,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 1
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeIris_00_EYE (Instance)'
     schema_version = 1
 
@@ -9407,7 +9407,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 8727444617308649741
 parent = 240
 parent_node = -2267751565392882205
@@ -9415,16 +9415,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_4.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_4.png'
     alpha_blend = true
     alpha_cutoff = 0.5
     alpha_mask = false
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9448,7 +9448,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 2
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeHighlight_00_EYE (Instance)'
     schema_version = 1
 
@@ -9461,7 +9461,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 4138068139847611403
 parent = 240
 parent_node = -2267751565392882205
@@ -9469,16 +9469,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_5.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_5.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_6.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_6.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9502,7 +9502,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 3
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_Face_00_SKIN (Instance)'
     schema_version = 1
 
@@ -9515,7 +9515,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 178308075024864383
 parent = 240
 parent_node = -2267751565392882205
@@ -9523,16 +9523,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_7.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_7.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = false
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9556,7 +9556,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 4
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeWhite_00_EYE (Instance)'
     schema_version = 1
 
@@ -9569,7 +9569,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 7485876519576199438
 parent = 240
 parent_node = -2267751565392882205
@@ -9577,16 +9577,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_8.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_8.png'
     alpha_blend = true
     alpha_cutoff = 0.5
     alpha_mask = false
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9610,7 +9610,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 5
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceBrow_00_FACE (Instance)'
     schema_version = 1
 
@@ -9623,7 +9623,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 800451870210290661
 parent = 240
 parent_node = -2267751565392882205
@@ -9631,16 +9631,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_9.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_9.png'
     alpha_blend = true
     alpha_cutoff = 0.5
     alpha_mask = false
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9664,7 +9664,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 6
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceEyeline_00_FACE (Instance)'
     schema_version = 1
 
@@ -9677,7 +9677,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 5241174706867025256
 parent = 240
 parent_node = -2267751565392882205
@@ -9685,16 +9685,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_10.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_10.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = false
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_11.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_11.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9718,7 +9718,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 7
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_Body_00_SKIN (Instance)'
     schema_version = 1
 
@@ -9731,7 +9731,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 5633784621689011252
 parent = 240
 parent_node = -2267751565392882205
@@ -9739,16 +9739,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_12.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_12.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9772,7 +9772,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 8
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_005_01_Tops_01_CLOTH (Instance)'
     schema_version = 1
 
@@ -9785,7 +9785,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = -2477634352131368671
 parent = 240
 parent_node = -2267751565392882205
@@ -9793,16 +9793,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_13.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_13.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9826,7 +9826,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 9
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_01 (Instance)'
     schema_version = 1
 
@@ -9839,7 +9839,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = -788585549478903761
 parent = 240
 parent_node = -2267751565392882205
@@ -9847,16 +9847,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_14.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_14.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9880,7 +9880,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 10
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_02 (Instance)'
     schema_version = 1
 
@@ -9893,7 +9893,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 289064493165614915
 parent = 240
 parent_node = -2267751565392882205
@@ -9901,16 +9901,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_15.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_15.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = false
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_16.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_16.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9934,7 +9934,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 11
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_HairBack_00_HAIR (Instance)'
     schema_version = 1
 
@@ -9947,7 +9947,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 2715186313524188201
 parent = 240
 parent_node = -2267751565392882205
@@ -9955,16 +9955,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_17.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_17.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -9988,7 +9988,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 12
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_03 (Instance)'
     schema_version = 1
 
@@ -10001,7 +10001,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = -2045150528507134363
 parent = 240
 parent_node = -2267751565392882205
@@ -10009,16 +10009,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_18.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_18.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10042,7 +10042,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 13
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_002_04_Tops_01_CLOTH (Instance)'
     schema_version = 1
 
@@ -10055,7 +10055,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 5359702810802870246
 parent = 240
 parent_node = -2267751565392882205
@@ -10063,16 +10063,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_20.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_20.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10096,7 +10096,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 14
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH (Instance)'
     schema_version = 1
 
@@ -10109,7 +10109,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = -7579809137681291797
 parent = 240
 parent_node = -2267751565392882205
@@ -10117,16 +10117,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_21.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_21.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10150,7 +10150,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 15
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
     schema_version = 1
 
@@ -10163,7 +10163,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = -695728221243805825
 parent = 240
 parent_node = -2267751565392882205
@@ -10171,16 +10171,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_22.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_22.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10204,7 +10204,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 16
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH (Instance)'
     schema_version = 1
 
@@ -10217,7 +10217,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 4812466324954303544
 parent = 240
 parent_node = -2267751565392882205
@@ -10225,16 +10225,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_23.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_23.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10258,7 +10258,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 17
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_01 (Instance)'
     schema_version = 1
 
@@ -10271,7 +10271,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 6260831626215370123
 parent = 240
 parent_node = -2267751565392882205
@@ -10279,16 +10279,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_24.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10312,7 +10312,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 18
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_02 (Instance)'
     schema_version = 1
 
@@ -10325,7 +10325,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'Mascot mesh'
+name = 'Ember mesh'
 node = 6093070681234746140
 parent = 240
 parent_node = -2267751565392882205
@@ -10333,16 +10333,16 @@ position = [ 0.4, 0.1, 5.5 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.material]
-    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_25.png'
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_25.png'
     alpha_blend = false
     alpha_cutoff = 0.5
     alpha_mask = true
     base_color = [ 1.0, 1.0, 1.0, 1.0 ]
     double_sided = true
     emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_26.png'
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_26.png'
     metallic = 0.0
-    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_27.png'
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_27.png'
     occlusion = 1.0
     receive_shadows = true
     roughness = 0.9
@@ -10366,7 +10366,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.mesh]
     index = 19
     kind = 'model'
-    path = 'project://assets/models/Mascot/Mascot.vrm'
+    path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Hair16:Hair001 (merged)material:N00_000_Hair_00_HAIR (Instance)'
     schema_version = 1
 
