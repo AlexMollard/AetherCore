@@ -36,7 +36,9 @@ float LoadCascadeDepth(uint shadowSlot, float2 uv, uint width, uint height)
 {
     const int2 maxTexel = int2((int)width - 1, (int)height - 1);
     const int2 texel = clamp(int2(floor(uv * float2((float)width, (float)height))), int2(0, 0), maxTexel);
-    return g_textures[shadowSlot].Load(int3(texel, 0)).r;
+    // Neighbouring pixels can want different cascades. Undeclared, the GPU reads one map for the
+    // whole batch: unlit 8x8 tiles along every cascade split.
+    return g_textures[NonUniformResourceIndex(shadowSlot)].Load(int3(texel, 0)).r;
 }
 
 float ComputeDirectionalShadowCascade(
@@ -207,6 +209,44 @@ float ComputeDirectionalShadow(FrameConstantsData* fc, float3 worldPos, float3 w
     const float split2 = fc->shadowCascadeSplits.z;
     const float farFade = smoothstep(split2 * (1.0 - kCascadeBlendFraction), split2, viewDepth);
     return lerp(shadow, 1.0, farFade);
+}
+
+// Noise-free visibility of a point: a 3-texel-wide filter that slides with the lookup instead of
+// a per-pixel rotated disk, because flat toon shading shows every speckle of that dither. The
+// caller does its own offset off the surface; biasScale multiplies the cascade's depth bias.
+float SmoothDirectionalShadow(FrameConstantsData* fc, float3 samplePos, float biasScale)
+{
+    const float viewDepth = max(-mul(fc->view, float4(samplePos, 1.0)).z, 0.0);
+    const uint cascade = viewDepth > fc->shadowCascadeSplits.y ? 2u : (viewDepth > fc->shadowCascadeSplits.x ? 1u : 0u);
+    const ResourceEntry entry = LoadResourceEntry(fc->resourceTableAddr, kFrameResourceId_DirectionalShadowC0 + cascade);
+    if (entry.type != kResourceTypeBindlessTexture || uint(entry.address) == 0xFFFFFFFFu || entry.width == 0u || entry.height == 0u)
+    {
+        return 1.0;
+    }
+    const float4 clip = mul(fc->shadowViewProjCascades[cascade], float4(samplePos, 1.0));
+    const float3 ndc = clip.xyz / clip.w;
+    const float2 uv = ndc.xy * 0.5 + 0.5;
+    if (any(uv <= 0.0) || any(uv >= 1.0) || ndc.z <= 0.0 || ndc.z >= 1.0)
+    {
+        return 1.0;
+    }
+    const float receiver = ndc.z - fc->shadowCascadeDepthBias[cascade] * biasScale;
+    const float2 size = float2(entry.width, entry.height);
+    const float2 texel = uv * size - 0.5;
+    const float2 base = floor(texel);
+    const float2 f = texel - base;
+    float visibility = 0.0;
+    for (int y = -1; y <= 2; ++y)
+    {
+        for (int x = -1; x <= 2; ++x)
+        {
+            const float weightX = x == -1 ? 1.0 - f.x : (x == 2 ? f.x : 1.0);
+            const float weightY = y == -1 ? 1.0 - f.y : (y == 2 ? f.y : 1.0);
+            const float occluder = LoadCascadeDepth(uint(entry.address), (base + float2(x, y) + 0.5) / size, entry.width, entry.height);
+            visibility += receiver <= occluder ? weightX * weightY : 0.0;
+        }
+    }
+    return visibility / 9.0;
 }
 
 #endif

@@ -294,6 +294,14 @@ namespace aether
 			return m_nodeNames;
 		}
 
+		[[nodiscard]] const assets::SpringRig& GetSprings() const
+		{
+			return m_springs;
+		}
+
+		// The rest pose as a humanoid, for retargeting clips; not valid for anything else.
+		[[nodiscard]] assets::HumanoidRig BuildHumanoidRig() const;
+
 		// Includes manual joint rotations, but excludes procedural global overrides.
 		[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(const SkinnedMeshComponent& state) const;
 		[[nodiscard]] Expected<std::vector<float>> SampleMorphWeights(std::uint32_t nodeIndex, std::span<const float> baseWeights, std::uint32_t clipIndex, float time,
@@ -334,6 +342,7 @@ namespace aether
 		std::vector<std::uint32_t> m_skinJoints;
 		std::string m_clipNames;
 		std::vector<std::string> m_nodeNames;
+		assets::SpringRig m_springs;
 		std::vector<std::uint32_t> m_depthSortedNodes;
 		std::vector<DepthRange> m_depthRanges;
 		std::vector<GpuMorphDelta> m_morphDeltas;

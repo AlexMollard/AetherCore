@@ -330,6 +330,29 @@ render targets use their own camera distance. This affects rendering only: keep
 collisions, scripts and interaction identities on the shared gameplay object.
 Existing Grass chunk LOD remains independent.
 
+## Anime characters
+
+Toon shading is a property of a material, not of a project: a toon character and a PBR city share
+one scene, sun and shadow. Drop a VRM model, 1.0 or 0.x, into `assets/models/` (as `.vrm` or `.glb`)
+and the importer sets it up, with no per-model script:
+
+- **Look**: MToon colours, shade, outline and highlight become the material's Anime settings. Tune
+  them in the material panel; the role (cloth, skin, face, hair, eyes) picks how light behaves. It is
+  read from VRoid's material names; set it by hand for a model made elsewhere.
+- **Hair and skirts**: VRM spring bones, their colliders and 1.0's node constraints are baked into the
+  skeleton and simulated on every animated copy (Vulkan only; the web renderer does not simulate them
+  yet).
+- **Motion**: a humanoid clip is baked with its own rest pose and retargeted when it loads, so any
+  Mixamo, VRoid, Unreal or VRM humanoid clip plays on any humanoid. Use `Animation.AddClip`, then
+  `Animation.Compile`. A VRM model's humanoid bones may have any names: the importer renames the ones
+  it does not recognise (`leftupperarm`, `head`, ...).
+- **Expressions**: `Animation.SetMorphWeight(entity, "happy", 1)`, `"blink"` and so on. The 0.x names
+  (`"joy"`) and the 1.0 names work on either version.
+- **Facing**: as the formats define it, a 0.x model faces -Z at rest and a 1.0 model faces +Z.
+
+Not imported: MToon matcaps, rim and shade textures and UV animation, look-at settings, first-person
+flags, and an expression's material changes and overrides. `projects/AnimeNPR` is the working example.
+
 ## Script APIs and examples
 
 Start with the project's configured language and target. Use the existing CLI
@@ -364,56 +387,6 @@ start from raw `aethercore-abi` bindings or generated ABI files. The
 C# and Rust do not promise identical surfaces. Check [Rust limitations](rust-gameplay.md),
 [Web exports](web-export.md) and [C# browser limitations](csharp-web.md) for the target
 before borrowing a desktop example.
-
-### Skinned models and facial morphs
-
-The native runtime keeps glTF morph targets and VRM expressions as runtime data. No
-vertex-baked replacement model is required: call `Animation.SetMorphWeight(actor, name,
-weight)` with a raw target name, a VRM expression name, or a VRM preset such as `joy`,
-`blink`, or `a`. The call updates every spawned primitive that owns the named target or
-expression, while `Animation.SetJointOffset` applies procedural bone corrections after
-clip sampling.
-
-`.anim` clips can animate glTF `weights` channels as well as translation, rotation and
-scale. Morph channels use the same `Animation.SetClip`, playback and crossfade state as
-the skeleton. Direct script weights are the base state; an active clip may sample over
-them for the frame.
-`HumanoidPerformance.PlayLayerMotion` uses the same engine clip retargeting and
-overwrites only the nodes authored by a partial clip. IK remains a separate
-post-pose stage: `Animation.SetPoseOverrides`, or the SDK's `FootPlacementAnimator`,
-can apply goal/contact corrections after full-body clips and layers have blended.
-
-### Humanoid performance and TTS
-
-`HumanoidPerformance` is the engine SDK's provider-neutral controller for a skinned
-humanoid. It owns the procedural idle pose, smooth emotion blending, directed gaze,
-automatic blinking, VRM speech visemes and crossfaded full-body motion. A voice or
-text-to-speech provider only supplies normalized state; it does not animate bones or
-morphs directly.
-
-```csharp
-var performance = new HumanoidPerformance(actor);
-performance.RegisterMotion("Idle", "project://animations/idle.anim");
-performance.RegisterMotion("Walk", "project://animations/walk.anim");
-
-performance.SetEmotion(CharacterEmotion.Warm, 0.8f);
-performance.LookAt(yawDegrees: 8.0f, pitchDegrees: 2.0f);
-performance.SetSpeechFrame(energy: 0.9f, a: 0.7f, e: 0.2f);
-performance.PlayMotion("Walk", crossFadeSeconds: 0.3f);
-
-performance.Update(deltaTime);
-```
-
-Call `Update` once per simulation tick. `StopSpeech` releases visemes and
-`ReturnToIdle` crossfades to the model's authored base clip. A custom rig can supply
-different bone and expression names through `HumanoidPerformanceRig`; the default
-profile uses the VRM `J_Bip_*`/`J_Adj_*` layout and VRM expression names.
-
-External animations are animation-only `.anim` files produced by `AssetPacker`.
-Name-based Mixamo humanoid channels are retargeted in the engine at load time, so
-source and destination joint indices need not match. The runtime supports core body,
-arm, leg, hand and finger channels, while the performance controller continues to
-layer TTS gaze, speech and facial expression over the imported full-body clip.
 
 ### Character and object previews
 

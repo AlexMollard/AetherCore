@@ -84,7 +84,7 @@ namespace aether
 		e.anime = asset.anime;
 		if (asset.anime.has_value())
 		{
-			++m_animeGeneration;
+			m_sink.WriteAnime(slot, PackAnimeMaterial(*asset.anime));
 		}
 		const TextureHandle assetTextures[5] = {asset.albedoTex, asset.normalTex, asset.metallicRoughnessTex, asset.occlusionTex, asset.emissiveTex};
 		for (int i = 0; i < 5; ++i)
@@ -153,10 +153,6 @@ namespace aether
 			}
 		}
 		e.alive = false;
-		if (e.anime.has_value())
-		{
-			++m_animeGeneration;
-		}
 		e.anime.reset();
 		++e.generation;
 		m_sink.FreeSlot(handle.index);
@@ -239,22 +235,4 @@ namespace aether
 		out.templateDesc = e.templateDesc;
 		out.anime = e.anime;
 		return true;
-	}
-
-	bool MaterialRegistry::TryGetAnimeMaterial(const std::uint32_t slot, AnimeMaterialSettings& out) const
-	{
-		const std::scoped_lock lock(m_mutex);
-		if (slot >= m_slots.size() || !m_slots[slot].alive || !m_slots[slot].anime.has_value())
-		{
-			return false;
-		}
-		out = *m_slots[slot].anime;
-		return true;
-	}
-
-	std::uint64_t MaterialRegistry::GetAnimeGeneration() const
-	{
-		const std::scoped_lock lock(m_mutex);
-		return m_animeGeneration;
-	}
-} // namespace aether
+	}} // namespace aether

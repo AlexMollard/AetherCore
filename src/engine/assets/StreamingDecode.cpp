@@ -125,7 +125,7 @@ namespace aether::assets
 			AE_UNEXPECTED(AetherError::Asset("Unresolved streaming asset: " + std::string(reference)));
 		}
 		StreamingDecodeResult result;
-		if (path.ends_with(".mesh") || path.ends_with(".gltf") || path.ends_with(".glb") || path.ends_with(".fbx") || path.ends_with(".obj"))
+		if (path.ends_with(".mesh") || path.ends_with(".gltf") || path.ends_with(".glb") || path.ends_with(".vrm") || path.ends_with(".fbx") || path.ends_with(".obj"))
 		{
 			if (!path.ends_with(".mesh"))
 			{

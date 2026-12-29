@@ -773,9 +773,18 @@ namespace aether::app::web
 	{
 		const auto* model = m_owner.FindModel(animator);
 		if (!model || model->data.skins.empty()) return;
+		std::vector<std::string> names;
+		std::vector<std::int32_t> parents;
+		std::vector<glm::mat4> locals;
+		for (const auto& node: model->data.nodes)
+		{
+			names.push_back(node.name);
+			parents.push_back(node.parentIndex);
+			locals.push_back(node.hasMatrix ? node.matrix : glm::translate(glm::mat4{1}, node.translation) * glm::mat4_cast(node.rotation) * glm::scale(glm::mat4{1}, node.scale));
+		}
 		assets::RemapExternalAnimation(animation, model->data.skins[0].joints, [model](std::uint32_t node) -> std::string_view {
 			return node < model->data.nodes.size() ? std::string_view(model->data.nodes[node].name) : std::string_view{};
-		});
+		}, assets::HumanoidRig(names, parents, locals));
 	}
 
 	void WebModels::Catalog::Compile(World& world, Entity entity) const
@@ -787,7 +796,7 @@ namespace aether::app::web
 			for (auto& animation : skin->pendingExternalAnims)
 			{
 				std::erase_if(animation.channels, [&](const auto& channel) {
-					return channel.nodeIndex >= model->data.nodes.size() || (animation.rootLocked && channel.path == assets::GltfAnimationPath::Translation && model->data.nodes[channel.nodeIndex].parentIndex == 0);
+					return channel.nodeIndex >= model->data.nodes.size() || (animation.rootLocked && !channel.inPlace && channel.path == assets::GltfAnimationPath::Translation && model->data.nodes[channel.nodeIndex].parentIndex == 0);
 				});
 				float duration = 0.0f;
 				for (const auto& channel: animation.channels)

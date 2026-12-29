@@ -72,25 +72,7 @@ namespace aether::app::scene
 			}
 			MaterialAsset asset = c.rec.material->asset;
 			TextureRegistry& textures = c.deps.assets->GetTextureRegistry();
-			MaterialRegistry& materials = c.deps.assets->GetMaterialRegistry();
 			bool loadedLink = false;
-			MaterialAsset sourceAsset;
-			const auto* sourceMaterial = c.world.TryGet<MaterialComponent>(c.entity);
-			const bool haveSourceMaterial = sourceMaterial != nullptr && materials.TryDescribe(sourceMaterial->handle, sourceAsset);
-			if (haveSourceMaterial)
-			{
-				const auto inheritTexture = [&textures](const std::string& serializedPath, const TextureHandle source, TextureHandle& target, const TextureColorSpace colorSpace)
-				{
-					std::string sourcePath;
-					if (serializedPath.empty() && !target.IsValid() && source.IsValid() && textures.TryGetPath(source, sourcePath))
-						target = textures.Acquire(sourcePath, colorSpace);
-				};
-				inheritTexture(c.rec.material->albedoPath, sourceAsset.albedoTex, asset.albedoTex, TextureColorSpace::Srgb);
-				inheritTexture(c.rec.material->normalPath, sourceAsset.normalTex, asset.normalTex, TextureColorSpace::Linear);
-				inheritTexture(c.rec.material->metallicRoughnessPath, sourceAsset.metallicRoughnessTex, asset.metallicRoughnessTex, TextureColorSpace::Linear);
-				inheritTexture(c.rec.material->occlusionPath, sourceAsset.occlusionTex, asset.occlusionTex, TextureColorSpace::Linear);
-				inheritTexture(c.rec.material->emissivePath, sourceAsset.emissiveTex, asset.emissiveTex, TextureColorSpace::Srgb);
-			}
 
 			// A linked material takes its values from the asset, then lets the entity's own
 			// overrides win. Fields the scene did not store are deliberately NOT defaults -
@@ -121,11 +103,10 @@ namespace aether::app::scene
 			const auto acquire = [&textures, &c, loadedLink](std::string_view key, const std::string& path, TextureHandle& out, TextureColorSpace colorSpace)
 			{
 				if (loadedLink && !IsMaterialFieldOverridden(c.rec.material->overrides, key)) { return; }
-				if (path.empty()) { return; }
 				if (loadedLink && out.IsValid()) { textures.Release(out); }
-				out = c.deps.sceneContext != nullptr && c.deps.sceneContext->streamedModelActivation
-				        ? textures.FindAndAcquire(path, colorSpace)
-				        : textures.Acquire(path, colorSpace);
+				out = path.empty() ? TextureHandle{} :
+				        (c.deps.sceneContext != nullptr && c.deps.sceneContext->streamedModelActivation
+				             ? textures.FindAndAcquire(path, colorSpace) : textures.Acquire(path, colorSpace));
 			};
 			// Base colour and emissive encode light; the rest encode numbers and must not
 			// be run through the sampler's sRGB decode.
@@ -144,7 +125,7 @@ namespace aether::app::scene
 					}
 				}
 			}
-			MaterialSystem::AssignMaterial(c.world, c.entity, materials, c.deps.assets->GetPipelineCache(), asset);
+			MaterialSystem::AssignMaterial(c.world, c.entity, c.deps.assets->GetMaterialRegistry(), c.deps.assets->GetPipelineCache(), asset);
 			for (const TextureHandle h: {asset.albedoTex, asset.normalTex, asset.metallicRoughnessTex, asset.occlusionTex, asset.emissiveTex})
 			{
 				if (h.IsValid())

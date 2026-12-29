@@ -27,6 +27,7 @@
 #include "Icons.hpp"
 #include "utils/Logger.hpp"
 #include "debug/InspectorWidgets.hpp"
+#include "debug/MaterialAssetEditor.hpp"
 #include "debug/ReflectedComponentDrawer.hpp"
 #include "SceneSelection.hpp"
 #include "debug/SpriteAuthoringUi.hpp"
@@ -284,7 +285,7 @@ namespace aether::editor
 		}
 
 		bool animeEnabled = asset.anime.has_value();
-		if (edited(ImGui::Checkbox("Anime / NPR", &animeEnabled), "anime"))
+		if (edited(ImGui::Checkbox("Anime shading", &animeEnabled), "anime"))
 		{
 			asset.anime = animeEnabled ? std::optional(AnimeMaterialSettings{}) : std::nullopt;
 		}
@@ -292,39 +293,19 @@ namespace aether::editor
 		{
 			AnimeMaterialSettings& anime = *asset.anime;
 			iw::PropLabel("Role");
-			if (ImGui::BeginCombo("##animeRole", ToString(anime.role)))
-			{
-				for (const AnimeMaterialRole role: {AnimeMaterialRole::Generic, AnimeMaterialRole::Skin, AnimeMaterialRole::Face,
-					        AnimeMaterialRole::Hair, AnimeMaterialRole::Clothing, AnimeMaterialRole::Eyes, AnimeMaterialRole::Accessories})
-				{
-					const bool selected = role == anime.role;
-					if (ImGui::Selectable(ToString(role), selected))
-					{
-						anime.role = role;
-						edited(true, "anime");
-					}
-					if (selected)
-					{
-						ImGui::SetItemDefaultFocus();
-					}
-				}
-				ImGui::EndCombo();
-			}
-			edited(PropSlider("Shadow 1", &anime.shadowThreshold, -1.0f, 1.0f, "%.2f", ""), "anime");
-			edited(PropSlider("Shadow 2", &anime.shadowThreshold2, -1.0f, 1.0f, "%.2f", ""), "anime");
-			edited(PropSlider("Softness", &anime.shadowSoftness, 0.0f, 0.25f, "%.3f", ""), "anime");
-			edited(PropColor3("Shadow colour", &anime.shadowColor.x, ""), "anime");
-			edited(PropColor3("Outline colour", &anime.outlineColor.x, ""), "anime");
-			edited(PropFloat("Outline px", &anime.outlineWidthPixels, 0.05f, 0.0f, 16.0f, "%.2f", ""), "anime");
-			edited(PropColor3("Rim colour", &anime.rimColor.x, ""), "anime");
-			edited(PropSlider("Rim intensity", &anime.rimIntensity, 0.0f, 4.0f, "%.2f", ""), "anime");
-			edited(PropSlider("Rim power", &anime.rimPower, 0.1f, 16.0f, "%.2f", ""), "anime");
-			edited(PropSlider("Normal strength", &anime.normalStrength, 0.0f, 2.0f, "%.2f", ""), "anime");
-			edited(PropCheckbox("Face shadow", &anime.faceShadow, ""), "anime");
-			if (anime.faceShadow)
-			{
-				edited(PropSlider("Face strength", &anime.faceShadowStrength, 0.0f, 1.0f, "%.2f", ""), "anime");
-			}
+			edited(DrawAnimeRoleCombo("##animeRole", anime.role), "anime");
+			ForEachAnimeField(anime,
+			        [&](const char*, const char* label, auto& value, float maximum, const char* tip)
+			        {
+				        if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
+				        {
+					        edited(PropSlider(label, &value, 0.0f, maximum, "%.3f", tip), "anime");
+				        }
+				        else
+				        {
+					        edited(PropColor3(label, &value.x, tip), "anime");
+				        }
+			        });
 			ImGui::TreePop();
 		}
 

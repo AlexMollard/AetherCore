@@ -136,7 +136,7 @@ namespace aether
 			auto e = p.extension().string();
 			std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 			return e == ".toml" || e == ".tiles" || e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".tga" || e == ".bmp" || e == ".webp" || e == ".dds" || e == ".texture" || e == ".ktx" || e == ".ktx2" || e == ".hdr" || e == ".exr"
-			       || e == ".gltf" || e == ".glb" || e == ".fbx" || e == ".obj" || e == ".mesh" || e == ".skel" || e == ".anim" || e == ".animset" || e == ".material" || e == ".bin" || e == ".wav" || e == ".ogg" || e == ".mp3"
+			       || e == ".gltf" || e == ".glb" || e == ".vrm" || e == ".fbx" || e == ".obj" || e == ".mesh" || e == ".skel" || e == ".anim" || e == ".animset" || e == ".material" || e == ".bin" || e == ".wav" || e == ".ogg" || e == ".mp3"
 			       || e == ".flac" || e == ".ttf" || e == ".otf" || e == ".woff" || e == ".woff2" || e == ".fontcurves" || e == ".slang" || e == ".spv" || e == ".wshader";
 		}
 

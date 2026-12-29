@@ -140,11 +140,6 @@ namespace aether
 			m_animationDb = db;
 		}
 
-		void SetModuleDataAddress(gpu::DeviceAddress address)
-		{
-			m_moduleDataAddr = address;
-		}
-
 		void SetWriteSlot(std::uint32_t slot)
 		{
 			m_writeSlot = slot;
@@ -288,8 +283,6 @@ namespace aether
 		// summarises.
 		std::array<bool, kFramesInFlight> m_slotHasAnimatedDraws{};
 		std::uint32_t m_writeSlot = 0; // set by game thread via SetWriteSlot()
-		gpu::DeviceAddress m_moduleDataAddr = 0;
-
 		struct MappedPerFrame
 		{
 			gpu::BufferHandle handle{};

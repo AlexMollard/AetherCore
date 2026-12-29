@@ -19,7 +19,6 @@
 #include "gpu/PushConstantsBytes.hpp"
 #include "material/MaterialBuffer.hpp"
 #include "material/EffectParamBuffer.hpp"
-#include "rendering/BuiltInRenderingModules.hpp"
 #include "vulkan/Swapchain.hpp"
 #include "vulkan/VulkanContext.hpp"
 #include "vulkan/DiagnosticEngine.hpp"
@@ -77,7 +76,7 @@ namespace aether
 				return clampExtent(m_sceneViewportSettings.customExtent);
 			case SceneViewportResolutionMode::WindowNative:
 			default:
-				return clampExtent(swapchainExtent);
+				return clampExtent(ApplyRenderScale(swapchainExtent));
 		}
 	}
 
@@ -118,7 +117,7 @@ namespace aether
 				return clampExtent(settings.customExtent);
 			case SceneViewportResolutionMode::WindowNative:
 			default:
-				return clampExtent(swapchainExtent);
+				return clampExtent(ApplyRenderScale(swapchainExtent));
 		}
 	}
 
@@ -140,6 +139,7 @@ namespace aether
 		// and Shutdown() on the teardown path, both of which run after this.
 		m_sceneDepthBindlessSlot = 0xFFFFFFFFu;
 		m_sceneDepth = {};
+		m_forwardDepth = {};
 	}
 
 	void RenderingSubsystem::RegisterTexturePreviewImage()
@@ -199,16 +199,6 @@ namespace aether
 		fn(m_modelPreview.GetRenderQueue());
 		fn(m_materialThumbnailBaker.GetRenderQueue());
 		m_renderTargetService.ForEachRenderQueue(fn);
-	}
-
-	void RenderingSubsystem::ExtractRenderingModules(RenderFramePacket& packet, const std::uint32_t frameSlot)
-	{
-		m_renderingModules.ExtractFrame(packet, frameSlot);
-	}
-
-	void RenderingSubsystem::BeginRenderingModules(const RenderFramePacket& packet, const std::uint32_t frameSlot)
-	{
-		m_renderingModules.BeginFrame(packet, frameSlot);
 	}
 
 	bool RenderingSubsystem::HasSkinnedDrawsQueued(const std::uint32_t drawSlot)
@@ -317,9 +307,10 @@ namespace aether
 		(void) device;
 		const gpu::Extent2D extent = m_postProcessStack.GetExtent();
 		(void) bindless;
-		// Written by $ScenePreDepth, read for the last time by $EngineForward. Nothing outside
-		// the graph reads it, so the graph decides where it lives.
+		// Written by $ScenePreDepth and only sampled after that. Nothing outside the graph reads
+		// it, so the graph decides where it lives.
 		m_sceneDepth = graph.CreateTransientDepth(depthFormat, extent, gpu::ImageUsage::Sampled);
+		m_forwardDepth = graph.CreateTransientDepth(depthFormat, extent);
 		m_sceneDepthBindlessSlot = graph.EnsureBindlessSampled(m_sceneDepth);
 		if (m_sceneDepthBindlessSlot == 0xFFFFFFFFu)
 		{
@@ -604,13 +595,6 @@ namespace aether
 		});
 
 		m_physicsDebug.Init(gpu, swapchain.GetImageFormat(), swapchain.GetDepthFormat());
-		AE_EXPECT_OR_THROW_VOID(RegisterBuiltInRenderingModules(m_renderingModules));
-		AE_EXPECT_OR_THROW_VOID(m_renderingModules.Initialize({
-		        .services = &services,
-		        .subsystem = this,
-		        .runtimeProfile = m_profile,
-		        .backend = RenderingBackend::Native,
-		}));
 	}
 
 	void RenderingSubsystem::Shutdown(ServiceContainer& services)
@@ -620,7 +604,6 @@ namespace aether
 		// Registered non-owning in Init and it lives inside m_uiRenderer, which is torn down at
 		// the end of this function - so the container must not go on handing out a pointer to it.
 		services.Unregister<ui::FontRegistry>();
-		m_renderingModules.Shutdown();
 
 		// were never initialized, so their Destroy/Shutdown must be skipped - several
 		if (m_profile == RuntimeProfile::Full)
@@ -1055,7 +1038,7 @@ namespace aether
 		}
 
 		{
-			const RGImage depth = m_sceneDepth.IsValid() ? m_sceneDepth : aether::RenderGraph::GetSwapchainDepth();
+			const RGImage depth = m_forwardDepth.IsValid() ? m_forwardDepth : aether::RenderGraph::GetSwapchainDepth();
 			std::vector<RenderGraph::FrameProductRef> forwardConsumes{
 			        RenderGraph::Product<MainViewProduct>(kFrameProductMainView),
 			};
@@ -1078,6 +1061,10 @@ namespace aether
 			        .produces = {RenderGraph::Product<FrameTextureProduct>(kFrameProductHdrColor)},
 			});
 
+			if (m_sceneDepth.IsValid())
+			{
+				pass.ConsumeTextureProduct<FrameTextureProduct>(kFrameProductSceneDepth, FrameResourceId::SceneDepth);
+			}
 			if (directionalShadows)
 			{
 				pass.ConsumeTextureProduct<FrameTextureArrayProduct>(kFrameProductDirectionalShadows, FrameResourceId::DirectionalShadowC0);
@@ -1420,7 +1407,7 @@ namespace aether
 		// 3D billboard particles: after the scene is fully lit and fogged, before DoF so the
 		// optics can blur them. Depth-tested read-only against the scene depth. Emitters with
 		// display_space draw in a second pass after the tonemap instead (below).
-		const RGImage billboardDepth = m_sceneDepth.IsValid() ? m_sceneDepth : aether::RenderGraph::GetSwapchainDepth();
+		const RGImage billboardDepth = m_forwardDepth.IsValid() ? m_forwardDepth : aether::RenderGraph::GetSwapchainDepth();
 		m_billboardParticles.RegisterPass(m_renderGraph, hdrColor, billboardDepth, sceneExtent, *frame.bindless, "$BillboardParticles");
 		// The LDR target shares the scene extent (render scale applies to both; FXAA resolves to
 		// the output), so the same depth image tests these at any render scale.
@@ -1434,14 +1421,7 @@ namespace aether
 		// scene HDR colour). BehindScene2D runs before sprites/tiles, OverScene2D after.
 		constexpr gpu::Format kSceneColorFormat = PostProcessStack::GetForwardColorFormat();
 		m_customPassRenderer.RegisterPass(m_renderGraph, CustomPassStage::BehindScene2D, hdrColor, sceneExtent, kSceneColorFormat, bindless, "$CustomPassBehind2D");
-		m_renderingModules.RegisterPasses({
-		        .graph = &m_renderGraph,
-		        .queue = &m_renderQueue,
-		        .subsystem = this,
-		        .bindless = &bindless,
-		        .sceneColor = hdrColor,
-		        .sceneExtent = sceneExtent,
-		});
+		m_renderer2D.RegisterPass(m_renderGraph, hdrColor, sceneExtent, bindless);
 		m_customPassRenderer.RegisterPass(m_renderGraph, CustomPassStage::OverScene2D, hdrColor, sceneExtent, kSceneColorFormat, bindless, "$CustomPassOver2D");
 		// Screen-space 2D light map: multiplies the sprite/tile layer by (ambient + point/spot lights).
 		// Self-skips on non-2D scenes and unlit 2D scenes (BeginFrame records zero lights there).
@@ -1463,7 +1443,7 @@ namespace aether
 		// that keeps this producer from being culled.
 		m_postProcessStack.SetDepthOfFieldImage(m_dofColor);
 		m_postProcessStack.RegisterPasses(m_renderGraph, *frame.bindless);
-		m_physicsDebug.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? m_sceneDepth : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{});
+		m_physicsDebug.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? m_forwardDepth : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{});
 		// SetFrameDebugVertices there). Must run before $SceneViewportReady below
 		m_uiRenderer.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{}, *frame.bindless);
 		if (m_sceneViewportEnabled)

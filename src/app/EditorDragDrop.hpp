@@ -43,7 +43,7 @@ namespace aether::editor::dragdrop
 		{
 			c = static_cast<char>((c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c);
 		}
-		if (ext == ".mesh" || ext == ".gltf" || ext == ".glb")
+		if (ext == ".mesh" || ext == ".gltf" || ext == ".glb" || ext == ".vrm")
 		{
 			return FileKind::Model;
 		}

@@ -9,7 +9,6 @@
 #include <glm/glm.hpp>
 
 #include "rendering/Render2DFrameData.hpp"
-#include "rendering/AnimeMaterialFrameData.hpp"
 #include "gpu/MeshPass.hpp"
 #include "gpu/PostEffectsPass.hpp"
 #include "gpu/GpuTypes.hpp"
@@ -209,7 +208,6 @@ namespace aether
 
 		Render2DFrameData render2D;
 		Render3DFrameData render3D;
-		AnimeMaterialFrameData renderAnimeMaterials;
 #if defined(AETHERCORE_WEB_RUNTIME)
 		std::vector<RenderTextureView> renderTextures;
 #endif

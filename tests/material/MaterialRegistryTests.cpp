@@ -149,7 +149,7 @@ TEST_CASE("Anime material settings participate in identity and round trip")
     MaterialRegistry registry(sink, textures);
 
     MaterialAsset skin;
-    skin.anime = AnimeMaterialSettings{.role = AnimeMaterialRole::Skin, .rimIntensity = 0.2f};
+    skin.anime = AnimeMaterialSettings{.role = AnimeMaterialRole::Skin, .rimWidth = 0.02f};
     MaterialAsset hair = skin;
     hair.anime->role = AnimeMaterialRole::Hair;
 
@@ -163,11 +163,8 @@ TEST_CASE("Anime material settings participate in identity and round trip")
 
     MaterialAsset described;
     REQUIRE(registry.TryDescribe(skinHandle, described));
-    REQUIRE(described.anime.has_value());
-    CHECK(described.anime->role == AnimeMaterialRole::Skin);
-    CHECK(described.anime->rimIntensity == doctest::Approx(0.2f));
+    CHECK(described.anime == skin.anime);
 
-    AnimeMaterialSettings bySlot;
-    REQUIRE(registry.TryGetAnimeMaterial(skinHandle.index, bySlot));
-    CHECK(bySlot.role == AnimeMaterialRole::Skin);
+    CHECK(sink.lastAnimeSlot == hairHandle.index);
+    CHECK(sink.lastAnime == PackAnimeMaterial(*hair.anime));
 }

@@ -335,6 +335,7 @@ namespace aether
 		bool fadeLooping = true;
 		std::vector<assets::GltfAnimation> pendingExternalAnims;
 		std::vector<JointRotationOffset> jointOffsets;
+		std::vector<JointRotationOffset> springOffsets; // SpringBoneSystem's, applied over jointOffsets
 		std::vector<JointPoseOverride> jointPoseOverrides;
 	};
 

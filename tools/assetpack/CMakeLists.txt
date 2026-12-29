@@ -105,6 +105,7 @@ foreach(_aethercore_settings ${_aethercore_project_settings})
         file(GLOB_RECURSE _aethercore_model_sources CONFIGURE_DEPENDS
             "${_aethercore_models_dir}/*.glb"
             "${_aethercore_models_dir}/*.gltf"
+            "${_aethercore_models_dir}/*.vrm"
             "${_aethercore_models_dir}/*.bin"
             "${_aethercore_models_dir}/*.png"
             "${_aethercore_models_dir}/*.jpg"

@@ -64,10 +64,19 @@ namespace aether::editor
 			else if (key == "additive_blend") { onto.additiveBlend = from.additiveBlend; }
 			else if (key == "uv_scroll") { onto.uvScroll = from.uvScroll; }
 			else if (key == "distance_fade") { onto.distanceFade = from.distanceFade; }
+			else if (key == "anime") { onto.anime = from.anime; }
 		}
 	}
 
 	} // namespace
+
+	bool DrawAnimeRoleCombo(const char* id, AnimeMaterialRole& role)
+	{
+		int index = static_cast<int>(role);
+		const bool changed = ImGui::Combo(id, &index, [](void*, int i) { return kAnimeRoleNames[static_cast<std::size_t>(i)].data(); }, nullptr, static_cast<int>(kAnimeRoleNames.size()));
+		role = static_cast<AnimeMaterialRole>(index);
+		return changed;
+	}
 
 	bool MaterialSpecEquals(const MaterialPresetSpec& a, const MaterialPresetSpec& b)
 	{
@@ -77,7 +86,7 @@ namespace aether::editor
 		        && x.metallicFactor == y.metallicFactor && x.roughnessFactor == y.roughnessFactor
 		        && x.occlusionStrength == y.occlusionStrength && x.alphaCutoff == y.alphaCutoff
 		        && x.doubleSided == y.doubleSided && x.alphaBlend == y.alphaBlend && x.alphaMask == y.alphaMask
-		        && x.modulateVertexColor == y.modulateVertexColor && x.receiveShadows == y.receiveShadows
+		        && x.modulateVertexColor == y.modulateVertexColor && x.receiveShadows == y.receiveShadows && x.anime == y.anime
 		        && a.albedoPath == b.albedoPath && a.normalPath == b.normalPath
 		        && a.metallicRoughnessPath == b.metallicRoughnessPath && a.occlusionPath == b.occlusionPath
 		        && a.emissivePath == b.emissivePath && a.shaderVfsPath == b.shaderVfsPath;
@@ -279,7 +288,7 @@ namespace aether::editor
 		changed |= ImGui::Checkbox("Vertex colour", &m.modulateVertexColor);
 		ImGui::SetItemTooltip("Multiply the base colour by the mesh's own vertex colours.");
 
-		ImGui::SeparatorText("Anime / NPR");
+		ImGui::SeparatorText("Anime");
 		bool animeEnabled = m.anime.has_value();
 		if (ImGui::Checkbox("Enable anime shading", &animeEnabled))
 		{
@@ -299,52 +308,23 @@ namespace aether::editor
 			ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
 
 			AnimeMaterialSettings& anime = *m.anime;
-			row("Role", "Material-specific shading conventions, including the face-shadow foundation.");
-			if (ImGui::BeginCombo("##role", ToString(anime.role)))
-			{
-				for (const AnimeMaterialRole role: {AnimeMaterialRole::Generic, AnimeMaterialRole::Skin, AnimeMaterialRole::Face,
-					        AnimeMaterialRole::Hair, AnimeMaterialRole::Clothing, AnimeMaterialRole::Eyes, AnimeMaterialRole::Accessories})
-				{
-					const bool selected = role == anime.role;
-					if (ImGui::Selectable(ToString(role), selected))
-					{
-						anime.role = role;
-						changed = true;
-					}
-					if (selected)
-					{
-						ImGui::SetItemDefaultFocus();
-					}
-				}
-				ImGui::EndCombo();
-			}
-			row("Shadow 1");
-			changed |= ImGui::SliderFloat("##shadow1", &anime.shadowThreshold, -1.0f, 1.0f, "%.2f");
-			row("Shadow 2");
-			changed |= ImGui::SliderFloat("##shadow2", &anime.shadowThreshold2, -1.0f, 1.0f, "%.2f");
-			row("Softness");
-			changed |= ImGui::SliderFloat("##softness", &anime.shadowSoftness, 0.0f, 0.25f, "%.3f");
-			row("Shadow colour");
-			changed |= colourRow("##shadow", &anime.shadowColor.x, /*hasAlpha*/ false, /*hdr*/ false);
-			row("Outline colour");
-			changed |= colourRow("##outline", &anime.outlineColor.x, /*hasAlpha*/ false, /*hdr*/ false);
-			row("Outline px");
-			changed |= ImGui::DragFloat("##outlineWidth", &anime.outlineWidthPixels, 0.05f, 0.0f, 16.0f, "%.2f");
-			row("Rim colour");
-			changed |= colourRow("##rim", &anime.rimColor.x, /*hasAlpha*/ false, /*hdr*/ true);
-			row("Rim intensity");
-			changed |= ImGui::SliderFloat("##rimIntensity", &anime.rimIntensity, 0.0f, 4.0f, "%.2f");
-			row("Rim power");
-			changed |= ImGui::SliderFloat("##rimPower", &anime.rimPower, 0.1f, 16.0f, "%.2f");
-			row("Normal strength");
-			changed |= ImGui::SliderFloat("##normalStrength", &anime.normalStrength, 0.0f, 2.0f, "%.2f");
-			row("Face shadow");
-			changed |= ImGui::Checkbox("##faceShadow", &anime.faceShadow);
-			if (anime.faceShadow)
-			{
-				row("Face strength");
-				changed |= ImGui::SliderFloat("##faceStrength", &anime.faceShadowStrength, 0.0f, 1.0f, "%.2f");
-			}
+			row("Role", "Which shading conventions apply: faces, hair and eyes are lit unlike cloth.");
+			changed |= DrawAnimeRoleCombo("##role", anime.role);
+			ForEachAnimeField(anime,
+			        [&](const char* key, const char* label, auto& value, float maximum, const char* tip)
+			        {
+				        row(label, tip);
+				        ImGui::PushID(key);
+				        if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
+				        {
+					        changed |= ImGui::SliderFloat("##value", &value, 0.0f, maximum, "%.3f");
+				        }
+				        else
+				        {
+					        changed |= colourRow("##value", &value.x, /*hasAlpha*/ false, /*hdr*/ maximum > 1.0f);
+				        }
+				        ImGui::PopID();
+			        });
 			ImGui::EndTable();
 		}
 

@@ -11,7 +11,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <limits>
+#include <map>
+#include <optional>
 #include <unordered_map>
 #include <iostream>
 #include <string>
@@ -24,6 +27,9 @@
 
 #include <cgltf.h>
 #include <nlohmann/json.hpp>
+
+#include "assets/HumanoidRig.hpp"
+#include "material/AnimeMaterial.hpp"
 
 #define XXH_STATIC_LINKING_ONLY
 #include <xxhash.h>
@@ -517,7 +523,390 @@ namespace aether::assetpipeline
 				bool valid = false;
 			};
 
-			SkeletonResult ProcessSkeleton(cgltf_data* data, const std::string& sourcePath)
+			// What moves on a character besides its clip, as .skel v3 records.
+			struct SecondaryMotion
+			{
+				std::vector<SpringColliderDisk> colliders;
+				std::vector<SpringBoneDisk> springs; // parents first
+				std::vector<NodeConstraintDisk> constraints; // in evaluation order
+
+				[[nodiscard]] bool IsEmpty() const
+				{
+					return springs.empty() && constraints.empty();
+				}
+			};
+
+			const nlohmann::json& JsonMember(const nlohmann::json& object, std::string_view key)
+			{
+				static const nlohmann::json kNull;
+				const auto it = object.is_object() ? object.find(key) : object.end();
+				return it != object.end() ? *it : kNull;
+			}
+
+			const nlohmann::json& JsonAt(const nlohmann::json& object, std::initializer_list<std::string_view> path)
+			{
+				const nlohmann::json* at = &object;
+				for (const std::string_view key: path)
+				{
+					at = &JsonMember(*at, key);
+				}
+				return *at;
+			}
+
+			float JsonFloat(const nlohmann::json& object, std::string_view key, float fallback)
+			{
+				const auto& value = JsonMember(object, key);
+				return value.is_number() ? value.get<float>() : fallback;
+			}
+
+			glm::vec3 JsonVec3(const nlohmann::json& object, std::string_view key, const glm::vec3& fallback)
+			{
+				const auto& value = JsonMember(object, key);
+				return value.is_array() && value.size() >= 3 && value[0].is_number() && value[1].is_number() && value[2].is_number()
+				        ? glm::vec3(value[0].get<float>(), value[1].get<float>(), value[2].get<float>())
+				        : fallback;
+			}
+
+			// An index into an array of `count` things; `count` itself when missing or out of range.
+			std::size_t JsonIndex(const nlohmann::json& value, std::size_t count)
+			{
+				return value.is_number_unsigned() ? static_cast<std::size_t>(std::min<uint64_t>(value.get<uint64_t>(), count)) : count;
+			}
+
+			glm::mat4 NodeWorld(const cgltf_node& node)
+			{
+				glm::mat4 world(1.0f);
+				cgltf_node_transform_world(&node, glm::value_ptr(world));
+				return world;
+			}
+
+			// VRM names a character's humanoid bones outright. Give those nodes the names retargeting
+			// looks for when the author called them something else.
+			void ApplyVrmBoneNames(const nlohmann::json& json, cgltf_data& data)
+			{
+				std::vector<std::string> roles(data.nodes_count);
+				const auto declare = [&](std::string bone, std::size_t node, bool vrm1)
+				{
+					std::ranges::transform(bone, bone.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+					const auto swapSuffix = [&bone](std::string_view from, std::string_view to)
+					{
+						if (bone.ends_with(from))
+						{
+							bone.replace(bone.size() - from.size(), from.size(), to);
+						}
+					};
+					swapSuffix("toes", "toebase");
+					// VRM 1.0 counts the thumb from the palm: metacarpal, proximal, distal.
+					const bool palmThumb = vrm1 && bone.find("thumb") != std::string::npos;
+					swapSuffix("metacarpal", "1");
+					swapSuffix("proximal", palmThumb ? "2" : "1");
+					swapSuffix("intermediate", "2");
+					swapSuffix("distal", "3");
+					if (node < roles.size() && assets::CanonicalExternalBoneName(bone) == bone && assets::IsHumanoidBone(bone))
+					{
+						roles[node] = bone;
+					}
+				};
+				if (const auto& bones = JsonAt(json, {"extensions", "VRMC_vrm", "humanoid", "humanBones"}); bones.is_object())
+				{
+					for (auto it = bones.begin(); it != bones.end(); ++it)
+					{
+						declare(it.key(), JsonIndex(JsonMember(it.value(), "node"), roles.size()), true);
+					}
+				}
+				else if (const auto& oldBones = JsonAt(json, {"extensions", "VRM", "humanoid", "humanBones"}); oldBones.is_array())
+				{
+					for (const auto& bone: oldBones)
+					{
+						const auto& name = JsonMember(bone, "bone");
+						declare(name.is_string() ? name.get<std::string>() : std::string{}, JsonIndex(JsonMember(bone, "node"), roles.size()), false);
+					}
+				}
+
+				const auto rename = [&data](cgltf_node& node, const std::string& name)
+				{
+					auto* text = static_cast<char*>(data.memory.alloc_func(data.memory.user_data, name.size() + 1));
+					std::memcpy(text, name.c_str(), name.size() + 1);
+					data.memory.free_func(data.memory.user_data, node.name);
+					node.name = text;
+				};
+				for (std::size_t i = 0; i < roles.size(); ++i)
+				{
+					const std::string name = SafeStr(data.nodes[i].name);
+					const std::string current = assets::CanonicalExternalBoneName(assets::StripExternalBonePrefix(name));
+					if (!roles[i].empty() && current != roles[i])
+					{
+						rename(data.nodes[i], roles[i]);
+					}
+					else if (roles[i].empty() && std::ranges::find(roles, current) != roles.end() && !current.empty())
+					{
+						rename(data.nodes[i], name + "_"); // it only looks like the declared bone
+					}
+				}
+			}
+
+			// VRMC_springBone: every joint but a chain's last swings, toward the joint after it.
+			void ReadVrm1Springs(SecondaryMotion& out, const nlohmann::json& json, const cgltf_data& data, const std::vector<uint32_t>& remapTable)
+			{
+				constexpr uint32_t kNoBone = static_cast<uint32_t>(-1);
+				const auto& extension = JsonAt(json, {"extensions", "VRMC_springBone"});
+				// The bone a node hangs from (itself, when it is one).
+				const auto anchorOf = [&](std::size_t node) -> const cgltf_node*
+				{
+					const cgltf_node* at = node < data.nodes_count ? &data.nodes[node] : nullptr;
+					while (at != nullptr && remapTable[static_cast<std::size_t>(at - data.nodes)] == kNoBone)
+					{
+						at = at->parent;
+					}
+					return at;
+				};
+				const auto boneOf = [&](const cgltf_node* node) { return node != nullptr ? remapTable[static_cast<std::size_t>(node - data.nodes)] : kNoBone; };
+
+				const auto& colliders = JsonMember(extension, "colliders");
+				const auto& groups = JsonMember(extension, "colliderGroups");
+				if (groups.size() > 64)
+				{
+					std::cerr << "  WARNING: only the first 64 of " << groups.size() << " spring collider groups are used\n";
+				}
+				for (std::size_t g = 0; groups.is_array() && g < std::min<std::size_t>(groups.size(), 64); ++g)
+				{
+					for (const auto& index: JsonMember(groups[g], "colliders"))
+					{
+						const std::size_t c = JsonIndex(index, colliders.size());
+						if (!colliders.is_array() || c >= colliders.size())
+						{
+							continue;
+						}
+						const std::size_t node = JsonIndex(JsonMember(colliders[c], "node"), data.nodes_count);
+						const cgltf_node* anchor = anchorOf(node);
+						const auto& capsule = JsonAt(colliders[c], {"shape", "capsule"});
+						const auto& shape = capsule.is_object() ? capsule : JsonAt(colliders[c], {"shape", "sphere"});
+						if (anchor == nullptr || !shape.is_object())
+						{
+							continue;
+						}
+						const glm::mat4 toBone = glm::inverse(NodeWorld(*anchor)) * NodeWorld(data.nodes[node]);
+						const glm::vec3 offset = JsonVec3(shape, "offset", glm::vec3(0.0f));
+						const glm::vec3 start(toBone * glm::vec4(offset, 1.0f));
+						const glm::vec3 end(toBone * glm::vec4(capsule.is_object() ? JsonVec3(shape, "tail", glm::vec3(0.0f)) : offset, 1.0f));
+						out.colliders.push_back({.bone = boneOf(anchor), .group = static_cast<uint32_t>(g), .offset = {start.x, start.y, start.z}, .tail = {end.x, end.y, end.z}, .radius = JsonFloat(shape, "radius", 0.0f)});
+					}
+				}
+
+				std::vector<std::pair<int, SpringBoneDisk>> springs; // by depth in the hierarchy
+				std::vector<bool> seen(data.nodes_count, false);
+				for (const auto& spring: JsonMember(extension, "springs"))
+				{
+					SpringBoneDisk settings;
+					for (const auto& index: JsonMember(spring, "colliderGroups"))
+					{
+						if (const std::size_t group = JsonIndex(index, 64); group < 64)
+						{
+							settings.colliderGroups |= 1ull << group;
+						}
+					}
+					settings.center = boneOf(anchorOf(JsonIndex(JsonMember(spring, "center"), data.nodes_count)));
+					const auto& joints = JsonMember(spring, "joints");
+					for (std::size_t j = 0; joints.is_array() && j + 1 < joints.size(); ++j)
+					{
+						const std::size_t node = JsonIndex(JsonMember(joints[j], "node"), data.nodes_count);
+						const std::size_t next = JsonIndex(JsonMember(joints[j + 1], "node"), data.nodes_count);
+						if (node >= data.nodes_count || next >= data.nodes_count || seen[node] || remapTable[node] == kNoBone)
+						{
+							continue;
+						}
+						const glm::vec3 tail(glm::inverse(NodeWorld(data.nodes[node])) * NodeWorld(data.nodes[next])[3]);
+						if (glm::length(tail) <= 1e-5f)
+						{
+							continue;
+						}
+						seen[node] = true;
+						settings.bone = remapTable[node];
+						std::memcpy(settings.tail, glm::value_ptr(tail), sizeof(settings.tail));
+						settings.stiffness = JsonFloat(joints[j], "stiffness", 1.0f);
+						settings.drag = std::clamp(JsonFloat(joints[j], "dragForce", 0.5f), 0.0f, 1.0f);
+						settings.radius = JsonFloat(joints[j], "hitRadius", 0.0f);
+						const glm::vec3 gravity = JsonVec3(joints[j], "gravityDir", {0.0f, -1.0f, 0.0f}) * JsonFloat(joints[j], "gravityPower", 0.0f);
+						std::memcpy(settings.gravity, glm::value_ptr(gravity), sizeof(settings.gravity));
+						int depth = 0;
+						for (const cgltf_node* at = data.nodes[node].parent; at != nullptr; at = at->parent)
+						{
+							++depth;
+						}
+						springs.emplace_back(depth, settings);
+					}
+				}
+				std::ranges::stable_sort(springs, {}, &std::pair<int, SpringBoneDisk>::first);
+				for (const auto& entry: springs)
+				{
+					out.springs.push_back(entry.second);
+				}
+			}
+
+			// VRMC_node_constraint, ordered so that nothing is read before it has been turned.
+			void ReadNodeConstraints(SecondaryMotion& out, const nlohmann::json& json, const cgltf_data& data, const std::vector<uint32_t>& remapTable)
+			{
+				struct Pending
+				{
+					const cgltf_node* node;
+					const cgltf_node* source;
+					NodeConstraintDisk disk;
+				};
+				std::vector<Pending> pending;
+				const auto& nodes = JsonMember(json, "nodes");
+				for (std::size_t i = 0; nodes.is_array() && i < std::min<std::size_t>(nodes.size(), data.nodes_count); ++i)
+				{
+					const auto& constraint = JsonAt(nodes[i], {"extensions", "VRMC_node_constraint", "constraint"});
+					constexpr const char* kKinds[] = {"roll", "aim", "rotation"};
+					constexpr const char* kAxes[] = {"rollAxis", "aimAxis", ""};
+					for (uint32_t kind = 0; kind < 3; ++kind)
+					{
+						const auto& settings = JsonMember(constraint, kKinds[kind]);
+						const std::size_t source = JsonIndex(JsonMember(settings, "source"), data.nodes_count);
+						if (!settings.is_object())
+						{
+							continue;
+						}
+						// "X", or "PositiveX" and "NegativeX" for aim.
+						const auto& axis = JsonMember(settings, kAxes[kind]);
+						const std::string axisName = axis.is_string() ? axis.get<std::string>() : std::string{};
+						const std::size_t axisIndex = axisName.empty() ? std::string_view::npos : std::string_view("XYZ").find(axisName.back());
+						const bool boned = source < data.nodes_count && source != i && remapTable[i] != static_cast<uint32_t>(-1) && remapTable[source] != static_cast<uint32_t>(-1);
+						if (!boned || (kind != 2 && axisIndex == std::string_view::npos))
+						{
+							std::cerr << "  WARNING: skipped a node constraint on '" << SafeStr(data.nodes[i].name) << "': not between two skin joints, or without an axis\n";
+							continue;
+						}
+						NodeConstraintDisk disk{.bone = remapTable[i], .source = remapTable[source], .kind = kind, .weight = std::clamp(JsonFloat(settings, "weight", 1.0f), 0.0f, 1.0f)};
+						if (kind != 2)
+						{
+							disk.axis[axisIndex] = axisName.starts_with("Negative") ? -1.0f : 1.0f;
+						}
+						pending.push_back({&data.nodes[i], &data.nodes[source], disk});
+					}
+				}
+				const auto isTurnedBy = [](const cgltf_node* node, const cgltf_node* turned)
+				{
+					while (node != nullptr && node != turned)
+					{
+						node = node->parent;
+					}
+					return node != nullptr;
+				};
+				while (!pending.empty())
+				{
+					const auto ready = std::ranges::find_if(pending, [&](const Pending& candidate)
+					{
+						return std::ranges::none_of(pending, [&](const Pending& other) { return other.node != candidate.node && (isTurnedBy(candidate.source, other.node) || isTurnedBy(candidate.node->parent, other.node)); });
+					});
+					if (ready == pending.end())
+					{
+						std::cerr << "  WARNING: skipped " << pending.size() << " node constraint(s) that depend on each other in a circle\n";
+						return;
+					}
+					out.constraints.push_back(ready->disk);
+					pending.erase(ready);
+				}
+			}
+
+			// VRM 0.x: a spring group names its roots and swings everything below them.
+			void ReadVrm0Springs(SecondaryMotion& out, const nlohmann::json& json, const cgltf_data& data, const std::vector<uint32_t>& remapTable)
+			{
+				const auto groups = json.value(nlohmann::json::json_pointer("/extensions/VRM/secondaryAnimation/boneGroups"), nlohmann::json::array());
+				const auto colliderGroups = json.value(nlohmann::json::json_pointer("/extensions/VRM/secondaryAnimation/colliderGroups"), nlohmann::json::array());
+				const auto boneOf = [&](cgltf_size node) { return node < remapTable.size() ? remapTable[node] : static_cast<uint32_t>(-1); };
+				const auto number = [](const nlohmann::json& object, const char* key)
+				{
+					const auto it = object.is_object() ? object.find(key) : object.end();
+					return it != object.end() && it->is_number() ? it->get<float>() : 0.0f;
+				};
+				const auto vector = [&](const nlohmann::json& object, const char* key)
+				{
+					const auto it = object.is_object() ? object.find(key) : object.end();
+					return it != object.end() ? glm::vec3(number(*it, "x"), number(*it, "y"), number(*it, "z")) : glm::vec3(0.0f);
+				};
+
+				for (std::size_t g = 0; colliderGroups.is_array() && g < std::min<std::size_t>(colliderGroups.size(), 64); ++g)
+				{
+					const auto& group = colliderGroups[g];
+					const uint32_t bone = boneOf(static_cast<cgltf_size>(number(group, "node")));
+					const auto shapes = group.is_object() ? group.value("colliders", nlohmann::json::array()) : nlohmann::json::array();
+					for (std::size_t c = 0; shapes.is_array() && bone != static_cast<uint32_t>(-1) && c < shapes.size(); ++c)
+					{
+						// VRM 0.x stores this one vector with Z mirrored against the glTF nodes.
+						const glm::vec3 offset = vector(shapes[c], "offset");
+						out.colliders.push_back({.bone = bone, .group = static_cast<uint32_t>(g), .offset = {offset.x, offset.y, -offset.z}, .tail = {offset.x, offset.y, -offset.z}, .radius = number(shapes[c], "radius")});
+					}
+				}
+
+				std::vector<bool> seen(data.nodes_count, false);
+				for (std::size_t g = 0; groups.is_array() && g < groups.size(); ++g)
+				{
+					const auto& group = groups[g];
+					if (!group.is_object())
+					{
+						continue;
+					}
+					SpringBoneDisk settings;
+					// "stiffiness" is the format's own spelling.
+					settings.stiffness = number(group, "stiffiness");
+					settings.drag = std::clamp(number(group, "dragForce"), 0.0f, 1.0f);
+					settings.radius = number(group, "hitRadius");
+					settings.center = boneOf(JsonIndex(JsonMember(group, "center"), data.nodes_count));
+					const glm::vec3 gravity = vector(group, "gravityDir") * number(group, "gravityPower");
+					std::memcpy(settings.gravity, glm::value_ptr(gravity), sizeof(settings.gravity));
+					for (const auto& index: group.value("colliderGroups", nlohmann::json::array()))
+					{
+						if (index.is_number_unsigned() && index.get<uint64_t>() < 64)
+						{
+							settings.colliderGroups |= 1ull << index.get<uint64_t>();
+						}
+					}
+					const std::function<void(const cgltf_node&)> addChain = [&](const cgltf_node& node)
+					{
+						const auto nodeIndex = static_cast<cgltf_size>(&node - data.nodes);
+						const uint32_t bone = boneOf(nodeIndex);
+						if (seen[nodeIndex] || bone == static_cast<uint32_t>(-1))
+						{
+							return;
+						}
+						seen[nodeIndex] = true;
+						// A chain's last bone has nothing to point at; VRM gives it a 7 cm tail along its own offset.
+						const glm::vec3 own = glm::make_vec3(node.translation);
+						const glm::vec3 tail = node.children_count > 0 ? glm::make_vec3(node.children[0]->translation) : glm::length(own) > 1e-6f ? glm::normalize(own) * 0.07f : glm::vec3(0.0f);
+						if (glm::length(tail) > 1e-5f)
+						{
+							settings.bone = bone;
+							std::memcpy(settings.tail, glm::value_ptr(tail), sizeof(settings.tail));
+							out.springs.push_back(settings);
+						}
+						for (cgltf_size c = 0; c < node.children_count; ++c)
+						{
+							addChain(*node.children[c]);
+						}
+					};
+					for (const auto& root: group.value("bones", nlohmann::json::array()))
+					{
+						if (root.is_number_unsigned() && root.get<cgltf_size>() < data.nodes_count)
+						{
+							addChain(data.nodes[root.get<cgltf_size>()]);
+						}
+					}
+				}
+			}
+
+			SecondaryMotion ReadSecondaryMotion(const nlohmann::json& json, const cgltf_data& data, const std::vector<uint32_t>& remapTable)
+			{
+				SecondaryMotion out;
+				if (json.is_object())
+				{
+					JsonAt(json, {"extensions", "VRMC_springBone"}).is_object() ? ReadVrm1Springs(out, json, data, remapTable) : ReadVrm0Springs(out, json, data, remapTable);
+					ReadNodeConstraints(out, json, data, remapTable);
+				}
+				return out;
+			}
+
+			SkeletonResult ProcessSkeleton(cgltf_data* data, const std::string& sourcePath, const nlohmann::json& json)
 			{
 				SkeletonResult out;
 				std::vector<BoneInfo> bones = CollectBones(*data);
@@ -545,7 +934,9 @@ namespace aether::assetpipeline
 				out.skelHashStr = std::to_string(out.skelHash);
 
 				const std::string skelName = Stem(sourcePath);
+				const SecondaryMotion motion = ReadSecondaryMotion(json, *data, out.remapTable);
 				SkelHeaderDisk hdr;
+				hdr.version = motion.IsEmpty() ? 1 : SKEL_VERSION;
 				hdr.boneCount = static_cast<uint32_t>(out.bones.size());
 				hdr.nameLen = static_cast<uint16_t>(skelName.size());
 				hdr.skeletonHash = out.skelHash;
@@ -563,6 +954,17 @@ namespace aether::assetpipeline
 					const int32_t remappedParent = (bone.parentIndex >= 0) ? static_cast<int32_t>(out.remapTable[static_cast<std::size_t>(bone.parentIndex)]) : -1;
 					Append(out.skelData, remappedParent);
 					AppendBytes(out.skelData, bone.ibm.data(), sizeof(float) * 16);
+				}
+				if (!motion.IsEmpty())
+				{
+					const auto append = [&out](const auto& records)
+					{
+						Append(out.skelData, static_cast<uint32_t>(records.size()));
+						AppendBytes(out.skelData, records.data(), records.size() * sizeof(records[0]));
+					};
+					append(motion.colliders);
+					append(motion.springs);
+					append(motion.constraints);
 				}
 
 				out.valid = true;
@@ -627,7 +1029,7 @@ namespace aether::assetpipeline
 				return false;
 			}
 
-			GltfMatResult GenerateGlTFMaterialData(const cgltf_material& mat, const cgltf_data& data, const std::string& gltfVfsPath, const EmbeddedImagePaths& embeddedImagePaths)
+			GltfMatResult GenerateGlTFMaterialData(const cgltf_material& mat, const cgltf_data& data, const std::string& gltfVfsPath, const EmbeddedImagePaths& embeddedImagePaths, const std::optional<AnimeMaterialSettings>& anime)
 			{
 				const std::string matName = GetMaterialName(data, static_cast<int32_t>(&mat - data.materials));
 
@@ -647,6 +1049,15 @@ namespace aether::assetpipeline
 				hdr.alphaBlend = (mat.alpha_mode == cgltf_alpha_mode_blend) ? 1 : 0;
 				hdr.alphaMask = (mat.alpha_mode == cgltf_alpha_mode_mask) ? 1 : 0;
 				hdr.modulateVertexColor = MaterialUsesVertexColor(data, mat) ? 1 : 0;
+				if (anime && anime->role == AnimeMaterialRole::Hair)
+				{
+					// Blended hair cannot sort against itself; a cut-out can. Its emission map is the
+					// highlight mask, not light, so it must not glow in the dark.
+					hdr.alphaMask = hdr.alphaMask != 0 || hdr.alphaBlend != 0 ? 1 : 0;
+					hdr.alphaCutoff = hdr.alphaMask != 0 ? 0.5f : hdr.alphaCutoff;
+					hdr.alphaBlend = 0;
+					std::fill(std::begin(hdr.emissiveFactor), std::end(hdr.emissiveFactor), 0.0f);
+				}
 
 			// tw-extract writes the UV scroll velocity (UV units per second, from the
 			// PS2 material's UV-scroll shader) into the glTF material's extras as
@@ -814,6 +1225,14 @@ namespace aether::assetpipeline
 					append(&pathLen, sizeof(pathLen));
 					append(texPath.data(), texPath.size());
 				}
+				const uint16_t noShaderPath = 0;
+				const uint8_t hasAnime = anime ? 1 : 0;
+				append(&noShaderPath, sizeof(noShaderPath));
+				append(&hasAnime, sizeof(hasAnime));
+				if (anime)
+				{
+					append(&*anime, sizeof(*anime));
+				}
 
 				return {matVfsPath, std::move(matData)};
 			}
@@ -850,9 +1269,10 @@ namespace aether::assetpipeline
 				std::vector<MorphBindingDisk> bindings;
 			};
 
-			std::vector<std::vector<VrmExpression>> ExtractVrmExpressions(std::span<const std::byte> gltfData, const cgltf_data& data)
+			// cgltf drops extensions it does not know, so VRM data is read from the source JSON.
+			// Null when the file has none.
+			nlohmann::json ParseGltfJson(std::span<const std::byte> gltfData)
 			{
-				std::vector<std::vector<VrmExpression>> result(data.meshes_count);
 				std::string_view jsonText;
 				if (gltfData.size() >= 12 && std::memcmp(gltfData.data(), "glTF", 4) == 0)
 				{
@@ -866,7 +1286,7 @@ namespace aether::assetpipeline
 						cursor += 8;
 						if (chunkLength > gltfData.size() - cursor)
 						{
-							return result;
+							return nullptr;
 						}
 						if (chunkType == 0x4E4F534Au)
 						{
@@ -880,12 +1300,145 @@ namespace aether::assetpipeline
 				{
 					jsonText = {reinterpret_cast<const char*>(gltfData.data()), gltfData.size()};
 				}
-				if (jsonText.empty())
+				auto json = nlohmann::json::parse(jsonText, nullptr, false);
+				return json.is_object() ? std::move(json) : nlohmann::json();
+			}
+
+			float SrgbToLinear(float value)
+			{
+				return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+			}
+
+			// The parts of an MToon material the engine's own toon shading takes over, in linear colour.
+			struct MToonLook
+			{
+				glm::vec3 base{1.0f};
+				glm::vec3 shade{0.0f};
+				float threshold = 0.0f; // N.L in the middle of MToon's lit/shade ramp
+				float outlinePixels = 0.0f; // of a 1080-line image; 0 has no outline
+				glm::vec3 outline{0.0f};
+				bool transparent = false;
+			};
+
+			AnimeMaterialSettings ToAnimeMaterial(const std::string& name, const MToonLook& look)
+			{
+				AnimeMaterialSettings anime;
+				// VRoid ends every material name with the kind of surface it is.
+				const auto has = [&name](std::string_view part) { return name.find(part) != std::string::npos; };
+				anime.role = has("_HAIR") ? AnimeMaterialRole::Hair
+				           : has("_EYE")  ? AnimeMaterialRole::Eyes
+				           : has("_FACE") || has("_Face_") ? AnimeMaterialRole::Face
+				           : has("_SKIN") ? AnimeMaterialRole::Skin
+				                          : AnimeMaterialRole::Cloth;
+
+				// MToon replaces the lit colour with the shade colour; here it multiplies the base
+				// colour, and the engine's own sky light already darkens the shade.
+				anime.shadeColor = glm::mix(glm::clamp(look.shade / glm::max(look.base, glm::vec3(0.05f)), 0.0f, 1.0f), glm::vec3(1.0f), 0.3f);
+				// Keep the middle of its ramp, but the engine's sharper edge.
+				anime.shadeThreshold = std::clamp(look.threshold, 0.0f, 0.2f);
+				if (anime.role == AnimeMaterialRole::Skin || anime.role == AnimeMaterialRole::Face)
+				{
+					anime.shadeSoftness = 0.09f;
+					anime.terminatorColor = {0.28f, 0.06f, 0.03f};
+				}
+				// Lashes, brows and eyes are paint on flat cards; an inked card is a dark box.
+				const bool paint = anime.role == AnimeMaterialRole::Eyes || (look.transparent && anime.role != AnimeMaterialRole::Hair);
+				if (look.outlinePixels > 0.0f && !paint)
+				{
+					anime.outlineWidth = std::clamp(look.outlinePixels, 0.8f, 3.0f);
+					anime.outlineColor = glm::clamp(look.outline * 4.0f, 0.0f, 1.0f);
+				}
+				else
+				{
+					anime.outlineWidth = 0.0f;
+				}
+				if (anime.role == AnimeMaterialRole::Hair)
+				{
+					// VRoid paints the hair's highlight into its emission map.
+					anime.highlightColor = glm::vec3(0.9f);
+				}
+				return anime;
+			}
+
+			// VRMC_materials_mtoon. Its matcaps, rim, UV animation and extra textures have no counterpart here.
+			std::optional<AnimeMaterialSettings> ReadVrm1MToon(const nlohmann::json& material, const cgltf_material& source)
+			{
+				const auto& mtoon = JsonAt(material, {"extensions", "VRMC_materials_mtoon"});
+				if (!mtoon.is_object())
+				{
+					return std::nullopt;
+				}
+				MToonLook look;
+				look.base = JsonVec3(JsonMember(material, "pbrMetallicRoughness"), "baseColorFactor", glm::vec3(1.0f));
+				look.shade = JsonVec3(mtoon, "shadeColorFactor", glm::vec3(0.0f));
+				// Its ramp is N.L + shift over -(1 - toony) to (1 - toony), so its middle is at -shift.
+				look.threshold = -JsonFloat(mtoon, "shadingShiftFactor", 0.0f);
+				look.transparent = source.alpha_mode == cgltf_alpha_mode_blend;
+				const auto& mode = JsonMember(mtoon, "outlineWidthMode");
+				const float width = JsonFloat(mtoon, "outlineWidthFactor", 0.0f);
+				// Metres, on the same scale as the centimetres of 0.x; or a share of the picture's height.
+				look.outlinePixels = mode == "worldCoordinates" ? width * 2000.0f : mode == "screenCoordinates" ? width * 1080.0f : 0.0f;
+				look.outline = JsonVec3(mtoon, "outlineColorFactor", glm::vec3(0.0f));
+				return ToAnimeMaterial(SafeStr(source.name), look);
+			}
+
+			// MToon materials of either VRM version, by glTF material index; empty for every other material.
+			std::vector<std::optional<AnimeMaterialSettings>> ExtractAnimeMaterials(const nlohmann::json& json, const cgltf_data& data)
+			{
+				std::vector<std::optional<AnimeMaterialSettings>> result(data.materials_count);
+				if (!json.is_object())
 				{
 					return result;
 				}
-				const auto json = nlohmann::json::parse(jsonText, nullptr, false);
-				if (json.is_discarded() || !json.is_object())
+				const auto& materials = JsonMember(json, "materials");
+				for (std::size_t i = 0; materials.is_array() && i < std::min<std::size_t>(materials.size(), result.size()); ++i)
+				{
+					result[i] = ReadVrm1MToon(materials[i], data.materials[i]);
+				}
+				const auto properties = json.value(nlohmann::json::json_pointer("/extensions/VRM/materialProperties"), nlohmann::json::array());
+				for (std::size_t i = 0; properties.is_array() && i < std::min<std::size_t>(properties.size(), result.size()); ++i)
+				{
+					const auto& source = properties[i];
+					if (!source.is_object() || source.value("shader", std::string{}) != "VRM/MToon")
+					{
+						continue;
+					}
+					const auto floats = source.value("floatProperties", nlohmann::json::object());
+					const auto vectors = source.value("vectorProperties", nlohmann::json::object());
+					const auto number = [&](const char* key, float fallback)
+					{
+						const auto it = floats.find(key);
+						return it != floats.end() && it->is_number() ? it->get<float>() : fallback;
+					};
+					// Unity stores these as display colours.
+					const auto colour = [&](const char* key, const glm::vec3& fallback)
+					{
+						const auto it = vectors.find(key);
+						if (it == vectors.end() || !it->is_array() || it->size() < 3 || !(*it)[0].is_number() || !(*it)[1].is_number() || !(*it)[2].is_number())
+						{
+							return fallback;
+						}
+						return glm::vec3(SrgbToLinear((*it)[0].get<float>()), SrgbToLinear((*it)[1].get<float>()), SrgbToLinear((*it)[2].get<float>()));
+					};
+
+					MToonLook look;
+					look.base = colour("_Color", glm::vec3(1.0f));
+					look.shade = colour("_ShadeColor", glm::vec3(0.6f));
+					// 0.x ramps from shift to lerp(1, shift, toony).
+					const float shift = number("_ShadeShift", 0.0f);
+					look.threshold = (shift + glm::mix(1.0f, shift, number("_ShadeToony", 0.9f))) * 0.5f;
+					look.transparent = number("_BlendMode", 0.0f) >= 2.0f;
+					look.outlinePixels = number("_OutlineWidthMode", 0.0f) > 0.0f ? std::max(number("_OutlineWidth", 0.08f) * 20.0f, 0.8f) : 0.0f;
+					look.outline = colour("_OutlineColor", AnimeMaterialSettings{}.outlineColor);
+					result[i] = ToAnimeMaterial(SafeStr(data.materials[i].name), look);
+				}
+				return result;
+			}
+
+			std::vector<std::vector<VrmExpression>> ExtractVrmExpressions(const nlohmann::json& json, const cgltf_data& data)
+			{
+				std::vector<std::vector<VrmExpression>> result(data.meshes_count);
+				if (!json.is_object())
 				{
 					return result;
 				}
@@ -997,8 +1550,8 @@ namespace aether::assetpipeline
 							{
 								continue;
 							}
-							const auto& binds = *bindsIt;
-							for (const auto& bind: binds)
+							std::map<cgltf_size, nlohmann::json> bindsByMesh;
+							for (const auto& bind: *bindsIt)
 							{
 								if (!bind.is_object() || !bind.contains("node") || !bind["node"].is_number_unsigned())
 								{
@@ -1010,8 +1563,11 @@ namespace aether::assetpipeline
 									continue;
 								}
 								const cgltf_size meshIndex = static_cast<cgltf_size>(data.nodes[nodeIndex].mesh - data.meshes);
-								nlohmann::json onlyBind = nlohmann::json::array({bind});
-								appendExpression(meshIndex, expression.value("name", it.key()), it.key(), onlyBind, false);
+								bindsByMesh[meshIndex].push_back(bind);
+							}
+							for (const auto& [meshIndex, binds]: bindsByMesh)
+							{
+								appendExpression(meshIndex, it.key(), it.key(), binds, false);
 							}
 						}
 					};
@@ -1021,7 +1577,103 @@ namespace aether::assetpipeline
 				return result;
 			}
 
-			MeshExtractResult ExtractMeshes(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& virtualPath, const std::string& sourcePath, const std::vector<std::vector<VrmExpression>>& vrmExpressions)
+			// Anime primitives often share one vertex pool per mesh: keep only what this one draws.
+			void DropUnusedVertices(std::vector<DiskMeshVertex>& verts, std::vector<uint32_t>& indices, std::vector<std::vector<MorphDeltaDisk>>& morphDeltas)
+			{
+				constexpr uint32_t kUnused = std::numeric_limits<uint32_t>::max();
+				std::vector<uint32_t> remap(verts.size(), kUnused);
+				std::vector<uint32_t> kept;
+				for (uint32_t& index: indices)
+				{
+					if (remap[index] == kUnused)
+					{
+						remap[index] = static_cast<uint32_t>(kept.size());
+						kept.push_back(index);
+					}
+					index = remap[index];
+				}
+				const auto gather = [&kept](auto& values)
+				{
+					std::remove_reference_t<decltype(values)> out;
+					out.reserve(kept.size());
+					for (const uint32_t source: kept)
+					{
+						out.push_back(values[source]);
+					}
+					values = std::move(out);
+				};
+				gather(verts);
+				for (auto& deltas: morphDeltas)
+				{
+					gather(deltas);
+				}
+			}
+
+			// Toon shading wants two normals per vertex: a closed one to push the ink hull along
+			// (stored octahedral in UV2 past any real coordinate, see DefaultVertex.slangh) and, on a
+			// face, a rounded one so the shade line crosses it as one clean shape.
+			void PrepareAnimeNormals(std::vector<DiskMeshVertex>& verts, AnimeMaterialRole role, std::vector<std::vector<MorphDeltaDisk>>& morphDeltas)
+			{
+				const auto position = [](const DiskMeshVertex& v) { return glm::make_vec3(v.position); };
+				const auto normal = [](const DiskMeshVertex& v) { return glm::make_vec3(v.normal); };
+
+				std::unordered_map<std::string_view, glm::vec3> merged;
+				glm::vec3 lo(std::numeric_limits<float>::max());
+				glm::vec3 hi(std::numeric_limits<float>::lowest());
+				glm::vec3 facing(0.0f);
+				const auto key = [](const DiskMeshVertex& v) { return std::string_view(reinterpret_cast<const char*>(v.position), sizeof(v.position)); };
+				for (const auto& v: verts)
+				{
+					merged[key(v)] += normal(v);
+					lo = glm::min(lo, position(v));
+					hi = glm::max(hi, position(v));
+					facing += normal(v);
+				}
+				for (auto& v: verts)
+				{
+					const glm::vec3 sum = merged[key(v)];
+					glm::vec3 n = glm::dot(sum, sum) > 1e-4f ? glm::normalize(sum) : normal(v);
+					n /= std::abs(n.x) + std::abs(n.y) + std::abs(n.z);
+					glm::vec2 e(n);
+					if (n.z < 0.0f)
+					{
+						e = (1.0f - glm::abs(glm::vec2(n.y, n.x))) * glm::vec2(n.x >= 0.0f ? 1.0f : -1.0f, n.y >= 0.0f ? 1.0f : -1.0f);
+					}
+					v.uv2[0] = 2.5f + e.x * 0.5f;
+					v.uv2[1] = 2.5f + e.y * 0.5f;
+				}
+
+				facing /= static_cast<float>(verts.size());
+				if (role != AnimeMaterialRole::Face || glm::length(facing) < 0.3f)
+				{
+					return;
+				}
+				// The face is a mask, open at the back: centre the ellipsoid on that opening. Only the
+				// skin gets here with a chin; the underside keeps its own normals so it meets the neck.
+				facing.y = 0.0f;
+				facing = glm::normalize(facing);
+				const glm::vec3 halfExtent = glm::max((hi - lo) * 0.5f, glm::vec3(1e-4f));
+				const glm::vec3 centre = (lo + hi) * 0.5f - facing * glm::dot(glm::abs(facing), halfExtent);
+				const glm::vec3 radius = halfExtent + glm::abs(facing) * halfExtent;
+				for (auto& v: verts)
+				{
+					const glm::vec3 p = position(v);
+					const glm::vec3 round = glm::normalize((p - centre) / (radius * radius));
+					const float blend = glm::smoothstep(0.0f, 0.16f, (p.y - lo.y) / (hi.y - lo.y));
+					const glm::vec3 n = glm::normalize(glm::mix(normal(v), round, blend));
+					std::memcpy(v.normal, glm::value_ptr(n), sizeof(v.normal));
+				}
+				// An opening mouth must not drag the shade line with it.
+				for (auto& deltas: morphDeltas)
+				{
+					for (auto& delta: deltas)
+					{
+						std::fill(std::begin(delta.normal), std::end(delta.normal), 0.0f);
+					}
+				}
+			}
+
+			MeshExtractResult ExtractMeshes(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& virtualPath, const std::string& sourcePath, const std::vector<std::vector<VrmExpression>>& vrmExpressions, const std::vector<std::optional<AnimeMaterialSettings>>& animeMaterials)
 			{
 				MeshExtractResult out;
 
@@ -1325,7 +1977,7 @@ namespace aether::assetpipeline
 							indices.resize(prim.indices->count);
 							for (cgltf_size k = 0; k < prim.indices->count; ++k)
 							{
-								indices[k] = static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, k)) + vertexOffset;
+								indices[k] = static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, k));
 							}
 						}
 						else
@@ -1333,13 +1985,23 @@ namespace aether::assetpipeline
 							indices.resize(vertCount);
 							for (uint32_t k = 0; k < vertCount; ++k)
 							{
-								indices[k] = k + vertexOffset;
+								indices[k] = k;
 							}
 						}
 
 						if (!normAcc)
 						{
 							GenerateNormals(verts, indices);
+						}
+						if (subMesh.materialIndex >= 0 && animeMaterials[static_cast<std::size_t>(subMesh.materialIndex)])
+						{
+							DropUnusedVertices(verts, indices, subMesh.morphDeltas);
+							PrepareAnimeNormals(verts, animeMaterials[static_cast<std::size_t>(subMesh.materialIndex)]->role, subMesh.morphDeltas);
+							subMesh.morphVertexCount = static_cast<uint32_t>(verts.size());
+						}
+						for (uint32_t& index: indices)
+						{
+							index += vertexOffset;
 						}
 						// A material name is the only per-primitive source name glTF
 						// provides. An ordinal would silently retarget after a removal.
@@ -1362,6 +2024,20 @@ namespace aether::assetpipeline
 							}
 						}
 
+						// VRoid splits a haircut into one primitive per lock, all sharing a material: draw them as one.
+						if (!out.subMeshes.empty() && prim.targets_count == 0 && subMesh.materialIndex >= 0 && animeMaterials[static_cast<std::size_t>(subMesh.materialIndex)])
+						{
+							SubMeshInfo& last = out.subMeshes.back();
+							if (last.materialIndex == subMesh.materialIndex && last.skinned == subMesh.skinned && last.morphDeltas.empty() && last.primitiveKey == primitiveKey)
+							{
+								last.indexCount += static_cast<uint32_t>(indices.size());
+								last.morphVertexCount += static_cast<uint32_t>(verts.size());
+								out.verts.insert(out.verts.end(), verts.begin(), verts.end());
+								out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+								vertexOffset += static_cast<uint32_t>(verts.size());
+								continue;
+							}
+						}
 						subMesh.indexCount = static_cast<uint32_t>(indices.size());
 						subMesh.primitiveKey = std::move(primitiveKey);
 						const cgltf_size meshIndex = static_cast<cgltf_size>(node.mesh - data->meshes);
@@ -1386,7 +2062,7 @@ namespace aether::assetpipeline
 
 						out.verts.insert(out.verts.end(), verts.begin(), verts.end());
 						out.indices.insert(out.indices.end(), indices.begin(), indices.end());
-						vertexOffset += vertCount;
+						vertexOffset += static_cast<uint32_t>(verts.size());
 					}
 				}
 
@@ -1477,7 +2153,43 @@ namespace aether::assetpipeline
 				std::string error;
 			};
 
-			AnimResult ProcessAnimations(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& sourcePath, bool nameBased = false)
+			// The source's rest pose. A skin's bind matrices beat the node transforms, which some
+			// exporters leave in whatever pose the file was saved in.
+			assets::HumanoidRig BuildHumanoidRig(const cgltf_data& data)
+			{
+				std::vector<std::string> names(data.nodes_count);
+				std::vector<int32_t> parents(data.nodes_count);
+				std::vector<glm::mat4> locals(data.nodes_count);
+				for (cgltf_size i = 0; i < data.nodes_count; ++i)
+				{
+					names[i] = SafeStr(data.nodes[i].name);
+					parents[i] = ToIndex(data.nodes[i].parent, data);
+					cgltf_node_transform_local(&data.nodes[i], glm::value_ptr(locals[i]));
+				}
+				for (cgltf_size s = 0; s < data.skins_count; ++s)
+				{
+					const cgltf_skin& skin = data.skins[s];
+					std::unordered_map<const cgltf_node*, glm::mat4> inverseBinds;
+					for (cgltf_size j = 0; skin.inverse_bind_matrices && j < skin.joints_count; ++j)
+					{
+						glm::mat4 inverseBind(1.0f);
+						if (cgltf_accessor_read_float(skin.inverse_bind_matrices, j, glm::value_ptr(inverseBind), 16) && std::abs(glm::determinant(inverseBind)) > 1e-20f)
+						{
+							inverseBinds[skin.joints[j]] = inverseBind;
+						}
+					}
+					for (const auto& [joint, inverseBind]: inverseBinds)
+					{
+						if (const auto parent = inverseBinds.find(joint->parent); parent != inverseBinds.end())
+						{
+							locals[static_cast<std::size_t>(joint - data.nodes)] = parent->second * glm::inverse(inverseBind);
+						}
+					}
+				}
+				return {names, parents, locals};
+			}
+
+			AnimResult ProcessAnimations(cgltf_data* data,const std::vector<uint32_t>& remapTable, const std::string& sourcePath, bool nameBased = false)
 			{
 				AnimResult out;
 				if (data->animations_count == 0)
@@ -1546,13 +2258,12 @@ namespace aether::assetpipeline
 								if (!std::isfinite(value[component]))
 									return fail(ai, ci, "non-finite output value");
 						}
-						if (nameBased && StripBonePrefix(SafeStr(ch.target_node->name)).size() > std::numeric_limits<uint16_t>::max())
+						if (StripBonePrefix(SafeStr(ch.target_node->name)).size() > std::numeric_limits<uint16_t>::max())
 							return fail(ai, ci, "bone name exceeds ANIM limits");
 					}
 				}
 
 				std::vector<uint32_t> virtualRemap;
-				std::vector<std::string> virtualBoneNames;
 				if (nameBased && remapTable.empty())
 				{
 					std::vector<int32_t> animatedNodes;
@@ -1580,12 +2291,14 @@ namespace aether::assetpipeline
 						for (std::size_t i = 0; i < animatedNodes.size(); ++i)
 						{
 							virtualRemap[animatedNodes[i]] = static_cast<uint32_t>(i);
-							virtualBoneNames.push_back(StripBonePrefix(SafeStr(data->nodes[animatedNodes[i]].name)));
 						}
 					}
 				}
 
-				const bool hasBoneNames = nameBased && !virtualRemap.empty();
+				// A humanoid's clips can move to any other humanoid, so they always say which bones they
+				// mean and how those bones rest.
+				const assets::HumanoidRig humanoid = BuildHumanoidRig(*data);
+				const bool hasBoneNames = (nameBased && !virtualRemap.empty()) || humanoid.IsValid();
 				const auto& activeRemap = virtualRemap.empty() ? remapTable : virtualRemap;
 
 				std::unordered_map<std::string, std::string> claimedFileNames; // fileName -> the first clip name that claimed it
@@ -1635,7 +2348,7 @@ namespace aether::assetpipeline
 					AnimHeaderDisk animHdr;
 					animHdr.channelCount = validChannels;
 					animHdr.nameLen = static_cast<uint16_t>(animName.size());
-					animHdr.flags = hasBoneNames ? ANIM_FLAG_HAS_BONE_NAMES : 0;
+					animHdr.flags = static_cast<uint16_t>((hasBoneNames ? ANIM_FLAG_HAS_BONE_NAMES : 0) | (humanoid.IsValid() ? ANIM_FLAG_HUMANOID : 0));
 					Append(animData, animHdr);
 					AppendStringData(animData, animName);
 
@@ -1711,14 +2424,25 @@ namespace aether::assetpipeline
 
 						if (hasBoneNames)
 						{
-							const std::string& boneName = virtualBoneNames[remappedNode];
-							if (std::addressof(animData) != nullptr && boneName.empty())
+							const std::string boneName = StripBonePrefix(SafeStr(ch.target_node->name));
+							if (boneName.empty())
 							{
 								std::cerr << "  WARNING: empty bone name for remappedNode=" << remappedNode << " in " << fileName << "\n";
 							}
 							const uint16_t nameLen = static_cast<uint16_t>(boneName.size());
 							Append(animData, nameLen);
 							AppendStringData(animData, boneName);
+						}
+						if (humanoid.IsValid())
+						{
+							const assets::HumanoidBind bind = humanoid.Bind(static_cast<uint32_t>(targetNode));
+							HumanoidBindDisk bindDisk{
+							        .before = {bind.before.x, bind.before.y, bind.before.z, bind.before.w},
+							        .after = {bind.after.x, bind.after.y, bind.after.z, bind.after.w},
+							        .origin = {bind.origin.x, bind.origin.y, bind.origin.z},
+							};
+							std::memcpy(bindDisk.linear, glm::value_ptr(bind.linear), sizeof(bindDisk.linear));
+							Append(animData, bindDisk);
 						}
 
 						std::array<float, 4> val{};
@@ -2157,7 +2881,9 @@ namespace aether::assetpipeline
 				embeddedImagePaths.emplace(&image, textureVfsPath);
 			}
 
-			auto skel = ProcessSkeleton(data, sourcePath.string());
+			const auto json = ParseGltfJson(gltfData);
+			ApplyVrmBoneNames(json, *data);
+			auto skel =ProcessSkeleton(data, sourcePath.string(), json);
 			if (skel.valid)
 			{
 				result.skelData = std::move(skel.skelData);
@@ -2165,6 +2891,7 @@ namespace aether::assetpipeline
 			}
 
 			auto materialPaths = CollectMaterialPaths(data, sourceDir);
+			const auto animeMaterials = ExtractAnimeMaterials(json, *data);
 
 			{
 				std::vector<bool> hasMat(data->materials_count, false);
@@ -2186,7 +2913,7 @@ namespace aether::assetpipeline
 					{
 						continue;
 					}
-					auto gen = GenerateGlTFMaterialData(data->materials[mi], *data, virtualPath, embeddedImagePaths);
+					auto gen = GenerateGlTFMaterialData(data->materials[mi], *data, virtualPath, embeddedImagePaths, animeMaterials[mi]);
 					if (!gen.data.empty())
 					{
 						materialPaths.push_back(gen.vfsPath);
@@ -2196,8 +2923,8 @@ namespace aether::assetpipeline
 				}
 			}
 
-			const auto vrmExpressions = ExtractVrmExpressions(gltfData, *data);
-			auto mesh = ExtractMeshes(data, skel.remapTable, virtualPath, sourcePath.string(), vrmExpressions);
+			const auto vrmExpressions = ExtractVrmExpressions(json, *data);
+			auto mesh = ExtractMeshes(data, skel.remapTable, virtualPath, sourcePath.string(), vrmExpressions, animeMaterials);
 
 			// Scenery foliage carries its wind sway weight in uv2.x (Foliage.slangh); its cards
 			// have no second UV set (only BLEND light-shaft cards do, and those are not foliage).
@@ -2300,14 +3027,28 @@ namespace aether::assetpipeline
 					}
 					Append(result.meshData, smHdr);
 				}
-				// Ambiguous source identities must remain unresolved even if a later
-				// export removes one of the duplicates.
+				// Pieces that share a node and a material (VRoid hair and faces) are told apart by
+				// "#ordinal/count". The count makes every one of them unresolved, rather than
+				// silently retargeted, once a later export adds or removes a duplicate.
 				std::unordered_map<std::string, std::size_t> keyCounts;
-				for (const auto& sm: mesh.subMeshes)
-					++keyCounts[sm.primitiveKey];
+				std::unordered_map<std::string, std::size_t> keyOrdinals;
 				for (const auto& sm: mesh.subMeshes)
 				{
-					AppendStr(result.meshData, keyCounts[sm.primitiveKey] == 1 ? sm.primitiveKey : std::string("unidentified"));
+					++keyCounts[sm.primitiveKey];
+				}
+				for (const auto& sm: mesh.subMeshes)
+				{
+					std::string key = sm.primitiveKey;
+					if (const std::size_t count = keyCounts[key]; count > 1 && key != "unidentified")
+					{
+						const std::size_t ordinal = ++keyOrdinals[key];
+						key += "#" + std::to_string(ordinal) + "/" + std::to_string(count);
+						if (key.size() > UINT16_MAX)
+						{
+							key = "unidentified";
+						}
+					}
+					AppendStr(result.meshData, key);
 				}
 
 

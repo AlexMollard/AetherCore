@@ -173,6 +173,21 @@ TEST_CASE("A project with no scripts of its own is never flagged")
 	CHECK_FALSE(ProjectScriptsCannotBeLoaded(In(layout)));
 }
 
+TEST_CASE("A dev runtime picks the project's most recent script build")
+{
+	const Layout layout("newest");
+	CHECK(NewestProjectScriptsAssembly(layout.Project()).empty());
+
+	layout.ProjectBuilt("debug-1", "older");
+	layout.ProjectBuilt("debug-2", "newer");
+	const auto builds = layout.Project() / "Builds" / "Intermediate" / "managed" / "bin" / "AetherGame";
+	std::filesystem::create_directories(builds / "debug-3"); // a build that produced nothing
+	const auto now = std::filesystem::last_write_time(builds / "debug-2" / "AetherGame.dll");
+	std::filesystem::last_write_time(builds / "debug-1" / "AetherGame.dll", now - std::chrono::hours(1));
+
+	CHECK(NewestProjectScriptsAssembly(layout.Project()) == builds / "debug-2" / "AetherGame.dll");
+}
+
 TEST_CASE("Nothing staged at all is left to the caller to report")
 {
 	const Layout layout("nostage");

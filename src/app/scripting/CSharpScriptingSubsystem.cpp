@@ -58,16 +58,20 @@ namespace aether::app::scripting
 #ifndef AETHERCORE_EDITOR_APP
 			// A PUBLISHED game has exactly one project, so whatever is staged here is its own
 			// assembly and loading it now is correct. A dev build tree pointed at a project
-			// with --project is the exception, and a silent one - see below.
+			// is the exception: there the project's own latest build is the game.
+			const auto projectDir = explicitManagedDir || io::PlatformPaths::IsIsolatedProduct() ? std::filesystem::path{} : io::PlatformPaths::ReadEnvironmentPath("AETHER_PROJECT_DIR");
+			const auto built = projectDir.empty() ? std::filesystem::path{} : NewestProjectScriptsAssembly(projectDir);
+			if (!built.empty())
+			{
+				m_scriptsAssemblyPath = io::PlatformPaths::PathToUtf8(built);
+			}
 			const int loadedTypes = LoadScripts();
 
-			// Say so when the assembly cannot be the requested project's. Everything else about
+			// Say so when the project's scripts have never been built. Everything else about
 			// this start looks healthy - right window, right scene, right entity count, no
 			// error - and the only symptom is that nothing in the game responds to anything,
-			// because none of its code is present. Warn rather than refuse: the gauntlet's
-			// runtime smoke runs in exactly this shape on purpose, and a diagnostic must not
-			// be the thing that fails a build.
-			if (!explicitManagedDir && ProjectScriptsCannotBeLoaded({io::PlatformPaths::ReadEnvironmentPath("AETHER_PROJECT_DIR"), io::PlatformPaths::GetExecutableDir(), m_managedDir}))
+			// because none of its code is present.
+			if (built.empty() && ProjectScriptsCannotBeLoaded({projectDir, io::PlatformPaths::GetExecutableDir(), m_managedDir}))
 			{
 				AE_WARN(LogCategory::App,
 				        "Loaded {} script type(s) from '{}', which is NOT the project's own assembly - it is whatever this build tree staged. The "

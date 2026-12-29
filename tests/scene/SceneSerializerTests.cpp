@@ -643,7 +643,7 @@ TEST_CASE("Scene feature flags round-trip and use kind-aware legacy defaults") {
     SceneDescription scene;
     scene.name = "Feature Flags";
     scene.kind = SceneKind::Mixed;
-    scene.features = SceneFeatureFlags::Sprites | SceneFeatureFlags::Physics2D | SceneFeatureFlags::Meshes3D | SceneFeatureFlags::AnimeNpr;
+    scene.features = SceneFeatureFlags::Sprites | SceneFeatureFlags::Physics2D | SceneFeatureFlags::Meshes3D;
 
     const auto parsed = ParseToml(WriteToml(scene));
     REQUIRE(parsed.has_value());
@@ -671,39 +671,27 @@ TEST_CASE("Scene feature flags round-trip and use kind-aware legacy defaults") {
     CHECK(modernEmpty->features == SceneFeatureFlags::None);
 }
 
-TEST_CASE("Anime scene controls and material role survive scene round trips") {
+TEST_CASE("Anime material settings survive scene round trips") {
     const char* authored =
-            "[scene]\nkind = '3d'\nname = 'Anime'\nversion = 18\nfeatures = ['meshes_3d', 'anime_npr']\n\n"
+            "[scene]\nkind = '3d'\nname = 'Anime'\nversion = 18\nfeatures = ['meshes_3d']\n\n"
             "[[entities]]\nname = 'Anime Hero'\nposition = [0, 0, 0]\n"
-            "[entities.anime_rendering]\nenabled = true\noutlines = false\nrim_lighting = true\n"
-            "outline_scale = 1.4\nshading_strength = 0.8\nface_shadow_strength = 0.65\n"
             "[entities.material]\nbase_color = [0.8, 0.4, 0.5, 1.0]\n"
-            "[entities.material.anime]\nrole = 'face'\nshadow_threshold = 0.55\noutline_width = 2.5\n"
-            "face_shadow = true\nface_shadow_strength = 0.75\n";
+            "[entities.material.anime]\nrole = 'face'\nshade_threshold = 0.55\nrim_color = [0.1, 0.2, 0.3]\noutline_width = 2.5\n";
 
     const auto scene = ParseToml(authored);
     REQUIRE(scene.has_value());
     REQUIRE(scene->entities.size() == 1);
-    CHECK(HasSceneFeature(scene->features, SceneFeatureFlags::AnimeNpr));
     REQUIRE(scene->entities[0].material.has_value());
-    REQUIRE(scene->entities[0].material->asset.anime.has_value());
-    CHECK(scene->entities[0].material->asset.anime->role == AnimeMaterialRole::Face);
-    CHECK(scene->entities[0].material->asset.anime->faceShadow);
+    AnimeMaterialSettings expected{.role = AnimeMaterialRole::Face};
+    expected.shadeThreshold = 0.55f;
+    expected.rimColor = {0.1f, 0.2f, 0.3f};
+    expected.outlineWidth = 2.5f;
+    CHECK(scene->entities[0].material->asset.anime == expected);
 
     const auto reparsed = ParseToml(WriteToml(*scene, true));
     REQUIRE(reparsed.has_value());
     REQUIRE(reparsed->entities[0].material.has_value());
-    REQUIRE(reparsed->entities[0].material->asset.anime.has_value());
-    CHECK(reparsed->entities[0].material->asset.anime->outlineWidthPixels == doctest::Approx(2.5f));
-
-    World world = MakeWorld();
-    const auto created = ApplyScene(*scene, world, ApplySceneDeps{});
-    REQUIRE(created.size() == 1);
-    const auto* settings = world.TryGet<AnimeRenderingSettingsComponent>(created[0]);
-    REQUIRE(settings != nullptr);
-    CHECK_FALSE(settings->outlines);
-    CHECK(settings->outlineScale == doctest::Approx(1.4f));
-    CHECK(settings->shadingStrength == doctest::Approx(0.8f));
+    CHECK(reparsed->entities[0].material->asset.anime == expected);
 }
 
 TEST_CASE("CameraComponent gradient stops round-trip through TOML") {

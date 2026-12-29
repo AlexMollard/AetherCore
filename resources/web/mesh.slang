@@ -49,7 +49,6 @@ struct MeshData
 	uint4 metadata;
 	float4 distanceFade;
 	float4 grassParams; // WebMeshRenderer WebMeshInstance: GrassTileMaterialParams
-	GpuAnimeFrameSettings animeFrame;
 	GpuAnimeMaterial anime;
 };
 struct EffectData { float4 tint, params; };
@@ -376,7 +375,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			float3 tn = tangentNormal;
 			float len = saturate(length(tn));
 			variance = max(0, 1 - len - 0.04) / max(len, 1e-3);
-			const float normalStrength = (mesh.metadata.w & 65536u) != 0u ? mesh.anime.styleParams.w : 0.60;
+			const float normalStrength = (mesh.metadata.w & 65536u) != 0u ? mesh.anime.normalStrength : 0.60;
 			N = SafeNormal(lerp(N, SafeNormal(T * tn.x + B * tn.y + N * tn.z, N), normalStrength), N);
 		}
 		float3 orm = metallicRoughness.SampleGrad(materialSampler, input.uv, uvDx * exp2(frame.time.z), uvDy * exp2(frame.time.z)).xyz;
@@ -426,24 +425,15 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		sunVisibility = receives && frame.counts.y != 0 ? min(min(sunVisibility, contact), cloudShadow) : 1;
 		if ((mesh.metadata.w & 65536u) != 0u)
 		{
-			float ndotl = saturate(dot(N, L) * sunVisibility);
-			float softness = max(mesh.anime.shadowParams.z, 0.001);
-			float darkBand = smoothstep(mesh.anime.shadowParams.y - softness, mesh.anime.shadowParams.y + softness, ndotl);
-			float midBand = smoothstep(mesh.anime.shadowParams.x - softness, mesh.anime.shadowParams.x + softness, ndotl);
-			float3 toon = lerp(mesh.anime.shadowColor.rgb, surface.rgb * 0.65, darkBand);
-			toon = lerp(toon, surface.rgb, midBand);
-			toon = lerp(surface.rgb * (0.25 + ndotl * 0.75), toon, mesh.animeFrame.scales.y);
-			if (mesh.anime.role == 2u && (mesh.anime.flags & 1u) != 0u)
-			{
-				float faceFill = saturate(dot(N, V));
-				float strength = saturate(mesh.anime.shadowParams.w * mesh.animeFrame.scales.z);
-				toon = lerp(surface.rgb * 0.62, toon, faceFill * strength + (1.0 - strength));
-			}
-			if ((mesh.animeFrame.flags & 4u) != 0u)
-			{
-				float rim = pow(1.0 - saturate(dot(N, V)), mesh.anime.styleParams.z);
-				toon += mesh.anime.rimColor.rgb * rim * mesh.anime.styleParams.y;
-			}
+			// shortcut: the web build shares the native bands and colours, without outlines, fringe
+			// shadows, depth-based rims, local lights or fog. Port them when an anime project ships there.
+			const bool eyes = mesh.anime.role == kAnimeRoleEyes;
+			const float self = mesh.anime.role == kAnimeRoleFace ? 1.0 : sunVisibility;
+			const float toonLit = eyes ? 0.8 : AnimeLitBand(mesh.anime, dot(N, L), self);
+			const float3 toonSun = frame.sunColor.rgb * (frame.sunDirectionIntensity.w / 3.14159265);
+			const float3 toonProbe = normalize(lerp(N, float3(0, 1, 0), 0.65));
+			const float3 toonAmbient = frame.ambient.rgb + SkyGradient(toonProbe, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, frame.horizon.rgb, frame.zenith.rgb, frame.ground.rgb, frame.skyParams, frame.shadingParams.y, 1);
+			const float3 toon = AnimeDiffuse(mesh.anime, surface.rgb, toonLit, 1.0, toonSun, toonAmbient);
 			return float4(max(toon + emission, float3(0)), surface.a);
 		}
 		float3 sunRadiance = frame.sunColor.rgb * frame.sunDirectionIntensity.w;

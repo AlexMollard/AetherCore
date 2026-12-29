@@ -93,7 +93,7 @@ namespace aether
 					        ? assets::CanonicalExternalBoneName(smc.animDb->GetNodeName(ch.nodeIndex)) == "hips"
 					        : assets::CanonicalExternalBoneName(ch.boneName) == "hips";
 					const bool isRootBone = std::ranges::find(rootInfo.boneIndices, ch.nodeIndex) != rootInfo.boneIndices.end();
-					const bool isRootTranslation = anim.rootLocked && static_cast<std::uint8_t>(ch.path) == translationPath && (isRootBone || isHumanoidHips);
+					const bool isRootTranslation = anim.rootLocked && !ch.inPlace && static_cast<std::uint8_t>(ch.path) == translationPath && (isRootBone || isHumanoidHips);
 					if (isRootTranslation)
 					{
 						++lockedChannels;

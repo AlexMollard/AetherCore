@@ -141,9 +141,12 @@ TEST_CASE("Anime materials acquire an NPR surface and front-culled outline pipel
     MaterialTemplate outline = surface;
     outline.shaderVfsPath = "shaders://anime_outline.spv";
     outline.cullMode = gpu::CullMode::Front;
-    outline.depthWriteEnable = false;
     const PipelineComponent& component = world.Get<PipelineComponent>(entity);
     CHECK(component.pipeline == cache.Acquire(surface));
     CHECK(component.edgePipeline == cache.Acquire(outline));
     CHECK_FALSE(component.blended);
+
+    asset.anime->outlineWidth = 0.0f;
+    MaterialSystem::AssignMaterial(world, entity, registry, cache, asset);
+    CHECK(world.Get<PipelineComponent>(entity).edgePipeline == nullptr);
 }

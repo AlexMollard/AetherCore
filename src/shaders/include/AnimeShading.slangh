@@ -1,0 +1,75 @@
+#ifndef AETHER_ANIME_SHADING_SLANGH
+#define AETHER_ANIME_SHADING_SLANGH
+
+// Scene access shared by the anime surface and outline shaders. Needs g_textures,
+// g_linearSampler and FrameConstants, GpuMaterial, AnimeMaterial, HeightFog,
+// DarknessVolume and DirectionalShadowCSM.
+
+// The anime table follows the GpuMaterial table in MaterialBuffer and shares its slots
+// (MaterialBuffer::kMaxMaterials).
+static const uint kMaxMaterials = 4096u;
+
+GpuAnimeMaterial LoadAnimeMaterial(FrameConstantsData* fc, uint slot)
+{
+    return ((GpuAnimeMaterial*)(fc->materialBufferAddr + uint64_t(kMaxMaterials) * sizeof(GpuMaterial)))[slot];
+}
+
+float4 SampleAnimeBaseColor(FrameConstantsData* fc, GpuMaterial material, float2 uv, float3 vertexColor)
+{
+    float4 baseColor = material.baseColorFactor;
+    if (material.albedoSlot != kNoTexture)
+    {
+        baseColor *= g_textures[material.albedoSlot].Sample(g_linearSampler, uv);
+    }
+    if ((material.flags & kFlagModulateVertexColor) != 0u)
+    {
+        baseColor.rgb *= vertexColor;
+    }
+    if ((material.flags & kFlagAlphaMask) != 0u)
+    {
+        // Centre the edge on the cutoff over one pixel, so cloth and hair cut-outs do not crawl.
+        baseColor.a = saturate((baseColor.a - material.alphaCutoff) / max(fwidth(baseColor.a), 1e-4) + 0.5);
+        if (baseColor.a < 0.5)
+        {
+            discard;
+        }
+    }
+    return baseColor;
+}
+
+float3 AnimeSun(FrameConstantsData* fc)
+{
+    return fc->sunColor.rgb * (fc->sunDirectionIntensity.w / kPI);
+}
+
+// Sky light read mostly from above: drawn characters have no gradient wrapping underneath them.
+float3 AnimeAmbient(FrameConstantsData* fc, float3 normal, float3 sunDir)
+{
+    const float3 probe = normalize(lerp(normal, float3(0.0, 1.0, 0.0), 0.65));
+    return fc->ambientColor.rgb + SkyGradient(probe, sunDir, fc->sunColor.rgb, fc->sunDirectionIntensity.w, fc->skyHorizonColor.rgb,
+        fc->skyZenithColor.rgb, fc->skyVoidColor.rgb, fc->skyParams, fc->shadingParams.y, 1.0);
+}
+
+// Whether the street, not the character, blocks the sun: looked up far enough toward the light to
+// clear the character's own head and hair.
+float AnimeEnvironmentVisibility(FrameConstantsData* fc, float3 worldPos, float3 sunDir)
+{
+    return SmoothDirectionalShadow(fc, worldPos + sunDir * 0.45, 1.0);
+}
+
+float3 ApplyAnimeAtmosphere(FrameConstantsData* fc, float3 color, float3 worldPos, float3 sunDir)
+{
+    if (fc->skyParams.z <= 0.0)
+    {
+        const float fog = HeightFogAmount(fc->cameraWorldPos.xyz, worldPos, fc->fogParams.x, fc->fogParams.y, fc->fogParams.w);
+        if (fog > 0.0)
+        {
+            const float3 fogColor = HeightFogColor(normalize(worldPos - fc->cameraWorldPos.xyz), sunDir, fc->sunColor.rgb, fc->sunDirectionIntensity.w,
+                fc->skyHorizonColor.rgb, fc->skyZenithColor.rgb, fc->skyVoidColor.rgb, fc->fogParams.z, fc->skyParams, fc->shadingParams.y);
+            color = lerp(color, fogColor, fog);
+        }
+    }
+    return color * (1.0 - DarknessVolumeAmount(fc, fc->cameraWorldPos.xyz, worldPos));
+}
+
+#endif

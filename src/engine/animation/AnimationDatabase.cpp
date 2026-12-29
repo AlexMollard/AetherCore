@@ -162,6 +162,17 @@ namespace aether
 		return world;
 	}
 
+	assets::HumanoidRig AnimationDatabase::BuildHumanoidRig() const
+	{
+		std::vector<glm::mat4> locals(m_nodeParents.size());
+		for (std::size_t i = 0; i < locals.size(); ++i)
+		{
+			const auto& q = m_bindRotations[i];
+			locals[i] = glm::translate(glm::mat4{1}, glm::vec3(m_bindTranslations[i])) * glm::mat4_cast(glm::quat{q.w, q.x, q.y, q.z}) * glm::scale(glm::mat4{1}, glm::vec3(m_bindScales[i]));
+		}
+		return assets::HumanoidRig(m_nodeNames, m_nodeParents, locals);
+	}
+
 	Expected<std::vector<glm::mat4>> AnimationDatabase::SampleNodeWorld(const SkinnedMeshComponent& state) const
 	{
 		return SampleAnimationNodeWorld({m_clips, m_channels, m_times, m_values, m_bindTranslations, m_bindRotations, m_bindScales, m_nodeParents}, state);
@@ -413,6 +424,10 @@ namespace aether
 			bindScales.emplace_back(n.scale, 0.0f);
 		}
 
+		if (!asset.skins.empty())
+		{
+			db.m_springs = asset.skins[0].springs;
+		}
 		db.m_nodeNames.reserve(asset.nodes.size());
 		for (const auto& n: asset.nodes)
 		{
@@ -727,6 +742,7 @@ namespace aether
 		replacement.m_skinJoints = m_skinJoints;
 		replacement.m_clipNames = m_clipNames;
 		replacement.m_nodeNames = m_nodeNames;
+		replacement.m_springs = m_springs;
 		replacement.m_depthSortedNodes = m_depthSortedNodes;
 		replacement.m_depthRanges = m_depthRanges;
 		replacement.m_morphDeltas = m_morphDeltas;
@@ -866,6 +882,7 @@ namespace aether
 		m_skinJoints.swap(replacement.m_skinJoints);
 		m_clipNames.swap(replacement.m_clipNames);
 		m_nodeNames.swap(replacement.m_nodeNames);
+		std::swap(m_springs, replacement.m_springs);
 		m_depthSortedNodes.swap(replacement.m_depthSortedNodes);
 		m_depthRanges.swap(replacement.m_depthRanges);
 		m_morphDeltas.swap(replacement.m_morphDeltas);

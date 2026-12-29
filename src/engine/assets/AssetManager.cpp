@@ -769,6 +769,7 @@ namespace aether
 				mat.character = srcMat.character;
 				mat.objectLit = srcMat.objectLit;
 				mat.uvScroll = srcMat.uvScroll;
+				mat.anime = srcMat.anime;
 
 				// material's properties.toml. Intern into AssetManager-lifetime
 				if (!srcMat.shaderVfsPath.empty())

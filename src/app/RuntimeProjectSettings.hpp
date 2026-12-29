@@ -68,4 +68,8 @@ namespace aether::app
 	// cost a full debugging session: menus that answered neither mouse, keyboard nor
 	// gamepad, because the scripts that would have answered were never in the assembly.
 	[[nodiscard]] bool ProjectScriptsCannotBeLoaded(const RuntimeScriptAssemblyInputs& inputs);
+
+	// The gameplay assembly the editor most recently built for this project; empty if it never
+	// has. A dev runtime pointed at a project runs this instead of whatever is staged.
+	[[nodiscard]] std::filesystem::path NewestProjectScriptsAssembly(const std::filesystem::path& projectDir);
 } // namespace aether::app

@@ -269,7 +269,7 @@ def preflight(project, startup_override=None):
         path = local(uri.removeprefix('project://'))
         unsupported = {'.spv', '.dds', '.ktx'}
         if not is_3d:
-            unsupported |= {'.slang', '.material', '.glb', '.gltf'}
+            unsupported |= {'.slang', '.material', '.glb', '.gltf', '.vrm'}
         if path.suffix.lower() in unsupported:
             reject('WEB_SHADER_UNSUPPORTED' if path.suffix.lower() in {'.slang', '.spv', '.material'} else 'WEB_FEATURE_UNSUPPORTED', 'Unsupported browser asset: ' + uri)
         visit(path)

@@ -20,7 +20,7 @@ static const uint kFlagSheen = 4096u;     // collectible sheen: object-lit + ski
 static const uint kFlagWater = 8192u;     // water look: depth tint, SSR, ripple, glints (Water.slangh)
 static const uint kFlagCharacter = 16384u; // character look: wrapped key, rim, eye catchlight (gltf_mesh character block)
 static const uint kFlagGrass = 32768u; // streamed curved blades: shared wind and interaction
-static const uint kFlagAnime = 65536u; // uses the separate GpuAnimeMaterial module buffer
+static const uint kFlagAnime = 65536u; // also has a GpuAnimeMaterial at the same slot (AnimeShading.slangh)
 
 struct GpuMaterial
 {

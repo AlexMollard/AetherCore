@@ -90,7 +90,7 @@ namespace aether::assetpipeline
 			{
 				continue;
 			}
-			if (m_target == "webgpu-3d-v1" && (entry.path().extension() == ".gltf" || entry.path().extension() == ".glb"))
+			if (m_target == "webgpu-3d-v1" && (entry.path().extension() == ".gltf" || entry.path().extension() == ".glb" || entry.path().extension() == ".vrm"))
 			{
 				if (HasCurrentModelBake(entry.path(), sourceDir))
 				{
@@ -145,7 +145,7 @@ namespace aether::assetpipeline
 		const bool hasModels = std::any_of(m_files.begin(), m_files.end(), [](const FileRecord& file)
 		{
 			const auto extension = file.diskPath.extension();
-			return extension == ".gltf" || extension == ".glb" || extension == ".mesh";
+			return extension == ".gltf" || extension == ".glb" || extension == ".vrm" || extension == ".mesh";
 		});
 		if (!hasModels && IsUpToDate(outPath, manifest, m_files))
 		{

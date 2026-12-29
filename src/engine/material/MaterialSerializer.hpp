@@ -11,6 +11,7 @@
 
 namespace aether
 {
+	class BinaryReader;
 	class TextureRegistry;
 
 	// A material as it exists on DISK, before its textures have been acquired.
@@ -55,6 +56,10 @@ namespace aether
 		[[nodiscard]] Expected<MaterialPresetSpec> Load(std::string_view path);
 		// Parse already-reserved file bytes without another filesystem read.
 		[[nodiscard]] Expected<MaterialPresetSpec> LoadBytes(std::string_view path, std::span<const std::byte> bytes, const std::function<bool(std::size_t)>& reserve);
+
+		// The cooked file's optional last record (MATL_VERSION 4), shared with the model loader.
+		// False when it is truncated or names an unknown role.
+		[[nodiscard]] bool ReadAnimeRecord(BinaryReader& reader, std::uint32_t version, std::optional<AnimeMaterialSettings>& out);
 
 		// `path` is the material's own VFS path, used to resolve relative texture references.
 		// `ok` reports whether the text parsed. A malformed file yields a DEFAULT spec, and

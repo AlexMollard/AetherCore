@@ -18,6 +18,14 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     Vertex input = verts[vertexId];
 #endif
     input = ApplyMorphTargets(input, instance, vertexId);
+#ifdef AETHER_VS_ANIME_OUTLINE
+    // MeshProcessor stores position-smoothed normals in UV2 (offset past any real UV), so the hull
+    // stays closed where the shading normal splits.
+    if (input.uv2.x >= 2.0)
+    {
+        input.normal = DecodeOctNormal(input.uv2 - 2.0);
+    }
+#endif
 
     float4 worldPos;
     float3 worldNormal;
@@ -106,32 +114,28 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     o.svPosition  = mul(fc->viewProj, worldPos);
 #endif
 #ifdef AETHER_VS_ANIME_OUTLINE
-    if (pc.moduleData.addr != 0uL && instance.materialIndex != kNoTexture)
+    if (instance.materialIndex != kNoTexture)
     {
-        GpuAnimeModuleData* animeModule = (GpuAnimeModuleData*)pc.moduleData.Ptr();
-        GpuAnimeMaterial anime = animeModule->materials[instance.materialIndex];
-        const float4 normalClip = mul(fc->viewProj, float4(worldPos.xyz + normalize(worldNormal) * 0.05, 1.0));
-        const float2 from = o.svPosition.xy / max(o.svPosition.w, 1e-5);
-        const float2 to = normalClip.xy / max(normalClip.w, 1e-5);
-        const float2 direction = to - from;
-        const float directionLength = length(direction);
-        if (directionLength > 1e-6)
-        {
-            o.svPosition.xy += (direction / directionLength) * (anime.styleParams.x * animeModule->settings.scales.x * 0.0015) * o.svPosition.w;
-        }
+        // Metres that cover the authored pixels at this depth. Capped, so a distant character's
+        // ink thins out with it instead of swallowing the face.
+        const float metresPerPixel = 2.0 * o.svPosition.w / (1080.0 * abs(fc->proj[1][1]));
+        const float width = min(LoadAnimeMaterial(fc, instance.materialIndex).outline.w * metresPerPixel, 0.004);
+        worldPos.xyz += worldNormal * width;
+        // Back a little from the eye, so the hull does not poke through thin folds.
+        worldPos.xyz += normalize(worldPos.xyz - fc->cameraWorldPos.xyz) * width;
+        o.svPosition = mul(fc->viewProj, worldPos);
     }
 #endif
     o.worldPos    = worldPos.xyz;
+#ifndef AETHER_VS_ANIME_OUTLINE
     o.worldNormal = worldNormal;
-    o.worldTangent = worldTangent;
-#ifdef AETHER_VS_ANIME_DATA
-    o.characterRight = normalize(mul(instance.model, float4(1.0, 0.0, 0.0, 0.0)).xyz);
-    o.characterForward = normalize(mul(instance.model, float4(0.0, 0.0, 1.0, 0.0)).xyz);
-    o.characterHead = mul(instance.model, float4(0.0, 1.52, 0.0, 1.0)).xyz;
 #endif
+#ifndef AETHER_VS_ANIME
+    o.worldTangent = worldTangent;
     o.tangentSign = input.tangent.w;
-    o.uv          = input.uv;
     o.uv2         = input.uv2;
+#endif
+    o.uv          = input.uv;
     o.vertexColor = input.color;
 #ifdef AETHER_VS_VERTEX_OPACITY
     o.vertexOpacity = input.colorAlpha;

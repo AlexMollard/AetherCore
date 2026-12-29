@@ -199,36 +199,9 @@ namespace aether
 			{
 				AE_UNEXPECTED(AetherError::Asset("Truncated material shader path: " + std::string(path)));
 			}
-			if (hdr.version >= 3 && reader.Remaining() != 0)
+			if (!ReadAnimeRecord(reader, hdr.version, material.anime))
 			{
-				std::uint8_t hasAnime = 0;
-				if (!reader.TryRead(hasAnime) || hasAnime > 1)
-				{
-					AE_UNEXPECTED(AetherError::Asset("Invalid material anime marker: " + std::string(path)));
-				}
-				if (hasAnime != 0)
-				{
-					AnimeMaterialDisk anime;
-					if (!reader.TryRead(anime) || anime.role > static_cast<std::uint32_t>(AnimeMaterialRole::Accessories))
-					{
-						AE_UNEXPECTED(AetherError::Asset("Invalid anime material record: " + std::string(path)));
-					}
-					material.anime = AnimeMaterialSettings{
-					        .role = static_cast<AnimeMaterialRole>(anime.role),
-					        .shadowThreshold = anime.shadowThreshold,
-					        .shadowThreshold2 = anime.shadowThreshold2,
-					        .shadowSoftness = anime.shadowSoftness,
-					        .shadowColor = glm::vec3(anime.shadowColor[0], anime.shadowColor[1], anime.shadowColor[2]),
-					        .outlineColor = glm::vec3(anime.outlineColor[0], anime.outlineColor[1], anime.outlineColor[2]),
-					        .outlineWidthPixels = anime.outlineWidthPixels,
-					        .rimColor = glm::vec3(anime.rimColor[0], anime.rimColor[1], anime.rimColor[2]),
-					        .rimIntensity = anime.rimIntensity,
-					        .rimPower = anime.rimPower,
-					        .normalStrength = anime.normalStrength,
-					        .faceShadow = (anime.flags & GpuAnimeMaterial::kFaceShadow) != 0u,
-					        .faceShadowStrength = anime.faceShadowStrength,
-					};
-				}
+				AE_UNEXPECTED(AetherError::Asset("Invalid anime material record: " + std::string(path)));
 			}
 			if (reader.Remaining() != 0 || !IsSafePath(spec.shaderVfsPath))
 			{
@@ -287,6 +260,31 @@ namespace aether
 			return out;
 		}
 	} // namespace
+
+	bool ReadAnimeRecord(BinaryReader& reader, std::uint32_t version, std::optional<AnimeMaterialSettings>& out)
+	{
+		out.reset();
+		if (version < 4)
+		{
+			return true;
+		}
+		std::uint8_t hasAnime = 0;
+		if (!reader.TryRead(hasAnime) || hasAnime > 1)
+		{
+			return false;
+		}
+		if (hasAnime == 0)
+		{
+			return true;
+		}
+		AnimeMaterialSettings anime;
+		if (!reader.TryRead(anime) || static_cast<std::size_t>(anime.role) >= kAnimeRoleNames.size())
+		{
+			return false;
+		}
+		out = anime;
+		return true;
+	}
 
 	Expected<MaterialPresetSpec> Load(std::string_view path)
 	{
@@ -410,54 +408,22 @@ namespace aether
 				        {
 					        anime.role = AnimeMaterialRoleFromString(text::StripQuotes(entry.value));
 				        }
-				        else if (key == "shadow_threshold")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.shadowThreshold = *value;
-				        }
-				        else if (key == "shadow_threshold2")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.shadowThreshold2 = *value;
-				        }
-				        else if (key == "shadow_softness")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.shadowSoftness = *value;
-				        }
-				        else if (key == "shadow_color")
-				        {
-					        if (const auto value = text::ParseFloatArray<3>(entry.value)) anime.shadowColor = glm::vec3((*value)[0], (*value)[1], (*value)[2]);
-				        }
-				        else if (key == "outline_color")
-				        {
-					        if (const auto value = text::ParseFloatArray<3>(entry.value)) anime.outlineColor = glm::vec3((*value)[0], (*value)[1], (*value)[2]);
-				        }
-				        else if (key == "outline_width")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.outlineWidthPixels = *value;
-				        }
-				        else if (key == "rim_color")
-				        {
-					        if (const auto value = text::ParseFloatArray<3>(entry.value)) anime.rimColor = glm::vec3((*value)[0], (*value)[1], (*value)[2]);
-				        }
-				        else if (key == "rim_intensity")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.rimIntensity = *value;
-				        }
-				        else if (key == "rim_power")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.rimPower = *value;
-				        }
-				        else if (key == "normal_strength")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.normalStrength = *value;
-				        }
-				        else if (key == "face_shadow")
-				        {
-					        if (const auto value = text::ParseBool(entry.value)) anime.faceShadow = *value;
-				        }
-				        else if (key == "face_shadow_strength")
-				        {
-					        if (const auto value = text::ParseFloat(entry.value)) anime.faceShadowStrength = *value;
-				        }
+				        ForEachAnimeField(anime,
+				                [&](std::string_view fieldKey, const char*, auto& value, float, const char*)
+				                {
+					                if (fieldKey != key)
+					                {
+						                return;
+					                }
+					                if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
+					                {
+						                value = text::ParseFloat(entry.value).value_or(value);
+					                }
+					                else if (const auto parsed = text::ParseFloatArray<3>(entry.value))
+					                {
+						                value = glm::vec3((*parsed)[0], (*parsed)[1], (*parsed)[2]);
+					                }
+				                });
 				        return;
 			        }
 			        for (const auto& field: kAdditionalFlags)
@@ -666,18 +632,18 @@ namespace aether
 				const AnimeMaterialSettings& anime = *m.anime;
 				out += "\n[anime]\n";
 				out += std::format("role = '{}'\n", ToString(anime.role));
-				out += std::format("shadow_threshold = {}\n", anime.shadowThreshold);
-				out += std::format("shadow_threshold2 = {}\n", anime.shadowThreshold2);
-				out += std::format("shadow_softness = {}\n", anime.shadowSoftness);
-				out += std::format("shadow_color = [ {}, {}, {} ]\n", anime.shadowColor.x, anime.shadowColor.y, anime.shadowColor.z);
-				out += std::format("outline_color = [ {}, {}, {} ]\n", anime.outlineColor.x, anime.outlineColor.y, anime.outlineColor.z);
-				out += std::format("outline_width = {}\n", anime.outlineWidthPixels);
-				out += std::format("rim_color = [ {}, {}, {} ]\n", anime.rimColor.x, anime.rimColor.y, anime.rimColor.z);
-				out += std::format("rim_intensity = {}\n", anime.rimIntensity);
-				out += std::format("rim_power = {}\n", anime.rimPower);
-				out += std::format("normal_strength = {}\n", anime.normalStrength);
-				out += std::format("face_shadow = {}\n", anime.faceShadow ? "true" : "false");
-				out += std::format("face_shadow_strength = {}\n", anime.faceShadowStrength);
+				ForEachAnimeField(anime,
+				        [&out](const char* key, const char*, const auto& value, float, const char*)
+				        {
+					        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, float>)
+					        {
+						        out += std::format("{} = {}\n", key, value);
+					        }
+					        else
+					        {
+						        out += std::format("{} = [ {}, {}, {} ]\n", key, value.x, value.y, value.z);
+					        }
+				        });
 			}
 
 			// Omitted entirely when there is no texture, rather than written empty: an empty

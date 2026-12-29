@@ -12,6 +12,7 @@
 #endif
 
 #include "animation/AnimationSystem.hpp"
+#include "animation/SpringBoneSystem.hpp"
 #include "animation/SpriteAnimationSystem.hpp"
 #include "audio/AudioSystem.hpp"
 #include "assets/AssetManager.hpp"
@@ -289,10 +290,11 @@ namespace aether::app
 			// script rebuild and no way to Start (StartPlaySession refuses while
 			// IsPlaying) or Stop (the restore has nothing to restore). Start in
 			// Editing and let OnUpdate enter a REAL session once a scene is loaded.
-			// Shipped runtimes keep the direct boot-into-play: their scene exists at
-			// attach time and the publish bake forces autoplay exactly for that.
 			m_playState.SetMode(PlayState::Mode::Editing);
 			m_autoplayPending = m_settingsService.Get().app.autoplay;
+#elif defined(AETHERCORE_SCENE_APP)
+			// The game runtime has no editor to sit in, and its scene exists at attach time.
+			m_playState.SetMode(PlayState::Mode::Playing);
 #else
 			m_playState.SetMode(m_settingsService.Get().app.autoplay ? PlayState::Mode::Playing : PlayState::Mode::Editing);
 #endif
@@ -350,6 +352,7 @@ namespace aether::app
 				// Gameplay selects clips, rates and fades for this frame before their clocks
 				// advance. Skeletal animation has no physics or sprite-event dependency.
 				attachContext.Get<World>().RegisterSystem(std::make_unique<aether::AnimationSystem>());
+				attachContext.Get<World>().RegisterSystem(std::make_unique<aether::SpringBoneSystem>());
 
 				// The CLR-backed script bridges are constructed HERE, not inside
 				// NetworkContext: keeping the CoreCLR host out of NetworkContext.cpp is

@@ -167,7 +167,7 @@ namespace aether::assetpipeline
 			return {std::move(d), {}, {}};
 		}
 
-		if (ext == ".gltf" || ext == ".glb")
+		if (ext == ".gltf" || ext == ".glb" || ext == ".vrm")
 		{
 			auto meshResult = MeshProcessor::Process(raw, diskPath, virtualPath, sourceDir);
 			if (!meshResult.error.empty())

@@ -91,13 +91,12 @@ namespace aether
 			edge.depthWriteEnable = false;
 			edgePipeline = pipelineCache.Acquire(edge);
 		}
-		else if (anime)
+		else if (anime && asset.anime->outlineWidth > 0.0f && !asset.alphaBlend)
 		{
+			// Ink is opaque and writes depth, so overlapping limbs keep their lines.
 			MaterialTemplate outline = tmpl;
 			outline.shaderVfsPath = "shaders://anime_outline.spv";
 			outline.cullMode = gpu::CullMode::Front;
-			outline.blendEnable = false;
-			outline.depthWriteEnable = false;
 			edgePipeline = pipelineCache.Acquire(outline);
 		}
 		r.emplace_or_replace<PipelineComponent>(e, PipelineComponent{.pipeline = pipeline, .blended = asset.alphaBlend, .sky = asset.sky, .edgePipeline = edgePipeline});

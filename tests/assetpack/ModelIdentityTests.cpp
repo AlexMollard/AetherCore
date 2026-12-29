@@ -702,6 +702,11 @@ TEST_CASE("Cooked model logical identity survives geometry edits and named primi
 	CHECK(assets::GltfAsset::PrimitiveKey(reimported.primitives[0]) == wheel);
 	CHECK(assets::GltfAsset::PrimitiveKey(reimported.primitives[1]) == body);
 	CHECK(assets::GltfAsset::GeometryPrimitiveKey(reimported.primitives[0]) != assets::GltfAsset::GeometryPrimitiveKey(original.primitives[1]));
+	document["nodes"][0]["name"] = "Body";
+	const auto twins = bake(2.0f);
+	REQUIRE(twins.primitives.size() == 2);
+	CHECK(assets::GltfAsset::PrimitiveKey(twins.primitives[0]) == body + "#1/2");
+	CHECK(assets::GltfAsset::PrimitiveKey(twins.primitives[1]) == body + "#2/2");
 	document["nodes"].erase(0);
 	document["scenes"][0]["nodes"] = nlohmann::json::array({0});
 	const auto removed = bake(2.0f);

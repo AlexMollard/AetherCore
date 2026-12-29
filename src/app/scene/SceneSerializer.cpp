@@ -707,7 +707,7 @@ namespace aether::app::scene
 		deps.assetDatabase = services.TryGet<AssetDatabase>();
 		if (const auto* bakeHook = services.TryGet<ModelBakeHook>(); bakeHook != nullptr)
 		{
-			deps.ensureModelBaked = bakeHook->ensureBaked;
+			deps.ensureModelBaked = bakeHook->OncePerModel();
 		}
 		return deps;
 	}

@@ -197,7 +197,13 @@ namespace aether::app
 		}
 
 		context.services.Register<scripting::SceneContext>(m_sceneCtx);
-		m_worldStreaming = std::make_unique<scene::WorldStreaming>(scene::CreateNativeStreamingBackend(m_sceneCtx, scene::MakeApplySceneDeps(context.services)));
+		auto streamingDeps = scene::MakeApplySceneDeps(context.services);
+		if (const auto* bakeHook = context.TryGet<scene::ModelBakeHook>(); bakeHook != nullptr)
+		{
+			// Kept for the whole session, so it must notice a model edited after its first use.
+			streamingDeps.ensureModelBaked = bakeHook->ensureBaked;
+		}
+		m_worldStreaming = std::make_unique<scene::WorldStreaming>(scene::CreateNativeStreamingBackend(m_sceneCtx, streamingDeps));
 		m_sceneCtx.streaming = m_worldStreaming.get();
 		context.services.Register<scene::WorldStreaming>(*m_worldStreaming);
 
@@ -250,7 +256,7 @@ namespace aether::app
 		deps.renderer = m_sceneCtx.renderer;
 		if (const auto* bakeHook = context.TryGet<scene::ModelBakeHook>(); bakeHook != nullptr)
 		{
-			deps.ensureModelBaked = bakeHook->ensureBaked;
+			deps.ensureModelBaked = bakeHook->OncePerModel();
 		}
 
 		if (auto* scenes = context.TryGet<aether::SceneSubsystem>())

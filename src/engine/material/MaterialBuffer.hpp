@@ -38,6 +38,7 @@ namespace aether
 		void FreeSlot(std::uint32_t slot) override;
 
 		void Write(std::uint32_t slot, const GpuMaterial& material) override;
+		void WriteAnime(std::uint32_t slot, const GpuAnimeMaterial& material) override;
 
 		[[nodiscard]] std::uint32_t Capacity() const override
 		{

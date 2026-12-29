@@ -30,7 +30,6 @@
 #include "rendering/RenderGraph.hpp"
 #include "rendering/RenderFramePacket.hpp"
 #include "rendering/RenderQueue.hpp"
-#include "rendering/RenderingModule.hpp"
 #include "rendering/RenderTargetService.hpp"
 #include "rendering/ShadowService.hpp"
 #include "scene/SceneKind.hpp"
@@ -335,8 +334,6 @@ namespace aether
 		void WriteResourceTable(std::uint32_t frameIndex, std::span<const ResourceEntry> entries);
 		// Visits all main, shadow, preview and render-target queues.
 		void ForEachRenderQueue(const std::function<void(RenderQueue&)>& fn);
-		void ExtractRenderingModules(RenderFramePacket& packet, std::uint32_t frameSlot);
-		void BeginRenderingModules(const RenderFramePacket& packet, std::uint32_t frameSlot);
 
 		[[nodiscard]] gpu::DeviceAddress PublishFrameResourceTable(std::uint32_t frameIndex);
 
@@ -393,6 +390,9 @@ namespace aether
 		GTAOPass m_gtaoPass;
 		PostProcessStack m_postProcessStack;
 		RGImage m_sceneDepth;
+		// $EngineForward's own depth. Its shaders sample m_sceneDepth (contact shadows, water,
+		// toon rims), so it cannot also be the attachment they write.
+		RGImage m_forwardDepth;
 		// Thin G-buffer written alongside depth in the prepass: octahedral normal,
 		// roughness, metallic. Transient - only screen-space passes read it.
 		RGImage m_sceneGBuffer;
@@ -440,7 +440,6 @@ namespace aether
 		std::atomic_bool m_sceneViewportRebuildPending = false;
 		std::atomic_bool m_lazyTargetRebuildPending = false;
 		LazyTargetGates m_lazyGates;
-		RenderingModuleRegistry m_renderingModules;
 		mutable std::mutex m_sceneViewportMutex;
 		bool m_sceneViewportEnabled = false;
 		float m_renderScale = 1.0f;

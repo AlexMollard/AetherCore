@@ -44,6 +44,7 @@ namespace aether
 		for (auto enttEntity: view)
 		{
 			const auto& pipelineComp = view.get<const PipelineComponent>(enttEntity);
+			if (shadowPass && pipelineComp.sky) { continue; } // a sky dome would shade the whole world
 			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky && !isolateSky)) { continue; }
 			if (!pipelineComp.sky && !ecs::LodIncludesEntity(world, World::FromEntt(enttEntity), eyeWorldPos)) { continue; }
 			const auto& meshComp = view.get<const MeshComponent>(enttEntity);
@@ -89,6 +90,7 @@ namespace aether
 			std::uint32_t morphVertexCount = 0;
 			std::span<const float> morphWeights;
 			std::span<const JointRotationOffset> jointOffsets;
+			std::span<const JointRotationOffset> springOffsets;
 			std::vector<float> animatedMorphWeights;
 			const auto* const skinned = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity);
 			if (const auto* const smc = skinned)
@@ -104,6 +106,7 @@ namespace aether
 					fadeWeight = smc->fadeWeight;
 					animDb = smc->animDb;
 					jointOffsets = smc->jointOffsets;
+					springOffsets = smc->springOffsets;
 				}
 			}
 			if (const auto* const morph = world.GetRegistry().try_get<MorphTargetComponent>(enttEntity))
@@ -147,6 +150,10 @@ namespace aether
 				{
 					AppendJointRotationOverrides(jointOffsets, ragdollOverrides);
 				}
+				if (!springOffsets.empty())
+				{
+					AppendJointRotationOverrides(springOffsets, ragdollOverrides);
+				}
 				if (!world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
 				{
 					if (skinned)
@@ -180,7 +187,7 @@ namespace aether
 
 			const float viewDepthSq = glm::dot(glm::vec3(worldSphere) - eyeWorldPos, glm::vec3(worldSphere) - eyeWorldPos);
 			const std::uint32_t meshGeneration = meshComp.mesh ? meshComp.mesh->GetGeneration() : 0;
-			queue.Submit({
+			DrawCommand draw{
 			        .pipeline = pipelineComp.pipeline,
 			        .mesh = meshComp.mesh,
 			        .modelMatrix = transformComp.localToWorld,
@@ -194,7 +201,7 @@ namespace aether
 			        .fadeTime = fadeTime,
 			        .fadeWeight = fadeWeight,
 			        .worldBoundingSphere = worldSphere,
-			        .ragdollOverrides = pipelineComp.edgePipeline != nullptr ? ragdollOverrides : std::move(ragdollOverrides),
+			        .ragdollOverrides = std::move(ragdollOverrides),
 			        .animDb = animDb,
 			        .morphDeltaOffset = morphDeltaOffset,
 			        .morphTargetCount = morphTargetCount,
@@ -206,37 +213,17 @@ namespace aether
 			        .viewDepthSq = viewDepthSq,
 			        .sky = pipelineComp.sky,
 			        .skyOrder = skyOrder,
-			});
-			// Scenery foliage's soft fringe (MaterialSystem softCutout): colour only, so shadows skip it.
+			};
+			queue.Submit(draw);
+			// The second look at the same surface: scenery foliage's soft fringe or an anime
+			// outline (MaterialSystem). Colour only, so shadows skip it.
 			// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
-			// same, so the cost is only the extra foliage geometry there.
+			// same, so the cost is only the extra geometry there.
 			if (pipelineComp.edgePipeline != nullptr && !shadowPass)
 			{
-				queue.Submit({
-				        .pipeline = pipelineComp.edgePipeline,
-				        .mesh = meshComp.mesh,
-				        .modelMatrix = transformComp.localToWorld,
-				        .materialIndex = materialIndex,
-				        .effectParamIndex = effectParamIndex,
-				        .skinIndex = skinIndex,
-				        .skinJointCount = skinJointCount,
-				        .animClipIndex = animClipIndex,
-				        .animTime = animTime,
-				        .fadeClipIndex = fadeClipIndex,
-				        .fadeTime = fadeTime,
-				        .fadeWeight = fadeWeight,
-				        .worldBoundingSphere = worldSphere,
-				        .ragdollOverrides = std::move(ragdollOverrides),
-				        .animDb = animDb,
-				        .morphDeltaOffset = morphDeltaOffset,
-				        .morphTargetCount = morphTargetCount,
-				        .morphVertexCount = morphVertexCount,
-				        .morphWeights = std::vector<float>(morphWeights.begin(), morphWeights.end()),
-				        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
-				        .meshGeneration = meshGeneration,
-				        .blended = true,
-				        .viewDepthSq = viewDepthSq,
-				});
+				draw.pipeline = pipelineComp.edgePipeline;
+				draw.blended = true;
+				queue.Submit(draw);
 			}
 		}
 		auto grassView = world.GetRegistry().view<const GrassComponent, const GrassRuntimeComponent, const TransformComponent>();

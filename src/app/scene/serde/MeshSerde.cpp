@@ -13,7 +13,6 @@
 #include "assets/AssetManager.hpp"
 #include "assets/AssetTypes.hpp"
 #include "io/FileSystem.hpp"
-#include "material/MaterialSystem.hpp"
 #include "mesh/Mesh.hpp"
 #include "mesh/PrimitiveMeshes.hpp"
 #include "scene/Components.hpp"
@@ -71,7 +70,7 @@ namespace aether::app::scene
 				{
 					const std::string sourcePath = io::FileSystem::ResolveAssetPath(c.rec.mesh->path);
 					bool bakeReady = true;
-					if (deps.ensureModelBaked && (sourcePath.ends_with(".gltf") || sourcePath.ends_with(".glb")) && io::FileSystem::Exists(sourcePath))
+					if (deps.ensureModelBaked && (sourcePath.ends_with(".gltf") || sourcePath.ends_with(".glb") || sourcePath.ends_with(".vrm")) && io::FileSystem::Exists(sourcePath))
 					{
 						std::string bakeError;
 						bakeReady = deps.ensureModelBaked(sourcePath, bakeError);
@@ -90,10 +89,7 @@ namespace aether::app::scene
 					if (!c.rec.mesh->primitiveKey.empty())
 					{
 						const int index = ResolveModelPrimitiveIndex(*deps.assets, ctx, c.rec.mesh->path, c.rec.mesh->primitiveKey);
-						if (index >= 0)
-						{
-							primitiveIndex = static_cast<std::uint32_t>(index);
-						}
+						primitiveIndex = index < 0 ? static_cast<std::uint32_t>(model->primitives.size()) : static_cast<std::uint32_t>(index);
 					}
 					if (primitiveIndex < model->primitives.size())
 						resolved = &model->primitives[primitiveIndex].mesh;
@@ -103,10 +99,6 @@ namespace aether::app::scene
 			if (resolved != nullptr)
 			{
 				world.Emplace<MeshComponent>(e, MeshComponent{.mesh = resolved});
-				if (model != nullptr && primitiveIndex < model->primitives.size() && model->primitives[primitiveIndex].hasMaterial && deps.assets != nullptr)
-				{
-					MaterialSystem::AssignMaterial(world, e, deps.assets->GetMaterialRegistry(), deps.assets->GetPipelineCache(), model->primitives[primitiveIndex].material);
-				}
 				auto source = *c.rec.mesh;
 				if (model != nullptr && primitiveIndex < model->primitives.size())
 				{
@@ -125,8 +117,8 @@ namespace aether::app::scene
 				AE_WARN(LogCategory::App, "Scene load: mesh source '{}' unresolved for '{}'", c.rec.mesh->path, c.rec.name);
 			}
 
-			const bool modelPrimitiveValid = model != nullptr && primitiveIndex < model->primitives.size();
-			if (c.rec.skinned && model != nullptr && !modelPrimitiveValid)
+			const bool skinnable = c.rec.skinned && model != nullptr && model->animationDb.IsValid();
+			if (skinnable && primitiveIndex >= model->primitives.size())
 			{
 				// Same bound as the `resolved` lookup above: a file whose mesh.index
 				// exceeds the loaded model's primitive count (model re-exported with
@@ -135,25 +127,22 @@ namespace aether::app::scene
 				AE_WARN(LogCategory::App, "Scene load: skinned record for '{}' skipped - mesh index {} outside model '{}' ({} primitives)",
 				        c.rec.name, primitiveIndex, c.rec.mesh->path, model->primitives.size());
 			}
-			else if (model != nullptr && model->animationDb.IsValid() && modelPrimitiveValid)
+			else if (skinnable)
 			{
 				const auto& primitive = model->primitives[primitiveIndex];
 				if (primitive.skinIndex >= 0)
 				{
 					const auto skinIdx = static_cast<std::uint32_t>(primitive.skinIndex);
 					const std::uint32_t joints = model->animationDb.GetSkinJointCount(skinIdx);
+					const std::uint32_t clipCount = model->animationDb.GetClipCount();
 					SkinnedMeshComponent smc{};
 					smc.animDb = &model->animationDb;
 					smc.skinIndex = skinIdx;
 					smc.jointCount = joints;
-					if (c.rec.skinned)
-					{
-						const std::uint32_t clipCount = model->animationDb.GetClipCount();
-						smc.clipIndex = clipCount > 0 ? std::min(c.rec.skinned->clipIndex, clipCount - 1) : 0;
-						smc.animTime = c.rec.skinned->animTime;
-						smc.playbackSpeed = c.rec.skinned->playbackSpeed;
-						smc.looping = c.rec.skinned->looping;
-					}
+					smc.clipIndex = clipCount > 0 ? std::min(c.rec.skinned->clipIndex, clipCount - 1) : 0;
+					smc.animTime = c.rec.skinned->animTime;
+					smc.playbackSpeed = c.rec.skinned->playbackSpeed;
+					smc.looping = c.rec.skinned->looping;
 					world.EmplaceOrReplace<SkinnedMeshComponent>(e, smc);
 				}
 				if (primitive.morphTargetCount != 0)

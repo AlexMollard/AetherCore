@@ -1,45 +1,46 @@
 #ifndef AETHER_ANIME_MATERIAL_SLANGH
 #define AETHER_ANIME_MATERIAL_SLANGH
 
-static const uint kAnimeRoleGeneric = 0u;
+// Shared by the Vulkan and WebGPU anime shaders: no resources, no frame constants.
+
+static const uint kAnimeRoleCloth = 0u;
 static const uint kAnimeRoleSkin = 1u;
 static const uint kAnimeRoleFace = 2u;
 static const uint kAnimeRoleHair = 3u;
-static const uint kAnimeRoleClothing = 4u;
-static const uint kAnimeRoleEyes = 5u;
-static const uint kAnimeRoleAccessories = 6u;
-static const uint kAnimeFlagFaceShadow = 1u;
+static const uint kAnimeRoleEyes = 4u;
 
+// Mirrors GpuAnimeMaterial in src/engine/material/AnimeMaterial.hpp.
 struct GpuAnimeMaterial
 {
-    [[vk::offset(0)]] float4 shadowParams;
-    [[vk::offset(16)]] float4 shadowColor;
-    [[vk::offset(32)]] float4 outlineColor;
-    [[vk::offset(48)]] float4 rimColor;
-    [[vk::offset(64)]] float4 styleParams;
+    [[vk::offset(0)]]  float4 shade;      // rgb, threshold
+    [[vk::offset(16)]] float4 terminator; // rgb, softness
+    [[vk::offset(32)]] float4 rim;        // rgb, width in metres
+    [[vk::offset(48)]] float4 outline;    // rgb, width in 1080-line pixels
+    [[vk::offset(64)]] float4 highlight;  // rgb, size
     [[vk::offset(80)]] uint role;
-    [[vk::offset(84)]] uint flags;
-    [[vk::offset(88)]] uint padding0;
-    [[vk::offset(92)]] uint padding1;
+    [[vk::offset(84)]] float normalStrength;
+    [[vk::offset(88)]] uint2 _pad;
 };
 
-static const uint kAnimeFrameEnabled = 1u;
-static const uint kAnimeFrameOutlines = 2u;
-static const uint kAnimeFrameRimLighting = 4u;
+// How much sunlight a shaded area still gets from its surroundings.
+static const float kAnimeShadeSun = 0.42;
 
-struct GpuAnimeFrameSettings
+// 0 in shade, 1 in full sun. selfVisibility is the shadow this surface is in.
+float AnimeLitBand(GpuAnimeMaterial anime, float nDotL, float selfVisibility)
 {
-    [[vk::offset(0)]] float4 scales;
-    [[vk::offset(16)]] uint flags;
-    [[vk::offset(20)]] uint padding0;
-    [[vk::offset(24)]] uint padding1;
-    [[vk::offset(28)]] uint padding2;
-};
+    const float softness = max(anime.terminator.w, 1e-3);
+    return smoothstep(anime.shade.w - softness, anime.shade.w + softness, nDotL) * selfVisibility;
+}
 
-struct GpuAnimeModuleData
+// sun and ambient are irradiance over pi, so albedo * light is outgoing radiance, exactly as the
+// PBR shader computes it: a toon character and the street it stands on share one exposure.
+float3 AnimeDiffuse(GpuAnimeMaterial anime, float3 albedo, float lit, float environmentVisibility, float3 sun, float3 ambient)
 {
-    [[vk::offset(0)]] GpuAnimeFrameSettings settings;
-    [[vk::offset(32)]] GpuAnimeMaterial materials[4096];
-};
+    const float3 openSun = sun * environmentVisibility;
+    const float3 shade = albedo * anime.shade.rgb * (ambient + openSun * kAnimeShadeSun);
+    const float3 bright = albedo * (ambient + openSun);
+    const float3 edge = albedo * anime.terminator.rgb * openSun * (4.0 * lit * (1.0 - lit));
+    return lerp(shade, bright, lit) + edge;
+}
 
 #endif

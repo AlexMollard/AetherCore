@@ -109,30 +109,20 @@ TEST_CASE("Vertex-colour modulation and shadow receipt survive the round trip")
 TEST_CASE("Anime material controls survive authored round trips")
 {
 	MaterialPresetSpec original;
-	original.material.anime = AnimeMaterialSettings{
-	        .role = AnimeMaterialRole::Face,
-	        .shadowThreshold = 0.6f,
-	        .shadowThreshold2 = 0.3f,
-	        .shadowSoftness = 0.08f,
-	        .shadowColor = {0.2f, 0.25f, 0.45f},
-	        .outlineColor = {0.01f, 0.02f, 0.04f},
-	        .outlineWidthPixels = 2.5f,
-	        .rimColor = {0.7f, 0.8f, 1.0f},
-	        .rimIntensity = 0.6f,
-	        .rimPower = 4.0f,
-	        .normalStrength = 0.25f,
-	        .faceShadow = true,
-	        .faceShadowStrength = 0.75f,
-	};
+	AnimeMaterialSettings& anime = original.material.anime.emplace();
+	anime.role = AnimeMaterialRole::Face;
+	// Every field gets its own value, so a key that is not written or read back shows up.
+	float next = 0.01f;
+	ForEachAnimeField(anime,
+	        [&next](const char*, const char*, auto& value, float, const char*)
+	        {
+		        value *= 0.0f;
+		        value += next;
+		        next += 0.01f;
+	        });
 
 	const MaterialPresetSpec parsed = MaterialSerializer::Parse("project://assets/face.material.toml", MaterialSerializer::ToToml(original));
-	REQUIRE(parsed.material.anime.has_value());
-	CHECK(parsed.material.anime->role == AnimeMaterialRole::Face);
-	CHECK(parsed.material.anime->shadowThreshold == doctest::Approx(0.6f));
-	CHECK(parsed.material.anime->shadowSoftness == doctest::Approx(0.08f));
-	CHECK(parsed.material.anime->outlineWidthPixels == doctest::Approx(2.5f));
-	CHECK(parsed.material.anime->faceShadow);
-	CHECK(parsed.material.anime->faceShadowStrength == doctest::Approx(0.75f));
+	CHECK(parsed.material.anime == original.material.anime);
 }
 
 TEST_CASE("Texture slots round trip by path")
@@ -198,6 +188,7 @@ namespace
 	std::vector<std::byte> CookedMaterial(std::uint8_t type = static_cast<std::uint8_t>(TextureTypeDisk::BaseColor), std::string_view texture = "maps/base.texture")
 	{
 		MaterialHeaderDisk header;
+		header.version = 2; // ends at the shader path, before the anime record existed
 		header.baseColorFactor[0] = 0.25f;
 		header.metallicFactor = 0.3f;
 		header.roughnessFactor = 0.7f;
@@ -258,6 +249,7 @@ TEST_CASE("Material loader resolves published folder presets and their sibling c
 {
 	EnsureMaterialMount();
 	MaterialHeaderDisk header;
+	header.version = 2; // ends at the shader path, before the anime record existed
 	header.roughnessFactor = 0.45f;
 	std::vector<std::byte> bytes(sizeof(header) + sizeof(std::uint16_t));
 	std::memcpy(bytes.data(), &header, sizeof(header));

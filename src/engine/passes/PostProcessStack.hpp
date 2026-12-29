@@ -443,7 +443,7 @@ namespace aether
 		std::array<gpu::Extent2D, kBloomMipCount> m_bloomExtents{};
 		GraphicsPipeline m_bloomDownsamplePipeline;
 		GraphicsPipeline m_bloomUpsamplePipeline;
-		float m_bloomStrength = 0.015f;
+		float m_bloomStrength = 0.05f;
 		float m_bloomFilterRadius = 1.0f;
 
 		RGImage m_hdrColor{};

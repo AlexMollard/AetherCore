@@ -84,7 +84,6 @@ namespace aether::app::scene
 			AppendSceneFeature(values, features, SceneFeatureFlags::Lighting3D, "lighting_3d");
 			AppendSceneFeature(values, features, SceneFeatureFlags::Navigation, "navigation");
 			AppendSceneFeature(values, features, SceneFeatureFlags::Physics3D, "physics_3d");
-			AppendSceneFeature(values, features, SceneFeatureFlags::AnimeNpr, "anime_npr");
 			return values;
 		}
 
@@ -130,10 +129,6 @@ namespace aether::app::scene
 				else if (*name == "physics_3d")
 				{
 					features |= SceneFeatureFlags::Physics3D;
-				}
-				else if (*name == "anime_npr")
-				{
-					features |= SceneFeatureFlags::AnimeNpr;
 				}
 				else
 				{
@@ -1354,21 +1349,20 @@ namespace aether::app::scene
 				}
 				if (wants("anime") && a.anime.has_value())
 				{
-					const AnimeMaterialSettings& anime = *a.anime;
 					toml::table table;
-					table.insert("role", ToString(anime.role));
-					table.insert("shadow_threshold", anime.shadowThreshold);
-					table.insert("shadow_threshold2", anime.shadowThreshold2);
-					table.insert("shadow_softness", anime.shadowSoftness);
-					table.insert("shadow_color", Vec3ToToml(anime.shadowColor));
-					table.insert("outline_color", Vec3ToToml(anime.outlineColor));
-					table.insert("outline_width", anime.outlineWidthPixels);
-					table.insert("rim_color", Vec3ToToml(anime.rimColor));
-					table.insert("rim_intensity", anime.rimIntensity);
-					table.insert("rim_power", anime.rimPower);
-					table.insert("normal_strength", anime.normalStrength);
-					table.insert("face_shadow", anime.faceShadow);
-					table.insert("face_shadow_strength", anime.faceShadowStrength);
+					table.insert("role", ToString(a.anime->role));
+					ForEachAnimeField(*a.anime,
+					        [&table](const char* key, const char*, const auto& value, float, const char*)
+					        {
+						        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, float>)
+						        {
+							        table.insert(key, value);
+						        }
+						        else
+						        {
+							        table.insert(key, Vec3ToToml(value));
+						        }
+					        });
 					m.insert("anime", std::move(table));
 				}
 				const auto tex = [&m, &wants](const char* key, const std::string& path)
@@ -1991,21 +1985,20 @@ namespace aether::app::scene
 				{
 					took("anime");
 					const toml::node_view<const toml::node> av{*anime};
-					mat.asset.anime = AnimeMaterialSettings{
-					        .role = AnimeMaterialRoleFromString(av["role"].value_or(std::string{"generic"})),
-					        .shadowThreshold = static_cast<float>(av["shadow_threshold"].value_or(0.42)),
-					        .shadowThreshold2 = static_cast<float>(av["shadow_threshold2"].value_or(0.18)),
-					        .shadowSoftness = static_cast<float>(av["shadow_softness"].value_or(0.04)),
-					        .shadowColor = Vec3FromToml(av["shadow_color"], glm::vec3(0.28f, 0.34f, 0.52f)),
-					        .outlineColor = Vec3FromToml(av["outline_color"], glm::vec3(0.035f, 0.045f, 0.07f)),
-					        .outlineWidthPixels = static_cast<float>(av["outline_width"].value_or(1.25)),
-					        .rimColor = Vec3FromToml(av["rim_color"], glm::vec3(0.55f, 0.72f, 1.0f)),
-					        .rimIntensity = static_cast<float>(av["rim_intensity"].value_or(0.35)),
-					        .rimPower = static_cast<float>(av["rim_power"].value_or(3.0)),
-					        .normalStrength = static_cast<float>(av["normal_strength"].value_or(0.6)),
-					        .faceShadow = av["face_shadow"].value_or(false),
-					        .faceShadowStrength = static_cast<float>(av["face_shadow_strength"].value_or(0.5)),
-					};
+					auto& settings = mat.asset.anime.emplace();
+					settings.role = AnimeMaterialRoleFromString(av["role"].value_or(std::string{}));
+					ForEachAnimeField(settings,
+					        [&av](const char* key, const char*, auto& value, float, const char*)
+					        {
+						        if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
+						        {
+							        value = static_cast<float>(av[key].value_or(static_cast<double>(value)));
+						        }
+						        else
+						        {
+							        value = Vec3FromToml(av[key], value);
+						        }
+					        });
 				}
 				took("albedo");
 				mat.albedoPath = mv["albedo"].value_or(std::string{});

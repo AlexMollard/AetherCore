@@ -6,10 +6,12 @@
 
 #include "scene/SceneComponentSerde.hpp"
 
+#include "io/FileSystem.hpp"
 #include "physics/PhysicsComponents.hpp"
 #include "physics/PhysicsSystem.hpp"
 #include "physics2d/Physics2DComponents.hpp"
 #include "scene/World.hpp"
+#include "utils/Logger.hpp"
 
 namespace aether::app::scene
 {
@@ -57,6 +59,16 @@ namespace aether::app::scene
 				return;
 			}
 			const PhysicsRecord& phys = *c.rec.physics;
+			// A model used only for collision has no mesh entity to import it, so on a fresh clone the
+			// player fell through the floor.
+			const std::string source = io::FileSystem::ResolveAssetPath(phys.meshSource);
+			if (c.deps.ensureModelBaked && (source.ends_with(".gltf") || source.ends_with(".glb") || source.ends_with(".vrm")) && io::FileSystem::Exists(source))
+			{
+				if (std::string error; !c.deps.ensureModelBaked(source, error))
+				{
+					AE_WARN(LogCategory::App, "Scene load: auto-import of collision model '{}' failed: {}", phys.meshSource, error);
+				}
+			}
 			c.world.Emplace<ColliderComponent>(c.entity,
 			        ColliderComponent{
 			                .shape = phys.shapeType,

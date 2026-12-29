@@ -94,7 +94,9 @@ namespace aether
 		m_maxSkinJoints = m_maxAnimationDraws * 128u;
 		m_maxSampledPoses = m_maxSkinJoints * 2u;
 		m_maxRagdollOverrides = config.maxRagdollOverrides;
-		m_maxMorphWeights = std::max(m_maxDraws * 128u, 4096u);
+		// shortcut: about 200 morphing face draws per queue; past that a draw keeps its neutral shape
+		// and warns. Grow it on demand when crowds of talking characters need it.
+		m_maxMorphWeights = 16384u;
 		m_debugName = config.debugName != nullptr ? config.debugName : "RenderQueue";
 		m_slotConsumed.fill(true);
 		AE_INFO(LogCategory::Render, "RenderQueue::Initialize({}): maxDraws={}, maxAnimationDraws={}, maxSkinJoints={}, maxSampledPoses={}", m_debugName, m_maxDraws, m_maxAnimationDraws, m_maxSkinJoints, m_maxSampledPoses);
@@ -398,7 +400,9 @@ namespace aether
 		DestroyAll(m_nodeGlobalTransforms);
 		DestroyAll(m_skinPalette);
 		DestroyAll(m_ragdollOverrides);
+		DestroyAll(m_morphWeights);
 
+		m_morphWeightsMapped = nullptr;
 		m_instanceDataMapped = nullptr;
 		m_cullInputMapped = nullptr;
 		m_batchDescMapped = nullptr;
@@ -1350,9 +1354,7 @@ namespace aether
 		        .skinPaletteAddr = prepared.skinPaletteAddr,
 		        .lightDataAddr = lighting ? lighting->lightDataAddr : gpu::DeviceAddress{0},
 		        .tileHeadersAddr = lighting ? lighting->tileHeadersAddr : gpu::DeviceAddress{0},
-		        .tileLightIndicesAddr = lighting ? lighting->tileLightIndicesAddr : gpu::DeviceAddress{0},
-		        .moduleDataAddr = m_moduleDataAddr,
-		};
+		        .tileLightIndicesAddr = lighting ? lighting->tileLightIndicesAddr : gpu::DeviceAddress{0},		};
 		AE_VERBOSE(LogCategory::Render, "FlushDraw: frameAddr=0x{:x}, instanceDataAddr=0x{:x}, skinPaletteAddr=0x{:x}, batches={}", frameAddr, prepared.instanceDataAddr, prepared.skinPaletteAddr, prepared.batchRenderInfos.size());
 
 		const GraphicsPipeline* lastPipeline = nullptr;

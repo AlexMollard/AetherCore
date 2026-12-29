@@ -49,18 +49,18 @@ struct VSOutput
 {
     float4 svPosition                          : SV_Position;
     [[vk::location(0)]] float3 worldPos        : TEXCOORD0;
+#ifndef AETHER_VS_ANIME_OUTLINE
     [[vk::location(1)]] float3 worldNormal     : TEXCOORD1;
+#endif
+#ifndef AETHER_VS_ANIME
+    // Toon shaders read none of these, and an output nobody reads is a validation warning.
     [[vk::location(2)]] float3 worldTangent    : TEXCOORD2;
     [[vk::location(3)]] float  tangentSign     : TEXCOORD3;
-    [[vk::location(4)]] float2 uv              : TEXCOORD4;
     [[vk::location(5)]] float2 uv2             : TEXCOORD5;
+#endif
+    [[vk::location(4)]] float2 uv              : TEXCOORD4;
     [[vk::location(6)]] float3 vertexColor     : TEXCOORD6;
     [[vk::location(7)]] nointerpolation uint materialIndex : TEXCOORD7;
-#ifdef AETHER_VS_ANIME_DATA
-    [[vk::location(8)]] nointerpolation float3 characterRight   : TEXCOORD8;
-    [[vk::location(10)]] nointerpolation float3 characterForward : TEXCOORD10;
-    [[vk::location(11)]] nointerpolation float3 characterHead   : TEXCOORD11;
-#endif
 #ifdef AETHER_VS_VERTEX_OPACITY
     [[vk::location(9)]] float vertexOpacity : TEXCOORD9;
 #endif

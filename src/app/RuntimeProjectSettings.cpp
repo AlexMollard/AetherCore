@@ -264,4 +264,24 @@ namespace aether::app
 		(void) sawABuild;
 		return true;
 	}
+
+	std::filesystem::path NewestProjectScriptsAssembly(const std::filesystem::path& projectDir)
+	{
+		std::filesystem::path newest;
+		std::filesystem::file_time_type newestTime = std::filesystem::file_time_type::min();
+		std::error_code ec;
+		std::filesystem::directory_iterator builds(projectDir / "Builds" / "Intermediate" / "managed" / "bin" / "AetherGame", ec);
+		for (; !ec && builds != std::filesystem::directory_iterator{}; builds.increment(ec))
+		{
+			const std::filesystem::path candidate = builds->path() / "AetherGame.dll";
+			std::error_code inner;
+			const auto time = std::filesystem::last_write_time(candidate, inner);
+			if (!inner && time > newestTime)
+			{
+				newest = candidate;
+				newestTime = time;
+			}
+		}
+		return newest;
+	}
 } // namespace aether::app

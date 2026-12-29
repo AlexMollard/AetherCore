@@ -45,7 +45,8 @@ public static unsafe class Animation
     /// <summary>
     /// Load a .anim clip and queue it as pending. Returns its future clip index
     /// (valid after <see cref="Compile"/>), or -1 on failure. When
-    /// <paramref name="lockRoot"/> is true, root translation is stripped (walk in place).
+    /// <paramref name="lockRoot"/> is true, the character stays put: a humanoid clip
+    /// loses the ground it covers but keeps its bob and sway, any other clip its root translation.
     /// </summary>
     public static int AddClip(Entity entity, string animPath, bool lockRoot = false)
         => Native.aether_anim_add(entity.Id, animPath, lockRoot ? 1 : 0);

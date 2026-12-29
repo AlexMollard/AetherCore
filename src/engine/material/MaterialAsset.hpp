@@ -72,8 +72,7 @@ namespace aether
 		TextureHandle emissiveTex{};
 
 		MaterialTemplate templateDesc{.shaderVfsPath = "shaders://gltf_mesh.spv"};
-		// Present only for materials that should enter the Anime/NPR module. Keeping this
-		// separate from GpuMaterial preserves the 112-byte PBR/legacy GPU layout.
+		// Set for toon-shaded surfaces; it has its own GPU table beside GpuMaterial's.
 		std::optional<AnimeMaterialSettings> anime;
 	};
 } // namespace aether

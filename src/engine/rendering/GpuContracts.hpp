@@ -59,18 +59,15 @@ namespace aether
 			gpu::DeviceAddress lightDataAddr = 0;
 			gpu::DeviceAddress tileHeadersAddr = 0;
 			gpu::DeviceAddress tileLightIndicesAddr = 0;
-			gpu::DeviceAddress moduleDataAddr = 0;
 		};
 
-		static_assert(sizeof(PushConstants) == 56, "PushConstants layout changed - update shaders/include/RenderContracts.slangh.");
+		static_assert(sizeof(PushConstants) == 48, "PushConstants layout changed - update shaders/include/RenderContracts.slangh.");
 		static_assert(offsetof(PushConstants, frameAddr) == 0);
 		static_assert(offsetof(PushConstants, instanceDataAddr) == 8);
 		static_assert(offsetof(PushConstants, skinPaletteAddr) == 16);
 		static_assert(offsetof(PushConstants, lightDataAddr) == 24);
 		static_assert(offsetof(PushConstants, tileHeadersAddr) == 32);
-		static_assert(offsetof(PushConstants, tileLightIndicesAddr) == 40);
-		static_assert(offsetof(PushConstants, moduleDataAddr) == 48);
-	} // namespace DrawContracts
+		static_assert(offsetof(PushConstants, tileLightIndicesAddr) == 40);	} // namespace DrawContracts
 
 	// Push constants for tonemap.slang. Three call sites share one pipeline - the main
 // post-process pass and the camera and model preview services - and each used to

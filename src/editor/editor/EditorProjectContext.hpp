@@ -5,7 +5,6 @@
 #include <string_view>
 
 #include "ProjectScripting.hpp"
-#include "rendering/RenderingProfile.hpp"
 
 namespace aether::app
 {
@@ -29,7 +28,6 @@ namespace aether::app
 		// panels register and which editor theme applies. See docs/twinsanity-editor.md.
 		std::string editorFlavor;
 		ProjectKind kind = ProjectKind::Scene3D;
-		RenderingProfile renderingProfile = RenderingProfile::Pbr;
 		GameplayLanguage language = GameplayLanguage::CSharp;
 		bool loaded = false;
 

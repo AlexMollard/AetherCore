@@ -7,7 +7,9 @@
 #pragma pack(push, 1)
 
 inline constexpr char SKEL_MAGIC[4] = {'S', 'K', 'E', 'L'};
-inline constexpr uint32_t SKEL_VERSION = 1;
+// v3 appends spring bones and node constraints; a skeleton without any is still written as v1.
+// (2 was an earlier spring layout that never shipped.)
+inline constexpr uint32_t SKEL_VERSION = 3;
 
 struct SkelHeaderDisk
 {
@@ -21,6 +23,38 @@ struct SkelHeaderDisk
 struct BoneEntryHeaderDisk
 {
 	uint16_t nameLen = 0;
+};
+
+struct SpringColliderDisk
+{
+	uint32_t bone = 0;
+	uint32_t group = 0; // 0-63
+	float offset[3] = {0, 0, 0};
+	float tail[3] = {0, 0, 0}; // the capsule's other end; equal to offset for a sphere
+	float radius = 0;
+};
+
+// Parents come before their children.
+struct SpringBoneDisk
+{
+	uint32_t bone = 0;
+	float tail[3] = {0, 0, 0};
+	float stiffness = 0;
+	float drag = 0;
+	float radius = 0;
+	float gravity[3] = {0, 0, 0};
+	uint64_t colliderGroups = 0; // bit per SpringColliderDisk::group
+	uint32_t center = UINT32_MAX; // bone whose motion causes no swing
+};
+
+// In evaluation order.
+struct NodeConstraintDisk
+{
+	uint32_t bone = 0;
+	uint32_t source = 0;
+	uint32_t kind = 0; // 0 roll, 1 aim, 2 rotation
+	float axis[3] = {0, 0, 0};
+	float weight = 1;
 };
 
 inline constexpr char MESH_MAGIC[4] = {'M', 'E', 'S', 'H'};
@@ -98,6 +132,18 @@ inline constexpr char ANIM_MAGIC[4] = {'A', 'N', 'I', 'M'};
 inline constexpr uint32_t ANIM_VERSION = 5;
 
 inline constexpr uint16_t ANIM_FLAG_HAS_BONE_NAMES = 1;
+// Each channel carries a HumanoidBindDisk after its bone name (needs HAS_BONE_NAMES).
+inline constexpr uint16_t ANIM_FLAG_HUMANOID = 2;
+
+// assets::HumanoidBind; quaternions are xyzw.
+struct HumanoidBindDisk
+{
+	float before[4] = {0, 0, 0, 1};
+	float after[4] = {0, 0, 0, 1};
+	float origin[3] = {0, 0, 0};
+	float linear[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+};
+
 
 enum class AnimPathDisk : uint8_t
 {
@@ -156,8 +202,9 @@ struct AnimSetHeaderDisk
 inline constexpr char MATL_MAGIC[4] = {'M', 'A', 'T', 'L'};
 // 2: alphaBlend == 2 means additive. The header has no pad bytes left, so the blend mode rides on
 // the byte that already said "blends". Version 1 files only ever wrote 0/1 and stay valid.
-// 3: optional AnimeMaterialDisk trailer follows the shader string.
-inline constexpr uint32_t MATL_VERSION = 3;
+// 4: a hasAnime byte follows the shader string, then AnimeMaterialSettings when it is 1. (3 was an
+// earlier trailer layout that never shipped.)
+inline constexpr uint32_t MATL_VERSION = 4;
 // MaterialHeaderDisk::bakedLighting bits (see there).
 inline constexpr uint8_t kMaterialDiskBaked = 1;
 inline constexpr uint8_t kMaterialDiskSky = 2;
@@ -220,23 +267,6 @@ struct MaterialHeaderDisk
 	float uvScroll[2] = {0, 0};
 };
 
-struct AnimeMaterialDisk
-{
-	uint32_t role = 0;
-	uint32_t flags = 0;
-	float shadowThreshold = 0.42f;
-	float shadowThreshold2 = 0.18f;
-	float shadowSoftness = 0.04f;
-	float shadowColor[3] = {0.28f, 0.34f, 0.52f};
-	float outlineColor[3] = {0.035f, 0.045f, 0.07f};
-	float outlineWidthPixels = 1.25f;
-	float rimColor[3] = {0.55f, 0.72f, 1.0f};
-	float rimIntensity = 0.35f;
-	float rimPower = 3.0f;
-	float normalStrength = 0.6f;
-	float faceShadowStrength = 0.5f;
-};
-
 // which only governs the fixed header layout above):
 
 #pragma pack(pop)
@@ -254,11 +284,10 @@ static_assert(sizeof(ChannelHeaderDisk) == 12);
 static_assert(sizeof(ChannelHeaderDiskV5) == 16);
 static_assert(sizeof(AnimSetHeaderDisk) == 24);
 static_assert(sizeof(MaterialHeaderDisk) == 64);
-static_assert(sizeof(AnimeMaterialDisk) == 76);
 
 inline bool CheckMagic(const SkelHeaderDisk& h)
 {
-	return h.magic[0] == 'S' && h.magic[1] == 'K' && h.magic[2] == 'E' && h.magic[3] == 'L' && h.version == SKEL_VERSION;
+	return h.magic[0] == 'S' && h.magic[1] == 'K' && h.magic[2] == 'E' && h.magic[3] == 'L' && (h.version == 1 || h.version == SKEL_VERSION);
 }
 
 inline bool CheckMagic(const MeshHeaderDisk& h)
@@ -278,5 +307,5 @@ inline bool CheckMagic(const AnimSetHeaderDisk& h)
 
 inline bool CheckMagic(const MaterialHeaderDisk& h)
 {
-	return h.magic[0] == 'M' && h.magic[1] == 'A' && h.magic[2] == 'T' && h.magic[3] == 'L' && h.version >= 1 && h.version <= MATL_VERSION;
+	return h.magic[0] == 'M' && h.magic[1] == 'A' && h.magic[2] == 'T' && h.magic[3] == 'L' && h.version >= 1 && h.version <= MATL_VERSION && h.version != 3;
 }

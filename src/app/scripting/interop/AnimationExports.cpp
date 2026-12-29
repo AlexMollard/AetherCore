@@ -49,16 +49,16 @@ namespace
 			AE_WARN(aether::LogCategory::Animation, "add_animation: invalid animation file: {}", path ? path : "");
 			return -1;
 		}
+		animation->rootLocked = lockRoot;
 #if !defined(AETHERCORE_WEB_RUNTIME)
 		if (const auto* db = animator.smc->animDb; db && db->GetSkinCount())
 		{
 			const auto& joints = db->GetSkinJoints();
-			aether::assets::RemapExternalAnimation(*animation, std::span(joints.data(), db->GetSkinJointCount(0)), [db](auto node) { return db->GetNodeName(node); });
+			aether::assets::RemapExternalAnimation(*animation, std::span(joints.data(), db->GetSkinJointCount(0)), [db](auto node) { return db->GetNodeName(node); }, db->BuildHumanoidRig());
 		}
 #else
 		if (const auto* catalog = ActiveContext().clips) catalog->Remap(animator.entity, *animation);
 #endif
-		animation->rootLocked = lockRoot;
 		const auto index = aether::scripting::gameplay3d::ClipCount(animator, ActiveContext().clips);
 		animator.smc->pendingExternalAnims.push_back(std::move(*animation));
 		return static_cast<std::int32_t>(index);
@@ -398,7 +398,8 @@ AE_SCRIPT_API std::int32_t aether_anim_set_morph_weight(std::uint32_t id, const 
 		auto& world = ActiveWorld();
 		const auto equals = [&](std::string_view candidate)
 		{
-			const std::string_view requested{name};
+			candidate = aether::assets::SharedExpressionName(candidate);
+			const std::string_view requested = aether::assets::SharedExpressionName(name);
 			return candidate.size() == requested.size() &&
 			       std::ranges::equal(candidate, requested, [](char left, char right)
 			       {

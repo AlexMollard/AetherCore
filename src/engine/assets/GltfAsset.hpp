@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <span>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -10,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include "assets/HumanoidRig.hpp"
+#include "material/AnimeMaterial.hpp"
 #include "mesh/MeshVertex.hpp"
 #include "utils/Expected.hpp"
 
@@ -63,11 +66,61 @@ namespace aether::assets
 		std::string emissivePath;
 
 		std::string shaderVfsPath;
+		std::optional<AnimeMaterialSettings> anime;
+	};
+
+	struct SpringCollider
+	{
+		std::uint32_t node = 0;
+		std::uint32_t group = 0;
+		glm::vec3 offset{0.0f};
+		glm::vec3 tail{0.0f}; // the capsule's other end; equal to offset for a sphere
+		float radius = 0.0f;
+	};
+
+	inline constexpr std::uint32_t kNoSpringCenter = UINT32_MAX;
+
+	// One swinging bone (hair, skirt, sleeve), with the units VRM gives them.
+	struct SpringBone
+	{
+		std::uint32_t node = 0;
+		glm::vec3 tail{0.0f};
+		float stiffness = 0.0f;
+		float drag = 0.0f;
+		float radius = 0.0f;
+		glm::vec3 gravity{0.0f};
+		std::uint64_t colliderGroups = 0;
+		std::uint32_t center = kNoSpringCenter; // node whose motion causes no swing
+	};
+
+	enum class NodeConstraintKind : std::uint32_t
+	{
+		Roll,     // copies the source's twist about `axis`
+		Aim,      // points `axis` at the source
+		Rotation, // copies the source's rotation
+	};
+
+	// Turns one bone from another (forearm twist, sleeves), as VRMC_node_constraint defines it.
+	struct NodeConstraint
+	{
+		std::uint32_t node = 0;
+		std::uint32_t source = 0;
+		NodeConstraintKind kind = NodeConstraintKind::Roll;
+		glm::vec3 axis{0.0f};
+		float weight = 1.0f;
+	};
+
+	struct SpringRig
+	{
+		std::vector<SpringCollider> colliders;
+		std::vector<SpringBone> bones; // parents first
+		std::vector<NodeConstraint> constraints; // in evaluation order, before the springs
 	};
 
 	struct GltfSkin
 	{
 		std::string name;
+		SpringRig springs;
 		std::int32_t skeletonRoot = -1;
 		std::vector<std::uint32_t> joints;
 		std::vector<glm::mat4> inverseBindMatrices;
@@ -157,6 +210,8 @@ namespace aether::assets
 		std::vector<float> times;
 		std::vector<glm::vec4> values;
 		std::uint32_t morphTargetCount = 0;
+		std::optional<HumanoidBind> humanoid;
+		bool inPlace = false; // travel already removed, so a root lock keeps the rest
 	};
 
 	struct GltfAnimation

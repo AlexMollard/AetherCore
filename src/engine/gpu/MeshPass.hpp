@@ -237,15 +237,14 @@ namespace aether::gpu
 			}
 			if (material.anime.has_value())
 			{
-				const AnimeMaterialSettings& anime = *material.anime;
-				const auto finiteColor = [](const glm::vec3& value)
-				{
-					return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-				};
-				if (!std::isfinite(anime.shadowThreshold) || !std::isfinite(anime.shadowThreshold2) || !std::isfinite(anime.shadowSoftness)
-				        || !std::isfinite(anime.outlineWidthPixels) || anime.outlineWidthPixels < 0.0f || !std::isfinite(anime.rimIntensity)
-				        || !std::isfinite(anime.rimPower) || anime.rimPower <= 0.0f || !std::isfinite(anime.normalStrength)
-				        || !std::isfinite(anime.faceShadowStrength) || !finiteColor(anime.shadowColor) || !finiteColor(anime.outlineColor) || !finiteColor(anime.rimColor))
+				bool valid = true;
+				ForEachAnimeField(*material.anime,
+				        [&valid](const char*, const char*, const auto& value, float, const char*)
+				        {
+					        const float sum = glm::dot(glm::vec3(value), glm::vec3(1.0f));
+					        valid = valid && std::isfinite(sum) && glm::all(glm::greaterThanEqual(glm::vec3(value), glm::vec3(0.0f)));
+				        });
+				if (!valid)
 				{
 					return std::unexpected("Invalid anime mesh material settings");
 				}

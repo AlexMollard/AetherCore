@@ -43,6 +43,9 @@ namespace aether::editor
 	// three had already drifted apart by the time anyone noticed.
 	void DrawMaterialAssetEditor(app::LayerContext& context, World& world, const std::string& assetPath, MaterialAssetEditState& state);
 
+	// Role picker shared with the inspector's per-entity material section.
+	bool DrawAnimeRoleCombo(const char* id, AnimeMaterialRole& role);
+
 	// True when two materials carry the same values. Used to decide whether anything actually
 	// changed - both for enabling Save and for deciding the preview needs rebuilding.
 	[[nodiscard]] bool MaterialSpecEquals(const MaterialPresetSpec& a, const MaterialPresetSpec& b);

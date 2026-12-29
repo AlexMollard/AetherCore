@@ -36,8 +36,6 @@ namespace aether
 		// Packed GpuMaterial flags, 0 for a dead or stale handle. Cheap enough to ask per
 		// entity per frame, unlike TryDescribe, which copies the whole authored material.
 		[[nodiscard]] std::uint32_t GetFlags(MaterialHandle handle) const;
-		[[nodiscard]] bool TryGetAnimeMaterial(std::uint32_t slot, AnimeMaterialSettings& out) const;
-		[[nodiscard]] std::uint64_t GetAnimeGeneration() const;
 
 		[[nodiscard]] MaterialHandle DefaultHandle() const
 		{
@@ -65,7 +63,5 @@ namespace aether
 		std::vector<SlotEntry> m_slots;
 		std::unordered_multimap<std::uint64_t, std::uint32_t> m_hashToSlot;
 		MaterialHandle m_defaultHandle{};
-		std::uint32_t m_defaultSlot = 0xFFFFFFFFu;
-		std::uint64_t m_animeGeneration = 0;
-	};
+		std::uint32_t m_defaultSlot = 0xFFFFFFFFu;	};
 } // namespace aether

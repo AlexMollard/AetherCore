@@ -17,6 +17,7 @@
 
 #include "io/FileSystem.hpp"
 #include "io/FileGlobOptions.hpp"
+#include "material/MaterialSerializer.hpp"
 #include "utils/Assert.hpp"
 #include "utils/BinaryReader.hpp"
 #include "utils/Expected.hpp"
@@ -241,7 +242,7 @@ namespace aether::assets
 			SkelHeaderDisk hdr;
 			// TryRead, not Read: see LoadFromMesh's own comment on why - SkelHeaderDisk
 			// also default-initialises magic/version to its own valid values.
-			if (!reader.TryRead(hdr) || !CheckMagic(hdr) || hdr.version != SKEL_VERSION)
+			if (!reader.TryRead(hdr) || !CheckMagic(hdr))
 			{
 				AE_WARN(LogCategory::Engine, "Invalid skeleton magic: {}", skelPath);
 				return false;
@@ -330,6 +331,65 @@ namespace aether::assets
 				asset.nodes.push_back(std::move(boneNode));
 
 				outSkin.joints.push_back(boneNodeOffset + i);
+			}
+
+			if (hdr.version >= 3)
+			{
+				const auto readAll = [&](auto& disk)
+				{
+					std::uint32_t count = 0;
+					if (!reader.TryRead(count) || count > kMaxBones || static_cast<std::uint64_t>(count) * sizeof(disk[0]) > reader.Remaining())
+					{
+						return false;
+					}
+					disk.resize(count);
+					for (auto& entry: disk)
+					{
+						entry = reader.Read<std::remove_reference_t<decltype(entry)>>();
+						if (entry.bone >= hdr.boneCount)
+						{
+							return false;
+						}
+					}
+					return true;
+				};
+				std::vector<SpringColliderDisk> colliders;
+				std::vector<SpringBoneDisk> springs;
+				std::vector<NodeConstraintDisk> constraints;
+				if (!readAll(colliders) || !readAll(springs) || !readAll(constraints) || std::ranges::any_of(colliders, [](const auto& c) { return c.group > 63; })
+				        || std::ranges::any_of(springs, [&hdr](const auto& s) { return s.center != UINT32_MAX && s.center >= hdr.boneCount; })
+				        || std::ranges::any_of(constraints, [&hdr](const auto& c) { return c.source >= hdr.boneCount || c.source == c.bone || c.kind > 2; }))
+				{
+					AE_WARN(LogCategory::Engine, "Invalid spring bones or constraints in skeleton: {}", skelPath);
+					return false;
+				}
+				for (const auto& c: colliders)
+				{
+					outSkin.springs.colliders.push_back({.node = boneNodeOffset + c.bone,
+					        .group = c.group,
+					        .offset = {c.offset[0], c.offset[1], c.offset[2]},
+					        .tail = {c.tail[0], c.tail[1], c.tail[2]},
+					        .radius = c.radius});
+				}
+				for (const auto& c: constraints)
+				{
+					outSkin.springs.constraints.push_back({.node = boneNodeOffset + c.bone,
+					        .source = boneNodeOffset + c.source,
+					        .kind = static_cast<NodeConstraintKind>(c.kind),
+					        .axis = {c.axis[0], c.axis[1], c.axis[2]},
+					        .weight = c.weight});
+				}
+				for (const auto& s: springs)
+				{
+					outSkin.springs.bones.push_back({.node = boneNodeOffset + s.bone,
+					        .tail = {s.tail[0], s.tail[1], s.tail[2]},
+					        .stiffness = s.stiffness,
+					        .drag = s.drag,
+					        .radius = s.radius,
+					        .gravity = {s.gravity[0], s.gravity[1], s.gravity[2]},
+					        .colliderGroups = s.colliderGroups,
+					        .center = s.center == UINT32_MAX ? kNoSpringCenter : boneNodeOffset + s.center});
+				}
 			}
 
 			AE_VERBOSE(LogCategory::Engine, "Skeleton loaded: {} bones, nodeOffset={}", hdr.boneCount, boneNodeOffset);
@@ -549,7 +609,7 @@ namespace aether::assets
 
 			outMat.shaderVfsPath = reader.ReadString();
 
-			return true;
+			return MaterialSerializer::ReadAnimeRecord(reader, hdr.version, outMat.anime);
 		}
 
 		Expected<GltfAsset> LoadFromMesh(const std::vector<std::byte>& data, std::string_view meshVfsPath, ParseBudget& budget)

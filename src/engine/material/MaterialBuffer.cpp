@@ -17,7 +17,8 @@ namespace aether
 	{
 		AE_PROFILE_ZONE();
 		const gpu::MappedBufferDesc desc{
-		        .size = sizeof(GpuMaterial) * kMaxMaterials,
+		        // The anime table sits behind the base one (LoadAnimeMaterial in AnimeMaterial.slangh).
+		        .size = (sizeof(GpuMaterial) + sizeof(GpuAnimeMaterial)) * kMaxMaterials,
 		        .usage = gpu::BufferUsage::Storage | gpu::BufferUsage::ShaderDeviceAddress,
 		        .memoryUsage = gpu::MappedMemoryUsage::CpuToGpu,
 		        .debugName = "MaterialBuffer",
@@ -81,5 +82,15 @@ namespace aether
 		}
 		m_mapped[slot] = material;
 		gpu::ResourceRegistry::FlushMappedBuffer(m_handle, static_cast<gpu::DeviceSize>(slot) * sizeof(GpuMaterial), sizeof(GpuMaterial));
+	}
+
+	void MaterialBuffer::WriteAnime(std::uint32_t slot, const GpuAnimeMaterial& material)
+	{
+		if (slot >= kMaxMaterials || m_mapped == nullptr)
+		{
+			return;
+		}
+		reinterpret_cast<GpuAnimeMaterial*>(m_mapped + kMaxMaterials)[slot] = material;
+		gpu::ResourceRegistry::FlushMappedBuffer(m_handle, sizeof(GpuMaterial) * kMaxMaterials + static_cast<gpu::DeviceSize>(slot) * sizeof(GpuAnimeMaterial), sizeof(GpuAnimeMaterial));
 	}
 } // namespace aether
