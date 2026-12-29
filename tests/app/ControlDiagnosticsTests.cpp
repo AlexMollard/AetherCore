@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include "editor/ControlDiagnostics.hpp"
+#include "editor/ControlMethods.hpp"
 
 using aether::editor::DescribeUnknownMethod;
 using aether::editor::JsonMatchesDeclaredType;
@@ -116,4 +117,22 @@ TEST_CASE("JsonMatchesDeclaredType accepts what a handler can read and refuses w
 	// A type the schema does not model, or does not declare, is the handler's business.
 	CHECK(JsonMatchesDeclaredType(json("anything"), "someFutureType"));
 	CHECK(JsonMatchesDeclaredType(json(7), ""));
+}
+
+TEST_CASE("A capture reply is held until the picture is saved")
+{
+	std::promise<std::string> saved;
+	const auto poll = aether::editor::ReplyWhenCaptured(saved.get_future(), "a.png", "failed");
+	CHECK_FALSE(poll().has_value());
+	saved.set_value("a.png");
+	CHECK(poll().value() == json{{"path", "a.png"}});
+
+	std::promise<std::string> broken;
+	const auto failing = aether::editor::ReplyWhenCaptured(broken.get_future(), "a.png", "failed");
+	broken.set_value("");
+	CHECK(failing().value() == json{{"error", "failed"}});
+
+	std::promise<std::string> never;
+	const auto late = aether::editor::ReplyWhenCaptured(never.get_future(), "a.png", "failed", std::chrono::milliseconds(0));
+	CHECK(late().value().value("status", "") == "requested (still saving)");
 }

@@ -2406,18 +2406,8 @@ namespace aether::editor
 				        const std::filesystem::path dir = io::PlatformPaths::GetUserConfigDir() / "screenshots";
 				        path = io::PlatformPaths::PathToUtf8(dir / ("shot_" + std::to_string(ctx.frameIndex) + ".png"));
 			        }
-			        std::future<std::string> fut = shot->Request(path);
-			        // The render thread fulfils this within a queued frame; a short wait is
-			        if (fut.wait_for(std::chrono::seconds(8)) != std::future_status::ready)
-			        {
-				        return json{{"path", path}, {"status", "requested (still saving)"}};
-			        }
-			        const std::string saved = fut.get();
-			        if (saved.empty())
-			        {
-				        return json{{"error", "capture failed"}};
-			        }
-			        return json{{"path", saved}};
+			        ctx.later = ReplyWhenCaptured(shot->Request(path), path, "capture failed");
+			        return {};
 		        }});
 
 		methods.push_back({"render.textures",
@@ -2561,16 +2551,8 @@ namespace aether::editor
 				        path = io::PlatformPaths::PathToUtf8(io::PlatformPaths::GetUserConfigDir() / "screenshots" / ("tex_" + safe + ".png"));
 			        }
 			        std::future<std::string> fut = shot->RequestImage(image, it->extent, it->format, it->aspect, gpu::ImageLayout::ShaderReadOnly, path);
-			        if (fut.wait_for(std::chrono::seconds(8)) != std::future_status::ready)
-			        {
-				        return json{{"path", path}, {"status", "requested (still saving)"}};
-			        }
-			        const std::string saved = fut.get();
-			        if (saved.empty())
-			        {
-				        return json{{"error", "capture failed (format may be unsupported - 8-bit color only)"}};
-			        }
-			        return json{{"path", saved}};
+			        ctx.later = ReplyWhenCaptured(std::move(fut), path, "capture failed (format may be unsupported - 8-bit color only)");
+			        return {};
 		        }});
 
 		methods.push_back({"scene.stats",

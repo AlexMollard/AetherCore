@@ -74,7 +74,7 @@ namespace aether::editor
 		// Runs on the ENet thread: the receive/flush loop.
 		void ServiceLoop();
 		// Runs on the main thread (from DrainCommands): executes one request and
-		std::string Dispatch(const std::string& method, const std::string& paramsJson);
+		std::string Dispatch(const std::string& method, const std::string& paramsJson, std::function<std::optional<nlohmann::json>()>& later);
 
 		ServiceContainer& m_services;
 		MethodBuilder m_methodBuilder;

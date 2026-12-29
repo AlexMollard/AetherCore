@@ -221,13 +221,8 @@ namespace aether::app
 					        const std::filesystem::path dir = io::PlatformPaths::GetUserConfigDir() / "screenshots";
 					        path = io::PlatformPaths::PathToUtf8(dir / ("launcher_" + std::to_string(ctx.frameIndex) + ".png"));
 				        }
-				        std::future<std::string> result = screenshot->Request(path);
-				        if (result.wait_for(std::chrono::seconds(8)) != std::future_status::ready)
-				        {
-					        return json{{"path", path}, {"status", "requested (still saving)"}};
-				        }
-				        const std::string saved = result.get();
-				        return saved.empty() ? json{{"error", "capture failed"}} : json{{"path", saved}};
+				        ctx.later = editor::ReplyWhenCaptured(screenshot->Request(path), path, "capture failed");
+				        return {};
 			        }});
 
 			const auto recentsToJson = [&launcher]() -> json

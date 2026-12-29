@@ -1,8 +1,13 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <future>
+#include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -20,7 +25,33 @@ namespace aether::editor
 		ServiceContainer& services;
 		std::uint64_t frameIndex = 0;
 		double fps = 0.0;
+		// Set by a handler whose result needs more frames. The server ignores the handler's
+		// return value, polls this once per frame, and replies when it yields a result.
+		std::function<std::optional<nlohmann::json>()> later;
 	};
+
+	// The render thread writes a capture from a frame the main thread has not produced yet,
+	// so a handler that waited for it here would stop the frame it is waiting for.
+	[[nodiscard]] inline std::function<std::optional<nlohmann::json>()> ReplyWhenCaptured(std::future<std::string> capture,
+	        std::string path,
+	        std::string failure,
+	        std::chrono::milliseconds timeout = std::chrono::seconds(8))
+	{
+		return [capture = std::make_shared<std::future<std::string>>(std::move(capture)), path = std::move(path), failure = std::move(failure),
+		               deadline = std::chrono::steady_clock::now() + timeout]() -> std::optional<nlohmann::json>
+		{
+			if (capture->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+			{
+				const std::string saved = capture->get();
+				return saved.empty() ? nlohmann::json{{"error", failure}} : nlohmann::json{{"path", saved}};
+			}
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				return nlohmann::json{{"path", path}, {"status", "requested (still saving)"}};
+			}
+			return std::nullopt;
+		};
+	}
 
 	using MethodHandler = std::function<nlohmann::json(const nlohmann::json& params, MethodContext& ctx)>;
 

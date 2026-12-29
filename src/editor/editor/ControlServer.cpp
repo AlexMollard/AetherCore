@@ -71,6 +71,10 @@ namespace aether::editor
 		// thread in DrainCommands, which posts its replies back through outQueue.
 		std::mutex inMutex;
 		std::queue<Inbound> inQueue;
+		// The request whose reply needs more frames. Main thread only; later requests wait
+		// behind it, so a client's commands still take effect in the order it sent them.
+		std::optional<Inbound> waiting;
+		std::function<std::optional<json>()> waitingPoll;
 		std::mutex outMutex;
 		std::queue<Outbound> outQueue;
 	};
@@ -305,18 +309,39 @@ namespace aether::editor
 		{
 			return;
 		}
-		std::queue<Impl::Inbound> inLocal;
+		std::size_t budget = 0;
 		{
 			const std::lock_guard<std::mutex> lock(m_impl->inMutex);
-			std::swap(inLocal, m_impl->inQueue);
+			budget = m_impl->inQueue.size();
 		}
-		while (!inLocal.empty())
+		while (m_impl->waiting || budget > 0)
 		{
-			const Impl::Inbound& in = inLocal.front();
+			if (!m_impl->waiting)
+			{
+				const std::lock_guard<std::mutex> lock(m_impl->inMutex);
+				m_impl->waiting = std::move(m_impl->inQueue.front());
+				m_impl->inQueue.pop();
+				--budget;
+			}
+			const Impl::Inbound& in = *m_impl->waiting;
 			std::string resultBody;
 			try
 			{
-				resultBody = Dispatch(in.method, in.params);
+				if (!m_impl->waitingPoll)
+				{
+					resultBody = Dispatch(in.method, in.params, m_impl->waitingPoll);
+				}
+				if (m_impl->waitingPoll)
+				{
+					const std::optional<json> late = m_impl->waitingPoll();
+					if (!late)
+					{
+						// Keep frames coming while something waits on them, even when idle.
+						aether::Window::PostEmptyEvent();
+						return;
+					}
+					resultBody = late->dump();
+				}
 			}
 			catch (const std::exception& e)
 			{
@@ -357,11 +382,12 @@ namespace aether::editor
 				const std::lock_guard<std::mutex> lock(m_impl->outMutex);
 			m_impl->outQueue.push(Impl::Outbound{in.peer, in.connectId, envelope.dump()});
 			}
-			inLocal.pop();
+			m_impl->waiting.reset();
+			m_impl->waitingPoll = nullptr;
 		}
 	}
 
-	std::string ControlServer::Dispatch(const std::string& method, const std::string& paramsJson)
+	std::string ControlServer::Dispatch(const std::string& method, const std::string& paramsJson, std::function<std::optional<json>()>& later)
 	{
 		json params = json::parse(paramsJson, nullptr, false);
 		if (params.is_discarded())
@@ -438,7 +464,9 @@ namespace aether::editor
 				}
 
 				MethodContext ctx{m_services, m_frameIndex.load(std::memory_order_relaxed), m_fps.load(std::memory_order_relaxed)};
-				return m.handler(params, ctx).dump();
+				std::string result = m.handler(params, ctx).dump();
+				later = std::move(ctx.later);
+				return result;
 			}
 		}
 		std::vector<MethodIdentity> known;
