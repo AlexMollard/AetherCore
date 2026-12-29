@@ -17,6 +17,7 @@ const header = document.querySelector('.masthead');
 const trackedNavigations = [navigation, document.querySelector('.article-toc')]
   .filter(Boolean)
   .map(root => ({
+    isContents: root !== navigation,
     links: [...root.querySelectorAll('a[href^="#"]')]
       .map(link => ({ link, section: document.getElementById(link.hash.slice(1)) }))
       .filter(item => item.section),
@@ -31,7 +32,9 @@ function updateScrollFeedback() {
   header.classList.toggle('scrolled', window.scrollY > 32);
   header.style.setProperty('--reading-progress', progress);
   for (const group of trackedNavigations) {
-    const current = group.links.find(({ section }) => {
+    // A short last chapter can never scroll up to the reading line.
+    const atEnd = group.isContents && window.scrollY >= distance - 2;
+    const current = atEnd ? group.links.at(-1)?.link : group.links.find(({ section }) => {
       const bounds = section.getBoundingClientRect();
       return bounds.top <= readingLine && bounds.bottom > readingLine;
     })?.link || null;
