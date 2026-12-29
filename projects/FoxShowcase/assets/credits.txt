@@ -16,7 +16,7 @@ https://poly.pizza/bundle/Animated-Animal-Pack-ILAPXeUYiS
 Pack-specific license/source notice: assets/licenses/quaternius-animals.txt.
 
 Full Mixamo humanoid and Idle/Walking animations reused from this repository's Sandbox/assets/models/Human.
-Source setup and in-place walking receipt: projects/HumanDemo/README.md and projects/Sandbox/scripts/PlayerBody.cs.
+Source setup and in-place walking receipt: projects/Sandbox/scripts/PlayerBody.cs.
 The model's existing provenance is retained; no additional CC0 claim is made for the humanoid.
 
 Field journal, illustrated world map and HUD ornaments: original procedural FoxShowcase artwork.

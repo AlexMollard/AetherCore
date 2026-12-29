@@ -169,56 +169,6 @@ TEST_CASE("TileMapAsset round-trips through the binary format")
 	CHECK(loaded->layers[0].chunks.size() == 4);
 }
 
-// Not a test: run explicitly (-tc="generate tile demo assets" -nts) to author
-// the TestingProject demo tile assets through the real serialization path.
-TEST_CASE("generate tile demo assets" * doctest::skip())
-{
-	const std::filesystem::path repo = std::filesystem::path(AETHER_TESTS_SOURCE_DIR).parent_path();
-	const std::filesystem::path outDir = repo / "projects/TestingProject/assets/tilemaps";
-	std::filesystem::create_directories(outDir);
-
-	// tex_DebugUVTiles.png is a 2048x2048 8x8 labelled grid.
-	constexpr std::int32_t kTextureSize = 2048;
-	aether::SpriteSliceSettings slice;
-	slice.cellWidth = kTextureSize / 8;
-	slice.cellHeight = kTextureSize / 8;
-	aether::SpriteAtlasAsset atlas = aether::SpriteAtlasAsset::SliceGrid("project://assets/textures/tex_DebugUVTiles.png", kTextureSize, kTextureSize, slice);
-	REQUIRE(atlas.sprites.size() == 64);
-	atlas.pixelsPerUnit = static_cast<float>(kTextureSize) / 8.0f; // 1 world unit per tile
-	REQUIRE(atlas.Save(outDir / "uvtiles.spriteatlas.toml").has_value());
-
-	aether::TileSetAsset tileSet;
-	tileSet.name = "UV Tiles";
-	tileSet.cellSize = 1.0f;
-	for (std::size_t i = 0; i < 16; ++i) // first two atlas rows as paintable tiles
-	{
-		auto& tile = tileSet.AddTile("project://assets/tilemaps/uvtiles.spriteatlas.toml", atlas.sprites[i].id, atlas.sprites[i].name);
-		tile.collision = i < 8 ? aether::TileCollisionKind::Full : aether::TileCollisionKind::None; // first row solid
-	}
-	REQUIRE(tileSet.Save(outDir / "uvtiles.tileset.toml").has_value());
-
-	aether::TileMapAsset map;
-	map.tileSetPath = "project://assets/tilemaps/uvtiles.tileset.toml";
-	map.cellSize = 1.0f;
-	map.layers.emplace_back();
-	map.layers[0].name = "Ground";
-	// A solid tile floor and a floating platform, plus a decorative row.
-	for (int x = -12; x <= 12; ++x)
-	{
-		map.SetCell(0, {x, -6}, aether::tilecell::Make(map.PaletteIndexFor(tileSet.tiles[static_cast<std::size_t>((x + 12) % 8)].id)));
-	}
-	for (int x = 2; x <= 6; ++x)
-	{
-		map.SetCell(0, {x, -2}, aether::tilecell::Make(map.PaletteIndexFor(tileSet.tiles[3].id)));
-	}
-	for (int x = -8; x <= -4; ++x)
-	{
-		map.SetCell(0, {x, 1}, aether::tilecell::Make(map.PaletteIndexFor(tileSet.tiles[10].id), (x % 2) == 0)); // decorative, some flipped
-	}
-	REQUIRE(map.Save(outDir / "uvtiles.tilemap").has_value());
-	CHECK(map.TotalCellCount() == 35);
-}
-
 TEST_CASE("TileAssetStore caches and invalidates")
 {
 	const auto setPath = (TempDir() / "cache.tileset.toml").generic_string();

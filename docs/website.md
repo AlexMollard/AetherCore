@@ -35,9 +35,9 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `article-csharp.webp` | 2560 × 1440 | INKBOUND Sandbox NpcWraith with DialogueTrigger and Npc properties |
 | `article-tools.webp` | 2560 × 1440 | FoxShowcase project folders, selected tree and native material/mesh Inspector |
 | `archive-tools.webp` | 2560 × 1440 | INKBOUND Sandbox multi-platform layout and populated Tile Palette |
-| `article-render.webp` | 2560 × 1440 | HumanDemo walking figure, pillar shadows and reflective sphere in the native editor |
-| `archive-render.webp` | 2560 × 1440 | Separate HumanDemo sphere and pillar framing with live Render Graph diagnostics |
-| `note-render.webp` | 2560 × 1440 | HumanDemo blue glowing accent and pillar with Post Processing controls |
+| `article-render.webp` | 2560 × 1440 | Walking figure, pillar shadows and reflective sphere in the native editor |
+| `archive-render.webp` | 2560 × 1440 | Separate sphere and pillar framing with live Render Graph diagnostics |
+| `note-render.webp` | 2560 × 1440 | Blue glowing accent and pillar with Post Processing controls |
 | `anime-crossing.webp` | 2560 × 1440 | AnimeNPR street scene, composed shot 1: Ember and Ash on the crossing |
 | `anime-portrait.webp` | 2560 × 1440 | AnimeNPR shot 2, with the camera's depth of field |
 | `anime-sun.webp` | 2560 × 1440 | AnimeNPR shot 3, towards the sun |
@@ -46,7 +46,7 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 
 Raw PNGs, owned-process receipts and preference restoration evidence are in ignored `logs/website/current-captures/`. Native sessions used internal render readback, including the launcher, without desktop interaction. Scene framing and panel arrangement were staged in memory; editors closed with Discard. All five backed-up preferences/layout files were restored with matching SHA-256 hashes (`restored-final.json`). The final material, asset and C# sessions also restored their project-file baselines (`material-context/`, `asset-context/`, `whisper-script/`). Whisper’s screenshot shows the real `ConnectScreen` binding in `projects/Whisper/scenes/Title.scene.toml` and class in `projects/Whisper/scripts/ConnectScreen.cs`, not a fabricated FoxShowcase C# component. Native editor captures and browser captures remain explicitly distinguished; editor idle timings are not benchmarks.
 
-Feature captures retain their raw evidence under `logs/website/feature-captures/`; distinct editorial captures use `logs/website/unique-captures/`. The editorial pass covers HumanDemo, INKBOUND and Whisper as well as FoxShowcase. Empty or clipped tooling views and unsuitable scene framings were rejected before integration. Editor camera guides remain visible where captured; screenshots are not retouched to remove them.
+Feature captures retain their raw evidence under `logs/website/feature-captures/`; distinct editorial captures use `logs/website/unique-captures/`. The editorial pass covers a since-removed character demo, INKBOUND and Whisper as well as FoxShowcase. Empty or clipped tooling views and unsuitable scene framings were rejected before integration. Editor camera guides remain visible where captured; screenshots are not retouched to remove them.
 
 The audio image stages a functional “Ruin chime” entity in memory using `project://assets/audio/ruin-chime.wav`. Runtime evidence records `Play3D` with one active voice; the hidden session was muted, so audible output was not verified. This demonstrates component authoring, not an entity saved in the shipped scene. The session closed with changes discarded. Evidence: `logs/website/unique-captures/feature-audio-source.png` and `logs/agent-editor/1d3a25d4955e40fabeb40c4ee6537199/stderr.log`.
 
@@ -65,8 +65,6 @@ The four `anime-*.webp` images and the README's `docs/images/anime-street.webp`,
 The hero comes from the same session as the anime captures, with the same settings. Press 1 for the crossing shot, then move the `Camera` entity with `scene.transform` to position (-2.9, 0.7, 8.6), aimed at (-2.05, 1.3, 5.2). That puts the pair on the right on desktop, clear of the text, with the sun between them and the headline. Capture and downsample it the same way.
 
 Update both hero image URLs’ content-version query when replacing the image, to avoid stale cached previews.
-
-The previous hero scene, `projects/FoxShowcase/scenes/WebsiteHero.scene.toml`, is still in the repository but the website no longer uses it.
 
 ### Adding development notes
 

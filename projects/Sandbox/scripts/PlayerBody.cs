@@ -37,7 +37,7 @@ namespace AetherGame;
 /// binary level (pinned to each clip's own first-keyframe value; Y - the natural vertical
 /// bob - was left untouched) so the rig now animates in place, the same convention an
 /// "in-place" Mixamo export would have shipped with. A second clip, "Walk", has since
-/// been grafted in from this project's HumanDemo sibling (same rig, byte-identical shared
+/// been grafted in from another copy of this model (same rig, byte-identical shared
 /// buffer.bin, additional walk.bin holding just the new keyframes) - see this project's own
 /// Human.gltf for the merged JSON. THERE IS NO RUN CYCLE in this asset; sprinting still plays
 /// "Walk" (see <see cref="ApplyClip"/>) rather than faking a run by time-scaling it, which
@@ -104,7 +104,7 @@ public sealed class PlayerBody : EntityScript
     /// through the script API (checked Entity.cs and aether_load_model directly). This
     /// rig's raw glTF units are centimetres (its Hips bone sits at translation.y ~104
     /// in the raw buffer - confirmed by reading the accessor bytes - which only reads
-    /// as a real adult hip height once scaled by 0.01 to metres). HumanDemo's own scene
+    /// as a real adult hip height once scaled by 0.01 to metres). A scene-placed copy
     /// only looks right because its mesh entities were hand-scaled 0.01 through the
     /// editor's add-to-scene flow, a path this script never goes through - confirmed
     /// live: without this, the body rendered roughly 100x too large.</summary>

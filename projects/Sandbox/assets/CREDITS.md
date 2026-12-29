@@ -71,20 +71,6 @@ any of these licences but is recorded here per project convention.
   uses and the ragdoll bone-mapper expects. It will not drive ragdoll bodies
   without engine-side bone-name-alias work. See the report for detail.
 
-## `IconScratch/` — self-authored, NOT third-party assets
-- Six tiny scratch `.glb` files (`SmallCrate.glb`, `MediumCrate.glb`, `HeavyCrate.glb`,
-  `Marble.glb`, `Ball.glb`, `HeavyBall.glb`): a plain unit cube or unit UV-sphere mesh
-  each, generated programmatically and tinted to match the corresponding `PropDef`
-  entry's existing colour in `PropSpawner.cs`. They exist solely as inputs to the
-  `ModelPreviewService` icon baker (see `PropCatalogExtension.md`) so the primitive
-  catalogue entries (which have no source model at all - they're built-in
-  cube/sphere primitives at runtime) get a spawn-menu icon through the same bake
-  pipeline as the licensed models, for consistent framing/lighting/background.
-- No CC0/third-party sourcing applies - authored by this session, not downloaded.
-  Not intended as shippable/reusable art beyond producing the six baked icon PNGs;
-  kept in their own folder, separate from the licensed models above, precisely so
-  they are never mistaken for one.
-
 ## Kenney — Blaster Kit (v2.1) — first-person viewmodels, NOT physics props
 - Source: https://kenney.nl/assets/blaster-kit
 - Author: Kenney (www.kenney.nl)
@@ -104,10 +90,8 @@ any of these licences but is recorded here per project convention.
 ## Self-authored construction-stock props — NOT third-party, unique per the user's ask
 - Six `.glb` files in `Props/`: `SteelPlate.glb`, `Beam.glb`, `Wheel.glb`,
   `HingePlate.glb`, `BallJoint.glb`, `ThrusterBody.glb`. Plain parametric geometry
-  (box/cylinder/sphere/frustum) generated programmatically this session using the same
-  GLB-packing pipeline built earlier for `IconScratch/`'s six primitive icons, each
-  with its own baseColorFactor/metallic/roughness and a real `TEXCOORD_0` (the missing
-  attribute that broke `IconScratch/`'s colours - present here from the start).
+  (box/cylinder/sphere/frustum) generated programmatically this session each
+  with its own baseColorFactor/metallic/roughness and a real `TEXCOORD_0`.
 - Not downloaded from any kit; these are the "genuinely unique" half of the 30-asset
   requirement. `HingePlate` is visually a plain flat plate, not a modelled hinge
   knuckle - the actual hinge is a physics constraint applied by the wiring/tool system

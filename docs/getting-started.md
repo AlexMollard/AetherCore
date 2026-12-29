@@ -434,7 +434,7 @@ the native Vulkan frame graph once, a one-frame stall of 50 to 60 ms, so create
 it while loading rather than when a dialogue opens. Like any textured image, it
 clips to a rect, circle or regular polygon. The same calls work on native Vulkan
 and in the browser. Example:
-[PortraitDemo.cs](../projects/TestingProject/scripts/PortraitDemo.cs).
+[PortraitDemo.cs](../projects/Sandbox/scripts/PortraitDemo.cs).
 
 A text label can draw small pictures inside its sentences, such as an item icon in
 "Use [axe] -> Wren". Pick private-use codepoints that no font of the label needs,
@@ -460,7 +460,7 @@ in the browser.
 
 ### Working examples and agent loop
 
-- **Small C# behaviour:** [EntityFollowerExample.cs](../projects/TestingProject/scripts/EntityFollowerExample.cs).
+- **Small C# behaviour:** [EntityFollowerExample.cs](../projects/Sandbox/scripts/EntityFollowerExample.cs).
 - **Paired gameplay examples:** [C# Reference.cs](../projects/AgentPipelineCSharp/scripts/Reference.cs)
   and [Rust reference.rs](../projects/AgentPipelineRust/scripts/src/reference.rs) exercise
   input, movement/physics, prefabs, UI, audio, saves and scene changes. The

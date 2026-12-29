@@ -76,7 +76,7 @@ AetherCore keeps engine and project payloads separate:
 `AssetPacker` processes project content before packing-texture transcoding, mesh/skeleton/animation extraction, material generation, shader optimization, and zstd compression, depending on source type. `engine.pak` is built once for the shared Editor/Launcher bundle; `project.pak` is created only when publishing.
 
 ```powershell
-AssetPacker --project --import-materials projects/TestingProject build/data/project.pak
+AssetPacker --project --import-materials projects/Sandbox build/data/project.pak
 ```
 
 Material presets can be authored as TOML:
@@ -107,7 +107,7 @@ managed/AetherCore/         Public C# gameplay SDK
 managed/AetherCore.Interop/ Managed ABI and CoreCLR boot assembly
 rust/aethercore/            Safe Rust gameplay SDK
 projects/AnimeNPR/          Reference scene: F5 and the gauntlet's GPU smokes open this anime street
-projects/TestingProject/    Small single-feature scenes (2D physics, tilemaps, AO, depth of field...)
+projects/Sandbox/           Physics sandbox: spawning, wiring, tool guns and online play
 projects/FoxShowcase/       Rust web demo, published on the website
 website/                   Static product site and engineering articles
 resources/                  Engine-owned config, fonts, branding, and templates

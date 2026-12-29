@@ -50,7 +50,7 @@ That single change is what actually resolved this after several wrong turns.
 
 **Not reached, honestly missing (6):** the primitive entries (Small/Medium/Heavy
 Block, Marble, Ball, Heavy Ball). Attempted and found broken, not shipped: their
-scratch `.glb` models (in `IconScratch/`) render with the CORRECT distinct
+scratch `.glb` models rendered with the CORRECT distinct
 `baseColorFactor` per glTF JSON (verified: Ball 0.2/0.6/0.85, Marble 0.85/0.35/0.2,
 etc.), but every one of them renders as the SAME uniform mid-grey in both the
 isolated scene view and the File Explorer thumbnail bake - color is not reaching the
@@ -60,10 +60,7 @@ the full material field set (`emissiveFactor`, `doubleSided`, `alphaMode`) match
 Kenney's material JSON exactly, cleared the stale `.mesh` bake cache, re-imported -
 still uniform grey. Root cause NOT found. Six uniform-grey icons that don't
 distinguish Marble from Ball from Heavy Ball would defeat the entire purpose of a
-spawn-menu icon, so none were shipped. `IconScratch/` still holds the corrected
-(TEXCOORD_0-equipped) source `.glb` files for whoever picks this up - the mesh-level
-geometry is confirmed correct (right shape, right size per file), only the material
-colour fails to render.
+spawn-menu icon, so none were shipped. The scratch models have since been removed.
 
 QuaterniusMan is correctly not part of this 16-entry catalogue and was not attempted.
 
