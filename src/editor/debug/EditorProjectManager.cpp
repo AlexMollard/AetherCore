@@ -67,15 +67,9 @@ namespace aether::editor
 			}
 
 			const std::filesystem::path shaderDir = ProjectShaderIntermediateDir(projectRoot);
-			std::error_code ec;
-			if (std::filesystem::is_directory(shaderDir, ec))
-			{
-				io::FileSystem::MountShaderOverlay(io::OverlayBackend::Layer{std::make_shared<io::DirectoryBackend>(shaderDir), ""});
-			}
-			else
-			{
-				io::FileSystem::MountShaderOverlay(std::nullopt);
-			}
+			// Mounted before the folder exists: the first graph material compiled in a project
+			// creates it, and must resolve without reopening the project.
+			io::FileSystem::MountShaderOverlay(io::OverlayBackend::Layer{std::make_shared<io::DirectoryBackend>(shaderDir), ""});
 
 			if (const auto shaderGlob = io::FileSystem::Glob("shaders://**/*.spv"); shaderGlob.has_value())
 			{

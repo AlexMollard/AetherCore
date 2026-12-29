@@ -54,6 +54,21 @@ TEST_CASE("reads from the only layer that has the file")
 	CHECK_FALSE(missing.has_value());
 }
 
+TEST_CASE("a layer whose folder is created after mounting still resolves")
+{
+	const std::filesystem::path late = MakeTempDir("late_layer") / "shaders";
+	const io::OverlayBackend overlay(std::vector<io::OverlayBackend::Layer>{
+	        {.backend = std::make_shared<io::DirectoryBackend>(late), .prefix = ""},
+	});
+	CHECK_FALSE(overlay.Exists("graph.spv"));
+	const auto none = overlay.Glob("**/*.spv", {});
+	CHECK((none.has_value() && none->empty()));
+
+	WriteFile(late / "graph.spv", "compiled");
+	CHECK(overlay.Exists("graph.spv"));
+	CHECK(overlay.Read("graph.spv").has_value());
+}
+
 TEST_CASE("higher-priority layer overrides a same-named file")
 {
 	const std::filesystem::path dirA = MakeTempDir("priority_a");

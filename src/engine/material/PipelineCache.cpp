@@ -115,7 +115,7 @@ namespace aether
 		Expected<GraphicsPipeline> built = BuildPair(tmpl);
 		if (!built)
 		{
-			AE_ERROR(LogCategory::Render, "PipelineCache: pipeline build failed for '{}'", tmpl.shaderVfsPath);
+			AE_ERROR(LogCategory::Render, "PipelineCache: pipeline build failed for '{}': {}", tmpl.shaderVfsPath, built.error().ToString());
 			return nullptr;
 		}
 
@@ -145,7 +145,7 @@ namespace aether
 				// The old pipeline is left in place on purpose: a shader that now fails to
 				// compile should leave the last working version on screen rather than
 				// dropping the object out of the frame.
-				AE_ERROR(LogCategory::Render, "PipelineCache: reload failed for '{}'; keeping the previous pipeline", entry.tmpl.shaderVfsPath);
+				AE_ERROR(LogCategory::Render, "PipelineCache: reload failed for '{}'; keeping the previous pipeline: {}", entry.tmpl.shaderVfsPath, built.error().ToString());
 				continue;
 			}
 
@@ -181,7 +181,7 @@ namespace aether
 					const auto capability = ReadShaderCapability(entry.tmpl);
 					if (!capability)
 					{
-						AE_ERROR(LogCategory::Render, "PipelineCache: reload capability check failed for '{}'; keeping previous pair", entry.tmpl.shaderVfsPath);
+						AE_ERROR(LogCategory::Render, "PipelineCache: reload capability check failed for '{}'; keeping previous pair: {}", entry.tmpl.shaderVfsPath, capability.error().ToString());
 						continue;
 					}
 					matching.push_back(entry.tmpl);
