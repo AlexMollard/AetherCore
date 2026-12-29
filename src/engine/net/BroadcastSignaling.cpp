@@ -20,12 +20,9 @@ namespace aether::net
 		constexpr std::string_view kTag = "AECB1";
 		constexpr std::size_t kNonceHexLength = 16;
 
-		// How often an unanswered Publish is repeated. NatRendezvous - the only real
-		// caller - fires Publish at most twice per session, once for its local
-		// candidates at Begin() and once when the reflexive endpoint arrives (see
-		// its Tick()); it never republishes on a timer of its own. So a peer that
-		// starts listening after both of those has to hear something from here
-		// instead, or a late joiner on the same LAN never learns anything at all.
+		// How often the last Publish is repeated. NatRendezvous publishes only when what
+		// it knows changes, and a host then every twenty seconds, so a peer that starts
+		// listening in between has to hear something from here instead.
 		constexpr std::chrono::milliseconds kRepublishInterval{1000};
 
 		// A single Poll() used to drain until the socket was empty, but "empty" is
@@ -75,8 +72,9 @@ namespace aether::net
 		}
 	} // namespace
 
-	BroadcastSignalingChannel::BroadcastSignalingChannel(std::string roomCode, std::uint16_t port)
-	      : m_port(port)
+	BroadcastSignalingChannel::BroadcastSignalingChannel(std::string roomCode, SignalRole role, std::uint16_t port)
+	      : m_role(role),
+	        m_port(port)
 	{
 		const auto normalized = NormalizeRoomCode(roomCode);
 		if (!normalized.has_value())
@@ -216,7 +214,8 @@ namespace aether::net
 			return;
 		}
 		m_lastPublished = candidates;
-		SendNow(candidates);
+		m_lastPublished->from = m_role;
+		SendNow(*m_lastPublished);
 	}
 
 	std::optional<CandidateSet> BroadcastSignalingChannel::Poll()
@@ -231,8 +230,6 @@ namespace aether::net
 			SendNow(*m_lastPublished);
 		}
 
-		CandidateSet merged;
-		bool any = false;
 		std::array<char, kMaxLineLength> buffer{};
 		for (int i = 0; i < kMaxDatagramsPerPoll; ++i)
 		{
@@ -254,45 +251,28 @@ namespace aether::net
 				break; // a real socket error; leave it for next frame
 			}
 
-		const std::string_view line(buffer.data(), static_cast<std::size_t>(received));
-		// Receive-path instrumentation: the whole point of this channel is that a
-		// silent nothing is indistinguishable from "never arrived" (a live two-instance
-		// join once read as 'the host saw zero log entries' because there was nothing
-		// here to log). One line per datagram - discovery traffic is ~1/second.
-		AE_INFO(LogCategory::App, "LAN broadcast signalling: received {} byte datagram from {}.{}.{}.{}:{}",
-		        received,
-		        from.host & 0xFF, (from.host >> 8) & 0xFF, (from.host >> 16) & 0xFF, (from.host >> 24) & 0xFF,
-		        from.port);
-		const auto candidates = ParseLine(line, m_roomCode, m_nonceHex);
-		if (!candidates.has_value())
-		{
-			// Rejections are quiet by design - our own announcements come back to us
-			// (same host, same port) and ParseLine already filters them by nonce, so
-			// most rejects here are self-traffic, not a problem.
-			continue;
-		}
-			for (const NatTraversal::Endpoint& endpoint: candidates->endpoints)
+			const std::string_view line(buffer.data(), static_cast<std::size_t>(received));
+			auto candidates = ParseLine(line, m_roomCode, m_nonceHex, m_role);
+			// The first datagram of any kind is logged, so "nothing arrived" can be told
+			// from "nothing usable arrived"; after that only offers are, because a host
+			// listens for as long as its room is open and hears its own line every second.
+			if (candidates.has_value() || !m_heardAnything)
 			{
-				if (merged.endpoints.size() >= kMaxCandidates)
-				{
-					break;
-				}
-				if (std::ranges::find(merged.endpoints, endpoint) == merged.endpoints.end())
-				{
-					merged.endpoints.push_back(endpoint);
-					any = true;
-				}
+				m_heardAnything = true;
+				AE_INFO(LogCategory::App, "LAN broadcast signalling: received {} byte datagram from {}.{}.{}.{}:{}",
+				        received,
+				        from.host & 0xFF, (from.host >> 8) & 0xFF, (from.host >> 16) & 0xFF, (from.host >> 24) & 0xFF,
+				        from.port);
+			}
+			if (candidates.has_value())
+			{
+				return candidates;
 			}
 		}
-
-		if (!any)
-		{
-			return std::nullopt;
-		}
-		return merged;
+		return std::nullopt;
 	}
 
-	std::optional<CandidateSet> BroadcastSignalingChannel::ParseLine(std::string_view line, std::string_view roomCode, std::string_view ownNonceHex)
+	std::optional<CandidateSet> BroadcastSignalingChannel::ParseLine(std::string_view line, std::string_view roomCode, std::string_view ownNonceHex, SignalRole ownRole)
 	{
 		// Length is checked before anything else touches the line: a peer that can
 		// flood letters onto the wire must not make this machine do proportionally
@@ -352,6 +332,11 @@ namespace aether::net
 		{
 			return std::nullopt;
 		}
-		return DecodeCandidates(std::string(blob));
+		auto offered = DecodeCandidates(std::string(blob));
+		if (offered.has_value() && offered->from == ownRole)
+		{
+			return std::nullopt; // another guest (or a second host) in this room, not a peer to punch at
+		}
+		return offered;
 	}
 } // namespace aether::net

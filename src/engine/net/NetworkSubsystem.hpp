@@ -58,6 +58,12 @@ namespace aether::net
 		// change, and neither does the hole.
 		bool ConnectThrough(const NatTraversal::Endpoint& peer);
 
+#ifndef __EMSCRIPTEN__
+		// The port the socket really has, which matters when 0 was asked for: the one a
+		// peer must be told. 0 with no socket.
+		[[nodiscard]] std::uint16_t BoundPort() const;
+#endif
+
 		void Disconnect();
 
 		// Drops ONE peer (host only), after everything already queued for it has been

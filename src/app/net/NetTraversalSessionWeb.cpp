@@ -46,12 +46,21 @@ namespace aether::net
 		// Browser sessions use the configured WebSocket gateway, not TURN.
 	}
 
-	void NetTraversalSession::ResetForNewAttempt()
+	void NetTraversalSession::Stop()
 	{
 		m_transport.Disconnect();
+		m_joinInProgress = false;
+		if (m_state != TraversalState::Failed)
+		{
+			m_state = TraversalState::Idle;
+		}
+	}
+
+	void NetTraversalSession::ResetForNewAttempt()
+	{
+		Stop();
 		m_state = TraversalState::Idle;
 		m_failure.clear();
-		m_joinInProgress = false;
 	}
 
 	bool NetTraversalSession::HostWithCode(std::string_view roomCode, std::uint16_t port, int maxConnections)

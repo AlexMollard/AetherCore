@@ -50,6 +50,13 @@ Whisper/ProjectSettings.toml` and `ConnectScreen.cs`'s `ConfigureSignaling` are 
 worked example of layering a player's own per-session override on top of that
 project default without either one silently clobbering the other.
 
+**A room is one host and up to 15 guests.** The host keeps answering its code until
+the session ends, so guests can join together, minutes apart, or leave and come back.
+Every offer says whether it came from the host or a guest (`Signaling.hpp`), and guests
+ignore each other's. Builds from before that change cannot join newer ones. A host
+relays at most one guest of its own; a guest that can allocate its own relay is not
+limited by that.
+
 A same-network game (couch co-op over Wi-Fi, a LAN party) needs the first rung and
 nothing else. Symmetric NAT is the only case that needs the last.
 

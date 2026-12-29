@@ -1,8 +1,10 @@
 #include "net/NatTraversal.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <mutex>
+#include <utility>
 
 #include <enet/enet.h>
 
@@ -31,6 +33,16 @@ namespace aether::net
 		constexpr float kRetryInterval = 0.25f;
 		constexpr float kDiscoveryTimeout = 5.0f;
 		constexpr float kPunchTimeout = 10.0f;
+
+		// As many guests as a rendezvous room holds. With kMaxCandidates it bounds how many
+		// addresses strangers who know the room code can have this machine send to.
+		constexpr std::size_t kMaxInvitations = 16;
+
+		// Every machine offers its own 127.0.0.1, so it says nothing about which guest this is.
+		bool IsLoopback(const NatTraversal::Endpoint& e)
+		{
+			return (ENET_NET_TO_HOST_32(e.host) >> 24) == 127;
+		}
 
 		stun::Endpoint ToStun(const NatTraversal::Endpoint& e)
 		{
@@ -176,6 +188,59 @@ namespace aether::net
 		m_attempts = 0;
 	}
 
+	void NatTraversal::Invite(std::span<const Endpoint> guestCandidates)
+	{
+		if (m_host == nullptr || guestCandidates.empty())
+		{
+			return;
+		}
+
+		// A guest offers twice, its LAN addresses and then its public one, and both offers
+		// belong to one invitation.
+		const auto sameGuest = [&](const Invitation& invitation) {
+			return std::ranges::any_of(invitation.checks, [&](const Check& check) {
+				return !IsLoopback(check.target) && std::ranges::find(guestCandidates, check.target) != guestCandidates.end();
+			});
+		};
+		auto invitation = std::ranges::find_if(m_invitations, sameGuest);
+		if (invitation == m_invitations.end())
+		{
+			if (m_invitations.size() >= kMaxInvitations)
+			{
+				return;
+			}
+			invitation = m_invitations.insert(m_invitations.end(), Invitation{});
+		}
+
+		for (const Endpoint& candidate: guestCandidates)
+		{
+			if (invitation->checks.size() >= kMaxCandidates)
+			{
+				break;
+			}
+			if (std::ranges::find(invitation->checks, candidate, &Check::target) == invitation->checks.end())
+			{
+				invitation->checks.push_back(Check{candidate, stun::MakeTransactionId()});
+				invitation->elapsed = 0.0f;
+				invitation->sinceRetry = kRetryInterval;
+			}
+		}
+	}
+
+	std::optional<std::vector<NatTraversal::Endpoint>> NatTraversal::TakeUnreachedGuest()
+	{
+		return std::exchange(m_unreachedGuest, std::nullopt);
+	}
+
+	void NatTraversal::RefreshPublicEndpoint()
+	{
+		if (m_host != nullptr && m_state == State::Discovered)
+		{
+			m_discoveryId = stun::MakeTransactionId();
+			Send(m_stunServer, stun::BuildBindingRequest(m_discoveryId));
+		}
+	}
+
 	bool NatTraversal::BeginRelay(const std::string& turnHost, std::uint16_t turnPort, std::string username, std::string password)
 	{
 		if (m_host == nullptr)
@@ -296,7 +361,16 @@ namespace aether::net
 			}
 			case stun::MessageKind::BindingSuccess:
 			{
-			if (m_state == State::Discovering)
+			for (Invitation& invitation: m_invitations)
+			{
+				const auto answered = std::ranges::find_if(invitation.checks, [&](const Check& c) { return from == c.target && stun::ParseBindingResponse(data, c.id).has_value(); });
+				if (answered != invitation.checks.end())
+				{
+					invitation.answered = invitation.answered || !IsLoopback(from);
+					return true;
+				}
+			}
+			if (m_state == State::Discovering || m_state == State::Discovered)
 			{
 				// Pinned to the server the request went to: only the STUN server
 				// was ever told that transaction id, so a success naming it from
@@ -310,8 +384,11 @@ namespace aether::net
 				if (const auto reflexive = stun::ParseBindingResponse(data, m_discoveryId))
 				{
 					m_public = FromStun(*reflexive);
-					m_state = State::Discovered;
-					AE_INFO(LogCategory::App, "NAT traversal: public endpoint discovered on this socket.");
+					if (m_state != State::Discovered)
+					{
+						m_state = State::Discovered;
+						AE_INFO(LogCategory::App, "NAT traversal: public endpoint discovered on this socket.");
+					}
 					return true;
 				}
 				return false;
@@ -367,6 +444,26 @@ namespace aether::net
 		{
 			m_relay->Tick(deltaSeconds);
 		}
+
+		for (Invitation& invitation: m_invitations)
+		{
+			invitation.elapsed += deltaSeconds;
+			invitation.sinceRetry += deltaSeconds;
+			if (invitation.sinceRetry >= kRetryInterval)
+			{
+				invitation.sinceRetry = 0.0f;
+				for (const Check& check: invitation.checks)
+				{
+					Send(check.target, stun::BuildBindingRequest(check.id));
+				}
+			}
+			if (invitation.elapsed >= kPunchTimeout && !invitation.answered)
+			{
+				auto& unreached = m_unreachedGuest.emplace();
+				std::ranges::transform(invitation.checks, std::back_inserter(unreached), &Check::target);
+			}
+		}
+		std::erase_if(m_invitations, [](const Invitation& invitation) { return invitation.elapsed >= kPunchTimeout; });
 
 		if (m_state != State::Discovering && m_state != State::Punching)
 		{

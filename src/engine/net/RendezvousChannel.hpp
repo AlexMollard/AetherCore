@@ -111,7 +111,7 @@ namespace aether::net
 		// will not resolve is IsUsable() == false with a reason attached, never a
 		// crash, and never a retry loop that re-resolves every frame - DNS is asked
 		// exactly once, at construction.
-		RendezvousChannel(std::string serverAddress, std::string roomCode);
+		RendezvousChannel(std::string serverAddress, std::string roomCode, SignalRole role);
 		~RendezvousChannel() override;
 
 		RendezvousChannel(const RendezvousChannel&) = delete;
@@ -131,9 +131,8 @@ namespace aether::net
 		// non-blocking. Ignores anything for a different room, anything that fails
 		// the grammar, and anything not from the configured server; learns the
 		// server-issued token from what it accepts; and drives the retransmit timer
-		// above. Returns the accumulated candidate set when this call added at
-		// least one endpoint that was not already known, nullopt when nothing new
-		// arrived.
+		// above. Returns the first offer from the other role - the server forwards every
+		// peer's blob to every other peer in the room - and leaves the rest queued.
 		[[nodiscard]] std::optional<CandidateSet> Poll() override;
 
 		// False when construction failed - a malformed address, an unresolvable host,
@@ -169,6 +168,7 @@ namespace aether::net
 		std::string m_failure;
 
 		std::string m_roomCode;
+		SignalRole m_role;
 		// The capability token this peer was issued, empty until the server's first
 		// answer carries it. Empty is sent as `-` on the wire - see the grammar
 		// comment above the free functions for why the token exists at all.
@@ -178,8 +178,6 @@ namespace aether::net
 		// convention; see NatTraversal::Endpoint for the same split and why.
 		std::uint32_t m_serverHost = 0;
 		std::uint16_t m_serverPort = 0;
-
-		std::vector<NatTraversal::Endpoint> m_accumulated;
 
 		// The last full candidate set handed to Publish(), kept so it can be re-sent
 		// until the server is heard from or the budget below runs out.

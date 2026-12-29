@@ -95,6 +95,25 @@ namespace aether::net
 		// house reach each other directly, and no NAT is involved at all.
 		void BeginPunch(std::span<const Endpoint> peerCandidates);
 
+		// The host's half of the punch, for a room that several guests join at their own
+		// pace. Each offer gets its own ten seconds of checks beside whatever GetState()
+		// is doing, so one guest's arrival or failure never disturbs another's. Repeating
+		// an offer whose checks are still running changes nothing; repeating it afterwards
+		// starts them again, which is what lets a guest leave and come back.
+		void Invite(std::span<const Endpoint> guestCandidates);
+
+		[[nodiscard]] bool HasInvitations() const
+		{
+			return !m_invitations.empty();
+		}
+
+		// The candidates of a guest whose checks all went unanswered, once per guest.
+		[[nodiscard]] std::optional<std::vector<Endpoint>> TakeUnreachedGuest();
+
+		// Asks the STUN server again without giving up the endpoint already known: keeps
+		// an idle host's NAT mapping alive and notices when the NAT has moved it.
+		void RefreshPublicEndpoint();
+
 		// The endpoint that answered, once Open. Connect to it with
 		// NetworkSubsystem::ConnectThrough, NOT by binding a new socket: the mapping that
 		// makes it reachable belongs to THIS socket, and a connect that rebinds discards
@@ -212,6 +231,16 @@ namespace aether::net
 			stun::TransactionId id{};
 		};
 		std::vector<Check> m_checks;
+
+		struct Invitation
+		{
+			std::vector<Check> checks;
+			float elapsed = 0.0f;
+			float sinceRetry = 0.0f;
+			bool answered = false;
+		};
+		std::vector<Invitation> m_invitations;
+		std::optional<std::vector<Endpoint>> m_unreachedGuest;
 		std::optional<Endpoint> m_open;
 
 		float m_elapsed = 0.0f;

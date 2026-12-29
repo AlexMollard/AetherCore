@@ -13,13 +13,18 @@ namespace aether::net
 		// cannot be reached are different failures, and telling someone to check their
 		// NAT when their friend simply has not pressed Join yet is a wasted evening.
 		constexpr float kPeerTimeout = 20.0f;
+
+		// Inside the 30 seconds that a home router may drop an idle UDP mapping after, and
+		// well inside the two minutes a rendezvous server remembers a silent peer for.
+		constexpr float kHostRefreshInterval = 20.0f;
 	} // namespace
 
 	NatRendezvous::NatRendezvous(NatTraversal& traversal, ISignalingChannel& channel, std::uint16_t localPort,
-	        std::optional<Endpoint> pinnedCandidate)
+	        std::optional<Endpoint> pinnedCandidate, SignalRole role)
 	      : m_traversal(traversal),
 	        m_channel(channel),
 	        m_localPort(localPort),
+	        m_role(role),
 	        m_pinnedCandidate(pinnedCandidate)
 	{
 	}
@@ -40,8 +45,13 @@ namespace aether::net
 		{
 			set.endpoints.push_back(*m_pinnedCandidate);
 		}
+		if (const auto relayed = m_traversal.RelayedEndpoint())
+		{
+			set.endpoints.push_back(*relayed);
+		}
 		if (!set.endpoints.empty())
 		{
+			set.from = m_role;
 			m_channel.Publish(set);
 		}
 	}
@@ -53,7 +63,7 @@ namespace aether::net
 		m_timedOut = false;
 		m_failure.clear();
 		m_peerCandidates.clear();
-		m_publishedPublic = false;
+		m_publishedPublic.reset();
 		m_punchStarted = false;
 
 		// Said before asking. A peer on the same network can act on this straight away,
@@ -64,16 +74,42 @@ namespace aether::net
 		{
 			// No NAT to ask about. Local candidates are the whole offer, and the peer's
 			// answer is all that is still wanted.
-			m_publishedPublic = true;
 			return;
 		}
 		m_traversal.BeginDiscovery(stunHost, stunPort);
+	}
+
+	void NatRendezvous::TickHost(float deltaSeconds)
+	{
+		m_elapsed += deltaSeconds;
+		m_traversal.Tick(deltaSeconds);
+
+		const bool refresh = m_elapsed >= kHostRefreshInterval;
+		if (refresh)
+		{
+			m_elapsed = 0.0f;
+			m_traversal.RefreshPublicEndpoint();
+		}
+		if (refresh || m_publishedPublic != m_traversal.PublicEndpoint())
+		{
+			m_publishedPublic = m_traversal.PublicEndpoint();
+			PublishKnownCandidates();
+		}
+		if (const auto offered = m_channel.Poll())
+		{
+			m_traversal.Invite(offered->endpoints);
+		}
 	}
 
 	void NatRendezvous::Tick(float deltaSeconds)
 	{
 		if (!m_begun || m_timedOut)
 		{
+			return;
+		}
+		if (m_role == SignalRole::Host)
+		{
+			TickHost(deltaSeconds);
 			return;
 		}
 
@@ -96,9 +132,9 @@ namespace aether::net
 
 		// Discovery answering is news the peer needs: until it has our public endpoint it
 		// has nothing outside our LAN to punch at.
-		if (!m_publishedPublic && m_traversal.PublicEndpoint().has_value())
+		if (m_publishedPublic != m_traversal.PublicEndpoint())
 		{
-			m_publishedPublic = true;
+			m_publishedPublic = m_traversal.PublicEndpoint();
 			PublishKnownCandidates();
 		}
 
@@ -135,6 +171,10 @@ namespace aether::net
 		if (m_timedOut)
 		{
 			return State::Failed;
+		}
+		if (m_role == SignalRole::Host)
+		{
+			return m_traversal.HasInvitations() ? State::Punching : State::Discovering;
 		}
 		const State state = m_traversal.GetState();
 		// Discovery having given up is not the rendezvous having given up - see Tick. It

@@ -21,9 +21,10 @@ namespace
 	constexpr const char* kOwnNonce = "1111111111111111";
 	constexpr const char* kPeerNonce = "2222222222222222";
 
-	std::string ValidBlob()
+	std::string ValidBlob(net::SignalRole from = net::SignalRole::Host)
 	{
 		net::CandidateSet set;
+		set.from = from;
 		const auto endpoint = net::NatTraversal::ParseEndpoint("192.168.1.40", 24710);
 		REQUIRE(endpoint.has_value());
 		set.endpoints.push_back(*endpoint);
@@ -39,17 +40,29 @@ namespace
 TEST_CASE("A well-formed line from another peer decodes to its candidates")
 {
 	const std::string line = Line(kRoom, kPeerNonce, ValidBlob());
-	const auto result = net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce);
+	const auto result = net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest);
 	REQUIRE(result.has_value());
 	REQUIRE(result->endpoints.size() == 1);
 	CHECK(result->endpoints[0].port == 24710);
+}
+
+TEST_CASE("Two guests in one room do not hear each other, and neither do two hosts")
+{
+	using net::SignalRole;
+	const auto hears = [](SignalRole self, SignalRole from) {
+		return net::BroadcastSignalingChannel::ParseLine(Line(kRoom, kPeerNonce, ValidBlob(from)), kRoom, kOwnNonce, self).has_value();
+	};
+	CHECK(hears(SignalRole::Guest, SignalRole::Host));
+	CHECK(hears(SignalRole::Host, SignalRole::Guest));
+	CHECK_FALSE(hears(SignalRole::Guest, SignalRole::Guest));
+	CHECK_FALSE(hears(SignalRole::Host, SignalRole::Host));
 }
 
 TEST_CASE("A line missing its trailing newline is still accepted")
 {
 	std::string line = Line(kRoom, kPeerNonce, ValidBlob());
 	line.pop_back(); // drop the '\n' - a raw datagram payload need not carry one
-	CHECK(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("A datagram carrying this channel's own nonce is ignored")
@@ -57,56 +70,56 @@ TEST_CASE("A datagram carrying this channel's own nonce is ignored")
 	// Broadcast reaches the sender too - without this check a channel would hear
 	// its own offer and try to punch at itself.
 	const std::string line = Line(kRoom, kOwnNonce, ValidBlob());
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("A datagram for a different room is ignored")
 {
 	const std::string line = Line("GHJKMN", kPeerNonce, ValidBlob());
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("Truncated and malformed lines are refused, not partially read")
 {
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("", kRoom, kOwnNonce).has_value());
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("AECB1", kRoom, kOwnNonce).has_value());
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom, kRoom, kOwnNonce).has_value());
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom + " " + kPeerNonce, kRoom, kOwnNonce).has_value()); // no blob at all
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom + " " + kPeerNonce + " ", kRoom, kOwnNonce).has_value()); // trailing space, still no blob
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, kPeerNonce, ValidBlob()).substr(0, 3), kRoom, kOwnNonce).has_value()); // cut mid-tag
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("XXXX1 " + std::string(kRoom) + " " + kPeerNonce + " " + ValidBlob(), kRoom, kOwnNonce).has_value()); // wrong tag entirely
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("", kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("AECB1", kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom + " " + kPeerNonce, kRoom, kOwnNonce, net::SignalRole::Guest).has_value()); // no blob at all
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(std::string("AECB1 ") + kRoom + " " + kPeerNonce + " ", kRoom, kOwnNonce, net::SignalRole::Guest).has_value()); // trailing space, still no blob
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, kPeerNonce, ValidBlob()).substr(0, 3), kRoom, kOwnNonce, net::SignalRole::Guest).has_value()); // cut mid-tag
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine("XXXX1 " + std::string(kRoom) + " " + kPeerNonce + " " + ValidBlob(), kRoom, kOwnNonce, net::SignalRole::Guest).has_value()); // wrong tag entirely
 }
 
 TEST_CASE("A missing nonce field is refused rather than misread from the blob")
 {
 	// One field short: what would be the nonce is actually the start of the
-	// candidate blob ("v1"), and two characters must not pass as sixteen hex
+	// candidate blob ("v2h"), and two characters must not pass as sixteen hex
 	// digits by accident.
 	const std::string line = std::string("AECB1 ") + kRoom + " " + ValidBlob() + "\n";
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("A nonce that is not sixteen hex characters is refused")
 {
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "12345", ValidBlob()), kRoom, kOwnNonce).has_value());           // too short
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "11111111111111111", ValidBlob()), kRoom, kOwnNonce).has_value()); // too long
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "zzzzzzzzzzzzzzzz", ValidBlob()), kRoom, kOwnNonce).has_value());  // not hex
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "12345", ValidBlob()), kRoom, kOwnNonce, net::SignalRole::Guest).has_value());           // too short
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "11111111111111111", ValidBlob()), kRoom, kOwnNonce, net::SignalRole::Guest).has_value()); // too long
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(Line(kRoom, "zzzzzzzzzzzzzzzz", ValidBlob()), kRoom, kOwnNonce, net::SignalRole::Guest).has_value());  // not hex
 }
 
 TEST_CASE("An over-long line is refused before it is parsed at all")
 {
-	std::string line = std::string("AECB1 ") + kRoom + " " + kPeerNonce + " v1";
+	std::string line = std::string("AECB1 ") + kRoom + " " + kPeerNonce + " v2h";
 	while (line.size() <= net::BroadcastSignalingChannel::kMaxLineLength)
 	{
 		line += " 192.168.1.1:24710";
 	}
 	CHECK(line.size() > net::BroadcastSignalingChannel::kMaxLineLength);
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("More candidates than the cap allows is refused")
 {
-	std::string blob = "v1";
+	std::string blob = "v2h";
 	for (std::size_t i = 0; i < net::kMaxCandidates + 1; ++i)
 	{
 		blob += " 192.168.1." + std::to_string(i + 1) + ":24710";
@@ -115,14 +128,14 @@ TEST_CASE("More candidates than the cap allows is refused")
 	// Confirms the candidate cap, not the line-length cap, is what rejects this -
 	// the two are different defences and this test must exercise the right one.
 	REQUIRE(line.size() <= net::BroadcastSignalingChannel::kMaxLineLength);
-	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce).has_value());
+	CHECK_FALSE(net::BroadcastSignalingChannel::ParseLine(line, kRoom, kOwnNonce, net::SignalRole::Guest).has_value());
 }
 
 TEST_CASE("An unusable channel reports why instead of throwing or crashing")
 {
 	// An empty string is not six characters of anything, room code or otherwise -
 	// construction must fail cleanly rather than assert or misbehave on it.
-	net::BroadcastSignalingChannel channel("", 24700);
+	net::BroadcastSignalingChannel channel("", net::SignalRole::Guest, 24700);
 	CHECK_FALSE(channel.IsUsable());
 	CHECK_FALSE(channel.FailureReason().empty());
 
@@ -187,7 +200,7 @@ TEST_CASE("A flooded socket bounds one Poll - what is left waits for the next ca
 	// queued behind more datagrams than one Poll reads must come back on the NEXT
 	// Poll, not this one.
 	constexpr std::uint16_t kPort = 24797; // away from the game default and every other net test
-	net::BroadcastSignalingChannel channel(kRoom, kPort);
+	net::BroadcastSignalingChannel channel(kRoom, net::SignalRole::Guest, kPort);
 	REQUIRE(channel.IsUsable());
 	CHECK(channel.FailureReason().empty()); // a usable channel carries no failure text
 
@@ -217,8 +230,8 @@ TEST_CASE("A flooded socket bounds one Poll - what is left waits for the next ca
 TEST_CASE("Two channels in one process hear each other over a real broadcast socket" * doctest::skip())
 {
 	constexpr std::uint16_t kTestPort = 24799; // away from the game's default, so a stray real session cannot collide
-	net::BroadcastSignalingChannel a("TESTAB", kTestPort);
-	net::BroadcastSignalingChannel b("TESTAB", kTestPort);
+	net::BroadcastSignalingChannel a("TESTAB", net::SignalRole::Host, kTestPort);
+	net::BroadcastSignalingChannel b("TESTAB", net::SignalRole::Guest, kTestPort);
 
 	if (!a.IsUsable() || !b.IsUsable())
 	{

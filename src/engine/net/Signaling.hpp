@@ -22,9 +22,21 @@ namespace aether::net
 	// The addresses a peer offers: its public endpoint as a STUN server reported it, and
 	// its addresses on its own network. Both matter - two players in one house reach
 	// each other over the LAN, where the public endpoints are identical and useless.
+	//
+	// Which end of a room an offer came from. A room holds one host and any number of
+	// guests, and every channel delivers each offer to everybody in it, so without this
+	// two guests using one code punch at, and connect to, each other.
+	enum class SignalRole : std::uint8_t
+	{
+		Host,
+		Guest,
+	};
+
 	struct CandidateSet
 	{
 		std::vector<NatTraversal::Endpoint> endpoints;
+		// Stamped by the channel that sends it, from the role it was built with.
+		SignalRole from = SignalRole::Guest;
 	};
 
 	// A candidate list is remote input, so the number of them is capped. Without a
@@ -32,7 +44,7 @@ namespace aether::net
 	// unsolicited datagram to every one of them on its say-so.
 	inline constexpr std::size_t kMaxCandidates = 8;
 
-	// The wire form: a version, then space-separated `dotted-quad:port`. Text rather
+	// The wire form: a version naming the sender's role (`v2h` or `v2g`), then space-separated `dotted-quad:port`. Text rather
 	// than JSON because every channel that carries this has a string field and none of
 	// them has a schema, and because the transport layer should not take a JSON
 	// dependency to move four numbers.
@@ -52,7 +64,8 @@ namespace aether::net
 		// and waiting for both before saying anything costs a round trip.
 		virtual void Publish(const CandidateSet& candidates) = 0;
 
-		// What the peer has offered since the last call, if anything. Polled rather than
+		// The next offer from the other role, if one is waiting: one peer's candidates per
+		// call, never several peers' merged, so a host can tell its guests apart. Polled rather than
 		// delivered by callback so it fits the frame loop the transport is already
 		// driven from, and so a backend that can only be asked periodically - a lobby's
 		// metadata, say - is not forced to invent an event.

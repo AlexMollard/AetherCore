@@ -35,22 +35,6 @@ namespace aether::net
 		// server that is simply not answering, and this budget has to outlast that AND
 		// leave the peer a real chance to publish its own relayed candidate afterward.
 		constexpr float kRelayTimeoutSeconds = 90.0f;
-
-		// A joiner needs a KNOWN local port: NatTraversal::LocalCandidates and
-		// NatRendezvous both take the bound port as a caller-supplied number rather
-		// than reading it back off the socket, so an ephemeral bind (port 0) would
-		// publish a LAN candidate at port 0 - one nobody could ever reach.
-		// NetworkSubsystem exposes no accessor for whatever port an ephemeral bind
-		// actually received, so this tries a small fixed range instead of a single
-		// literal port. It does not eliminate two joiners on ONE machine racing for
-		// the same port, only make it unlikely.
-		//
-		// ponytail: the real fix is a NetworkSubsystem::LocalPort() reading the ENet
-		// host's own address back after an ephemeral bind, which would let this go
-		// back to port 0 like every other client socket in this codebase. Out of
-		// scope for this batch - NetworkSubsystem is not a file this change owns.
-		constexpr std::uint16_t kJoinerPortRangeStart = 24740;
-		constexpr int kJoinerPortAttempts = 8;
 	} // namespace
 
 	NetTraversalSession::NetTraversalSession(NetworkSubsystem& transport)
@@ -107,23 +91,38 @@ namespace aether::net
 		m_allowRelay = allowRelay;
 	}
 
+	void NetTraversalSession::Stop()
+	{
+		m_rendezvous.reset();
+		m_portMapping.Release();
+		if (m_ownedSignaling != nullptr)
+		{
+			m_ownedSignaling.reset();
+			m_signaling = nullptr;
+		}
+		m_transport.Disconnect();
+		m_joinInProgress = false;
+		if (m_state != TraversalState::Failed)
+		{
+			m_state = TraversalState::Idle;
+		}
+	}
+
 	void NetTraversalSession::ResetForNewAttempt()
 	{
 		// A caller may retry straight from Failed, and this class is driven directly
 		// by tests with no NetworkContext-level guard above it - so every attempt
 		// starts by unconditionally letting go of whatever the last one left behind
 		// rather than trusting it is already clean.
-		m_transport.Disconnect();
-		m_portMapping.Release();
-		m_rendezvous.reset();
+		Stop();
 
 		m_state = TraversalState::Idle;
 		m_failure.clear();
 		m_mappingElapsed = 0.0f;
 		m_connectingElapsed = 0.0f;
+		m_relayGuest.reset();
 		m_relayPublished = false;
 		m_relayElapsed = 0.0f;
-		m_joinInProgress = false;
 		m_localPort = 0;
 	}
 
@@ -136,10 +135,11 @@ namespace aether::net
 			return true;
 		}
 
+		const SignalRole role = m_isHostRole ? SignalRole::Host : SignalRole::Guest;
 		std::unique_ptr<ISignalingChannel> channel;
 		if (m_backend == SignalingBackend::LanBroadcast)
 		{
-			auto broadcast = std::make_unique<BroadcastSignalingChannel>(roomCode);
+			auto broadcast = std::make_unique<BroadcastSignalingChannel>(roomCode, role);
 			if (!broadcast->IsUsable())
 			{
 				Fail(broadcast->FailureReason());
@@ -149,7 +149,7 @@ namespace aether::net
 		}
 		else
 		{
-			auto rendezvous = std::make_unique<RendezvousChannel>(m_signalingAddress, roomCode);
+			auto rendezvous = std::make_unique<RendezvousChannel>(m_signalingAddress, roomCode, role);
 			if (!rendezvous->IsUsable())
 			{
 				Fail(rendezvous->FailureReason());
@@ -172,23 +172,24 @@ namespace aether::net
 			Fail("'" + std::string(roomCode) + "' is not a valid room code");
 			return false;
 		}
+		m_isHostRole = true;
 		if (!EnsureSignalingChannel(*normalized))
 		{
 			return false;
 		}
 
-		m_isHostRole = true;
 		if (!m_transport.Host(port, maxConnections))
 		{
 			Fail(m_transport.LastError());
 			return false;
 		}
-		m_localPort = port;
+		// Never `port` itself: 0 asks the OS to choose, and a guest refuses an offer of port 0.
+		m_localPort = m_transport.BoundPort();
 
 		// The FIRST rung: ask the router, which needs no signalling channel and no
 		// peer at all. Request() returning false means the library itself could not
 		// start - not worth waiting on, so the ladder falls straight to the punch.
-		if (m_portMapping.Request(port))
+		if (m_portMapping.Request(m_localPort))
 		{
 			m_state = TraversalState::Mapping;
 		}
@@ -209,29 +210,18 @@ namespace aether::net
 			Fail("'" + std::string(roomCode) + "' is not a valid room code");
 			return false;
 		}
+		m_isHostRole = false;
 		if (!EnsureSignalingChannel(*normalized))
 		{
 			return false;
 		}
 
-		m_isHostRole = false;
-		bool bound = false;
-		std::uint16_t boundPort = 0;
-		for (int i = 0; i < kJoinerPortAttempts; ++i)
-		{
-			boundPort = static_cast<std::uint16_t>(kJoinerPortRangeStart + i);
-			if (m_transport.Host(boundPort, 1))
-			{
-				bound = true;
-				break;
-			}
-		}
-		if (!bound)
+		if (!m_transport.Host(0, 1))
 		{
 			Fail("could not bind a local port to join from - " + m_transport.LastError());
 			return false;
 		}
-		m_localPort = boundPort;
+		m_localPort = m_transport.BoundPort();
 
 		// A joiner never needs PortMapping - nothing is ever dialled INTO a joiner,
 		// only out of it - so the ladder starts at the second rung directly.
@@ -251,7 +241,8 @@ namespace aether::net
 		{
 			m_portMapping.Release();
 		}
-		m_rendezvous.emplace(*m_transport.Traversal(), *m_signaling, m_localPort, mappedEndpoint);
+		m_rendezvous.emplace(*m_transport.Traversal(), *m_signaling, m_localPort, mappedEndpoint,
+		        m_isHostRole ? SignalRole::Host : SignalRole::Guest);
 		m_rendezvous->Begin(m_stunHost, m_stunPort);
 		m_state = TraversalState::Signaling;
 	}
@@ -301,6 +292,51 @@ namespace aether::net
 			BeginSignalingAndPunch();
 			break;
 		}
+	}
+
+	void NetTraversalSession::TickHost(float deltaSeconds)
+	{
+		// Runs until Stop, not until the first guest: the room stays open, and a guest who
+		// cannot be reached is that guest's failure - ending here would close the socket
+		// under everybody already playing.
+		m_rendezvous->Tick(deltaSeconds);
+
+		NatTraversal& traversal = *m_transport.Traversal();
+		if (m_allowRelay && !m_turnHost.empty())
+		{
+			// shortcut: relays one guest per room, because a TurnRelaySocket stands for a
+			// single peer; give each unreached guest its own when a second one needs it.
+			if (!m_relayGuest.has_value())
+			{
+				m_relayGuest = traversal.TakeUnreachedGuest();
+				if (m_relayGuest.has_value() && !traversal.BeginRelay(m_turnHost, m_turnPort, m_turnUsername, m_turnPassword))
+				{
+					AE_WARN(LogCategory::App, "Net: a guest could not be reached and neither could the relay - {}", traversal.RelayFailureReason());
+				}
+			}
+			if (m_relayGuest.has_value() && !m_relayPublished && traversal.RelayState() == TurnClient::State::Allocated)
+			{
+				for (const NatTraversal::Endpoint& guest: *m_relayGuest)
+				{
+					traversal.PermitRelayPeer(guest);
+				}
+				m_rendezvous->PublishKnownCandidates();
+				m_relayPublished = true;
+			}
+		}
+
+		if (m_state == TraversalState::Connected)
+		{
+			return;
+		}
+		const bool connected = std::ranges::any_of(m_transport.Events(), [](const NetEvent& event) { return event.kind == NetEvent::Kind::Connected; });
+		if (connected)
+		{
+			AE_INFO(LogCategory::App, "Net: the first guest has connected - the room stays open for more");
+			m_state = TraversalState::Connected;
+			return;
+		}
+		m_state = m_rendezvous->GetState() == NatRendezvous::State::Punching ? TraversalState::Punching : TraversalState::Signaling;
 	}
 
 	void NetTraversalSession::TickRendezvous(float deltaSeconds)
@@ -371,13 +407,12 @@ namespace aether::net
 				Fail("the path reported open named no endpoint");
 				return;
 			}
-			// Only the JOINER dials: ConnectThrough is what turns the punched hole
-			// into a real ENet handshake, and NetworkSubsystem.hpp:37-49 is explicit
-			// that this must never be Connect(), which would rebind and discard the
-			// hole the punch just opened. The host does nothing extra here - it is
-			// already listening, and the joiner's CONNECT arrives at it exactly like
-			// any other inbound connection.
-			if (!m_isHostRole && !m_transport.ConnectThrough(*path))
+			// ConnectThrough is what turns the punched hole into a real ENet handshake,
+			// and NetworkSubsystem.hpp:37-49 is explicit that this must never be
+			// Connect(), which would rebind and discard the hole the punch just opened.
+			// The host never dials (see TickHost): it is already listening, and this
+			// CONNECT arrives at it exactly like any other inbound connection.
+			if (!m_transport.ConnectThrough(*path))
 			{
 				Fail(m_transport.LastError());
 				return;
@@ -399,10 +434,7 @@ namespace aether::net
 		}
 		traversal->Tick(deltaSeconds);
 
-		// Watched first, on every tick, for both roles: only the joiner ever calls
-		// ConnectThrough below, but the host is just as capable of being the one this
-		// arrives for - the joiner's CONNECT lands on it exactly like any other inbound
-		// packet once NatTraversal has unwrapped it off the relay.
+		// Watched first, on every tick: a dial already under way may finish here.
 		for (const NetEvent& event: m_transport.Events())
 		{
 			if (event.kind == NetEvent::Kind::Connected)
@@ -451,53 +483,41 @@ namespace aether::net
 			m_signaling->Publish(candidates);
 			m_relayPublished = true;
 
-			// Only the JOINER dials (see the class comment / TickRendezvous) - and
-			// when it is THIS session's own relay that just came up, RelayConnectEndpoint()
-			// is what it must dial: ENet's own sends have to land on the loopback
-			// bridge, never on RelayedEndpoint() itself, which is the address just
-			// published above for the PEER to use instead (see NatTraversal.hpp and
-			// TurnRelaySocket.hpp for why confusing the two breaks the relay). The
-			// host does nothing extra here, exactly like every other rung - it stays
-			// passively listening, and the first datagram this relay forwards already
-			// arrives sourced from that same loopback address, which auto-creates the
-			// peer ENet needs with no explicit dial at all.
-			if (!m_isHostRole)
+			// RelayConnectEndpoint() is what must be dialled here: ENet's own sends have
+			// to land on the loopback bridge, never on RelayedEndpoint() itself, which is
+			// the address just published above for the HOST to use instead (see
+			// NatTraversal.hpp and TurnRelaySocket.hpp for why confusing the two breaks
+			// the relay).
+			if (const auto connectEndpoint = traversal->RelayConnectEndpoint())
 			{
-				if (const auto connectEndpoint = traversal->RelayConnectEndpoint())
+				if (m_transport.ConnectThrough(*connectEndpoint))
 				{
-					if (m_transport.ConnectThrough(*connectEndpoint))
-					{
-						m_connectingElapsed = 0.0f;
-						m_state = TraversalState::Connecting;
-						return;
-					}
+					m_connectingElapsed = 0.0f;
+					m_state = TraversalState::Connecting;
+					return;
 				}
 			}
 		}
 
-		// A joiner is the only role that ever dials (see the class comment) - so once
-		// the peer has had its own chance to relay, its candidate arrives here exactly
-		// like any other, just later, over the same channel. Only a candidate that was
-		// NOT already tried during the punch is worth a fresh ConnectThrough: anything
-		// already in PeerCandidates() is one this socket already failed to reach
-		// directly, and dialling it again would only repeat that failure.
-		if (!m_isHostRole)
+		// The host may have brought up a relay of its own, whose address arrives here
+		// exactly like any other candidate, just later, over the same channel. Only one
+		// that was NOT already tried during the punch is worth a fresh ConnectThrough:
+		// anything already in PeerCandidates() is one this socket already failed to
+		// reach directly, and dialling it again would only repeat that failure.
+		if (const auto offered = m_signaling->Poll())
 		{
-			if (const auto offered = m_signaling->Poll())
+			const std::vector<NatTraversal::Endpoint> alreadyTried = traversal->PeerCandidates();
+			for (const NatTraversal::Endpoint& candidate: offered->endpoints)
 			{
-				const std::vector<NatTraversal::Endpoint> alreadyTried = traversal->PeerCandidates();
-				for (const NatTraversal::Endpoint& candidate: offered->endpoints)
+				if (std::ranges::find(alreadyTried, candidate) != alreadyTried.end())
 				{
-					if (std::ranges::find(alreadyTried, candidate) != alreadyTried.end())
-					{
-						continue;
-					}
-					if (m_transport.ConnectThrough(candidate))
-					{
-						m_connectingElapsed = 0.0f;
-						m_state = TraversalState::Connecting;
-						return;
-					}
+					continue;
+				}
+				if (m_transport.ConnectThrough(candidate))
+				{
+					m_connectingElapsed = 0.0f;
+					m_state = TraversalState::Connecting;
+					return;
 				}
 			}
 		}
@@ -511,6 +531,7 @@ namespace aether::net
 
 	void NetTraversalSession::TickConnecting(float deltaSeconds)
 	{
+		PumpRelay(deltaSeconds);
 		for (const NetEvent& event: m_transport.Events())
 		{
 			if (event.kind == NetEvent::Kind::Connected)
@@ -533,14 +554,31 @@ namespace aether::net
 		}
 	}
 
+	void NetTraversalSession::PumpRelay(float deltaSeconds)
+	{
+		// With the punch over, this only moves a relay's packets and keeps its allocation
+		// alive - and a relayed link is silent without it.
+		if (NatTraversal* traversal = m_transport.Traversal())
+		{
+			traversal->Tick(deltaSeconds);
+		}
+	}
+
 	void NetTraversalSession::Tick(float deltaSeconds)
 	{
+		if (m_isHostRole && m_rendezvous.has_value())
+		{
+			TickHost(deltaSeconds);
+			return;
+		}
 		switch (m_state)
 		{
 		case TraversalState::Idle:
-		case TraversalState::Connected:
 		case TraversalState::Failed:
 			break; // nothing left to drive
+		case TraversalState::Connected:
+			PumpRelay(deltaSeconds);
+			break;
 		case TraversalState::Mapping:
 			TickMapping(deltaSeconds);
 			break;

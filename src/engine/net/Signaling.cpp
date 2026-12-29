@@ -9,7 +9,8 @@ namespace aether::net
 {
 	namespace
 	{
-		constexpr std::string_view kVersion = "v1";
+		constexpr std::string_view kHostVersion = "v2h";
+		constexpr std::string_view kGuestVersion = "v2g";
 
 		// A port has to survive the round trip exactly; from_chars is used rather than
 		// stoi because it neither throws nor accepts the leading whitespace, plus signs
@@ -35,7 +36,7 @@ namespace aether::net
 	std::string EncodeCandidates(const CandidateSet& candidates)
 	{
 		std::ostringstream out;
-		out << kVersion;
+		out << (candidates.from == SignalRole::Host ? kHostVersion : kGuestVersion);
 		std::size_t written = 0;
 		for (const NatTraversal::Endpoint& endpoint: candidates.endpoints)
 		{
@@ -58,7 +59,7 @@ namespace aether::net
 	{
 		std::istringstream in(text);
 		std::string token;
-		if (!(in >> token) || token != kVersion)
+		if (!(in >> token) || (token != kHostVersion && token != kGuestVersion))
 		{
 			// An unknown version is refused rather than guessed at. Whatever the field
 			// means in that version, punching at an address read out of it under the
@@ -67,6 +68,7 @@ namespace aether::net
 		}
 
 		CandidateSet out;
+		out.from = token == kHostVersion ? SignalRole::Host : SignalRole::Guest;
 		while (in >> token)
 		{
 			if (out.endpoints.size() >= kMaxCandidates)
@@ -129,6 +131,7 @@ namespace aether::net
 				merged.endpoints.push_back(endpoint);
 			}
 		}
+		merged.from = candidates.from;
 		m_peer->m_inbox = EncodeCandidates(merged);
 	}
 

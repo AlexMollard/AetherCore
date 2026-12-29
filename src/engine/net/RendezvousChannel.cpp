@@ -221,8 +221,9 @@ namespace aether::net
 		return grew;
 	}
 
-	RendezvousChannel::RendezvousChannel(std::string serverAddress, std::string roomCode)
-	      : m_roomCode(std::move(roomCode))
+	RendezvousChannel::RendezvousChannel(std::string serverAddress, std::string roomCode, SignalRole role)
+	      : m_roomCode(std::move(roomCode)),
+	        m_role(role)
 	{
 		const auto split = SplitHostPort(serverAddress);
 		if (!split)
@@ -333,7 +334,9 @@ namespace aether::net
 			return;
 		}
 
-		std::string blob = EncodeCandidates(candidates);
+		CandidateSet ours = candidates;
+		ours.from = m_role;
+		std::string blob = EncodeCandidates(ours);
 		m_lastSend = std::chrono::steady_clock::now();
 		SendDatagram(blob);
 
@@ -354,8 +357,6 @@ namespace aether::net
 
 		MaybeRetransmit();
 
-		bool grew = false;
-		bool sawReply = false;
 		std::array<char, kMaxRendezvousDatagramLength> buffer{};
 		for (int i = 0; i < kMaxDatagramsPerPoll; ++i)
 		{
@@ -417,27 +418,18 @@ namespace aether::net
 			{
 				continue; // handshake-only: a token, deliberately nothing else
 			}
-			if (const auto offered = DecodeCandidates(parsed->body))
+			if (auto offered = DecodeCandidates(parsed->body))
 			{
-				sawReply = true;
-				grew = AccumulateCandidates(m_accumulated, *offered) || grew;
+				// The server has this room and this peer registered - proven by the fact
+				// that it sent something back - so hammering it with retries no longer
+				// buys anything until the next genuinely new Publish().
+				m_awaitingFirstReply = false;
+				if (offered->from != m_role)
+				{
+					return offered;
+				}
 			}
 		}
-
-		if (sawReply)
-		{
-			// The server has this room and this peer registered - proven by the fact
-			// that it sent something back - so hammering it with retries no longer
-			// buys anything until the next genuinely new Publish().
-			m_awaitingFirstReply = false;
-		}
-
-		if (!grew)
-		{
-			return std::nullopt;
-		}
-		CandidateSet result;
-		result.endpoints = m_accumulated;
-		return result;
+		return std::nullopt;
 	}
 } // namespace aether::net

@@ -36,8 +36,15 @@ namespace aether::net
 		// learn - a router mapping's external endpoint (see NetTraversalSession's
 		// Mapping rung) - carried on every publish so a later one, which replaces what
 		// the channel holds, cannot drop it.
+		//
+		// A Guest looks for one peer and stops: Open or Failed. A Host keeps the room open
+		// for as long as it is ticked - it re-announces itself, invites every guest that
+		// offers (see NatTraversal::Invite), and is never Failed by one that does not come.
 		NatRendezvous(NatTraversal& traversal, ISignalingChannel& channel, std::uint16_t localPort,
-		        std::optional<Endpoint> pinnedCandidate = std::nullopt);
+		        std::optional<Endpoint> pinnedCandidate = std::nullopt, SignalRole role = SignalRole::Guest);
+
+		// Publishes everything this socket is reachable on now, a relay included.
+		void PublishKnownCandidates();
 
 		// Publishes local candidates and starts discovery. An empty `stunHost` skips
 		// discovery entirely, which is the LAN case: there is no NAT to ask about.
@@ -51,14 +58,15 @@ namespace aether::net
 		[[nodiscard]] const std::string& FailureReason() const;
 
 	private:
-		void PublishKnownCandidates();
+		void TickHost(float deltaSeconds);
 
 		NatTraversal& m_traversal;
 		ISignalingChannel& m_channel;
 		std::uint16_t m_localPort = 0;
 
 		bool m_begun = false;
-		bool m_publishedPublic = false;
+		SignalRole m_role = SignalRole::Guest;
+		std::optional<Endpoint> m_publishedPublic;
 		// Separates "discovery gave up" from "the punch gave up". Only the latter ends
 		// the attempt; the former just means one candidate fewer to offer.
 		bool m_punchStarted = false;

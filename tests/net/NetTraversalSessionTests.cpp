@@ -123,6 +123,41 @@ TEST_CASE("The ladder tries a router mapping first, and a failed one still reach
 	CHECK((session.GetState() == State::Signaling || session.GetState() == State::Punching));
 }
 
+TEST_CASE("A host keeps its room open however long nobody comes")
+{
+	net::NetworkSubsystem transport;
+	net::LocalSignalingChannel lonely;
+	net::NetTraversalSession session(transport);
+	session.ConfigureSignalingChannel(lonely);
+	session.SetStunServer("");
+
+	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24752, 4));
+	for (int i = 0; i < 100; ++i)
+	{
+		PumpOnce(session, transport, 6.0f); // ten simulated minutes
+	}
+
+	CHECK(session.GetState() == State::Signaling);
+	CHECK(transport.Traversal() != nullptr);
+}
+
+TEST_CASE("Stopping mid-attempt lets go of the socket the attempt was using")
+{
+	net::NetworkSubsystem transport;
+	net::LocalSignalingChannel lonely;
+	net::NetTraversalSession session(transport);
+	session.ConfigureSignalingChannel(lonely);
+	session.SetStunServer("");
+
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
+	session.Stop();
+	PumpOnce(session, transport, 0.05f); // read freed memory when only the transport was closed
+
+	CHECK(session.GetState() == State::Idle);
+	CHECK_FALSE(session.JoinInProgress());
+	CHECK_FALSE(transport.IsActive());
+}
+
 TEST_CASE("A peer that never shows up ends the ladder at Failed with a reason, not a loop")
 {
 	net::NetworkSubsystem transport;
@@ -131,9 +166,7 @@ TEST_CASE("A peer that never shows up ends the ladder at Failed with a reason, n
 	session.ConfigureSignalingChannel(lonely);
 	session.SetStunServer("");
 
-	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24752, 4));
-	PumpOnce(session, transport, 6.0f); // past the mapping give-up window, as above
-	REQUIRE(session.GetState() != State::Mapping);
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
 
 	// NatRendezvous gives a peer twenty simulated seconds to say anything at all
 	// before it calls the attempt off (see kPeerTimeout in NatRendezvous.cpp) -
@@ -225,8 +258,8 @@ TEST_CASE("A host and a joiner reach each other over a REAL broadcast socket, no
 	net::NetworkSubsystem hostTransport;
 	net::NetworkSubsystem joinerTransport;
 	const std::string code = net::NewRoomCode();
-	net::BroadcastSignalingChannel hostChannel(code, kTestBroadcastPort);
-	net::BroadcastSignalingChannel joinerChannel(code, kTestBroadcastPort);
+	net::BroadcastSignalingChannel hostChannel(code, net::SignalRole::Host, kTestBroadcastPort);
+	net::BroadcastSignalingChannel joinerChannel(code, net::SignalRole::Guest, kTestBroadcastPort);
 	REQUIRE(hostChannel.IsUsable());
 	REQUIRE(joinerChannel.IsUsable());
 
@@ -273,9 +306,7 @@ TEST_CASE("Relaying is skipped with no relay configured at all, and the ladder e
 	// Neither SetTurnServer call at all - the class's own defaults (empty turnHost,
 	// allowRelay false) mirror EngineSettings::Network's, and must behave identically.
 
-	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24780, 4));
-	PumpOnce(session, transport, 6.0f); // past the mapping give-up window
-	REQUIRE(session.GetState() != State::Mapping);
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
 
 	for (int i = 0; i < 1000 && session.GetState() != State::Failed; ++i)
 	{
@@ -298,9 +329,7 @@ TEST_CASE("Relaying is skipped when a relay host is set but allowRelay is left o
 	// server is NAMED - see NatTraversal.hpp's class comment on why that stays opt-in.
 	session.SetTurnServer("127.0.0.1", 24781, "user", "pass", false);
 
-	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24782, 4));
-	PumpOnce(session, transport, 6.0f);
-	REQUIRE(session.GetState() != State::Mapping);
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
 
 	for (int i = 0; i < 1000 && session.GetState() != State::Failed; ++i)
 	{
@@ -323,9 +352,7 @@ TEST_CASE("With a relay configured, a failed punch advances to Relaying rather t
 	// here has to actually answer for THIS assertion, only for the next test.
 	session.SetTurnServer("127.0.0.1", 24783, "user", "pass", true);
 
-	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24784, 4));
-	PumpOnce(session, transport, 6.0f);
-	REQUIRE(session.GetState() != State::Mapping);
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
 
 	for (int i = 0; i < 1000 && session.GetState() != State::Relaying && session.GetState() != State::Failed; ++i)
 	{
@@ -349,9 +376,7 @@ TEST_CASE("A relay that never answers ends the ladder at Failed, naming the rela
 	// discard-style port to stand in for a peer that never replies.
 	session.SetTurnServer("127.0.0.1", 24785, "user", "pass", true);
 
-	REQUIRE(session.HostWithCode(net::NewRoomCode(), 24786, 4));
-	PumpOnce(session, transport, 6.0f);
-	REQUIRE(session.GetState() != State::Mapping);
+	REQUIRE(session.JoinByCode(net::NewRoomCode()));
 
 	for (int i = 0; i < 1000 && session.GetState() != State::Relaying; ++i)
 	{

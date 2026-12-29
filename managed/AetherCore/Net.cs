@@ -299,7 +299,8 @@ public static partial class Net
     /// Host a session with no port forwarding required: opens a port with UPnP/
     /// NAT-PMP/PCP if the router offers one, publishes this peer's candidates under
     /// <paramref name="code"/> through whichever signaling backend was chosen, and
-    /// punches a hole to the first peer that answers. This call only starts that -
+    /// punches a hole to every guest that joins, for as long as the session lasts. A
+    /// guest who cannot be reached does not end it. This call only starts that -
     /// poll <see cref="TraversalState"/> for progress and <see cref="IsConnected"/>
     /// for the outcome, the same as <see cref="Host"/>.
     /// </summary>

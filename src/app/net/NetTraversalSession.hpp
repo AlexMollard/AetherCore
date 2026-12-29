@@ -129,6 +129,11 @@ namespace aether::net
 		[[nodiscard]] bool HostWithCode(std::string_view roomCode, std::uint16_t port, int maxConnections);
 		[[nodiscard]] bool JoinByCode(std::string_view roomCode);
 
+		// Ends whatever is running and closes the transport. Everything here borrows the
+		// transport's socket, so this is the only safe way to close it while an attempt or a
+		// hosted room is live. A Failed state and its reason survive, for a menu to read.
+		void Stop();
+
 		// Drives every phase: PortMapping, the rendezvous/punch, and watching for the
 		// ENet handshake that follows an opened path. Call once per frame with real
 		// seconds, same as NatRendezvous underneath it - and, on the joiner side,
@@ -159,9 +164,11 @@ namespace aether::net
 		[[nodiscard]] bool EnsureSignalingChannel(const std::string& roomCode);
 		void BeginSignalingAndPunch(std::optional<NatTraversal::Endpoint> mappedEndpoint = std::nullopt);
 		void TickMapping(float deltaSeconds);
+		void TickHost(float deltaSeconds);
 		void TickRendezvous(float deltaSeconds);
 		void TickRelay(float deltaSeconds);
 		void TickConnecting(float deltaSeconds);
+		void PumpRelay(float deltaSeconds);
 #endif
 		void Fail(std::string reason);
 
@@ -203,7 +210,9 @@ namespace aether::net
 		std::optional<NatRendezvous> m_rendezvous;
 		float m_connectingElapsed = 0.0f;
 
-		// Set once the current relay attempt has published its candidate, so TickRelay
+		// Host role: the guest this room's relay was brought up for.
+		std::optional<std::vector<NatTraversal::Endpoint>> m_relayGuest;
+		// Set once the current relay attempt has published its candidate, so the relay
 		// does not re-publish (and re-permit every peer candidate) on every single tick
 		// while waiting for the peer to answer.
 		bool m_relayPublished = false;

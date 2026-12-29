@@ -117,13 +117,13 @@ TEST_CASE("A well-formed server datagram parses into room, token, and body")
 	// Hand-written, not built with EncodeRendezvousDatagram, so this exercises the
 	// literal grammar the server speaks rather than only proving the encoder and
 	// parser agree with each other.
-	const std::string datagram = "AECR2 ABCDEF 0123456789ABCDEF v1 192.168.1.40:24710 203.0.113.9:41234\n";
+	const std::string datagram = "AECR2 ABCDEF 0123456789ABCDEF v2g 192.168.1.40:24710 203.0.113.9:41234\n";
 
 	const auto parsed = net::ParseRendezvousDatagram(datagram);
 	REQUIRE(parsed.has_value());
 	CHECK(parsed->roomCode == "ABCDEF");
 	CHECK(parsed->token == "0123456789ABCDEF");
-	CHECK(parsed->body == "v1 192.168.1.40:24710 203.0.113.9:41234");
+	CHECK(parsed->body == "v2g 192.168.1.40:24710 203.0.113.9:41234");
 
 	const auto interpreted = net::InterpretRendezvousDatagram(datagram, "ABCDEF");
 	REQUIRE(interpreted.has_value());
@@ -180,7 +180,7 @@ TEST_CASE("A handshake-only datagram carries a token and deliberately no body")
 
 TEST_CASE("A token that is not dash or sixteen hex characters is refused")
 {
-	const std::string blob = "v1 10.0.0.5:24710";
+	const std::string blob = "v2g 10.0.0.5:24710";
 	CHECK_FALSE(net::ParseRendezvousDatagram(net::EncodeRendezvousDatagram("ABCDEF", "12345", blob)).has_value());            // too short
 	CHECK_FALSE(net::ParseRendezvousDatagram(net::EncodeRendezvousDatagram("ABCDEF", "1123456789ABCDEF0", blob)).has_value());  // too long
 	CHECK_FALSE(net::ParseRendezvousDatagram(net::EncodeRendezvousDatagram("ABCDEF", "zzzzzzzzzzzzzzzz", blob)).has_value());   // not hex
@@ -206,10 +206,10 @@ TEST_CASE("A datagram for a different room is ignored, not merely mismatched")
 
 TEST_CASE("A wrong or absent version prefix is refused - AECR1 included")
 {
-	CHECK_FALSE(net::ParseRendezvousDatagram("AECX2 ABCDEF - v1 1.2.3.4:80\n").has_value()); // wrong version
-	CHECK_FALSE(net::ParseRendezvousDatagram("AECR1 ABCDEF v1 1.2.3.4:80\n").has_value());   // the dead ancestor: no token field
-	CHECK_FALSE(net::ParseRendezvousDatagram("ABCDEF - v1 1.2.3.4:80\n").has_value());       // no version at all
-	CHECK_FALSE(net::ParseRendezvousDatagram("aecr2 ABCDEF - v1 1.2.3.4:80\n").has_value()); // case is not tolerated
+	CHECK_FALSE(net::ParseRendezvousDatagram("AECX2 ABCDEF - v2g 1.2.3.4:80\n").has_value()); // wrong version
+	CHECK_FALSE(net::ParseRendezvousDatagram("AECR1 ABCDEF v2g 1.2.3.4:80\n").has_value());   // the dead ancestor: no token field
+	CHECK_FALSE(net::ParseRendezvousDatagram("ABCDEF - v2g 1.2.3.4:80\n").has_value());       // no version at all
+	CHECK_FALSE(net::ParseRendezvousDatagram("aecr2 ABCDEF - v2g 1.2.3.4:80\n").has_value()); // case is not tolerated
 	CHECK_FALSE(net::ParseRendezvousDatagram("").has_value());
 }
 
@@ -233,7 +233,7 @@ TEST_CASE("A body that fails the candidate grammar is refused, not salvaged")
 
 TEST_CASE("A blob offering more than kMaxCandidates endpoints is refused, not truncated")
 {
-	std::string blob = "v1";
+	std::string blob = "v2g";
 	for (std::size_t i = 0; i < net::kMaxCandidates; ++i)
 	{
 		blob += " 192.168.1." + std::to_string(i + 1) + ":24710";
@@ -312,20 +312,20 @@ TEST_CASE("A malformed rendezvous server address is a diagnosable failure, not a
 {
 	// Every case here fails the "host:port" split itself, before any resolver or
 	// socket call - deterministic, and requires no network of any kind.
-	net::RendezvousChannel noAddress("", "ABCDEF");
+	net::RendezvousChannel noAddress("", "ABCDEF", net::SignalRole::Guest);
 	CHECK_FALSE(noAddress.IsUsable());
 	CHECK_FALSE(noAddress.FailureReason().empty());
 
-	net::RendezvousChannel noHost(":24701", "ABCDEF");
+	net::RendezvousChannel noHost(":24701", "ABCDEF", net::SignalRole::Guest);
 	CHECK_FALSE(noHost.IsUsable());
 
-	net::RendezvousChannel badPortText("example.invalid:notaport", "ABCDEF");
+	net::RendezvousChannel badPortText("example.invalid:notaport", "ABCDEF", net::SignalRole::Guest);
 	CHECK_FALSE(badPortText.IsUsable());
 
-	net::RendezvousChannel zeroPort("example.invalid:0", "ABCDEF");
+	net::RendezvousChannel zeroPort("example.invalid:0", "ABCDEF", net::SignalRole::Guest);
 	CHECK_FALSE(zeroPort.IsUsable());
 
-	net::RendezvousChannel hugePort("example.invalid:99999", "ABCDEF");
+	net::RendezvousChannel hugePort("example.invalid:99999", "ABCDEF", net::SignalRole::Guest);
 	CHECK_FALSE(hugePort.IsUsable());
 
 	// Publish/Poll on a channel that never became usable are safe no-ops, not a
@@ -342,7 +342,7 @@ TEST_CASE("A malformed rendezvous server address is a diagnosable failure, not a
 // may not be in the room.
 TEST_CASE("A channel with nothing listening still resolves, sends, and reports nothing")
 {
-	net::RendezvousChannel channel("127.0.0.1:24799", "ABCDEF");
+	net::RendezvousChannel channel("127.0.0.1:24799", "ABCDEF", net::SignalRole::Guest);
 	REQUIRE(channel.IsUsable());
 	CHECK(channel.FailureReason().empty());
 
@@ -360,7 +360,7 @@ TEST_CASE("First contact carries no token; the token is learned from the server'
 {
 	constexpr std::uint16_t kServerPort = 24794;
 	RawPeer server(kServerPort);
-	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF");
+	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF", net::SignalRole::Guest);
 	REQUIRE(channel.IsUsable());
 
 	net::CandidateSet ours;
@@ -370,7 +370,7 @@ TEST_CASE("First contact carries no token; the token is learned from the server'
 	// The first datagram the server sees is a token-less first contact.
 	const auto first = server.ReceiveFrom();
 	REQUIRE(first.has_value());
-	CHECK(first->first == "AECR2 ABCDEF - v1 10.0.0.5:24710\n");
+	CHECK(first->first == "AECR2 ABCDEF - v2g 10.0.0.5:24710\n");
 
 	// The server answers handshake-only: here is your token, nothing else.
 	const std::string token = "0123456789ABCDEF";
@@ -381,7 +381,7 @@ TEST_CASE("First contact carries no token; the token is learned from the server'
 	// away, rather than waiting out the two-second retransmit timer.
 	const auto resend = server.ReceiveFrom();
 	REQUIRE(resend.has_value());
-	CHECK(resend->first == "AECR2 ABCDEF " + token + " v1 10.0.0.5:24710\n");
+	CHECK(resend->first == "AECR2 ABCDEF " + token + " v2g 10.0.0.5:24710\n");
 }
 
 TEST_CASE("A re-issued token replaces the stale one and is presented from then on")
@@ -394,7 +394,7 @@ TEST_CASE("A re-issued token replaces the stale one and is presented from then o
 	// carries is what makes eviction survivable.
 	constexpr std::uint16_t kServerPort = 24793;
 	RawPeer server(kServerPort);
-	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF");
+	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF", net::SignalRole::Guest);
 	REQUIRE(channel.IsUsable());
 
 	net::CandidateSet ours;
@@ -410,7 +410,7 @@ TEST_CASE("A re-issued token replaces the stale one and is presented from then o
 
 	const auto withStale = server.ReceiveFrom();
 	REQUIRE(withStale.has_value());
-	REQUIRE(withStale->first == "AECR2 ABCDEF " + stale + " v1 10.0.0.5:24710\n");
+	REQUIRE(withStale->first == "AECR2 ABCDEF " + stale + " v2g 10.0.0.5:24710\n");
 
 	// Evicted: the server answers that blob with a handshake-only line carrying a
 	// DIFFERENT token.
@@ -421,7 +421,7 @@ TEST_CASE("A re-issued token replaces the stale one and is presented from then o
 	// Adopted immediately, on the re-send the token change itself triggers.
 	const auto resend = server.ReceiveFrom();
 	REQUIRE(resend.has_value());
-	CHECK(resend->first == "AECR2 ABCDEF " + fresh + " v1 10.0.0.5:24710\n");
+	CHECK(resend->first == "AECR2 ABCDEF " + fresh + " v2g 10.0.0.5:24710\n");
 
 	// And it sticks: a later publish carries the fresh token, not the stale one.
 	net::CandidateSet more;
@@ -443,7 +443,7 @@ TEST_CASE("Only the configured server's datagrams are accepted - anyone else's a
 	constexpr std::uint16_t kServerPort = 24795;
 
 	RawPeer server(kServerPort);
-	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF");
+	net::RendezvousChannel channel("127.0.0.1:" + std::to_string(kServerPort), "ABCDEF", net::SignalRole::Guest);
 	REQUIRE(channel.IsUsable());
 
 	net::CandidateSet ours;
@@ -457,6 +457,7 @@ TEST_CASE("Only the configured server's datagrams are accepted - anyone else's a
 
 	const std::string token = "0123456789ABCDEF";
 	net::CandidateSet theirs;
+	theirs.from = net::SignalRole::Host;
 	theirs.endpoints.push_back(At("192.168.1.40", 24710));
 	const std::string reply = net::EncodeRendezvousDatagram("ABCDEF", token, net::EncodeCandidates(theirs));
 
@@ -471,6 +472,7 @@ TEST_CASE("Only the configured server's datagrams are accepted - anyone else's a
 	// Bound to its own ephemeral port so its source address cannot be the server's.
 	RawPeer stranger(0);
 	net::CandidateSet injected;
+	injected.from = net::SignalRole::Host;
 	injected.endpoints.push_back(At("203.0.113.66", 6666));
 	stranger.ReplyTo(channelAddress->second, net::EncodeRendezvousDatagram("ABCDEF", token, net::EncodeCandidates(injected)));
 	CHECK_FALSE(channel.Poll().has_value());
@@ -478,6 +480,7 @@ TEST_CASE("Only the configured server's datagrams are accepted - anyone else's a
 	// And the stranger's line did not blind retransmission either: the channel is
 	// still willing to hear the server again, proven by another accepted reply.
 	net::CandidateSet more;
+	more.from = net::SignalRole::Host;
 	more.endpoints.push_back(At("192.168.1.41", 24711));
 	server.ReplyTo(channelAddress->second, net::EncodeRendezvousDatagram("ABCDEF", token, net::EncodeCandidates(more)));
 	const auto second = channel.Poll();

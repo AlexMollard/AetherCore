@@ -47,21 +47,21 @@ TEST_CASE("Anything not fully understood is refused rather than half-read")
 	// A candidate list arrives from another machine. Salvaging part of a malformed one
 	// means punching at an address nobody actually offered.
 	CHECK_FALSE(net::DecodeCandidates("").has_value());
-	CHECK_FALSE(net::DecodeCandidates("v1").has_value());                  // no candidates
-	CHECK_FALSE(net::DecodeCandidates("v2 192.168.1.1:80").has_value());   // unknown version
+	CHECK_FALSE(net::DecodeCandidates("v2g").has_value());                  // no candidates
+	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:80").has_value());   // unknown version
 	CHECK_FALSE(net::DecodeCandidates("192.168.1.1:80").has_value());      // no version
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1").has_value());      // no port
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:").has_value());     // empty port
-	CHECK_FALSE(net::DecodeCandidates("v1 :80").has_value());              // no address
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:0").has_value());    // port zero
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:65536").has_value()); // out of range
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:80abc").has_value()); // trailing rubbish
-	CHECK_FALSE(net::DecodeCandidates("v1 999.1.1.1:80").has_value());     // not an address
-	CHECK_FALSE(net::DecodeCandidates("v1 example.invalid:80").has_value()); // needs a lookup
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1").has_value());      // no port
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1:").has_value());     // empty port
+	CHECK_FALSE(net::DecodeCandidates("v2g :80").has_value());              // no address
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1:0").has_value());    // port zero
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1:65536").has_value()); // out of range
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1:80abc").has_value()); // trailing rubbish
+	CHECK_FALSE(net::DecodeCandidates("v2g 999.1.1.1:80").has_value());     // not an address
+	CHECK_FALSE(net::DecodeCandidates("v2g example.invalid:80").has_value()); // needs a lookup
 
 	// One good candidate beside one bad one still fails the whole set: accepting the
 	// good half would let a peer smuggle a malformed entry in and be quietly forgiven.
-	CHECK_FALSE(net::DecodeCandidates("v1 192.168.1.1:80 nonsense").has_value());
+	CHECK_FALSE(net::DecodeCandidates("v2g 192.168.1.1:80 nonsense").has_value());
 }
 
 TEST_CASE("A peer cannot make this machine punch at an unbounded list of addresses")
@@ -69,7 +69,7 @@ TEST_CASE("A peer cannot make this machine punch at an unbounded list of address
 	// The cap exists because candidates are remote input. Without it a peer names a
 	// thousand strangers' addresses and this machine sends every one of them an
 	// unsolicited datagram on its say-so.
-	std::string text = "v1";
+	std::string text = "v2g";
 	for (std::size_t i = 0; i < net::kMaxCandidates; ++i)
 	{
 		text += " 192.168.1." + std::to_string(i + 1) + ":24710";

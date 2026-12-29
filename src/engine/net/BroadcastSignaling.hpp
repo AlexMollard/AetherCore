@@ -37,7 +37,7 @@ namespace aether::net
 		// here, and a code that fails it is a construction failure like any other:
 		// see IsUsable(). `port` is the broadcast port every instance in the room
 		// must agree on.
-		explicit BroadcastSignalingChannel(std::string roomCode, std::uint16_t port = 24700);
+		BroadcastSignalingChannel(std::string roomCode, SignalRole role, std::uint16_t port = 24700);
 		~BroadcastSignalingChannel() override;
 
 		BroadcastSignalingChannel(const BroadcastSignalingChannel&) = delete;
@@ -49,8 +49,8 @@ namespace aether::net
 		void Publish(const CandidateSet& candidates) override;
 
 		// Drains up to kMaxDatagramsPerPoll datagrams waiting on the socket without
-		// ever blocking the frame loop, and returns the union of what survived the
-		// room/nonce filter and kMaxCandidates cap. A LAN peer can keep the queue
+		// ever blocking the frame loop, and returns the first one that survives the
+		// room/nonce/role filter; the rest wait. A LAN peer can keep the queue
 		// non-empty forever, so the drain is bounded per call and the rest waits for
 		// the next Poll(). Also the one place this channel repeats the last Publish
 		// on a timer; see the .cpp for why that lives here and not in the caller.
@@ -71,11 +71,11 @@ namespace aether::net
 		}
 
 		// The parse-and-filter step, pulled out as a pure function so the wire
-		// format and both anti-loopback checks (wrong room, own nonce) are testable
+		// format and every filter (wrong room, own nonce, own role) are testable
 		// without a socket. Refuses anything not fully understood, the same policy
 		// DecodeCandidates follows: the line arrived from an unauthenticated
 		// broadcast, and salvaging part of it would aim a punch nobody agreed to.
-		[[nodiscard]] static std::optional<CandidateSet> ParseLine(std::string_view line, std::string_view roomCode, std::string_view ownNonceHex);
+		[[nodiscard]] static std::optional<CandidateSet> ParseLine(std::string_view line, std::string_view roomCode, std::string_view ownNonceHex, SignalRole ownRole);
 
 	private:
 		void Fail(std::string reason);
@@ -83,6 +83,8 @@ namespace aether::net
 
 		std::string m_roomCode;
 		std::string m_nonceHex;
+		SignalRole m_role;
+		bool m_heardAnything = false;
 		std::uint16_t m_port = 0;
 
 		// The underlying type is ENetSocket - `int` on POSIX, `SOCKET` (a

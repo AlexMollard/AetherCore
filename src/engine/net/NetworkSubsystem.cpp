@@ -121,6 +121,13 @@ namespace aether::net
 		return true;
 	}
 
+	std::uint16_t NetworkSubsystem::BoundPort() const
+	{
+		// ENetHost::address keeps the port that was asked for on some platforms.
+		ENetAddress bound{};
+		return m_host != nullptr && enet_socket_get_address(m_host->socket, &bound) == 0 ? bound.port : std::uint16_t{0};
+	}
+
 	bool NetworkSubsystem::ConnectThrough(const NatTraversal::Endpoint& peer)
 	{
 		if (m_host == nullptr)

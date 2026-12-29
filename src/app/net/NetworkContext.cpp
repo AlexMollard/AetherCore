@@ -323,7 +323,9 @@ namespace aether::net
 		// see the note on DestroySessionSpawned for why `scenePlaced` decides.
 		DestroySessionSpawned(world);
 
-		m_transport.Disconnect();
+		// Through the traversal session, which borrows the transport's socket and would go on
+		// using it after a bare Disconnect.
+		m_traversalSession.Stop();
 		m_session.Clear();
 		m_caches.clear();
 		m_latency.clear();

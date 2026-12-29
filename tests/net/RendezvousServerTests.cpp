@@ -1,11 +1,20 @@
 #include <doctest/doctest.h>
 #include <ostream>
 
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
+
+#include <enet/enet.h>
+
+#include "net/EnetInit.hpp"
+#include "net/NetTraversalSession.hpp"
+#include "net/NetworkSubsystem.hpp"
 
 // The rendezvous server's policy, pinned without a socket: every case drives
 // rendezvous::ProcessDatagram and inspects only the datagrams it emits. The
@@ -439,4 +448,135 @@ TEST_CASE("Room codes normalize exactly as the client does")
 	CHECK_FALSE(rendezvous::NormalizeRoomCode("ABCDEFG").has_value());
 	CHECK_FALSE(rendezvous::NormalizeRoomCode("ABCDEU").has_value()); // U is outside the alphabet
 	CHECK_FALSE(rendezvous::NormalizeRoomCode(std::string(65, 'a')).has_value());
+}
+
+namespace
+{
+	// tools/rendezvous/main.cpp's loop on a loopback socket, with the clock handed in.
+	class LoopbackServer
+	{
+	public:
+		explicit LoopbackServer(std::uint16_t port)
+		{
+			REQUIRE(aether::net::AcquireEnet());
+			m_socket = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
+			ENetAddress bind{};
+			bind.host = ENET_HOST_ANY;
+			bind.port = port;
+			REQUIRE(enet_socket_bind(m_socket, &bind) == 0);
+			REQUIRE(enet_socket_set_option(m_socket, ENET_SOCKOPT_NONBLOCK, 1) == 0);
+		}
+
+		~LoopbackServer()
+		{
+			enet_socket_destroy(m_socket);
+			aether::net::ReleaseEnet();
+		}
+
+		LoopbackServer(const LoopbackServer&) = delete;
+		LoopbackServer& operator=(const LoopbackServer&) = delete;
+
+		void Pump(std::uint32_t nowMs)
+		{
+			std::array<char, rendezvous::kMaxDatagramBytes> buffer{};
+			ENetBuffer wire{};
+			wire.data = buffer.data();
+			wire.dataLength = buffer.size();
+			ENetAddress from{};
+			for (int received = 0; (received = enet_socket_receive(m_socket, &from, &wire, 1)) > 0;)
+			{
+				std::vector<rendezvous::OutboundDatagram> out;
+				rendezvous::ProcessDatagram(m_state, At(from.host, from.port), std::string_view(buffer.data(), static_cast<std::size_t>(received)), nowMs, out);
+				for (rendezvous::OutboundDatagram& reply: out)
+				{
+					ENetAddress to{};
+					to.host = reply.to.host;
+					to.port = reply.to.port;
+					ENetBuffer send{};
+					send.data = reply.line.data();
+					send.dataLength = reply.line.size();
+					enet_socket_send(m_socket, &to, &send, 1);
+				}
+			}
+			rendezvous::SweepExpired(m_state, nowMs);
+		}
+
+	private:
+		ENetSocket m_socket = ENET_SOCKET_NULL;
+		rendezvous::ServerState m_state;
+	};
+
+	struct Player
+	{
+		aether::net::NetworkSubsystem transport;
+		aether::net::NetTraversalSession session{transport};
+		int connections = 0;
+
+		explicit Player(std::uint16_t serverPort)
+		{
+			session.ConfigureSignaling(aether::net::SignalingBackend::Rendezvous, "127.0.0.1:" + std::to_string(serverPort));
+			session.SetStunServer("");
+		}
+
+		void Pump(float seconds)
+		{
+			transport.Poll();
+			for (const aether::net::NetEvent& event: transport.Events())
+			{
+				connections += event.kind == aether::net::NetEvent::Kind::Connected ? 1 : 0;
+			}
+			session.Tick(seconds);
+		}
+	};
+} // namespace
+
+TEST_CASE("Everyone who enters one code reaches the host: two at once, and a third minutes later")
+{
+	using aether::net::TraversalState;
+	constexpr std::uint16_t kServerPort = 24760;
+	constexpr const char* kCode = "ABC234";
+	LoopbackServer server(kServerPort);
+	Player host(kServerPort);
+	Player wren(kServerPort);
+	Player moth(kServerPort);
+	Player lark(kServerPort);
+	std::uint32_t nowMs = 0;
+
+	const auto run = [&](int frames, float seconds) {
+		for (int i = 0; i < frames; ++i)
+		{
+			nowMs += static_cast<std::uint32_t>(seconds * 1000.0f);
+			server.Pump(nowMs);
+			for (Player* player: {&host, &wren, &moth, &lark})
+			{
+				player->Pump(seconds);
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	};
+
+	// Port 0 is what Net.HostWithCode asks for by default: the OS picks one.
+	REQUIRE(host.session.HostWithCode(kCode, 0, 4));
+	host.Pump(6.0f); // past the router-mapping window
+	run(50, 0.02f);
+
+	REQUIRE(wren.session.JoinByCode(kCode));
+	REQUIRE(moth.session.JoinByCode(kCode));
+	run(200, 0.02f);
+	CHECK(wren.session.GetState() == TraversalState::Connected);
+	CHECK(moth.session.GetState() == TraversalState::Connected);
+	CHECK(host.connections == 2);
+
+	run(200, 1.0f); // longer than the server remembers a silent peer
+	REQUIRE(lark.session.JoinByCode(kCode));
+	run(200, 0.02f);
+	CHECK(lark.session.GetState() == TraversalState::Connected);
+	CHECK(host.connections == 3);
+
+	// Nobody mistook another guest for the host, and nobody was dropped along the way.
+	CHECK(wren.connections == 1);
+	CHECK(moth.connections == 1);
+	CHECK(lark.connections == 1);
+	CHECK(host.session.GetState() == TraversalState::Connected);
+	CHECK(host.transport.IsActive());
 }
