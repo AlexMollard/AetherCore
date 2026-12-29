@@ -14,6 +14,12 @@ logo on her coat were then painted onto the exported file.
 - Attribution: not required
 - VRoid Studio's [terms](https://policies.pixiv.net/en.html) also apply to the preset items she is made from
 
+## Ash
+
+`Ash/Ash.vrm` is Ash, Ember's male counterpart, made the same way. His shirt comes from a second export
+of the same body and replaces the top that belongs to the coat preset; his eyes are Ember's. The author,
+permissions and terms are the same as hers.
+
 ## City
 
 `City/*.glb` and `../textures/petal.png` come from code; nothing is downloaded. The results are
