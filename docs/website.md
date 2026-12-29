@@ -21,7 +21,7 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `engine-tools`, `engine-inspector`, `engine-frame`, `feature-animation`, `note-render`, `archive-render`, `article-render` | AnimeNPR playing in the editor |
 | `editor-2d`, `note-csharp`, `note-tools`, `archive-tools`, `article-csharp` | INKBOUND in the editor |
 | `feature-physics`, `archive-csharp` | Sandbox in the editor |
-| `engine-assets`, `article-tools` | Willowmere in the editor |
+| `engine-assets`, `article-tools` | Oathmere in the editor. Oathmere lives in its own repository, so its card has no source link |
 | `feature-audio.webp` | Sunset Sanctuary in the editor. The chime entity was added for the shot and not saved |
 
 To retake an editor capture, start the project through the control endpoint, apply the `3D / Scene` or `2D / Sprites` layout, and close the Project, Build and Console panels, which show local folder paths. Take the shot with `viewport.screenshot`, run one editor at a time so the frame rate in the status bar is honest, and close with Discard. Crop to the viewport and the panel that matters. A capture stalls the editor for several seconds, so take only one per multiplayer match: guests drop after that.

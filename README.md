@@ -24,7 +24,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-![Five projects made with AetherCore: Sunset Sanctuary in a browser, INKBOUND, Hollowtide, Sandbox and Willowmere](docs/images/showcase.webp?v=eae823a5)
+![Five projects made with AetherCore: Sunset Sanctuary in a browser, INKBOUND, Hollowtide, Sandbox and Oathmere](docs/images/showcase.webp?v=ef41e7e2)
 
 Actual engine captures: browser gameplay, 2D scenes and material authoring. [Explore the engine →](https://alexmollard.github.io/AetherCore/)
 
