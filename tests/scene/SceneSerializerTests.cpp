@@ -113,6 +113,18 @@ namespace
     }
 }
 
+TEST_CASE("A mesh without a stable key round-trips by index")
+{
+    SceneDescription scene;
+    EntityRecord& record = scene.entities.emplace_back();
+    record.mesh = MeshSourceComponent{.kind = MeshSourceComponent::Kind::Model, .path = "project://a.gltf", .primitiveIndex = 2, .primitiveKey = "unidentified"};
+    const auto parsed = ParseToml(WriteToml(scene));
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->entities.front().mesh.has_value());
+    CHECK(parsed->entities.front().mesh->primitiveIndex == 2);
+    CHECK(parsed->entities.front().mesh->primitiveKey.empty());
+}
+
 TEST_CASE("Capture -> WriteToml -> ParseToml round-trips every record type") {
     FakeSlotSink sink(8);
     FakeTextureSink tsink;

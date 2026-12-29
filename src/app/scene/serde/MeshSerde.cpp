@@ -86,7 +86,7 @@ namespace aether::app::scene
 				}
 				if (model != nullptr)
 				{
-					if (!c.rec.mesh->primitiveKey.empty())
+					if (!c.rec.mesh->primitiveKey.empty() && c.rec.mesh->primitiveKey != "unidentified")
 					{
 						const int index = ResolveModelPrimitiveIndex(*deps.assets, ctx, c.rec.mesh->path, c.rec.mesh->primitiveKey);
 						primitiveIndex = index < 0 ? static_cast<std::uint32_t>(model->primitives.size()) : static_cast<std::uint32_t>(index);

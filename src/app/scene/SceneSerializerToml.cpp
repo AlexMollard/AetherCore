@@ -1227,7 +1227,7 @@ namespace aether::app::scene
 				m.insert("kind", rec.mesh->kind == MeshSourceComponent::Kind::Model ? "model" : "primitive");
 				m.insert("path", rec.mesh->path);
 				m.insert("index", static_cast<std::int64_t>(rec.mesh->primitiveIndex));
-				if (!rec.mesh->primitiveKey.empty()) m.insert("primitive_key", rec.mesh->primitiveKey);
+				if (!rec.mesh->primitiveKey.empty() && rec.mesh->primitiveKey != "unidentified") m.insert("primitive_key", rec.mesh->primitiveKey);
 				t.insert("mesh", std::move(m));
 			}
 			if (rec.material)
