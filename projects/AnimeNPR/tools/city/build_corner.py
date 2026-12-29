@@ -696,10 +696,13 @@ def ground():
 
     lift = 0.012
 
+    def road(x):
+        return 0.05 * (1 - min(1, abs(x) / ROAD) ** 2) - 0.05
+
     def stripe(x0, x1, z0, z1, hue=WHITE):
         xs = np.linspace(x0, x1, max(2, int(abs(x1 - x0) / 0.75) + 2))
         for a, b in zip(xs[:-1], xs[1:]):
-            ya, yb = (max(0.05 * (1 - min(1, abs(v) / ROAD) ** 2) - 0.05, -0.05) + lift for v in (a, b))
+            ya, yb = (road(v) + lift for v in (a, b))
             c.quad("roadpaint", (a, ya, z1), (b - a, yb - ya, 0), (0, 0, z0 - z1), hue)
 
     for s in (-1, 1):
@@ -715,11 +718,13 @@ def ground():
             stripe(-0.07, 0.07, *sorted((s * z, s * (z + 2))), srgb(255, 214, 90))
         for e in (-1, 1):
             stripe(*sorted((e * (ROAD - 0.35), e * (ROAD - 0.22))), *sorted((s * (SIDE + 6), s * 88)))
-    for x, z in ((1.6, 12.5), (-2.2, -9.4), (-1.3, 1.2), (8, 0.5)):
+    for x, z in ((1.6, 12.5), (-2.2, -9.4), (-1.3, 1.2), (8.5, 0.5)):
         # Cast iron, not the polished "metal": flat on the road that mirrors the low sun as a white disc.
-        c.tube("rubber", [(x, -0.02, z), (x, 0.012, z)], 0.33, srgb(84, 82, 86), 28)
-        for r in (0.27, 0.18, 0.09):
-            c.tube("rubber", [(x, 0.012, z), (x, 0.018, z)], r, srgb(*(92, 90, 96) if r != 0.18 else (140, 138, 142)), 24)
+        y = road(x)
+        c.tube("rubber", [(x, y - 0.02, z), (x, y + 0.012, z)], 0.33, srgb(84, 82, 86), 28)
+        # Each ring a step above the last: level tops flicker through each other.
+        for r, top in ((0.27, 0.015), (0.18, 0.018), (0.09, 0.021)):
+            c.tube("rubber", [(x, y - 0.02, z), (x, y + top, z)], r, srgb(*(92, 90, 96) if r != 0.18 else (140, 138, 142)), 24)
 
 
 def buildings():
