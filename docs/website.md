@@ -15,7 +15,7 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | Asset in `website/assets/` | Source |
 | --- | --- |
 | `website-hero.webp`, `anime-*.webp` | AnimeNPR street, native renderer (see below) |
-| `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and player controls |
+| `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
 | `project-*.webp` | One per project card: the running game, native renderer |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
 | `engine-tools`, `engine-inspector`, `engine-frame`, `feature-animation`, `note-render`, `archive-render`, `article-render` | AnimeNPR playing in the editor |
@@ -107,13 +107,13 @@ Build updates with the normal publisher described in [Web export](web-export.md)
 
 ### Exported player layout
 
-`resources/web/index.html` is the shared source for published players and development previews. Change it rather than hand-editing a generated package. Its Night Amber palette, typography and controls follow the public website while keeping the game central. Standalone exports keep relative runtime paths and do not depend on website CSS or hosted fonts. Preserve project metadata, gallery comparisons, Play/Stop/Restart, keyboard focus, fullscreen, loading and failure guidance, and diagnostics when changing the layout.
+`resources/web/index.html` is the shared source for published players and development previews. Change it rather than hand-editing a generated package. Its Night Amber palette, typography and controls follow the public website while keeping the game central. Standalone exports keep relative runtime paths and do not depend on website CSS or hosted fonts. The game fills the window. The title, `instructions` and Play cover it until it starts; after that only a fullscreen button remains, shown while the pointer is near the top edge. The page says when the game is paused, has stopped or could not load, and offers Play again or Try again. Stop, Restart, Capture frame and gallery comparisons appear only in development previews. Preserve keyboard focus, fullscreen, loading and failure guidance, and diagnostics when changing the layout.
 
-The player heading omits gallery category and qualification badges; those belong in the gallery, not above the game. Live `?scene=` previews read the source template immediately. `/projects/` links serve existing exported packages unchanged, so those pages receive layout updates only after re-exporting.
+Live `?scene=` previews read the source template immediately. `/projects/` links serve existing exported packages unchanged, so those pages receive layout updates only after re-exporting.
 
 The fullscreen player focuses the canvas and requests Keyboard Lock for `Escape` only. With browser permission, a short Escape press reaches the game without leaving fullscreen; Chrome retains its roughly two-second held-Escape exit gesture. Unsupported or denied capture leaves the browser's normal Escape behavior intact. This applies to JavaScript fullscreen, not the browser's F11 mode. Keyboard Lock support in embedded players is browser-limited. See Chrome's [Keyboard Lock behavior](https://developer.chrome.com/docs/capabilities/web-apis/keyboard-lock) and [permission requirements](https://developer.chrome.com/blog/keyboard-lock-pointer-lock-permission).
 
-Layout verification exercised the source shell against the existing Ember Run standalone payload using a temporary browser document override, without rewriting that package or its manifest. Play, canvas focus, fullscreen, Stop, Restart and missing-WebGPU guidance were exercised. Responsive checks covered 1920, 1440, 768 and 390 pixels plus an 844 × 390 landscape viewport. This verifies the player shell, not a newly published SunsetSanctuary build.
+Layout verification used the published Sunset Sanctuary package on hardware WebGPU: loading, Play, canvas focus, fullscreen, the paused message, sound returning after a click, stopping, and missing-WebGPU guidance, at 1440 × 900. The start screen was also checked at 390 × 844, 844 × 390 and 2560 × 1080.
 
 ### Hard requirement: free playable games and tests
 

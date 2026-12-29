@@ -3,7 +3,7 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "ad0ce85208af0cfa1cd6053159bc9a9e58e9322f",
+  "engineRevision": "956915dd26730db43f0c0cb7017e5e1419bd3543",
   "project": {
     "id": "FoxShowcase",
     "name": "Sunset Sanctuary",
@@ -48,8 +48,8 @@
     },
     {
       "path": "AetherGame.wasm",
-      "sizeBytes": 5577646,
-      "sha256": "c275baa9d0108487bd4f96d9c49e4a39e1396c504e3ef928a330ac7917668779"
+      "sizeBytes": 5577828,
+      "sha256": "0dccfa38df41e95a63ee9c59ca4ad9c5857249ce20ae1cd69db655d6297de016"
     },
     {
       "path": "audio-worklet.js",
@@ -68,23 +68,23 @@
     },
     {
       "path": "game.pak",
-      "sizeBytes": 29229015,
-      "sha256": "eac4e8da62827ec0c4f39deb993f06cd8915bff53fa8f0a6c552833f5ba45d2c"
+      "sizeBytes": 29229019,
+      "sha256": "0431f70154915a02c627a3bd10d983a6602aa2565a79656f20210343c0b007c8"
     },
     {
       "path": "index.html",
-      "sizeBytes": 16882,
-      "sha256": "3396e2b72b332d8cc72ceef82a8398cd08a5236993199bdcb11f8a7e7f6eb208"
+      "sizeBytes": 12784,
+      "sha256": "a4f83531cc539d37e5f74d6c3f744f94fc7436548b67fb296cd60fadb62b9dff"
     },
     {
       "path": "platform.js",
-      "sizeBytes": 15510,
-      "sha256": "d7e20750cf9eff8f95f1ad2403f9e9f05e13cc65f7f5c5c7761f32b8456fe57b"
+      "sizeBytes": 15710,
+      "sha256": "199fb71ac446c4d946a9bd96c5cfd00b3b7443d94a452ec57ce02e40de2caa60"
     },
     {
       "path": "project.js",
-      "sizeBytes": 1123,
-      "sha256": "ff6c47d0bdc6b7c0d1164d9ec1b76307a6d9fa45a709aeb36cacb324fec30399"
+      "sizeBytes": 944,
+      "sha256": "054b13ab699cb2ad925eea94da02d5842611aafd4320541a253f1bfba8ac6b00"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",

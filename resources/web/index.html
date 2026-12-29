@@ -8,86 +8,77 @@
 <title>AetherCore · Play</title>
 <style>
 /* Night Amber: src/engine/Color.hpp, the editor default. */
-:root{--bg:#0f0d0b;--surface:#191613;--elevated:#201c18;--border:#322c26;--text:#ede9e3;--muted:#968d80;--faint:#635b50;--accent:#ff9429;--hover:#ffb352;--on-accent:#120f0b;--success:#8cd84a;--warning:#f0bc2e;--error:#ff4050}
-:root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--bg);font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;min-width:280px}button{font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:wait}[hidden]{display:none!important}
-button:focus-visible,summary:focus-visible,canvas:focus-visible,a:focus-visible{outline:2px solid var(--hover);outline-offset:4px}
-a{color:var(--accent);text-decoration:none}a:hover{color:var(--hover);text-decoration:underline}
-.masthead{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:20px;min-height:72px;padding:12px max(24px,calc((100% - 1600px)/2));background:var(--bg);border-bottom:1px solid var(--border)}
-.brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;letter-spacing:-.7px;white-space:nowrap}.brand img{width:30px;height:30px}
-.back{font-size:12px;color:var(--muted);line-height:1.5}.back:hover{color:var(--accent);text-decoration:none}
-.badge{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap}
-.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warning)}body[data-state=ready] .badge:before,body[data-state=playing] .badge:before{background:var(--success)}
-body[data-state=failed] .badge:before{background:var(--error)}
-.shell{max-width:1600px;margin:auto;padding:clamp(28px,4vw,58px) 32px 72px}
-.heading{position:relative;margin:0 auto 24px;max-width:1440px;padding-bottom:24px;border-bottom:1px solid var(--border)}
-.heading:after{content:"";position:absolute;bottom:-1px;left:0;width:64px;height:2px;background:var(--accent)}
-h1{font-size:clamp(34px,4vw,64px);font-weight:800;letter-spacing:-.045em;line-height:1.08;margin:0;overflow-wrap:anywhere}
-.eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:10px;line-height:1.7;letter-spacing:1.5px;font-weight:600;text-transform:uppercase;color:var(--accent);margin:0 0 12px}
-.layout{max-width:1440px;margin:auto;min-width:0}
-.player{overflow:hidden;border:1px solid var(--border);border-radius:5px;background:var(--bg);box-shadow:0 24px 70px #0005}
-.stage{position:relative;aspect-ratio:16/9;background:var(--surface)}canvas{display:block;width:100%;height:100%;object-fit:contain}
-.loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:14px;background:radial-gradient(ellipse at center,#292017,var(--surface) 65%);color:var(--muted);pointer-events:none}
-.loading img{margin:auto;width:34px;height:34px;animation:pulse 1.8s ease-in-out infinite}.loading p{font-size:13px;margin:0}
-.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-top:1px solid var(--border);background:var(--surface)}
-.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-.button{border:1px solid #66584a;border-radius:4px;padding:10px 16px;background:transparent;color:var(--text);font-size:13px;font-weight:600;line-height:1.5;min-height:40px;transition:background .18s ease,border-color .18s ease,color .18s ease}
-.button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);min-width:104px}.primary:hover:not(:disabled){background:var(--hover);border-color:var(--hover);color:var(--on-accent)}
-.quiet{border-color:transparent;color:var(--muted)}
-.status{display:flex;justify-content:space-between;gap:20px;padding:16px 2px 0;color:var(--muted);font-size:12px;line-height:1.7}
-#instructions{margin:0}#result{margin:0;text-align:right}
-.panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 7%;margin-top:48px;border-top:1px solid var(--border)}
-.panel section{min-width:0;padding:26px 0;border-bottom:1px solid var(--border)}
-.panel h2{font-size:10px;line-height:1.7;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin:0 0 12px;font-weight:600}
-.panel p{margin:0;max-width:60ch;font-size:14px;line-height:1.85;color:var(--muted)}.panel .look p{color:var(--text)}
-.compare{display:flex;flex-wrap:wrap;gap:8px}
-.compare a{padding:9px 14px;border:1px solid var(--border);border-radius:4px;font-size:13px;color:var(--muted)}.compare a:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
-.compare a[aria-current=page]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none}
-.compare-note{font-size:12px!important;color:var(--muted)!important;margin-top:10px!important}
-.scene-id{font:12px/1.7 "JetBrains Mono",ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.error{padding:20px;margin-top:20px;border-left:2px solid var(--error);background:var(--surface)}
-.error h2{margin:0 0 8px;font-size:17px}.error p{font-size:13px;line-height:1.7;margin:0 0 12px;color:var(--muted)}.error code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.7 ui-monospace,monospace;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:12px}
-details{margin-top:20px;color:var(--muted);font-size:12px}summary{cursor:pointer;width:max-content;max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,monospace;max-height:260px;overflow:auto;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px}
-body[data-pixel-fixture=true] .stage{width:512px;max-width:100%;height:auto;aspect-ratio:1;margin:auto}
-.stage:fullscreen{display:grid;place-items:center;background:var(--bg);width:100vw;height:100vh;aspect-ratio:auto}.stage:fullscreen canvas{max-width:100vw;max-height:100vh}
-@keyframes pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.loading img{animation:none}.button{transition:none}}
-@media(min-width:1000px) and (min-height:601px){.heading,.layout{max-width:min(1440px,calc((100svh - 360px)*16/9))}body[data-example=true] .heading>.eyebrow:first-child{display:none}}
-@media(max-width:600px){.masthead{min-height:60px;gap:12px;padding:10px 16px}.brand{font-size:17px}.brand img{width:26px;height:26px}.back{font-size:11px}.badge{font-size:11px}.shell{padding:28px 16px 48px}.heading{margin-bottom:18px;padding-bottom:18px}.toolbar{flex-wrap:wrap;padding:10px;gap:8px}.actions{gap:4px}.button{padding:9px 11px}.status{flex-direction:column;gap:4px}#result{text-align:left}.panel{grid-template-columns:minmax(0,1fr);margin-top:32px}.panel section{padding:22px 0}}
-@media(max-height:600px) and (min-width:601px){.masthead{min-height:44px;padding-block:6px}.brand img{width:24px;height:24px}.shell{padding-top:12px}.heading{margin-bottom:10px;padding-bottom:10px}.heading .eyebrow{display:none}h1{font-size:26px}.heading,.layout{max-width:calc((100svh - 160px)*16/9)}.toolbar{padding:8px;gap:6px}.actions{gap:4px}.button{padding:7px 9px;min-height:34px}.primary{min-width:80px}}
+:root{--bg:#0f0d0b;--border:#322c26;--text:#ede9e3;--muted:#a79e91;--accent:#ff9429;--hover:#ffb352;--on-accent:#120f0b;color-scheme:dark}
+*{box-sizing:border-box}[hidden],p:empty{display:none!important}
+body{margin:0;min-height:100svh;display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.6 Inter,"Segoe UI",system-ui,sans-serif}
+/* The game fills the window; only extreme shapes are letterboxed. */
+.stage{position:relative;overflow:hidden;width:min(100vw,calc(100svh*21/9));height:min(100svh,calc(100vw*3/4));background:var(--bg)}
+canvas{display:block;width:100%;height:100%;outline:none}
+button{font:inherit;font-weight:600;cursor:pointer;color:inherit;background:none;border:0;padding:0}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--hover);outline-offset:3px}
+.cover{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:20px;padding:24px clamp(24px,6vw,96px);background:linear-gradient(90deg,var(--bg) 30%,#0f0d0b66 75%);pointer-events:none}
+.cover>*{max-width:min(440px,100%);pointer-events:auto}
+h1{margin:0;font-size:clamp(28px,4.4vw,60px);font-weight:700;letter-spacing:-.02em;line-height:1.05;overflow-wrap:anywhere}
+.cover p{margin:0;color:var(--muted)}
+.play{padding:12px 32px;border-radius:3px;background:var(--accent);color:var(--on-accent);transition:background .15s}.play:hover{background:var(--hover)}
+.made{position:absolute;bottom:24px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.made img{width:18px;height:18px}
+.corner{position:absolute;top:16px;right:16px;width:40px;height:40px;display:grid;place-items:center;border-radius:3px;background:#0f0d0bb3;opacity:0;transition:opacity .2s}
+.corner:hover{color:var(--accent)}.corner:focus-visible,body[data-chrome=true] .corner,body:not([data-state=playing]) .corner{opacity:1}
+.paused{position:absolute;bottom:24px;left:50%;translate:-50%;margin:0;padding:6px 14px;border-radius:3px;background:#0f0d0bcc;font-size:13px;pointer-events:none}
+code,pre{font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.error{display:grid;gap:14px;max-height:60%;overflow:auto;justify-items:start}.error a{color:var(--accent)}.error code{display:block;margin-bottom:8px;user-select:all}
+summary{cursor:pointer;color:var(--muted);font-size:13px}pre{max-height:240px;overflow:auto;margin:8px 0 0;color:var(--muted)}
+/* Development previews keep the page around the game. */
+body[data-dev=true]{display:block;overflow:auto;padding:16px}
+body[data-dev=true] .stage{width:min(100%,1440px,max(280px,calc((100svh - 360px)*16/9)));height:auto;aspect-ratio:16/9;margin:auto}
+body[data-dev=true][data-pixel-fixture=true] .stage{width:min(512px,100%);aspect-ratio:1}
+.dev{max-width:1440px;margin:16px auto 0;color:var(--muted);font-size:13px}.dev h2{margin:20px 0 4px;font-size:13px;color:var(--text)}.dev p{margin:0;max-width:65ch}.dev a{color:var(--accent)}
+.dev nav{display:flex;flex-wrap:wrap;gap:18px}.dev button:hover,.compare [aria-current]{color:var(--text)}.compare{display:flex;gap:18px}
+body .stage:fullscreen{width:100vw;height:100vh;aspect-ratio:auto}
+@media(max-width:700px){.cover{background:#0f0d0bd9}body[data-dev=false] .cover{position:fixed}}
+@media(max-height:420px){.cover{gap:10px}.made{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body data-state="loading">
-<header class="masthead"><div class="brand"><img id="brand-icon" src="aethercore-icon.png" alt="" aria-hidden="true">AetherCore</div><a class="back" id="back" href="/" hidden>&larr; All examples</a><span class="badge" id="status-label">Loading</span></header>
-<main class="shell">
- <div class="heading"><p class="eyebrow">AetherCore · Browser player</p><h1 id="game-title">Game preview</h1></div>
- <div class="layout">
-  <div>
-   <div class="player">
-    <div class="stage" id="stage"><canvas id="canvas" width="64" height="64" tabindex="0" aria-label="Game canvas"></canvas><div class="loading" id="loading"><img src="aethercore-icon.png" alt="" aria-hidden="true"><p id="loading-label">Getting your game ready…</p></div></div>
-    <div class="toolbar"><div class="actions"><button class="button primary" id="start" disabled>Loading…</button><button class="button quiet" id="stop" disabled>Stop</button><button class="button quiet" id="capture" hidden>Capture frame</button></div><div class="actions"><button class="button" id="reload">Restart</button><button class="button" id="fullscreen" aria-label="Enter fullscreen">Fullscreen ↗</button></div></div>
-   </div>
-   <div class="status"><p id="instructions">Select Play, then click the game to use the keyboard.</p><p id="result" role="status" aria-live="polite">Loading game files…</p></div>
-   <section class="error" id="error" role="alert" hidden><h2 id="error-title">The game couldn’t start</h2><p id="error-message"></p><div id="local-help" hidden><code id="local-command"></code><p>Run this command in PowerShell, then open <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>.</p></div><button class="button" id="retry">Try again</button></section>
+<main class="stage" id="stage">
+ <canvas id="canvas" width="64" height="64" tabindex="0" aria-label="Game canvas"></canvas>
+ <div class="cover" id="cover">
+  <h1 id="game-title">Game preview</h1>
+  <p id="instructions"></p>
+  <button class="play" id="start" disabled hidden>Play</button>
+  <p id="result" role="status" aria-live="polite">Loading…</p>
+  <section class="error" id="error" role="alert" hidden>
+   <div id="local-help" hidden><code id="local-command"></code><p>Run this command in PowerShell, then open <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>.</p></div>
    <details><summary>Technical details</summary><pre id="diagnostics"></pre></details>
-  </div>
-  <aside class="panel" id="example" hidden>
-   <section><h2>About this example</h2><p id="example-summary"></p></section>
-   <section class="look" id="example-look-section"><h2>What to look for</h2><p id="example-look"></p></section>
-   <section id="example-compare" hidden><h2>Compare</h2><div class="compare"><a id="compare-on">Feature on</a><a id="compare-off">Control (off)</a></div><p class="compare-note">The control scene is identical except the feature is switched off.</p></section>
-   <section><h2>Scene</h2><div class="scene-id" id="example-scene"></div></section>
-  </aside>
+  </section>
+  <button class="play" id="retry" hidden>Try again</button>
+  <span class="made"><img id="brand-icon" src="aethercore-icon.png" alt="">Made with AetherCore</span>
  </div>
+ <p class="paused" id="paused" hidden>Paused. Click to continue.</p>
+ <button class="corner" id="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button>
 </main>
+<aside class="dev" id="dev" hidden>
+ <nav><a id="back" href="/" hidden>All examples</a><span id="status-label">Loading</span><button id="stop">Stop</button><button id="reload">Restart</button><button id="capture" hidden>Capture frame</button></nav>
+ <div id="example" hidden>
+  <h2>About this example</h2><p id="example-summary"></p>
+  <div id="example-look-section"><h2>What to look for</h2><p id="example-look"></p></div>
+  <div id="example-compare" hidden><h2>Compare</h2><div class="compare"><a id="compare-on">Feature on</a><a id="compare-off">Control (off)</a></div></div>
+  <h2>Scene</h2><code id="example-scene"></code>
+ </div>
+</aside>
 <script src="project.js"></script>
 <script>
 if(!globalThis.aetherProject && !location.search && location.protocol!=='file:'){history.replaceState(null,'','?reference=1&scene=EmberRun');}
 document.body.dataset.pixelFixture=String(!globalThis.aetherProject && new URLSearchParams(location.search).get('scene')==='BrowserFeatures');
 globalThis.aetherRuntime={status:'loading',state:'initializing',diagnostics:[],ticks:0,rendererReady:false,audioReady:false,storageReady:false};
 const byId=id=>document.getElementById(id);
+const development=!globalThis.aetherProject;
+document.body.dataset.dev=String(development);byId('dev').hidden=!development;
 // Development previews receive their gallery catalogue entry from serve-preview.py; exports never do.
 const example=globalThis.aetherProject ? null : globalThis.aetherExample;
 const gameName=globalThis.aetherProject?.name || example?.title || (new URLSearchParams(location.search).get('scene')==='EmberRun' ? 'Ember Run' : 'AetherCore preview');
-document.title=gameName+' · AetherCore';byId('game-title').textContent=gameName;
+document.title=development?gameName+' · AetherCore':gameName;byId('game-title').textContent=gameName;
 if(globalThis.aetherProject?.instructions){byId('instructions').textContent=aetherProject.instructions;}
 if(example){
  document.body.dataset.example='true';
@@ -102,14 +93,19 @@ if(example){
  }
 }
 var Module={canvas:byId('canvas'),onAbort(message){globalThis.aetherPlatform?.stop();aetherRuntime.status='failed';aetherRuntime.diagnostics.push({code:'WASM_ABORT',message:String(message)})},printErr(message){console.error(message)}};
+const playing=()=>document.body.dataset.state==='playing';
+// The letterbox and the fullscreen button must not leave the game without the keyboard.
 byId('canvas').addEventListener('pointerdown',()=>Module.canvas.focus());
+if(!development){document.addEventListener('click',()=>{if(playing()){Module.canvas.focus();}});}
+document.addEventListener('pointermove',event=>{document.body.dataset.chrome=String(event.clientY<96);});
 byId('capture').onclick=()=>Module._aether_web_capture?.();
 byId('stop').onclick=()=>Module._aether_web_stop?.();
 byId('reload').onclick=byId('retry').onclick=()=>location.reload();
-byId('fullscreen').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen();}else{await byId('stage').requestFullscreen();}}catch{byId('result').textContent='Fullscreen is not available in this embed.';}};
+byId('fullscreen').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen();}else{await byId('stage').requestFullscreen();}}catch{byId('fullscreen').hidden=true;}};
 document.addEventListener('fullscreenchange',async()=>{
  if(document.fullscreenElement!==byId('stage')){
   navigator.keyboard?.unlock?.();
+  if(playing()){Module.canvas.focus();}
   return;
  }
  Module.canvas.focus();
@@ -132,29 +128,30 @@ function updatePlayer(){
  const failed=fileLaunch || runtime.status==='failed' || runtime.state==='failed' || runtime.state==='device-lost';
  const ready=runtime.rendererReady && (!platform || platform.storageReady);
  const stopped=runtime.status==='stopped';
- const state=failed?'failed':stopped?'stopped':ready?(platform?.started || !platform ? 'playing':'ready'):'loading';
+ const state=failed?'failed':stopped?'stopped':ready?(platform && !platform.started ? 'ready':'playing'):'loading';
  document.body.dataset.state=state;
- byId('status-label').textContent={failed:example?.statusKey==='expected-failure'?'Failed as expected':'Unable to start',stopped:'Stopped',playing:'Playing',ready:'Ready to play',loading:'Loading'}[state];
- byId('start').disabled=!ready || failed || stopped;
- byId('start').textContent=!ready?'Loading…':platform?.started?'Resume audio':'Play';
+ const expected=example?.statusKey==='expected-failure';
+ byId('status-label').textContent={failed:expected?'Failed as expected':'Unable to start',stopped:'Stopped',playing:'Playing',ready:'Ready',loading:'Loading'}[state];
+ byId('cover').hidden=state==='playing';
+ byId('start').hidden=byId('start').disabled=state!=='ready';
+ byId('instructions').hidden=failed || stopped;
+ byId('retry').hidden=!stopped && (!failed || fileLaunch);byId('retry').textContent=failed?'Try again':'Play again';
  byId('stop').disabled=!ready || failed || stopped;
- byId('capture').hidden=!!globalThis.aetherProject || (!new URLSearchParams(location.search).has('test') && !new URLSearchParams(location.search).has('automation'));
- byId('loading').hidden=ready && !failed;
- byId('loading-label').textContent=failed?'Unable to load the game':stopped?'Game stopped':'Getting your game ready…';
- byId('error').hidden=!failed;
- byId('local-help').hidden=!fileLaunch;
+ byId('capture').hidden=!development || (!new URLSearchParams(location.search).has('test') && !new URLSearchParams(location.search).has('automation'));
+ byId('paused').hidden=state!=='playing' || !platform || (document.hasFocus() && (platform.audioReady || !platform.audioSources.size));
+ byId('error').hidden=!failed;byId('local-help').hidden=!fileLaunch;
+ let message={loading:'Loading…',stopped:'The game has stopped.'}[state] || '';
  if(failed){
   const unavailable=runtime.diagnostics.some(item=>item.code==='WEBGPU_UNAVAILABLE');
-  const expected=example?.statusKey==='expected-failure';
-  byId('error-title').textContent=fileLaunch?'Start a local server to play':unavailable?'This browser can’t run this game':expected?'Failed as expected':'The game couldn’t start';
-  const message=fileLaunch?'Opening index.html directly cannot load the game. Serve this folder using a local server.':unavailable?'WebGPU is unavailable. Try an up-to-date browser with hardware acceleration enabled, using HTTPS or localhost.':runtime.diagnostics.at(-1)?.message || 'The game files could not be loaded. Try restarting the page.';
-  byId('error-message').textContent=message;byId('result').textContent=message;
+  message=fileLaunch?'This page can’t load the game when opened directly. Serve its folder with a local server.':unavailable?'This browser can’t run the game because WebGPU is unavailable. Try an up-to-date browser with hardware acceleration on, over HTTPS or localhost.':expected?'Failed as expected.':runtime.diagnostics.at(-1)?.message || 'The game files could not be loaded.';
   if(fileLaunch){let folder=decodeURIComponent(location.pathname).replace(/\/[^/]*$/,'');if(/^\/[A-Za-z]:\//.test(folder)){folder=folder.slice(1);}byId('local-command').textContent="python -m http.server 8080 --bind 127.0.0.1 --directory '"+folder.replaceAll("'","''")+"'";}
- }else{byId('result').textContent=state==='ready'?'Ready when you are.':state==='loading'?'Loading game files…':state==='stopped'?'Select Restart to play again.':document.activeElement===Module.canvas && document.hasFocus()?'Keyboard controls active.':'Click the game to focus.';}
- const {capture,...summary}=runtime;byId('diagnostics').textContent=JSON.stringify({...summary,capture:capture?{width:capture.width,height:capture.height}:null},null,2);
+  const {capture,...summary}=runtime;byId('diagnostics').textContent=JSON.stringify(summary,null,2);
+ }
+ // Rewriting unchanged text would make screen readers announce it again.
+ if(byId('result').textContent!==message){byId('result').textContent=message;}
 }
 updatePlayer();setInterval(updatePlayer,150);
-setTimeout(()=>{if(aetherRuntime.state==='initializing'){aetherRuntime.status='failed';aetherRuntime.diagnostics.push({code:'WEBGPU_TIMEOUT',message:'The game did not finish loading within 30 seconds. Restart to try again.'})}},30000);
+setTimeout(()=>{if(aetherRuntime.state==='initializing'){aetherRuntime.status='failed';aetherRuntime.diagnostics.push({code:'WEBGPU_TIMEOUT',message:'The game did not finish loading within 30 seconds. Try again.'})}},30000);
 </script>
 <script src="platform.js"></script>@AETHER_WEB_BRIDGE_SCRIPT@
 <script>

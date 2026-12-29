@@ -326,6 +326,9 @@ inputCanvas.addEventListener('pointermove', event => {
 });
 inputCanvas.addEventListener('pointerdown', event => {
     inputCanvas.focus();
+    // The browser may suspend audio, for example after a device change; a click brings it back.
+    if (aetherPlatform?.started && !aetherPlatform.audioReady)
+        aetherPlatform.startAudio();
     if (aetherInput.lockRequested && aetherInput.lockArmed && !aetherInput.lockPending && event.isTrusted) {
         aetherInput.lockArmed = false;
         aetherInput.lockPending = true;

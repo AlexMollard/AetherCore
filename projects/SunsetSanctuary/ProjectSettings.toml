@@ -51,7 +51,7 @@ web.additional_assets = [
 ]
 # The browser save namespace; keeps journals saved before the project was renamed.
 web.id = 'FoxShowcase'
-web.instructions = 'WASD walks; Shift moves briskly; Space jumps. Left-drag orbits the third-person camera; wheel zooms; R respawns. Follow the dirt trails to discover the pond, ruins, forest shrine and coastal lookout. E reads nearby field notes and opens the interactive journal; Escape closes it. At the ruins, F launches the relic experiment and G resets it.'
+web.instructions = 'WASD to walk, Shift to run, Space to jump. Drag to look around and scroll to zoom. E reads a field note and opens the journal, and F starts the relic at the ruins.'
 web.profile = 'webgpu-3d-v1'
 
 [scripting]

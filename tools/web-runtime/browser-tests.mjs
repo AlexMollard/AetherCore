@@ -906,7 +906,7 @@ try {
 			await page.waitForFunction(() => aetherPlatform.report.peak > 0.001);
 			await page.keyboard.up('Space');
 			await page.evaluate(() => aetherPlatform.audio.suspend());
-			await page.locator('#start').click();
+			await page.locator('#canvas').click();
 			await page.waitForFunction(() => aetherPlatform.audio.state === 'running');
 			assert.ok(await page.evaluate(() => aetherPlatform.report.scheduledSounds >= 1));
 		    }

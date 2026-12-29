@@ -660,7 +660,7 @@ def publish(request, directory, output=None):
                 shutil.copy2(build / 'web' / artifact, stage / artifact)
         identifier = data['settings'].get('publish', {}).get('web', {}).get('id', product)
         config = dict(schemaVersion=1, id=identifier, name=product, language=data['language'], startupScene=data['startup'], scenes=data['scenes'], profile=data['profile'],
-            paths=data['settings'].get('paths', {}), graphics=graphics_for_web(data['settings'].get('graphics', {})), instructions=data['settings'].get('publish', {}).get('web', {}).get('instructions', 'Select Play to use the keyboard.'))
+            paths=data['settings'].get('paths', {}), graphics=graphics_for_web(data['settings'].get('graphics', {})), instructions=data['settings'].get('publish', {}).get('web', {}).get('instructions', ''))
         if data['region_references']:
             config['streamingManifest'] = 'streaming-manifest.json'
             defaults = tomllib.loads((REPO / 'resources/config/EngineSettings.toml').read_text(encoding='utf-8-sig'))['streaming']
