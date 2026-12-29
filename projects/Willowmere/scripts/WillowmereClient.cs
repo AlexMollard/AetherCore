@@ -410,7 +410,7 @@ public sealed class WillowmereClient : EntityScript
 	}
 	private Entity Panel(Vector2 anchor,float x,float y,float w,float h)
 	{
-		Entity e=Ui.CreateImage(canvas);Place(e,anchor,x,y,w,h);Ui.SetImageColor(e,Ink);Ui.SetImageCornerRadius(e,12);return e;
+		Entity e=Ui.CreateImage(canvas);Place(e,anchor,x,y,w,h);Ui.SetImageColor(e,Ink);Ui.SetImageCornerRadius(e,3);return e;
 	}
 	private Entity TextElement(Vector2 anchor,float x,float y,float w,float h,string text,float size,Vector4 color)
 	{

@@ -16,7 +16,7 @@ kind = 'model'
 path = 'project://assets/models/Guide.gltf'
 index = 0
 [entities.material]
-base_color = [0.3,0.19,0.13,1]
+base_color = [0.071,0.026,0.011,1]
 roughness = 0.93
 metallic = 0
 
@@ -30,7 +30,7 @@ kind = 'model'
 path = 'project://assets/models/Guide.gltf'
 index = 1
 [entities.material]
-base_color = [0.96,0.69,0.28,1]
+base_color = [0.914,0.442,0.061,1]
 roughness = 0.93
 metallic = 0
 
@@ -44,6 +44,6 @@ kind = 'model'
 path = 'project://assets/models/Guide.gltf'
 index = 2
 [entities.material]
-base_color = [0.83,0.61,0.41,1]
+base_color = [0.664,0.337,0.141,1]
 roughness = 0.93
 metallic = 0

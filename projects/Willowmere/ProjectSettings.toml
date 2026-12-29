@@ -3,6 +3,10 @@
 [app]
 startupscene = 'Willowmere'
 
+[graphics]
+autoexposure = false
+exposure = 1.15
+
 [paths]
 assets = 'assets'
 prefabs = 'assets/prefabs'

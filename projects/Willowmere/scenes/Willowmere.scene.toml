@@ -3,10 +3,10 @@ version = 16
 kind = '3d'
 features = ['meshes_3d','lighting_3d']
 [environment]
-ambient = [0.27,0.30,0.25]
-sun_direction = [-0.4,0.8,0.3]
-sun_color = [1.0,0.88,0.69]
-sun_intensity = 2.2
+ambient = [0.30,0.36,0.42]
+sun_direction = [-0.62,0.62,0.34]
+sun_color = [1.0,0.82,0.58]
+sun_intensity = 4.2
 sky_horizon = [0.74,0.82,0.76]
 sky_zenith = [0.31,0.52,0.66]
 
@@ -17,7 +17,7 @@ position = [0,0,0]
 type = 'WillowmereClient'
 
 [[entities]]
-name = 'Village darkgrass'
+name = 'Village water'
 position = [0,0,0]
 scale = [1,1,1]
 [entities.mesh]
@@ -25,7 +25,46 @@ kind = 'model'
 path = 'project://assets/models/Village.gltf'
 index = 0
 [entities.material]
-base_color = [0.24,0.37,0.23,1]
+base_color = [0.006,0.106,0.148,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village darkgrass'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 1
+[entities.material]
+base_color = [0.043,0.112,0.039,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village sand'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 2
+[entities.material]
+base_color = [0.612,0.442,0.181,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village shallow'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 3
+[entities.material]
+base_color = [0.043,0.279,0.279,1]
 roughness = 0.93
 metallic = 0
 
@@ -36,9 +75,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 1
+index = 4
 [entities.material]
-base_color = [0.31,0.48,0.27,1]
+base_color = [0.076,0.199,0.056,1]
 roughness = 0.93
 metallic = 0
 
@@ -49,9 +88,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 2
+index = 5
 [entities.material]
-base_color = [0.69,0.57,0.38,1]
+base_color = [0.442,0.29,0.119,1]
 roughness = 0.93
 metallic = 0
 
@@ -62,9 +101,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 3
+index = 6
 [entities.material]
-base_color = [0.88,0.76,0.53,1]
+base_color = [0.755,0.547,0.247,1]
 roughness = 0.93
 metallic = 0
 
@@ -75,9 +114,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 4
+index = 7
 [entities.material]
-base_color = [0.42,0.49,0.48,1]
+base_color = [0.148,0.208,0.199,1]
 roughness = 0.93
 metallic = 0
 
@@ -88,9 +127,22 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 5
+index = 8
 [entities.material]
-base_color = [0.56,0.22,0.16,1]
+base_color = [0.279,0.036,0.018,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village tile'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 9
+[entities.material]
+base_color = [0.401,0.066,0.026,1]
 roughness = 0.93
 metallic = 0
 
@@ -101,9 +153,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 6
+index = 10
 [entities.material]
-base_color = [0.3,0.19,0.13,1]
+base_color = [0.071,0.026,0.011,1]
 roughness = 0.93
 metallic = 0
 
@@ -114,9 +166,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 7
+index = 11
 [entities.material]
-base_color = [0.21,0.47,0.62,1]
+base_color = [0.032,0.19,0.349,1]
 roughness = 0.93
 metallic = 0
 
@@ -127,9 +179,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 8
+index = 12
 [entities.material]
-base_color = [0.98,0.88,0.65,1]
+base_color = [0.957,0.755,0.388,1]
 roughness = 0.93
 metallic = 0
 
@@ -140,9 +192,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 9
+index = 13
 [entities.material]
-base_color = [0.24,0.47,0.25,1]
+base_color = [0.043,0.19,0.047,1]
 roughness = 0.93
 metallic = 0
 
@@ -153,9 +205,9 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 10
+index = 14
 [entities.material]
-base_color = [0.96,0.69,0.28,1]
+base_color = [0.914,0.442,0.061,1]
 roughness = 0.93
 metallic = 0
 
@@ -166,9 +218,22 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 11
+index = 15
 [entities.material]
-base_color = [0.87,0.55,0.57,1]
+base_color = [0.736,0.268,0.29,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village cobble'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 16
+[entities.material]
+base_color = [0.302,0.218,0.119,1]
 roughness = 0.93
 metallic = 0
 
@@ -179,8 +244,73 @@ scale = [1,1,1]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/Village.gltf'
-index = 12
+index = 17
 [entities.material]
-base_color = [0.43,0.61,0.29,1]
+base_color = [0.156,0.337,0.066,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village soil'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 18
+[entities.material]
+base_color = [0.106,0.047,0.02,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village lamp'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 19
+[entities.material]
+base_color = [1.0,0.681,0.199,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village canvas'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 20
+[entities.material]
+base_color = [0.612,0.082,0.043,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village pine'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 21
+[entities.material]
+base_color = [0.011,0.076,0.043,1]
+roughness = 0.93
+metallic = 0
+
+[[entities]]
+name = 'Village pinelight'
+position = [0,0,0]
+scale = [1,1,1]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/Village.gltf'
+index = 22
+[entities.material]
+base_color = [0.029,0.148,0.066,1]
 roughness = 0.93
 metallic = 0
