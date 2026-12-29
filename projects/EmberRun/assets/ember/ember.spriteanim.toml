@@ -1,0 +1,43 @@
+# Written by tools/draw_ember.py
+
+[animation]
+atlas = "project://assets/ember/ember.spriteatlas.toml"
+event_count = 0.0
+frame_count = 16.0
+loop_mode = "loop"
+name = "ember"
+schema_version = 1.0
+
+[frame]
+0.duration = 0.09
+0.sprite_id = "65626dd700000001"
+1.duration = 0.09
+1.sprite_id = "65626dd700000002"
+2.duration = 0.09
+2.sprite_id = "65626dd700000003"
+3.duration = 0.09
+3.sprite_id = "65626dd700000004"
+4.duration = 0.09
+4.sprite_id = "65626dd700000005"
+5.duration = 0.09
+5.sprite_id = "65626dd700000006"
+6.duration = 0.09
+6.sprite_id = "65626dd700000007"
+7.duration = 0.09
+7.sprite_id = "65626dd700000008"
+8.duration = 0.09
+8.sprite_id = "65626dd700000009"
+9.duration = 0.09
+9.sprite_id = "65626dd70000000a"
+10.duration = 0.09
+10.sprite_id = "65626dd70000000b"
+11.duration = 0.09
+11.sprite_id = "65626dd70000000c"
+12.duration = 0.09
+12.sprite_id = "65626dd70000000d"
+13.duration = 0.09
+13.sprite_id = "65626dd70000000e"
+14.duration = 0.09
+14.sprite_id = "65626dd70000000f"
+15.duration = 0.09
+15.sprite_id = "65626dd700000010"

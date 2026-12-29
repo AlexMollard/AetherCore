@@ -7,6 +7,17 @@ pub fn move_player(mut p: Vec3, x: f32, y: f32, speed: f32, delta: f32) -> Vec3 
     p
 }
 
+/// Which way a sprite drawn facing right should turn: a half turn mirrors it.
+pub fn facing(dx: f32, before: f32) -> f32 {
+    if dx > 0.0 {
+        0.0
+    } else if dx < 0.0 {
+        180.0
+    } else {
+        before
+    }
+}
+
 gameplay_script! { pub struct EmberRun {
     pub ticks: i64 = 0,
     pub score: i64 = 0,
@@ -15,6 +26,7 @@ gameplay_script! { pub struct EmberRun {
     pub invulnerable: i64 = 0,
     pub dash: i64 = 0,
     pub cooldown: i64 = 0,
+    pub facing: f32 = 0.0,
     pub finished: bool = false,
     pub restart_held: bool = false
 } }
@@ -85,10 +97,12 @@ impl Script for EmberRun {
         let left = ctx.key_down(65)? || ctx.key_down(263)?;
         let up = ctx.key_down(87)? || ctx.key_down(265)?;
         let down = ctx.key_down(83)? || ctx.key_down(264)?;
+        let dx = (right as i32 - left as i32) as f32;
+        let dy = (up as i32 - down as i32) as f32;
         let mut player = move_player(
             ctx.position(ctx.entity())?,
-            (right as i32 - left as i32) as f32,
-            (up as i32 - down as i32) as f32,
+            dx,
+            dy,
             if self.dash > 0 { 10.0 } else { 3.8 },
             delta,
         );
@@ -101,6 +115,9 @@ impl Script for EmberRun {
                 y: [0.4, -1.5, 1.9][i],
                 z: 0.0,
             };
+            // It rolls the way it is travelling.
+            let turn = facing(p.x - ctx.position(hazard)?.x, 0.0);
+            ctx.set_euler(hazard, Vec3 { x: 0.0, y: turn, z: 0.0 })?;
             ctx.set_position(hazard, p)?;
             if (player.x - p.x).powi(2) + (player.y - p.y).powi(2) < 0.48 * 0.48
                 && self.invulnerable == 0
@@ -139,14 +156,18 @@ impl Script for EmberRun {
             }
         }
         let flash = self.invulnerable > 0 && self.ticks % 10 < 5;
-        ctx.set_sprite_color(
-            ctx.entity(),
-            if flash {
-                [1.0, 1.0, 1.0, 0.35]
-            } else {
-                [1.0; 4]
-            },
-        )?;
+        let alpha = if flash { 0.35 } else { 1.0 };
+        // Two sprites, one standing and one walking, and only ever one of them showing.
+        let walking = dx != 0.0 || dy != 0.0;
+        self.facing = facing(dx, self.facing);
+        let lean = if self.dash > 0 && walking { -14.0 } else { 0.0 };
+        let turn = Vec3 { x: 0.0, y: self.facing, z: lean };
+        let walk = ctx.find_entity("Walk")?;
+        ctx.set_position(walk, player)?;
+        ctx.set_euler(walk, turn)?;
+        ctx.set_euler(ctx.entity(), turn)?;
+        ctx.set_sprite_color(walk, [1.0, 1.0, 1.0, if walking { alpha } else { 0.0 }])?;
+        ctx.set_sprite_color(ctx.entity(), [1.0, 1.0, 1.0, if walking { 0.0 } else { alpha }])?;
         if self.lives <= 0 || self.ticks >= 1800 {
             self.finished = true;
             self.best = self.best.max(self.score);
@@ -167,6 +188,12 @@ impl Script for EmberRun {
 mod tests {
     use super::*;
     use aethercore::Vec3;
+    #[test]
+    fn facing_follows_movement_and_is_kept_when_there_is_none() {
+        assert_eq!(facing(1.0, 180.0), 0.0);
+        assert_eq!(facing(-0.2, 0.0), 180.0);
+        assert_eq!(facing(0.0, 180.0), 180.0);
+    }
     #[test]
     fn diagonal_speed_matches_straight_and_stays_in_bounds() {
         let a = move_player(Vec3::default(), 1.0, 0.0, 4.0, 0.1);

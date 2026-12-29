@@ -1,0 +1,43 @@
+# Written by tools/draw_ember.py
+
+[animation]
+atlas = "project://assets/ember/hazard.spriteatlas.toml"
+event_count = 0.0
+frame_count = 16.0
+loop_mode = "loop"
+name = "hazard"
+schema_version = 1.0
+
+[frame]
+0.duration = 0.05
+0.sprite_id = "617ac5da00000001"
+1.duration = 0.05
+1.sprite_id = "617ac5da00000002"
+2.duration = 0.05
+2.sprite_id = "617ac5da00000003"
+3.duration = 0.05
+3.sprite_id = "617ac5da00000004"
+4.duration = 0.05
+4.sprite_id = "617ac5da00000005"
+5.duration = 0.05
+5.sprite_id = "617ac5da00000006"
+6.duration = 0.05
+6.sprite_id = "617ac5da00000007"
+7.duration = 0.05
+7.sprite_id = "617ac5da00000008"
+8.duration = 0.05
+8.sprite_id = "617ac5da00000009"
+9.duration = 0.05
+9.sprite_id = "617ac5da0000000a"
+10.duration = 0.05
+10.sprite_id = "617ac5da0000000b"
+11.duration = 0.05
+11.sprite_id = "617ac5da0000000c"
+12.duration = 0.05
+12.sprite_id = "617ac5da0000000d"
+13.duration = 0.05
+13.sprite_id = "617ac5da0000000e"
+14.duration = 0.05
+14.sprite_id = "617ac5da0000000f"
+15.duration = 0.05
+15.sprite_id = "617ac5da00000010"

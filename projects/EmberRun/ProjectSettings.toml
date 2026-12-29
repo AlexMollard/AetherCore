@@ -18,6 +18,9 @@ scripts = "scripts"
 [app]
 startupScene = "EmberRun"
 
+[graphics]
+autoexposure = false
+
 [publish]
 platformName = "Windows"
 productName = "Ember Run"
