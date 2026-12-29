@@ -10,11 +10,11 @@ Headers follow the landing-page order: Features, Anime, Development, then direct
 
 ### Engine captures
 
-The website hero is a dedicated native Sanctuary daylight capture (`website/assets/website-hero.webp`); AetherCore branding remains unchanged (`website/assets/aethercore-app-icon.png`). Every feature category, homepage note, archive entry and article body has a distinct real capture—not alternate crops or encodings passed off as new images. Expanding an image intentionally shows that same capture at full resolution. Native and browser captions describe what is actually visible, not a still image as proof of live networking or script reload.
+The website hero is a native capture of the playable AnimeNPR street (`website/assets/website-hero.webp`); AetherCore branding remains unchanged (`website/assets/aethercore-app-icon.png`). Every feature category, homepage note, archive entry and article body has a distinct real capture—not alternate crops or encodings passed off as new images. Expanding an image intentionally shows that same capture at full resolution. Native and browser captions describe what is actually visible, not a still image as proof of live networking or script reload.
 
 | Asset in `website/assets/` | Pixels | Source |
 | --- | --- | --- |
-| `website-hero.webp` | 2560 × 1440 | Dedicated WebsiteHero scene, captured from the native renderer’s final-color attachment |
+| `website-hero.webp` | 2560 × 1440 | AnimeNPR street, Ember and Ash at the crossing, native renderer |
 | `native-authoring.webp` | 2560 × 1440 | Native FoxShowcase meadow, selected deer and component Inspector |
 | `engine-frame.webp` | 2560 × 1440 | Native FoxShowcase pond and bridge, Render Graph and texture diagnostics |
 | `engine-tools.webp` | 2560 × 1440 | Native material graph, sphere preview and scene viewport together; full 16:9 editor capture |
@@ -60,13 +60,13 @@ The README opens with the `docs/images/showcase.webp` composite (2048 × 1776), 
 
 The four `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
 
-### Dedicated hero scene
+### Hero capture
 
-`projects/FoxShowcase/scenes/WebsiteHero.scene.toml` is an independent composition using the existing terrain, trails, landscape and fox assets. It adds a daylight environment, a warm subject fill, a dense meadow, an authored camera and a sanctuary arch. Grass height is 0.35–0.65 with 0.050-wide blades at the renderer’s minimum 0.10 spacing. Its draw range extends to 100 with a 75–100 fade, beyond the visible tree line; the surface mask is disabled for continuous coverage. The original playable scene, project startup scene and browser package are unchanged.
+The hero comes from the same session as the anime captures, with the same settings. Press 1 for the crossing shot, then move the `Camera` entity with `scene.transform` to position (-2.9, 0.7, 8.6), aimed at (-2.05, 1.3, 5.2). That puts the pair on the right on desktop, clear of the text, with the sun between them and the headline. Capture and downsample it the same way.
 
-To reproduce the capture, open WebsiteHero in the native editor and temporarily set `graphics.autoExposure=false`, `graphics.exposure=0.45`, `graphics.fxaa=true`, `graphics.sharpness=0` and `graphics.filmGrain=0`. Set the editor’s Custom viewport resolution to 5120 × 2880, then Play and capture `PostProcess.FinalColor`; downsample once to 2560 × 1440 with Lanczos before WebP encoding. `graphics.renderScale=2` alone does not enlarge an enabled editor viewport. These are capture-session settings, not scene-serialized state: restore the prior settings afterward. The capture contains no HUD or editor chrome and has no painted lighting, post-image brightness adjustment or added blur.
+Update both hero image URLs’ content-version query when replacing the image, to avoid stale cached previews.
 
-Raw evidence is `logs/website/hero-scene/aa-native-5120.png`; `crop-aa-1x.png` and `crop-aa-supersampled.png` record the edge-quality comparison. The final-color attachment follows FXAA, but supersampling resolves the thin grass edges more cleanly than the original 2560 × 1440 capture. The owned capture session restored its seven settings/project baselines. The website crop keeps the fox on the right on desktop and below the text on mobile; its shorter bottom fade retains the cast shadows. Update both hero image URLs’ content-version query when replacing the image to avoid stale cached previews.
+The previous hero scene, `projects/FoxShowcase/scenes/WebsiteHero.scene.toml`, is still in the repository but the website no longer uses it.
 
 ### Adding development notes
 

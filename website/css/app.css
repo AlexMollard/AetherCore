@@ -166,6 +166,7 @@ dialog p{font-size:12px;color:var(--muted);padding-top:12px}
   .feature-explorer.is-enhanced{grid-template-columns:180px minmax(0,1fr);gap:28px}.feature-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
   .article-layout{gap:5%;grid-template-columns:minmax(0,1fr) 200px}
 }
+@media (max-width:900px){.hero-scene{object-position:53% 50%}}
 @media(max-width:760px){
   :root{--gutter:22px}
   html{scroll-padding-top:94px}
@@ -173,8 +174,8 @@ dialog p{font-size:12px;color:var(--muted);padding-top:12px}
   #menu{display:block;margin-left:auto;background:#0f0d0b80;border:1px solid #ffffff50;border-radius:3px;padding:7px 12px;font-size:12px}
   .masthead nav{display:none;position:absolute;top:74px;left:0;right:0;background:var(--surface);padding:23px var(--gutter);border-bottom:1px solid var(--border)}
   .masthead nav.open{display:flex;flex-direction:column;align-items:flex-start;gap:22px}
-  .game-hero{height:auto;min-height:800px;align-items:flex-start}.hero-scene{object-position:81% center}
-  .hero-shade{background:linear-gradient(0deg,var(--bg) 0%,#0f0d0bf2 4%,#0f0d0b99 14%,transparent 28%),linear-gradient(180deg,#080b10bb 0%,#080b1099 48%,transparent 65%)}
+  .game-hero{height:auto;min-height:800px;align-items:flex-start}.hero-scene{inset:auto 0 0;height:56%;object-position:100% center}
+  .hero-shade{background:linear-gradient(0deg,var(--bg) 0%,#0f0d0b99 8%,transparent 20%),linear-gradient(180deg,var(--bg) 0%,var(--bg) 44.5%,#0f0d0b99 56%,transparent 68%)}
   .hero-content{width:100%;padding:126px var(--gutter) 140px;max-width:560px}h1{font-size:clamp(43px,10.5vw,68px);margin:19px 0 23px}
   .hero-content p{font-size:16px;line-height:1.8}.hero-content p br{display:none}.hero-actions{gap:12px;margin-top:28px}.button{font-size:12px;padding:13px 18px}
   .hero-status{font-size:9px;max-width:240px;line-height:1.8}.hero-credit{bottom:22px;right:var(--gutter)}
