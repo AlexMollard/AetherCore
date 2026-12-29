@@ -192,10 +192,17 @@ namespace aether::app::scene
 		// the old value). Returns true when a loose .toml source exists on disk and is
 		// newer than its cooked .bin sibling, so the caller reads from source instead.
 		// A pak-only project has no loose .toml sibling (cooked atomically at publish),
-		// so both stat calls fail and this returns false - the cooked binary is trusted.
-		bool CookedBinaryIsStale(const std::filesystem::path& diskDir, const std::string& name,
+		// so both lookups fail and this returns false - the cooked binary is trusted.
+		// The standalone game scopes no directory, so there the mounted project answers.
+		bool CookedBinaryIsStale(const std::filesystem::path& diskDir, std::string_view vfsDir, const std::string& name,
 		        std::string_view binSuffix, std::string_view tomlSuffix)
 		{
+			if (diskDir.empty())
+			{
+				const auto bin = io::FileSystem::LastWriteTime(ProjectVirtualPath(vfsDir, name, binSuffix));
+				const auto toml = io::FileSystem::LastWriteTime(ProjectVirtualPath(vfsDir, name, tomlSuffix));
+				return bin && toml && *toml > *bin;
+			}
 			std::error_code ec;
 			const auto binTime = std::filesystem::last_write_time(diskDir / (name + std::string(binSuffix)), ec);
 			if (ec)
@@ -385,7 +392,7 @@ namespace aether::app::scene
 		// Same freshness rule as scenes: a stale cooked .bin (e.g. after a git pull of
 		// an edited .prefab.toml) must not shadow the newer source.
 		std::optional<SceneDescription> parsed;
-		if (prefabsDir.empty() || !CookedBinaryIsStale(prefabsDir, prefabName, kPrefabBinSuffix, kPrefabSuffix))
+		if (!CookedBinaryIsStale(prefabsDir, kProjectPrefabsVfsDir, prefabName, kPrefabBinSuffix, kPrefabSuffix))
 		{
 			parsed = TryReadBinary(kProjectPrefabsVfsDir, prefabName, kPrefabBinSuffix, prefabsDir);
 		}
@@ -566,7 +573,7 @@ namespace aether::app::scene
 
 		// Prefer the cooked binary, but never a stale one (see CookedBinaryIsStale):
 		// a stale .bin drops post-cook edits at runtime.
-		if (scenesDir.empty() || !CookedBinaryIsStale(scenesDir, sceneName, kSceneBinSuffix, kSceneSuffix))
+		if (!CookedBinaryIsStale(scenesDir, kProjectScenesVfsDir, sceneName, kSceneBinSuffix, kSceneSuffix))
 		{
 			if (auto binary = TryReadBinary(kProjectScenesVfsDir, sceneName, kSceneBinSuffix, scenesDir))
 			{

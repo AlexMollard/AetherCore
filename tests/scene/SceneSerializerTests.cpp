@@ -1476,6 +1476,15 @@ TEST_CASE("A cooked .bin older than its .toml source is skipped (stale-cook guar
         REQUIRE(loaded->entities.size() == 1);
         CHECK(loaded->entities[0].name == "Edited Entity");
     }
+    // Nor in the standalone game, which mounts the project but scopes no directories.
+    {
+        ClearProjectSceneDirectories();
+        const auto loaded = ReadSceneFile("StaleScene");
+        SetProjectSceneDirectories(root / "scenes", root / "assets" / "prefabs");
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->entities.size() == 1);
+        CHECK(loaded->entities[0].name == "Edited Entity");
+    }
 
     // Refreshing the cook (bin newer than source again) restores the fast cooked path.
     fs::last_write_time(binPath, fs::last_write_time(tomlPath) + std::chrono::seconds(5));

@@ -376,6 +376,18 @@ namespace aether::io
 		return std::nullopt;
 	}
 
+	std::optional<std::filesystem::file_time_type> DirectoryBackend::LastWriteTime(std::string_view relativePath) const
+	{
+		const auto full = ResolveInsensitive(relativePath);
+		if (!full.has_value())
+		{
+			return std::nullopt;
+		}
+		std::error_code ec;
+		const auto time = std::filesystem::last_write_time(*full, ec);
+		return ec ? std::nullopt : std::optional(time);
+	}
+
 	// mtime+size - enough to notice a re-extract/re-bake without rereading the file.
 	std::uint64_t DirectoryBackend::ContentStamp(std::string_view relativePath) const
 	{

@@ -817,6 +817,17 @@ namespace aether::io
 	// Opaque content stamp of a virtual file (mtime+size loose, content hash in a pak);
 	// 0 when the path is unknown or the mount has no stamp support. Caches key on it so a
 	// re-extract/re-bake invalidates without rereading the file.
+	std::optional<std::filesystem::file_time_type> FileSystem::LastWriteTime(std::string_view virtualPath)
+	{
+		if (s_backend == nullptr)
+		{
+			return std::nullopt;
+		}
+		const auto [mountPoint, relativePath] = ParseVirtualPath(virtualPath);
+		const auto backend = TryResolveBackend(mountPoint);
+		return backend != nullptr ? backend->LastWriteTime(relativePath) : std::nullopt;
+	}
+
 	std::uint64_t FileSystem::ContentStamp(std::string_view virtualPath)
 	{
 		if (s_backend == nullptr)

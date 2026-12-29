@@ -68,6 +68,8 @@ namespace aether::io
 		// Opaque content stamp of a virtual file (mtime+size loose, content hash in a pak);
 		// 0 when unknown. Caches key on it so a re-extract/re-bake invalidates.
 		[[nodiscard]] static std::uint64_t ContentStamp(std::string_view virtualPath);
+		// Null for a missing file or one in a pak.
+		[[nodiscard]] static std::optional<std::filesystem::file_time_type> LastWriteTime(std::string_view virtualPath);
 
 		// file has been read on the background I/O thread.  The calling
 		[[nodiscard]] static coro::task<std::vector<std::byte>> ReadFileAsync(std::string_view virtualPath, IOPriority priority = IOPriority::Normal);
