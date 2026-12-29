@@ -1,7 +1,7 @@
 {
-  "hero": "Vita",
+  "hero": "Mascot",
   "walkMeters": 1.0,
-  "scriptLog": "Vita reached stop",
+  "scriptLog": "Lead reached stop",
   "shots": [
     { "key": "1", "name": "crossing" },
     { "key": "2", "name": "portrait" },

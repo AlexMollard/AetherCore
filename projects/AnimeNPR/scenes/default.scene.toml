@@ -15,313 +15,6 @@ name = ''
 version = 18
 
 [[assets]]
-id = '929627af3544e5a0'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 0
-type = 'mesh'
-
-[[assets]]
-id = 'd85b975a4e9e8169'
-path = 'project://assets/models/Vita/textures/Vita_embedded_0.png'
-type = 'texture'
-
-[[assets]]
-id = '91084064ae64b5f6'
-path = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-type = 'texture'
-
-[[assets]]
-id = 'b3253257de5fbda3'
-path = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-type = 'texture'
-
-[[assets]]
-id = '4aa33a0e0699237f'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 1
-type = 'mesh'
-
-[[assets]]
-id = '7b49637734de66b5'
-path = 'project://assets/models/Vita/textures/Vita_embedded_4.png'
-type = 'texture'
-
-[[assets]]
-id = 'a52df8891b1c2322'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 2
-type = 'mesh'
-
-[[assets]]
-id = '33890c819447c962'
-path = 'project://assets/models/Vita/textures/Vita_embedded_5.png'
-type = 'texture'
-
-[[assets]]
-id = '86225e22bd59a9e1'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 3
-type = 'mesh'
-
-[[assets]]
-id = '8ea9a45b1fb95cfc'
-path = 'project://assets/models/Vita/textures/Vita_embedded_7.png'
-type = 'texture'
-
-[[assets]]
-id = 'c8835d52be6133ac'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 4
-type = 'mesh'
-
-[[assets]]
-id = 'ff0d2f1c37d78061'
-path = 'project://assets/models/Vita/textures/Vita_embedded_8.png'
-type = 'texture'
-
-[[assets]]
-id = 'fa2e9ceceea7f55b'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 5
-type = 'mesh'
-
-[[assets]]
-id = 'b74dd8269742960e'
-path = 'project://assets/models/Vita/textures/Vita_embedded_9.png'
-type = 'texture'
-
-[[assets]]
-id = 'bc14d9447fa25e2e'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 6
-type = 'mesh'
-
-[[assets]]
-id = '45627328c38ac128'
-path = 'project://assets/models/Vita/textures/Vita_embedded_10.png'
-type = 'texture'
-
-[[assets]]
-id = 'b0952358d9ce57ad'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 7
-type = 'mesh'
-
-[[assets]]
-id = '3996ca234ea6609b'
-path = 'project://assets/models/Vita/textures/Vita_embedded_11.png'
-type = 'texture'
-
-[[assets]]
-id = 'ecebd7241d3ae50e'
-path = 'project://assets/models/Vita/textures/Vita_embedded_12.png'
-type = 'texture'
-
-[[assets]]
-id = '78bf0162ff06bae8'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 8
-type = 'mesh'
-
-[[assets]]
-id = '542d11e2251c5ae7'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 9
-type = 'mesh'
-
-[[assets]]
-id = '92383f4a92262354'
-path = 'project://assets/models/Vita/textures/Vita_embedded_14.png'
-type = 'texture'
-
-[[assets]]
-id = '9dcb4b8324f6838a'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 10
-type = 'mesh'
-
-[[assets]]
-id = '9c5a753396199787'
-path = 'project://assets/models/Vita/textures/Vita_embedded_15.png'
-type = 'texture'
-
-[[assets]]
-id = 'ba67a44d04eb3e3a'
-path = 'project://assets/models/Vita/textures/Vita_embedded_16.png'
-type = 'texture'
-
-[[assets]]
-id = '7962028b1a699a69'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 11
-type = 'mesh'
-
-[[assets]]
-id = '4376d92eef6ce98d'
-path = 'project://assets/models/Vita/textures/Vita_embedded_17.png'
-type = 'texture'
-
-[[assets]]
-id = '162ac6ef6b1d8bf4'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 12
-type = 'mesh'
-
-[[assets]]
-id = '4be7d847c0e23a90'
-path = 'project://assets/models/Vita/textures/Vita_embedded_18.png'
-type = 'texture'
-
-[[assets]]
-id = '6956c84d2c354e23'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 13
-type = 'mesh'
-
-[[assets]]
-id = 'e8c3315564580ca3'
-path = 'project://assets/models/Vita/textures/Vita_embedded_19.png'
-type = 'texture'
-
-[[assets]]
-id = 'e382e7ac0655b52f'
-path = 'project://assets/models/Vita/textures/Vita_embedded_20.png'
-type = 'texture'
-
-[[assets]]
-id = 'dc2b6027a42be276'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 14
-type = 'mesh'
-
-[[assets]]
-id = '88cf4fd27b40f375'
-path = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-type = 'texture'
-
-[[assets]]
-id = '942ef8d7efca3522'
-path = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-type = 'texture'
-
-[[assets]]
-id = '13ca1eae39e07663'
-path = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-type = 'texture'
-
-[[assets]]
-id = 'a8ffc883f98c3e95'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 15
-type = 'mesh'
-
-[[assets]]
-id = '76efc5a0966c5750'
-path = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-type = 'texture'
-
-[[assets]]
-id = '7b2afd6d600f6a50'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 16
-type = 'mesh'
-
-[[assets]]
-id = '40f9b3b3786d8baf'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 17
-type = 'mesh'
-
-[[assets]]
-id = 'deb25deb43ab5e12'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 18
-type = 'mesh'
-
-[[assets]]
-id = '2f385d8bc7549711'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 19
-type = 'mesh'
-
-[[assets]]
-id = '8543241230bbed1c'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 20
-type = 'mesh'
-
-[[assets]]
-id = '8bcf2a112246b3cb'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 21
-type = 'mesh'
-
-[[assets]]
-id = '70230644653d1b5e'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 22
-type = 'mesh'
-
-[[assets]]
-id = '087abade08b8811d'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 23
-type = 'mesh'
-
-[[assets]]
-id = 'cdf77da80e658bd8'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 24
-type = 'mesh'
-
-[[assets]]
-id = '9999c0632eb5d9d7'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 25
-type = 'mesh'
-
-[[assets]]
-id = '686c7df20aa5c07a'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 26
-type = 'mesh'
-
-[[assets]]
-id = '80539209e48c4019'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 27
-type = 'mesh'
-
-[[assets]]
-id = '3c6683b0ad026329'
-path = 'project://assets/models/Vita/textures/Vita_embedded_26.png'
-type = 'texture'
-
-[[assets]]
-id = '208b0f11197368a4'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 28
-type = 'mesh'
-
-[[assets]]
-id = '322f13779f0a4853'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 29
-type = 'mesh'
-
-[[assets]]
-id = 'd7549394a2f34ce6'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 30
-type = 'mesh'
-
-[[assets]]
-id = '0d9578fbf01d9385'
-path = 'project://assets/models/Vita/Vita.glb'
-sub = 31
-type = 'mesh'
-
-[[assets]]
 id = '2e745016f1a77e68'
 path = 'project://assets/models/City/Corner.glb'
 sub = 0
@@ -1806,1745 +1499,260 @@ id = '7dd09a3b63dd85c2'
 path = 'project://assets/models/City/textures/Corner_embedded_25.png'
 type = 'texture'
 
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita'
-node = -6899734523109870549
-parent = -1
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [[entities.scripts]]
-    schema_version = 1
-    type = 'StreetWalker'
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 5360234926887326326
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_0.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.9531748, 0.7346412, 0.79739666 ]
-        shade_softness = 0.09
-        shade_threshold = 0.2
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 0
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_FaceMouth_00_FACE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -5286049682761436297
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_4.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'eyes'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.0
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 1
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_EyeWhite_00_EYE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -8767792728017730229
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_5.png'
-    alpha_blend = true
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 0.35968378, 0.4271671, 0.48754692, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.4177699, 0.44707334, 0.4897788 ]
-        shade_softness = 0.09
-        shade_threshold = 0.2
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 2
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_FaceEyeline_00_FACE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -7168597480081726921
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_7.png'
-    alpha_blend = true
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 0.5211044, 0.66786003, 0.8250979, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.44646186, 0.45747524, 0.47070098 ]
-        shade_softness = 0.09
-        shade_threshold = 0.2
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 3
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_FaceEyelash_00_FACE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 6631734005256415885
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_8.png'
-    alpha_blend = true
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 0.9098209, 0.9178507, 0.927386, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.35637262, 0.3929922, 0.43610162 ]
-        shade_softness = 0.09
-        shade_threshold = 0.2
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 4
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_FaceBrow_00_FACE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 7990477510646980570
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_9.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'eyes'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.0
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 5
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_EyeIris_00_EYE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -2124249248888947461
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_10.png'
-    alpha_blend = true
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'eyes'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.0
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 6
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_EyeHighlight_00_EYE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 627812036835793481
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_11.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_12.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498428, 0.0342725, 0.057775375 ]
-        outline_width = 1.5
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.9531748, 0.7346412, 0.79739666 ]
-        shade_softness = 0.09
-        shade_threshold = 0.050000012
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 7
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_Face_00_SKIN#1/2'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -3624044531841550182
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_11.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_12.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498428, 0.0342725, 0.057775375 ]
-        outline_width = 1.5
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'face'
-        shade_color = [ 0.9531748, 0.7346412, 0.79739666 ]
-        shade_softness = 0.09
-        shade_threshold = 0.050000012
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 8
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_Face_00_SKIN#2/2'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -8784848949570077135
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_14.png'
-    alpha_blend = true
-    alpha_cutoff = 0.5
-    alpha_mask = false
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'eyes'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.0
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 9
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Face10:Face.bakedmaterial:F00_000_00_EyeExtra_01_EYE'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 4760946435081699835
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_15.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_16.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498428, 0.0342725, 0.057775375 ]
-        outline_width = 1.5
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'skin'
-        shade_color = [ 0.9531748, 0.7346412, 0.79739666 ]
-        shade_softness = 0.09
-        shade_threshold = 0.19999999
-        terminator_color = [ 0.28, 0.06, 0.03 ]
-
-    [entities.mesh]
-    index = 10
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Body10:Body.bakedmaterial:F00_002_02_Body_00_SKIN'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -8273582633147852449
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_17.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498428, 0.0342725, 0.057775375 ]
-        outline_width = 1.5
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'cloth'
-        shade_color = [ 0.45625964, 0.43147454, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 11
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Body10:Body.bakedmaterial:F00_002_01_Onepice_01_CLOTH'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -329081515282694151
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_18.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_1.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.0, 0.0, 0.0 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.24498428, 0.0342725, 0.057775375 ]
-        outline_width = 1.5
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'cloth'
-        shade_color = [ 0.45625964, 0.43147454, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 12
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Body10:Body.bakedmaterial:F00_002_01_Shoes_01_CLOTH'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -473312230559223240
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_19.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = false
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_2.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_20.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 13
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:4:Body10:Body.bakedmaterial:F00_000_HairBack_00_HAIR'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -9037871801428991571
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 14
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#1/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -5535203898275367715
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 15
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#1/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 808997591396490808
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 16
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#2/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -191096742766119505
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 17
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#2/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -6372663410797750196
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 18
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#3/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -7510582342359402306
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 19
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#3/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -4656959970913960615
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 20
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#4/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 4965328559835740191
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 21
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#4/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -7390255581534640597
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 22
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#5/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 4059666711575374338
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 23
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#5/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -8411887892440905510
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 24
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#6/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 1695433911682991586
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 25
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#6/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -4559676433297300464
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 26
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#7/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -5564252964141438819
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_26.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 27
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_03#1/2'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 2802329056932479946
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 28
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#8/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -6975271557648026152
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_25.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.75188243, 0.8483635, 0.9299429, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.72152174, 0.7710092, 0.9078486 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 29
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_02#7/7'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = 3306327116296760556
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_22.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 0.97663605, 0.98492646, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 0.903965, 0.8924737, 0.9428035 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 30
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_01#9/9'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'Vita mesh'
-node = -7114820308285844103
-parent = 0
-parent_node = -6899734523109870549
-position = [ 0.4, 0.1, 5.5 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.material]
-    albedo = 'project://assets/models/Vita/textures/Vita_embedded_26.png'
-    alpha_blend = false
-    alpha_cutoff = 0.5
-    alpha_mask = true
-    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
-    double_sided = true
-    emissive = [ 0.0, 0.0, 0.0 ]
-    emissive_tex = 'project://assets/models/Vita/textures/Vita_embedded_24.png'
-    metallic = 0.0
-    normal = 'project://assets/models/Vita/textures/Vita_embedded_23.png'
-    occlusion = 1.0
-    receive_shadows = true
-    roughness = 0.9
-    schema_version = 1
-    vertex_color = false
-
-        [entities.material.anime]
-        highlight_color = [ 0.9, 0.9, 0.9 ]
-        highlight_size = 0.3
-        normal_strength = 0.5
-        outline_color = [ 0.22, 0.18, 0.24 ]
-        outline_width = 0.0
-        rim_color = [ 0.6, 0.6, 0.6 ]
-        rim_width = 0.008
-        role = 'hair'
-        shade_color = [ 1.0, 1.0, 1.0 ]
-        shade_softness = 0.06
-        shade_threshold = 0.2
-        terminator_color = [ 0.0, 0.0, 0.0 ]
-
-    [entities.mesh]
-    index = 31
-    kind = 'model'
-    path = 'project://assets/models/Vita/Vita.glb'
-    primitive_key = 'logical:7:Hair00113:Hair001.bakedmaterial:F00_000_Hair_00_HAIR_03#2/2'
-    schema_version = 1
-
-    [entities.skinned]
-    clip = 0
-    looping = true
-    schema_version = 1
-    speed = 1.0
-    time = 0.0
+[[assets]]
+id = '509fbba0d7c7ba16'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 0
+type = 'mesh'
+
+[[assets]]
+id = 'ea4d6d8bcda5f865'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_0.png'
+type = 'texture'
+
+[[assets]]
+id = '433109907452a65f'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+type = 'texture'
+
+[[assets]]
+id = '4ba218a945c81292'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+type = 'texture'
+
+[[assets]]
+id = '8f5450dd1ee434b5'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 1
+type = 'mesh'
+
+[[assets]]
+id = 'a6c2b082d139a62c'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_3.png'
+type = 'texture'
+
+[[assets]]
+id = '77a67715af760390'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 2
+type = 'mesh'
+
+[[assets]]
+id = '9de4a169ff676819'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_4.png'
+type = 'texture'
+
+[[assets]]
+id = 'd54158eee1f61a67'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 3
+type = 'mesh'
+
+[[assets]]
+id = 'a8474c8c5f2b5b66'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_5.png'
+type = 'texture'
+
+[[assets]]
+id = '20e93e7aa727b813'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_6.png'
+type = 'texture'
+
+[[assets]]
+id = '09c8b920fec9ca02'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 4
+type = 'mesh'
+
+[[assets]]
+id = 'da02e785074abe80'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_7.png'
+type = 'texture'
+
+[[assets]]
+id = '6338daa12b7aad11'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 5
+type = 'mesh'
+
+[[assets]]
+id = '25f1e6591af4e3bd'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_8.png'
+type = 'texture'
+
+[[assets]]
+id = '5edff4453812f42c'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 6
+type = 'mesh'
+
+[[assets]]
+id = '47c6af5f2d9250aa'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_9.png'
+type = 'texture'
+
+[[assets]]
+id = 'ea645f248bab2fa3'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 7
+type = 'mesh'
+
+[[assets]]
+id = '05a309a4cf89662c'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_10.png'
+type = 'texture'
+
+[[assets]]
+id = 'a21162b272a2665f'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_11.png'
+type = 'texture'
+
+[[assets]]
+id = 'f67174be0164955e'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 8
+type = 'mesh'
+
+[[assets]]
+id = 'aa8271cb4417d292'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_12.png'
+type = 'texture'
+
+[[assets]]
+id = '5a4e37888a072d5d'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 9
+type = 'mesh'
+
+[[assets]]
+id = '492dc6adcbf5b865'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_13.png'
+type = 'texture'
+
+[[assets]]
+id = '1a2dac063ecb8c98'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 10
+type = 'mesh'
+
+[[assets]]
+id = '38e340a7059a7e80'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_14.png'
+type = 'texture'
+
+[[assets]]
+id = '3d7f8199378c510f'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 11
+type = 'mesh'
+
+[[assets]]
+id = '7fc9979ca5777813'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_15.png'
+type = 'texture'
+
+[[assets]]
+id = '0727a5ae5d7b1b66'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_16.png'
+type = 'texture'
+
+[[assets]]
+id = '6c70a7bbaa70328a'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 12
+type = 'mesh'
+
+[[assets]]
+id = 'fcc4fa8bfdb72819'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_17.png'
+type = 'texture'
+
+[[assets]]
+id = '81c91cc12a099839'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 13
+type = 'mesh'
+
+[[assets]]
+id = 'd2b9a596bb4439c4'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_18.png'
+type = 'texture'
+
+[[assets]]
+id = 'da424e4d0243ff94'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 14
+type = 'mesh'
+
+[[assets]]
+id = '0bbd97a19c675ee3'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_20.png'
+type = 'texture'
+
+[[assets]]
+id = 'e53f7ae839623cab'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 15
+type = 'mesh'
+
+[[assets]]
+id = '6ee33e93f8f33fd0'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_21.png'
+type = 'texture'
+
+[[assets]]
+id = '4fc63128a928e6c6'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 16
+type = 'mesh'
+
+[[assets]]
+id = '3459fca40f894ba9'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_22.png'
+type = 'texture'
+
+[[assets]]
+id = '332d5efdb19c0ca5'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 17
+type = 'mesh'
+
+[[assets]]
+id = 'e9a1a5ae6c6e0a36'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_23.png'
+type = 'texture'
+
+[[assets]]
+id = 'b538b602eabb9340'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 18
+type = 'mesh'
+
+[[assets]]
+id = 'db76609f68dc9daf'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_24.png'
+type = 'texture'
+
+[[assets]]
+id = 'ed49902597a2ef57'
+path = 'project://assets/models/Mascot/Mascot.vrm'
+sub = 19
+type = 'mesh'
+
+[[assets]]
+id = '90be09a9c5c15c3c'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_25.png'
+type = 'texture'
+
+[[assets]]
+id = '8c2271cb52511da2'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_27.png'
+type = 'texture'
+
+[[assets]]
+id = '80c2c8c5ddc7dbf5'
+path = 'project://assets/models/Mascot/textures/Mascot_embedded_26.png'
+type = 'texture'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -3975,7 +2183,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 294108826321105870
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4009,7 +2217,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8397467378122393571
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4043,7 +2251,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -364754744948533050
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4077,7 +2285,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2951815469897186188
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4111,7 +2319,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6783488547462391846
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4142,7 +2350,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4943815584428773427
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4172,7 +2380,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4977617755779945265
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4204,7 +2412,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -288934316599511598
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4238,7 +2446,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7595937282451543481
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4268,7 +2476,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1060603948286204535
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4299,7 +2507,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2864036344412241447
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4329,7 +2537,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4441410391183517862
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4363,7 +2571,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7087149873305287510
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4393,7 +2601,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2234333071609527782
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4423,7 +2631,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -387778448541854854
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4454,7 +2662,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1917805586769699247
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4486,7 +2694,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8683494682288403964
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4516,7 +2724,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3125882642434568993
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4550,7 +2758,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6054351693385781232
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4582,7 +2790,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6334270804382954411
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4614,7 +2822,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -9179603897640953279
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4648,7 +2856,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8791324414900081971
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4678,7 +2886,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8086507959458422277
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4709,7 +2917,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1544470228276698818
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4739,7 +2947,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 438120220092050754
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4773,7 +2981,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -998185957505427022
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4807,7 +3015,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1472056956675432057
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4837,7 +3045,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8108354869699425870
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4867,7 +3075,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -336566283651125231
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4898,7 +3106,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8970232349207265433
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4930,7 +3138,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1076697659790876299
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4960,7 +3168,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2740129226271225172
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -4992,7 +3200,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5218325660789780327
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5024,7 +3232,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8862888057051336413
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5058,7 +3266,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3695122999349857805
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5088,7 +3296,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1892074827816743950
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5119,7 +3327,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3922249804422304481
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5149,7 +3357,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 9138324266188166504
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5183,7 +3391,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3967563030853360226
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5217,7 +3425,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3164080422358066095
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5247,7 +3455,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4277975410651051237
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5277,7 +3485,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4082122792693154459
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5308,7 +3516,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 171736883668826628
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5340,7 +3548,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 948867160680500982
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5370,7 +3578,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3274769270513279679
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5402,7 +3610,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4365371293644239735
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5434,7 +3642,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7599413812445668842
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5468,7 +3676,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7453374288841027174
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5498,7 +3706,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4133018485447544633
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5529,7 +3737,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3748371995993268245
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5559,7 +3767,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -328963847607085116
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5593,7 +3801,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8170506710377190917
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5623,7 +3831,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6947446479188604406
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5653,7 +3861,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2681031210731204058
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5684,7 +3892,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1209808094392179024
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5716,7 +3924,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7375526089254244087
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5748,7 +3956,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8513236540050178284
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5778,7 +3986,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 878792255738860510
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5810,7 +4018,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8428422092918405268
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5844,7 +4052,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3190947103082751907
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5874,7 +4082,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3513293701253457523
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5905,7 +4113,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1260531857558884517
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5935,7 +4143,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 9056942434197864696
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -5969,7 +4177,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2068718548287213587
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6003,7 +4211,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 119487444262946658
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6033,7 +4241,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6368535904791816051
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6063,7 +4271,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5550520186139920089
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6094,7 +4302,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5920100986638638494
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6126,7 +4334,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3655357947468045650
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6156,7 +4364,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3149651519983329299
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6188,7 +4396,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4511131170256549284
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6220,7 +4428,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1675772550627946339
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6254,7 +4462,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8491557671266000070
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6284,7 +4492,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2853226843851112173
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6315,7 +4523,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8039073927934005508
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6345,7 +4553,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3853629066676817251
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6379,7 +4587,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3740912106749045883
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6413,7 +4621,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2144850615801700081
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6443,7 +4651,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5008082003768903187
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6473,7 +4681,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2134584583529610542
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6504,7 +4712,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1843302633666394917
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6536,7 +4744,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4371091540481571691
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6566,7 +4774,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7238464211272984747
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6598,7 +4806,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1343897744362847586
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6630,7 +4838,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1199339629423054756
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6664,7 +4872,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3408572334929391434
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6694,7 +4902,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6677619908873176891
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6725,7 +4933,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7086228511844939065
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6755,7 +4963,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8063423827068794000
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6789,7 +4997,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8045579764367148544
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6819,7 +5027,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2974934713461249236
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6849,7 +5057,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7572474249167096893
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6880,7 +5088,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8946548401962332773
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6912,7 +5120,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8751159810869107607
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6942,7 +5150,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3857757111493376396
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -6974,7 +5182,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4154986408785332592
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7006,7 +5214,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2091657931953512031
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7040,7 +5248,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -461389024517908203
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7070,7 +5278,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8891682156716007362
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7101,7 +5309,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 703979670768158535
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7131,7 +5339,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2405886544453776384
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7165,7 +5373,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8605239671102836129
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7199,7 +5407,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4707681962302783671
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7229,7 +5437,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8847944822417117711
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7259,7 +5467,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7202022892463410844
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7290,7 +5498,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1257058921925082371
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7322,7 +5530,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6642864683355652596
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7354,7 +5562,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2666043843493400582
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7386,7 +5594,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -631002496901223814
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7420,7 +5628,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8218883008169972379
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7450,7 +5658,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6349356916543231524
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7481,7 +5689,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3600762817974230818
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7511,7 +5719,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8775202433555411922
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7545,7 +5753,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1932099286621350629
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7575,7 +5783,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2717958698210837973
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7605,7 +5813,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2930618300128155695
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7636,7 +5844,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3316180998929237506
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7668,7 +5876,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2611302913133765552
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7698,7 +5906,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5389072673196002530
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7732,7 +5940,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -9086617277787582819
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7764,7 +5972,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -396804310794935750
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7796,7 +6004,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7027294908720647157
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7830,7 +6038,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3258621696207348929
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7860,7 +6068,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4861902680629037112
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7891,7 +6099,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5256545320888750526
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7921,7 +6129,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6411023161895194585
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7955,7 +6163,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7909447959918474886
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -7985,7 +6193,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7011301985486602892
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8015,7 +6223,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4439003531299695429
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8046,7 +6254,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7622696226945890684
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8078,7 +6286,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6999965818254487031
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8108,7 +6316,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7807041750581732575
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8142,7 +6350,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4264297156325238779
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8174,7 +6382,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6907818130165164711
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8206,7 +6414,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 352214946569621729
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8240,7 +6448,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5502458384194912361
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8270,7 +6478,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2875906299570352244
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8301,7 +6509,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1153852673000301625
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8331,7 +6539,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6779549418898574349
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8365,7 +6573,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8752128984703668173
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8399,7 +6607,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3554708300460878613
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8429,7 +6637,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3031893484576746664
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8459,7 +6667,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 254012334118446218
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8490,7 +6698,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6583585960305754009
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8522,7 +6730,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -978663213456510804
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8554,7 +6762,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4613391218259877696
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8586,7 +6794,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5198863591425296182
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8620,7 +6828,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4065463095077124204
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8650,7 +6858,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -510063012886223283
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8681,7 +6889,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7824459368227948655
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8711,7 +6919,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7799016916082684351
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8745,7 +6953,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6989217911923828715
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8779,7 +6987,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4368593689560928934
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8809,7 +7017,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6418808867121514716
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8839,7 +7047,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4167251342986370998
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8870,7 +7078,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6550488913516160406
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8902,7 +7110,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4646247501740679525
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8934,7 +7142,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -775033429143756473
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8964,7 +7172,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6490391782368429637
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -8996,7 +7204,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5276619556029668510
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9030,7 +7238,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3467791760618172087
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9060,7 +7268,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2549314110457840472
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9091,7 +7299,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7657281543905441521
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9121,7 +7329,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1745846223167483408
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9155,7 +7363,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3403017783727602823
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9185,7 +7393,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6094205112483696942
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9215,7 +7423,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3428464367980169947
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9246,7 +7454,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2823469929812178810
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9278,7 +7486,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5953285742002942505
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9308,7 +7516,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6839900029288868638
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9342,7 +7550,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5044302028058528108
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9374,7 +7582,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -143773284416927738
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9406,7 +7614,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1896382631804832300
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9440,7 +7648,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 798047691962182084
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9470,7 +7678,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5399923165548756061
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9501,7 +7709,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 2222764125499627803
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9531,7 +7739,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2081505669529844445
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9565,7 +7773,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7931227717429261469
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9599,7 +7807,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5077623287964126117
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9629,7 +7837,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7502598328737679912
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9659,7 +7867,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2190736453584461875
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9690,7 +7898,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3380268839316830818
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9722,7 +7930,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1877686904424530637
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9754,7 +7962,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -525085291463970315
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9784,7 +7992,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 4561764508930824319
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9816,7 +8024,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6199355172219796541
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9850,7 +8058,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6518597624679688367
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9880,7 +8088,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6843677443983124659
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9911,7 +8119,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 239601564413766051
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9941,7 +8149,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5108679533017379980
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -9975,7 +8183,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7919059890889137954
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10005,7 +8213,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 7842954588293587877
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10035,7 +8243,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6869358149673826124
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10066,7 +8274,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4714797742755062769
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10098,7 +8306,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -8517593331541476050
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10132,7 +8340,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -895974730789368503
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10164,7 +8372,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7239794295320238533
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10196,7 +8404,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1522039428175977381
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10230,7 +8438,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8452002477058136615
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10260,7 +8468,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6662371200174310012
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10291,7 +8499,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3548140168142073914
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10321,7 +8529,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 347435733879522458
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10355,7 +8563,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1188066750040576078
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10389,7 +8597,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1695374694758344071
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10419,7 +8627,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1082691841751916697
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10449,7 +8657,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -5738790171130001557
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10480,7 +8688,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6893973822357651492
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10512,7 +8720,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -431494455872677076
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10544,7 +8752,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7163608758196360649
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10574,7 +8782,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1075572759149001531
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10605,7 +8813,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -1351667621039213854
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10639,7 +8847,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5612155601862493627
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10669,7 +8877,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -6326458622819916637
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10699,7 +8907,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 1763701482586564841
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10729,7 +8937,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -276649499473762471
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10759,7 +8967,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 3042742011345237840
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10790,7 +8998,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7545353654752785352
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10821,7 +9029,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -7098474801639980305
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10851,7 +9059,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4539416452571973444
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10883,7 +9091,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -2566025147865498738
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10917,7 +9125,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 5023120576426397690
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10949,7 +9157,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -4969274919719199078
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -10983,7 +9191,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = -3333847700290070213
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -11013,7 +9221,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 8401806097806334629
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -11045,7 +9253,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'Corner mesh'
 node = 6527047020425803914
-parent = 47
+parent = 14
 parent_node = -1390061223466445297
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -11072,3 +9280,1099 @@ scale = [ 1.0, 1.0, 1.0 ]
     path = 'project://assets/models/City/Corner.glb'
     primitive_key = 'logical:3:Sky3:Skymaterial:City_sky'
     schema_version = 1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot'
+node = -2267751565392882205
+parent = -1
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [[entities.scripts]]
+    schema_version = 1
+    type = 'StreetWalker'
+
+        [entities.scripts.properties.FacesPlusZ]
+        t = 'bool'
+        v = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 5113722474531458310
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_0.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 0
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceMouth_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 65463533338468023
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_3.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 1
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeIris_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 8727444617308649741
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_4.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 2
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeHighlight_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 4138068139847611403
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_5.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_6.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 3
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_Face_00_SKIN (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 178308075024864383
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_7.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'eyes'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.0
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 4
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_EyeWhite_00_EYE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 7485876519576199438
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_8.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 5
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceBrow_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 800451870210290661
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_9.png'
+    alpha_blend = true
+    alpha_cutoff = 0.5
+    alpha_mask = false
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'face'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.09
+        shade_threshold = 0.0
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 6
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Face20:Face (merged)(Clone)material:N00_000_00_FaceEyeline_00_FACE (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 5241174706867025256
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_10.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_11.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'skin'
+        shade_color = [ 0.95107764, 0.7367723, 0.79586315 ]
+        shade_softness = 0.09
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.28, 0.06, 0.03 ]
+
+    [entities.mesh]
+    index = 7
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_Body_00_SKIN (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 5633784621689011252
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_12.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 8
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_005_01_Tops_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = -2477634352131368671
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_13.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 9
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_01 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = -788585549478903761
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_14.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 10
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_02 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 289064493165614915
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_15.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = false
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_16.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.9, 0.9, 0.9 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'hair'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.19999999
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 11
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_000_00_HairBack_00_HAIR (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 2715186313524188201
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_17.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69354093, 0.69354093, 0.69354093 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 12
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_03 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = -2045150528507134363
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_18.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.8539086, 0.8539086, 0.8539086 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 13
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_002_04_Tops_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 5359702810802870246
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_20.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 14
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = -7579809137681291797
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_21.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 15
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = -695728221243805825
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_22.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 16
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 4812466324954303544
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_23.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 17
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_01 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 6260831626215370123
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_24.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.69529814, 0.69529814, 0.69529814 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 18
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_02 (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Mascot mesh'
+node = 6093070681234746140
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Mascot/textures/Mascot_embedded_25.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Mascot/textures/Mascot_embedded_26.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Mascot/textures/Mascot_embedded_27.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.9, 0.9, 0.9 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.22, 0.18, 0.24 ]
+        outline_width = 0.0
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'hair'
+        shade_color = [ 1.0, 1.0, 1.0 ]
+        shade_softness = 0.06
+        shade_threshold = 0.19999999
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 19
+    kind = 'model'
+    path = 'project://assets/models/Mascot/Mascot.vrm'
+    primitive_key = 'logical:4:Hair16:Hair001 (merged)material:N00_000_Hair_00_HAIR (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0

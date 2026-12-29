@@ -25,6 +25,8 @@ public sealed class StreetWalker : EntityScript
     public float StrollDistance = 3.4f;
     /// <summary>Off for composed shots: the scene's own camera stays in charge.</summary>
     public bool DriveCamera = true;
+    /// <summary>On for a VRM 1.0 model, which faces +Z at rest; off for a 0.x one, which faces -Z.</summary>
+    public bool FacesPlusZ;
     /// <summary>Seconds without input before she strolls on her own. She also does so from the start.</summary>
     public float AloneAfter = 20.0f;
 
@@ -57,12 +59,14 @@ public sealed class StreetWalker : EntityScript
     private float _wave;
     private float _stretch;
     private float _run;
+    // The idle clip stands leaning back on bent knees; this much of the correction is on.
+    private float _upright;
 
     public override void OnAttach()
     {
         // A controller never turns, so it walks on its own entity and the model follows.
         _body = World.Create();
-        _body.Name = "Vita Body";
+        _body.Name = "Lead Body";
         _body.AddTransform();
         _body.Position = Self.Position;
         CharacterController.Add(_body, Radius, HalfHeight);
@@ -129,14 +133,13 @@ public sealed class StreetWalker : EntityScript
 
         if (push > 0.05f)
         {
-            // The model faces -Z at rest.
             float target = MathF.Atan2(-wanted.X, -wanted.Z) * Mathf.Rad2Deg;
             float turn = MathF.IEEERemainder(target - _facing, 360.0f);
             _facing += turn * (1.0f - MathF.Exp((alone ? -4.0f : -9.0f) * dt));
         }
         float heading = _facing * Mathf.Deg2Rad;
         CharacterController.Move(_body, new Vector3(-MathF.Sin(heading), 0.0f, -MathF.Cos(heading)), _speed);
-        Self.SetTransform(_body.Position, new Vector3(0.0f, _facing, 0.0f), Self.Scale);
+        Stand(_body.Position);
 
         Play(_speed > 0.15f ? _walk : _idle);
         Animation.SetPlaybackSpeed(Self, _clip == _walk ? Mathf.Clamp(_speed / ClipSpeed, 0.5f, 2.0f) : 1.0f);
@@ -182,7 +185,7 @@ public sealed class StreetWalker : EntityScript
         if (to.Length() < 0.25f)
         {
             Begin(Route[_stop].Then);
-            Log.Info($"Vita reached stop {_stop}"); // The gauntlet's proof that the game's scripts run.
+            Log.Info($"Lead reached stop {_stop}"); // The gauntlet's proof that the game's scripts run.
             _stop = (_stop + 1) % Route.Length;
             return Vector3.Zero;
         }
@@ -197,7 +200,7 @@ public sealed class StreetWalker : EntityScript
     }
 
     // Arm and spine poses added on top of the clip, so she keeps breathing and swaying underneath.
-    // In her rest pose the right arm points along +X and she faces -Z; the left arm mirrors it.
+    // Written for a rest pose facing -Z with the right arm along +X; the left arm mirrors it.
     private void Gesticulate(float dt)
     {
         _gestureTime += dt;
@@ -216,15 +219,32 @@ public sealed class StreetWalker : EntityScript
         _stretch += ((_gesture == Gesture.Stretch ? 1.0f : 0.0f) - _stretch) * ease * 0.6f;
         _run += (Mathf.Clamp((_speed - WalkSpeed) / (HurrySpeed - WalkSpeed), 0.0f, 1.0f) - _run) * ease;
 
+        _upright += ((_clip == _idle ? 1.0f : 0.0f) - _upright) * ease;
+
         float swing = 20.0f * MathF.Sin(time * 11.0f);
-        Pose("J_Bip_R_UpperArm", Turn(0.0f, 0.0f, 78.0f * _wave + 150.0f * _stretch));
-        Pose("J_Bip_R_LowerArm", Turn(80.0f * _wave, 65.0f * _run, (68.0f + swing) * _wave + 25.0f * _stretch));
-        Pose("J_Bip_L_UpperArm", Turn(0.0f, 0.0f, -150.0f * _stretch));
-        Pose("J_Bip_L_LowerArm", Turn(0.0f, -65.0f * _run, -25.0f * _stretch));
-        Pose("J_Bip_C_Spine", Turn(-7.0f * _run + 6.0f * _stretch, 0.0f, 5.0f * _stretch * MathF.Sin(time * 1.6f)));
+        // Hanging arms are held clear of a wide coat; the forearm twist turns raised palms forward.
+        float clear = Mathf.Lerp(10.0f, 15.0f, _upright) * (1.0f - _stretch);
+        Pose("J_Bip_R_UpperArm", Turn(0.0f, 0.0f, 78.0f * _wave + 150.0f * _stretch + clear * (1.0f - _wave)));
+        Pose("J_Bip_R_LowerArm", Turn(80.0f * (_wave + _stretch) + 10.0f * _run, 45.0f * _run, (68.0f + swing) * _wave + 25.0f * _stretch + 18.0f * _run));
+        Pose("J_Bip_L_UpperArm", Turn(0.0f, 0.0f, -150.0f * _stretch - clear));
+        Pose("J_Bip_L_LowerArm", Turn(80.0f * _stretch + 10.0f * _run, -45.0f * _run, -25.0f * _stretch - 18.0f * _run));
+        Pose("J_Bip_C_Spine", Turn(-7.0f * _run + 6.0f * _stretch - 5.0f * _upright, 0.0f, 5.0f * _stretch * MathF.Sin(time * 1.6f)));
+        Pose("J_Bip_C_UpperChest", Turn(-4.0f * _upright, 0.0f, 0.0f));
+        // Per leg, hip + knee + foot come to nothing, so the soles stay flat and level.
+        Pose("J_Bip_L_UpperLeg", Turn(-5.0f * _upright, 0.0f, 0.0f));
+        Pose("J_Bip_L_LowerLeg", Turn(10.0f * _upright, 0.0f, 0.0f));
+        Pose("J_Bip_L_Foot", Turn(-5.0f * _upright, 0.0f, 0.0f));
+        Pose("J_Bip_R_UpperLeg", Turn(-7.0f * _upright, 0.0f, 0.0f));
+        Pose("J_Bip_R_LowerLeg", Turn(16.0f * _upright, 0.0f, 0.0f));
+        Pose("J_Bip_R_Foot", Turn(-9.0f * _upright, 0.0f, 0.0f));
     }
 
-    private void Pose(string joint, Quaternion turn) => Animation.SetJointOffset(Self, joint, turn);
+    // Straightening the idle's knees puts her feet 18 mm lower.
+    private void Stand(Vector3 at) => Self.SetTransform(at + new Vector3(0.0f, 0.018f * _upright, 0.0f), new Vector3(0.0f, FacesPlusZ ? _facing + 180.0f : _facing, 0.0f), Self.Scale);
+
+    // A model facing the other way is the same pose turned half round, which flips the turn's X and Z.
+    private void Pose(string joint, Quaternion turn)
+        => Animation.SetJointOffset(Self, joint, FacesPlusZ ? new Quaternion(-turn.X, turn.Y, -turn.Z, turn.W) : turn);
 
     // Degrees; the twist about X comes first, then Y, then Z.
     private static Quaternion Turn(float x, float y, float z)
@@ -274,7 +294,8 @@ public sealed class StreetWalker : EntityScript
         _look = Vector2.Zero;
         CharacterController.Move(_body, Vector3.Zero, 0.0f);
         _body.Position = shot.Stand + new Vector3(0.0f, 0.05f, 0.0f);
-        Self.SetTransform(shot.Stand, new Vector3(0.0f, _facing, 0.0f), Self.Scale);
+        _upright = shot.Walking ? 0.0f : 1.0f;
+        Stand(shot.Stand);
         _clip = shot.Walking ? _walk : _idle;
         Animation.SetClip(Self, _clip);
         Animation.SetTime(Self, shot.ClipTime);
@@ -343,9 +364,9 @@ public sealed class StreetWalker : EntityScript
         }
         _look = Vector2.Lerp(_look, target, 1.0f - MathF.Exp(-5.0f * dt));
         Quaternion half = Quaternion.CreateFromYawPitchRoll(_look.X * 0.45f * Mathf.Deg2Rad, _look.Y * 0.45f * Mathf.Deg2Rad, 0.0f);
-        Animation.SetJointOffset(Self, "J_Bip_C_Neck", half);
+        Pose("J_Bip_C_Neck", Turn(6.0f * _upright, 0.0f, 0.0f) * half);
         float tilt = _shot >= 0 ? Shots[_shot].HeadTilt * Mathf.Deg2Rad : 0.0f;
-        Animation.SetJointOffset(Self, "J_Bip_C_Head", half * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, tilt));
+        Pose("J_Bip_C_Head", half * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, tilt));
     }
 
     private void Blink()

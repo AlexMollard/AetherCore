@@ -1,6 +1,6 @@
 # Motion clips
 
-Clips here are not made for Vita. AssetPacker stores each humanoid clip with the rest pose it was
+Clips here are not made for one character. AssetPacker stores each humanoid clip with the rest pose it was
 authored against, and the engine retargets it to whichever humanoid skeleton loads it, so one clip
 serves every character. Recognised bone names: Mixamo, VRoid (`J_Bip_*`) and Unreal.
 
