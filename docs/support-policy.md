@@ -81,5 +81,3 @@ Use `AETHER_USER_DATA_DIR` with an absolute path for isolated app state. Invalid
 overrides disable persistence instead of falling back to the real user's settings.
 This isolates engine config; it does not turn a developer machine into a clean VM.
 
-The implementation ledger is
-[the production-readiness plan](superpowers/plans/2026-10-31-production-readiness.md).

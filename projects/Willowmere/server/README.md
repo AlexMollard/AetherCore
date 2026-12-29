@@ -69,8 +69,7 @@ offline wall-clock catch-up is not simulated.
 
 Packets are raw UTF-8 JSON with `v:1`. Channel 0 is reliable for hello, welcome,
 commands and explicit error replies; channel 1 carries sequenced unreliable full
-snapshots. The contract is in
-`docs/superpowers/specs/2026-11-07-willowmere-hosted-prototype-design.md`.
+snapshots.
 Item keys are **`log`, `ore`, `coin`**. Elowen exchanges five logs for five coins
 once, with 50 XP. Trees yield 10 XP, ore yields 15 XP, and a slime yields two coins
 and 30 XP. Death restores player HP at the village spawn and preserves belongings.

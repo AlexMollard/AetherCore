@@ -21,9 +21,7 @@ and frame data remain subject to their existing validation and resource budgets.
 
 ## Vulkan parity and production boundary
 
-The [parity design](../superpowers/specs/2026-10-21-webgpu-vulkan-parity-design.md)
-and [implementation plan](../superpowers/plans/2026-10-21-webgpu-vulkan-parity.md)
-track the full-3D/effects objective. `webgpu-3d-v1` is a production 3D export
+`webgpu-3d-v1` is a production 3D export
 profile alongside the default `webgpu-2d-v1`. Its support is bounded: the
 [effect parity ledger](webgpu-effect-parity.md) records Task 6 production and
 instrumented sibling evidence separately, along with unqualified ranges.

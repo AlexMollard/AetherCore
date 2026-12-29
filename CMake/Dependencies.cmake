@@ -65,7 +65,7 @@ option(AETHERCORE_MEMORY_SECURE "Build mimalloc in secure mode (guard pages, enc
 
 # mimalloc is the process heap. Chosen for its first-class heaps, the
 # mi_heap_visit_blocks walker and MI_SECURE, which the memory tracking
-# subsystem builds on; see docs/superpowers/specs/2026-07-30-memory-allocator-design.md.
+# subsystem builds on.
 #
 # MI_OVERRIDE is deliberately OFF. The dynamic override runtime-patches the CRT
 # process-wide, which is a poor fit for a process that hosts CoreCLR; we replace

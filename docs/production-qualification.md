@@ -333,6 +333,4 @@ there is no automatic inactive-session pruning or bounded disk-cache promise.
 Safe automatic cleanup must account for live editors, detached compiler workers and
 assembly-load-context lifetime before removing another session's files.
 
-See [support policy](support-policy.md) for version/backport/migration rules and
-[the implementation ledger](superpowers/plans/2026-10-31-production-readiness.md)
-for the audit scope and ownership.
+See [support policy](support-policy.md) for version/backport/migration rules.
