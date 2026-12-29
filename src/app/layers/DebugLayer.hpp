@@ -95,7 +95,7 @@ namespace aether::editor
 		// True when the scene in memory differs from the file on disk. Covers tilemap
 		// cells too: those live in their own .tiles asset, so a scene can be "clean" by
 		// history and still have unsaved paint.
-		[[nodiscard]] bool HasUnsavedWork() const;
+		[[nodiscard]] bool HasUnsavedWork(app::LayerContext& context) const;
 
 		// Names of the panels holding an edited document that is not on disk.
 		[[nodiscard]] std::vector<std::string_view> UnsavedDocuments(app::LayerContext& context) const;

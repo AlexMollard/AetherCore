@@ -46,7 +46,8 @@ namespace aether
 		void RestoreTileMaps(std::unordered_map<std::string, TileMapAsset> snapshot);
 
 		void Invalidate(std::string_view path);
-		void Clear();
+		// Drops edits the user chose not to save; those maps reload from disk on next access.
+		void DiscardUnsavedTileMaps();
 
 		// Monotonic per-tileset edit counter: bumped on save/invalidate and by
 		// editors after mutating via MutableTileSet. Collision caches key on it

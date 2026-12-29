@@ -4,6 +4,7 @@
 #include <iterator>
 #include <utility>
 
+#include "assets/TileAssetStore.hpp"
 #include "scene/World.hpp"
 #include "utils/ServiceContainer.hpp"
 
@@ -237,6 +238,10 @@ namespace aether::editor
 		if (auto* undo = services.TryGet<UndoStack>())
 		{
 			undo->Clear();
+		}
+		if (auto* tiles = services.TryGet<TileAssetStore>())
+		{
+			tiles->DiscardUnsavedTileMaps();
 		}
 	}
 } // namespace aether::editor

@@ -47,7 +47,5 @@ namespace aether::editor
 		bool flipX = false;
 		bool flipY = false;
 		std::size_t activeLayer = 0;
-
-		bool mapDirty = false; // unsaved tilemap edits
 	};
 } // namespace aether::editor

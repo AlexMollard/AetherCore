@@ -207,9 +207,8 @@ namespace aether
 		++m_tileSetGenerations[CacheKey(path)];
 	}
 
-	void TileAssetStore::Clear()
+	void TileAssetStore::DiscardUnsavedTileMaps()
 	{
-		m_tileSets.clear();
-		m_tileMaps.clear();
+		std::erase_if(m_tileMaps, [](const auto& entry) { return entry.second.dirty; });
 	}
 } // namespace aether

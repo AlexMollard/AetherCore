@@ -266,6 +266,27 @@ TEST_CASE("FlushDirtyTileMaps isolates one bad map and still flushes the healthy
 	std::filesystem::remove_all(badPath, ec); // cleanup
 }
 
+TEST_CASE("Discarded tile edits are gone and never reach disk")
+{
+	const auto path = (TempDir() / "discard.atlm").generic_string();
+	aether::TileMapAsset seed;
+	seed.layers.emplace_back();
+	seed.SetCell(0, {0, 0}, aether::tilecell::Make(0));
+
+	aether::TileAssetStore store;
+	REQUIRE(store.SaveTileMap(path, seed).has_value());
+	store.MutableTileMap(path)->SetCell(0, {7, 7}, aether::tilecell::Make(0));
+	REQUIRE(store.AnyTileMapDirty());
+
+	store.DiscardUnsavedTileMaps();
+	CHECK_FALSE(store.AnyTileMapDirty());
+	REQUIRE(store.FlushDirtyTileMaps().has_value());
+	const aether::TileMapAsset* reloaded = store.MutableTileMap(path);
+	REQUIRE(reloaded != nullptr);
+	CHECK(reloaded->GetCell(0, {0, 0}) != aether::tilecell::kEmpty);
+	CHECK(reloaded->GetCell(0, {7, 7}) == aether::tilecell::kEmpty);
+}
+
 TEST_CASE("Snapshot/RestoreTileMaps reverts play-time tile edits")
 {
 	const auto path = (TempDir() / "playrevert.atlm").generic_string();

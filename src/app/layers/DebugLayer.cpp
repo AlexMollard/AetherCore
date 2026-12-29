@@ -1055,7 +1055,7 @@ namespace aether::editor
 			}
 			// The unsaved dot is the only thing on screen that answers "have I saved?".
 			// Tracking for it already existed and was read by nothing but the autosave.
-			const bool unsaved = HasUnsavedWork();
+			const bool unsaved = HasUnsavedWork(context);
 			ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
 			ImGui::Text(ICON_FA_CUBE "  %s%s", sceneName, unsaved ? " *" : "");
 			ImGui::PopStyleColor();
@@ -1552,16 +1552,9 @@ namespace aether::editor
 				// stale .tiles.
 				if (auto* tiles = context.TryGet<TileAssetStore>())
 				{
-					if (const auto flushed = tiles->FlushDirtyTileMaps(); flushed.has_value())
+					if (const auto flushed = tiles->FlushDirtyTileMaps(); !flushed.has_value())
 					{
-						if (auto* paint = context.TryGet<editor::TilePaintingState>())
-						{
-							paint->mapDirty = false;
-						}
-					}
-					else
-					{
-						// Do not clear mapDirty (edits are still unsaved) and do not claim a
+						// The failed maps stay dirty in the store; do not claim a
 						// clean save - the .tiles on disk is now out of sync with the editor.
 						AE_WARN(LogCategory::App, "Failed to save edited tilemap(s): {}", flushed.error().message);
 						tileFlushError = flushed.error().message;
@@ -1618,11 +1611,22 @@ namespace aether::editor
 		m_selection.Prune(world);
 	}
 
-	bool DebugLayer::HasUnsavedWork() const
+	bool DebugLayer::HasUnsavedWork(app::LayerContext& context) const
 	{
 		// Tilemap cells are a second document: they live in their own .tiles asset, so a
 		// scene whose entity history is clean can still hold unsaved paint.
-		return m_undoStack.HasUnsavedChanges() || m_tilePainting.mapDirty;
+		if (m_undoStack.HasUnsavedChanges())
+		{
+			return true;
+		}
+		// While playing, the store also holds script edits that Stop reverts, so ask the
+		// snapshot taken at Play instead.
+		if (const auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && playState->stopSnapshot.has_value())
+		{
+			return std::ranges::any_of(playState->tileStopSnapshot, [](const auto& entry) { return entry.second.dirty; });
+		}
+		const auto* tiles = context.TryGet<TileAssetStore>();
+		return tiles != nullptr && tiles->AnyTileMapDirty();
 	}
 
 	std::vector<std::string_view> DebugLayer::UnsavedDocuments(app::LayerContext& context) const
@@ -1644,7 +1648,7 @@ namespace aether::editor
 	{
 		m_pendingNav = nav;
 		const bool documentsDirty = (nav == PendingNav::CloseEditor) && !UnsavedDocuments(context).empty();
-		if (!HasUnsavedWork() && !documentsDirty)
+		if (!HasUnsavedWork(context) && !documentsDirty)
 		{
 			RunPendingNav(context);
 			return;
@@ -1677,7 +1681,6 @@ namespace aether::editor
 				// The document was replaced: the old scene's history addresses entities that
 				// no longer exist, and the blank scene starts clean.
 				editor::ResetEditHistory(context.services);
-				m_tilePainting.mapDirty = false;
 				return;
 			}
 			case PendingNav::OpenScene:
@@ -1702,7 +1705,7 @@ namespace aether::editor
 		{
 			return; // nothing pending - let the loop exit
 		}
-		if (!HasUnsavedWork() && UnsavedDocuments(context).empty())
+		if (!HasUnsavedWork(context) && UnsavedDocuments(context).empty())
 		{
 			return; // nothing to lose
 		}
@@ -1740,7 +1743,7 @@ namespace aether::editor
 			verb = "Starting a new scene";
 		}
 		const std::vector<std::string_view> documents = UnsavedDocuments(context);
-		const bool sceneDirty = HasUnsavedWork();
+		const bool sceneDirty = HasUnsavedWork(context);
 		if (sceneDirty)
 		{
 			ImGui::Text(ICON_FA_TRIANGLE_EXCLAMATION "  %s has unsaved changes.", sceneName.empty() ? "This scene" : sceneName.c_str());
@@ -1933,7 +1936,6 @@ namespace aether::editor
 				{
 					m_selection.Clear();
 					editor::ResetEditHistory(context.services);
-					m_tilePainting.mapDirty = false;
 				}
 			}
 			if (restored)

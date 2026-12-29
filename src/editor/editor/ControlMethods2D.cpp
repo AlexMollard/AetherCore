@@ -22,7 +22,6 @@
 #include "assets/TileSetAsset.hpp"
 #include "camera/Camera.hpp"
 #include "camera/CameraManager.hpp"
-#include "debug/TilePaintingState.hpp"
 #include "debug/EditorCommand.hpp"
 #include "editor/UndoStack.hpp"
 #include "io/FileGlobOptions.hpp"
@@ -170,7 +169,6 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 		// skipped save marks it dirty instead so the editor shows the star.
 		json FinishTileEdit(TileContext& tc, MethodContext& ctx, bool save, json result)
 		{
-			auto* paintState = ctx.services.TryGet<TilePaintingState>();
 			if (save)
 			{
 				TileMapAsset copy = *tc.map;
@@ -181,18 +179,10 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 					return result;
 				}
 				result["saved"] = true;
-				if (paintState != nullptr)
-				{
-					paintState->mapDirty = false;
-				}
 			}
 			else
 			{
 				result["saved"] = false;
-				if (paintState != nullptr)
-				{
-					paintState->mapDirty = true;
-				}
 			}
 			return result;
 		}
@@ -509,10 +499,6 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        {
 				        undo->Record(std::make_unique<TileStrokeCommand>(std::move(stroke.tilemapPath), std::move(stroke.edits)));
 			        }
-			        if (auto* paintState = ctx.services.TryGet<TilePaintingState>())
-			        {
-				        paintState->mapDirty = true;
-			        }
 			        return FinishTileEdit(tc, ctx, p.value("save", true), json{{"painted", painted}, {"cellCount", tc.map->TotalCellCount()}});
 		        }});
 
@@ -581,10 +567,6 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        if (auto* undo = ctx.services.TryGet<UndoStack>(); undo != nullptr && !stroke.edits.empty())
 			        {
 				        undo->Record(std::make_unique<TileStrokeCommand>(std::move(stroke.tilemapPath), std::move(stroke.edits)));
-			        }
-			        if (auto* paintState = ctx.services.TryGet<TilePaintingState>())
-			        {
-				        paintState->mapDirty = true;
 			        }
 			        return FinishTileEdit(tc, ctx, p.value("save", true), json{{"painted", painted}, {"cellCount", tc.map->TotalCellCount()}});
 		        }});

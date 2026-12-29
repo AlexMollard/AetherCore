@@ -1341,7 +1341,6 @@ namespace aether::editor
 					if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
 					{
 						undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-						state->mapDirty = true;
 					}
 					m_tileStrokeEdits.clear();
 					m_tileStrokeCells.clear();
@@ -1385,7 +1384,6 @@ namespace aether::editor
 							if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
 							{
 								undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-								state->mapDirty = true;
 							}
 							m_tileStrokeEdits.clear();
 							m_tileStrokeCells.clear();
@@ -1438,7 +1436,6 @@ namespace aether::editor
 						if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
 						{
 							undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-							state->mapDirty = true;
 						}
 						m_tileStrokeEdits.clear();
 						m_tileStrokeCells.clear();

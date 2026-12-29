@@ -273,14 +273,13 @@ namespace aether::editor
 		}
 		const TileSetAsset& tileSet = **tileSetResult;
 
-		ImGui::TextDisabled("%s%s", component->tilemapPath.c_str(), state->mapDirty ? " *" : "");
+		ImGui::TextDisabled("%s%s", component->tilemapPath.c_str(), map->dirty ? " *" : "");
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - 166.0f);
 		if (ImGui::SmallButton(ICON_FA_FLOPPY_DISK " Save"))
 		{
 			TileMapAsset copy = *map;
 			if (tiles->SaveTileMap(component->tilemapPath, std::move(copy)).has_value())
 			{
-				state->mapDirty = false;
 				m_status = "Saved.";
 				m_statusError = false;
 			}
@@ -382,7 +381,6 @@ namespace aether::editor
 			{
 				if (changed)
 				{
-					state->mapDirty = true;
 					map->dirty = true;
 				}
 			};
@@ -411,7 +409,6 @@ namespace aether::editor
 				}
 				map->layers.erase(map->layers.begin() + static_cast<std::ptrdiff_t>(i));
 				state->activeLayer = std::min(state->activeLayer, map->layers.size() - 1);
-				state->mapDirty = true;
 				map->dirty = true;
 				ImGui::EndDisabled();
 				ImGui::PopID();
@@ -433,7 +430,6 @@ namespace aether::editor
 			}
 			map->layers.push_back(std::move(layer));
 			m_layerName[0] = '\0';
-			state->mapDirty = true;
 			map->dirty = true;
 		}
 

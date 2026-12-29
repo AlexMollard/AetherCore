@@ -202,7 +202,8 @@ namespace aether::editor
 	// The open document was REPLACED - a new scene, a scene opened, a project opened.
 	// History recorded against the previous scene addresses entity ids that no longer
 	// exist, so replaying it would corrupt the new one; and the new document starts
-	// clean, so the unsaved-changes guard must stop reporting the old scene's edits.
+	// clean, so the unsaved-changes guard must stop reporting the old scene's edits. Unsaved
+	// tilemap edits go too, or the next save would write what the user discarded.
 	//
 	// Deliberately NOT called for Play/Stop or a gameplay scene switch: those restore
 	// the same authored document, and resetting there would report a user's outstanding
