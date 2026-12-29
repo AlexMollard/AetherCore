@@ -125,6 +125,9 @@ float4 fragmentMain(VSOutput input) : SV_Target0
     }
     if (input.displaySpace == 0u)
     {
+        // A small particle drifting into the lens fades out, or a petal fills the screen as a jagged blob.
+        const float nearFade = min(input.size * 8.0, 0.8);
+        texel.a *= smoothstep(nearFade * 0.4, nearFade, length(input.viewPos));
         return texel * input.color; // linear, into the scene HDR colour
     }
     // Display space (drawn after the tonemap into the gamma-encoded LDR target): modulate

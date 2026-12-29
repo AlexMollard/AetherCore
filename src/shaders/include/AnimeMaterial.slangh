@@ -24,6 +24,8 @@ struct GpuAnimeMaterial
 
 // How much sunlight a shaded area still gets from its surroundings.
 static const float kAnimeShadeSun = 0.42;
+// Sunlit surroundings bounce this much of it back, so a character in a building's shadow keeps their features.
+static const float kAnimeBounce = 0.35;
 
 // 0 in shade, 1 in full sun. selfVisibility is the shadow this surface is in.
 float AnimeLitBand(GpuAnimeMaterial anime, float nDotL, float selfVisibility)
@@ -37,8 +39,8 @@ float AnimeLitBand(GpuAnimeMaterial anime, float nDotL, float selfVisibility)
 float3 AnimeDiffuse(GpuAnimeMaterial anime, float3 albedo, float lit, float environmentVisibility, float3 sun, float3 ambient)
 {
     const float3 openSun = sun * environmentVisibility;
-    const float3 shade = albedo * anime.shade.rgb * (ambient + openSun * kAnimeShadeSun);
-    const float3 bright = albedo * (ambient + openSun);
+    const float3 shade = albedo * anime.shade.rgb * (ambient + sun * (kAnimeShadeSun * max(environmentVisibility, kAnimeBounce)));
+    const float3 bright = albedo * (ambient + sun * max(environmentVisibility, kAnimeShadeSun * kAnimeBounce));
     const float3 edge = albedo * anime.terminator.rgb * openSun * (4.0 * lit * (1.0 - lit));
     return lerp(shade, bright, lit) + edge;
 }

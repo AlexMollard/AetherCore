@@ -39,6 +39,6 @@ float4 fragmentMain(VSOutput input, out uint samples : SV_Coverage) : SV_Target0
         samples = CutoutSampleMask(baseColor.a);
     }
     const float3 L = normalize(fc->sunDirectionIntensity.xyz);
-    const float3 light = AnimeAmbient(fc, float3(0.0, 1.0, 0.0), L) + AnimeSun(fc) * (kAnimeShadeSun * AnimeEnvironmentVisibility(fc, input.worldPos, L));
+    const float3 light = AnimeAmbient(fc, float3(0.0, 1.0, 0.0), L) + AnimeSun(fc) * (kAnimeShadeSun * max(AnimeEnvironmentVisibility(fc, input.worldPos, L), kAnimeBounce));
     return float4(ApplyAnimeAtmosphere(fc, baseColor.rgb * anime.outline.rgb * light, input.worldPos, L), 1.0);
 }
