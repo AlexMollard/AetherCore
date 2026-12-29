@@ -218,7 +218,7 @@ def run(hands):
             return np.cos(at) + 0.15 * np.cos(2 * at)
 
         size = 1.0 if side == "Left" else 0.9  # nobody runs evenly
-        turns.update(arm(side, -8 + size * 36 * swing(0), 15 - 4 * swing(0.04), 92 + 17 * swing(0.07), 7 + 8 * swing(0.02)))
+        turns.update(arm(side, -8 + size * 36 * swing(0), 23 - 4 * swing(0.04), 92 + 17 * swing(0.07), 2 + 5 * swing(0.02)))
         turns[f"{side}Shoulder"] = chain(turn("y", -s * 8 * swing(-0.03)), turn("z", s * (2 - 4 * twice(0.09))))
         turns[f"{side}Hand"] = chain(turn("z", -s * (6 - 12 * swing(0.16))), turn("y", s * 5 * twice(0.14)))
     # The twist, the lean and the give of each landing travel up the back a little later at every bone.

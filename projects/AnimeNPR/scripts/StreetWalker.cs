@@ -92,6 +92,9 @@ public sealed class StreetWalker : EntityScript
         {
             _companion = this;
             DriveCamera = false;
+            // Two people never blink or sway in step.
+            _nextBlink = 2.7f;
+            _clock = 3.7f;
         }
         else
         {
@@ -151,7 +154,8 @@ public sealed class StreetWalker : EntityScript
         Vector3 forward = new(-MathF.Sin(yaw), 0.0f, -MathF.Cos(yaw));
         Vector3 right = new(-forward.Z, 0.0f, forward.X);
         Vector3 wanted = Companion ? Accompany() : alone ? Stroll() : forward * input.Y + right * input.X;
-        float push = MathF.Min(wanted.Length(), 1.0f);
+        // He may walk a little faster than she does, or he could never catch up without running.
+        float push = MathF.Min(wanted.Length(), Companion ? 1.25f : 1.0f);
         bool run = Companion ? _hurry : alone ? _stop == RunLeg : Input.IsKeyDown(Key.LeftShift) || Gamepad.LeftTrigger > 0.4f;
         _speed = Mathf.MoveTowards(_speed, push * (run ? RunSpeed : WalkSpeed), 6.0f * dt);
         if (push > 0.05f)
@@ -228,15 +232,23 @@ public sealed class StreetWalker : EntityScript
     }
 
     private bool _hurry;
+    // Which side of the lead he walks on: 1 is her left.
+    private float _flank = 1.0f;
 
-    // Which way to walk to stay at the lead's left, outside her turns, and how briskly (1 is full speed).
+    // Which way to walk to stay beside the lead, and how briskly (1 is full speed).
     private Vector3 Accompany()
     {
         if (_lead == null)
         {
             return Vector3.Zero;
         }
-        Vector3 to = Beside(_lead._body.Position, _lead._facing) - _body.Position;
+        // When she turns round, her other side is the near one: he takes that instead of running round her.
+        Vector3 lead = _lead._body.Position;
+        if (Vector3.Distance(Beside(lead, _lead._facing, -_flank), _body.Position) + 0.4f < Vector3.Distance(Beside(lead, _lead._facing, _flank), _body.Position))
+        {
+            _flank = -_flank;
+        }
+        Vector3 to = Beside(lead, _lead._facing, _flank) - _body.Position;
         to.Y = 0.0f;
         float away = to.Length();
         // Near enough while she stands: no shuffling after the last few centimetres.
@@ -249,14 +261,14 @@ public sealed class StreetWalker : EntityScript
         float limit = _lead._speed < 0.1f ? WalkSpeed : MathF.Max(0.7f * _lead._speed, away - 0.8f);
         Vector3 pace = new Vector3(-MathF.Sin(heading), 0.0f, -MathF.Cos(heading)) * _lead._speed
                        + to * MathF.Min(1.5f, limit / MathF.Max(away, 0.01f));
-        _hurry = pace.Length() > (_hurry ? 1.7f : 2.0f);
+        _hurry = pace.Length() > (_hurry ? 1.7f : _lead._speed > 2.0f ? 2.0f : 2.6f);
         return pace / (_hurry ? RunSpeed : WalkSpeed);
     }
 
-    private static Vector3 Beside(Vector3 lead, float facing)
+    private static Vector3 Beside(Vector3 lead, float facing, float flank)
     {
         float heading = facing * Mathf.Deg2Rad;
-        return lead + new Vector3(-MathF.Cos(heading), 0.0f, MathF.Sin(heading)) * 0.95f;
+        return lead + new Vector3(-MathF.Cos(heading), 0.0f, MathF.Sin(heading)) * (0.95f * flank);
     }
 
     private void Begin(Gesture gesture)
@@ -274,7 +286,7 @@ public sealed class StreetWalker : EntityScript
         {
             _gesture = Gesture.None;
             // Left standing by the player, she finds something to do now and then.
-            if (_speed < 0.05f && _gestureTime > GestureSeconds + 5.0f)
+            if (!Companion && _speed < 0.05f && _gestureTime > GestureSeconds + 5.0f)
             {
                 Begin((Gesture)((int)_lastGesture % 3 + 1));
             }
@@ -304,7 +316,7 @@ public sealed class StreetWalker : EntityScript
         float roll = 45.0f * MathF.Max(wave, up);
         Pose("J_Bip_R_UpperArm", Turn(roll, 0.0f, (40.0f + 4.0f * swing) * wave + 112.0f * up));
         Pose("J_Bip_L_UpperArm", Turn(45.0f * up, 0.0f, -112.0f * up));
-        float bend = 26.0f * straight + 45.0f * MathF.Max(up - straight, 0.0f);
+        float bend = 14.0f * straight + 45.0f * MathF.Max(up - straight, 0.0f);
         Pose("J_Bip_R_LowerArm", Turn(-roll, 0.0f, 0.0f, (76.0f + 15.0f * swing) * fore + bend, roll + 18.0f * MathF.Max(fore, up)));
         Pose("J_Bip_L_LowerArm", Turn(-45.0f * up, 0.0f, 0.0f, -bend, 63.0f * up));
         Pose("J_Bip_R_Hand", Turn(17.0f * MathF.Max(hand, up), 0.0f, 16.0f * drag + 10.0f * (hand - fore)));
@@ -446,7 +458,7 @@ public sealed class StreetWalker : EntityScript
         if (Companion)
         {
             // Beside her, out of step.
-            shot = shot with { Stand = Beside(shot.Stand, shot.Facing), ClipTime = shot.ClipTime + 0.5f };
+            shot = shot with { Stand = Beside(shot.Stand, shot.Facing, 1.0f), ClipTime = shot.ClipTime + 0.5f };
         }
         _facing = shot.Facing;
         _speed = 0.0f;
@@ -566,7 +578,7 @@ public sealed class StreetWalker : EntityScript
         Animation.SetMorphWeight(Self, "blink", phase is > 0.0f and < 1.0f ? MathF.Sin(phase * MathF.PI) : 0.0f);
         if (phase >= 1.0f)
         {
-            _nextBlink = now + 2.0f + 3.0f * MathF.Abs(MathF.Sin(now * 12.9898f));
+            _nextBlink = now + 2.0f + 3.0f * MathF.Abs(MathF.Sin(now * 12.9898f + _clock));
         }
     }
 }
