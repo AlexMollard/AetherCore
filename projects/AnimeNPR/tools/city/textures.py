@@ -108,7 +108,7 @@ def wood(size=1024, planks=8):
 def paint(size=1024):
     """Road paint: white with worn gaps in alpha."""
     wear, scuff = noise(size, 2, 40, 61), noise(size, 60, 420, 62)
-    alpha = np.clip((wear * 0.7 + scuff * 0.55 - 0.3) * 9, 0, 1)
+    alpha = np.clip((wear * 0.7 + scuff * 0.55 - 0.22) * 9, 0, 1)
     return image(np.concatenate([tint(0.7 + 0.3 * scuff, (196, 196, 200), (252, 250, 244)), alpha[..., None]], -1))
 
 
@@ -209,16 +209,16 @@ def windows(size=2048, cells=4):
     return colour, glow
 
 
-def shelves(size=2048):
-    """Shop back walls, 2 x 2: grocery, books, flowers, cafe."""
-    half = size // 2
-    out = Image.new("RGB", (size, size))
+def shelves(half=1024):
+    """Shop back walls, 3 x 2: grocery, books, flowers / cafe, ramen, photo studio. The right 36% of the
+    lower three carries on along a wide wall."""
+    out = Image.new("RGB", (half * 3, half * 2))
     rng = np.random.default_rng(91)
     palettes = [[(232, 72, 60), (250, 190, 60), (70, 160, 220), (90, 190, 120), (250, 250, 244), (236, 120, 170)],
                 [(150, 58, 52), (56, 92, 130), (222, 196, 140), (66, 110, 86), (236, 230, 214), (190, 120, 60)],
                 [(248, 120, 160), (255, 206, 90), (250, 250, 250), (190, 110, 220), (240, 80, 80), (110, 180, 90)]]
-    for k in range(4):
-        tile = Image.new("RGB", (half, half), [(250, 246, 236), (206, 160, 112), (236, 240, 226), (150, 96, 64)][k])
+    for k in range(6):
+        tile = Image.new("RGB", (half, half), [(250, 246, 236), (206, 160, 112), (236, 240, 226), (150, 96, 64), (196, 150, 104), (206, 204, 210)][k])
         d = ImageDraw.Draw(tile)
         if k < 3:
             rows = 6
@@ -241,7 +241,7 @@ def shelves(size=2048):
                         d.rectangle([x + 5, y - h * 0.62, x + w - 7, y - h * 0.38], fill=(250, 246, 236))
                     x += w
                 d.rectangle([0, y, half, y + 8], fill=[(250, 250, 250), (84, 50, 30), (240, 240, 236)][k])
-        else:
+        elif k == 3:
             for p in range(12):
                 d.rectangle([p * half // 12, 0, p * half // 12 + 5, half], fill=(116, 70, 44))
             d.rectangle([half * 0.08, half * 0.12, half * 0.62, half * 0.5], fill=(44, 52, 48))
@@ -249,9 +249,36 @@ def shelves(size=2048):
             for i, line in enumerate(("BLEND  480", "LATTE  560", "MATCHA  600", "TOAST  420")):
                 d.text((half * 0.12, half * (0.15 + 0.08 * i)), line, font=font, fill=(240, 236, 220))
             d.rectangle([0, half * 0.7, half, half], fill=(196, 134, 86))
-            for i in range(7):
-                d.ellipse([half * (0.66 + 0.045 * i), half * 0.6, half * (0.7 + 0.045 * i), half * 0.7], fill=(246, 240, 226))
-        out.paste(tile, ((k % 2) * half, (k // 2) * half))
+        elif k == 4:
+            for p in range(12):
+                d.rectangle([p * half // 12, 0, p * half // 12 + 4, half], fill=(160, 112, 74))
+            # Paper slips with what is on today, over a red dado.
+            font = ImageFont.truetype(FONT, half // 20)
+            for i, dish in enumerate(("醤油", "味噌", "塩", "豚骨", "餃子", "炒飯", "麦酒")):
+                x = half * (0.05 + 0.08 * i)
+                d.rectangle([x, half * 0.14, x + half * 0.064, half * 0.42], fill=(250, 244, 226))
+                for n, ch in enumerate(dish):
+                    d.text((x + half * 0.032, half * (0.2 + 0.065 * n)), ch, font=font, fill=(150, 30, 26) if i % 3 == 0 else (40, 34, 30), anchor="mm")
+            d.rectangle([0, half * 0.68, half, half], fill=(166, 40, 34))
+            d.rectangle([0, half * 0.67, half, half * 0.69], fill=(92, 52, 34))
+        elif k == 5:
+            # Framed portraits and views, and a grey backdrop roll.
+            for i, (x, y, w, h) in enumerate(((0.05, 0.14, 0.16, 0.22), (0.24, 0.14, 0.24, 0.16), (0.24, 0.34, 0.11, 0.15), (0.38, 0.34, 0.1, 0.15), (0.05, 0.4, 0.16, 0.11), (0.5, 0.14, 0.11, 0.35), (0.7, 0.14, 0.24, 0.16), (0.7, 0.34, 0.11, 0.15), (0.83, 0.34, 0.11, 0.15))):
+                box = [half * x, half * y, half * (x + w), half * (y + h)]
+                d.rectangle(box, fill=(44, 42, 50))
+                inner = [box[0] + 8, box[1] + 8, box[2] - 8, box[3] - 8]
+                d.rectangle(inner, fill=(250, 248, 242))
+                l, t, rr, b = inner[0] + 12, inner[1] + 12, inner[2] - 12, inner[3] - 12
+                d.rectangle([l, t, rr, b], fill=[(238, 168, 130), (120, 176, 214), (206, 160, 196), (246, 208, 130), (110, 150, 130), (90, 96, 150)][i % 6])
+                if i % 2:
+                    d.polygon([(l, b), (l + (rr - l) * 0.4, t + (b - t) * 0.45), (l + (rr - l) * 0.65, t + (b - t) * 0.7), (rr, t + (b - t) * 0.5), (rr, b)], fill=(70, 84, 112))
+                else:
+                    m = (l + rr) / 2
+                    d.ellipse([m - (rr - l) * 0.17, t + (b - t) * 0.2, m + (rr - l) * 0.17, t + (b - t) * 0.55], fill=(92, 62, 58))
+                    d.pieslice([m - (rr - l) * 0.38, t + (b - t) * 0.58, m + (rr - l) * 0.38, b + (b - t) * 0.42], 180, 360, fill=(92, 62, 58))
+            d.rectangle([0, half * 0.72, half, half], fill=(150, 146, 156))
+            d.rectangle([0, half * 0.71, half, half * 0.72], fill=(250, 250, 250))
+        out.paste(tile, ((k % 3) * half, (k // 3) * half))
     return out
 
 
@@ -303,21 +330,22 @@ def signs(size=2048):
         out.paste(tile, (x, y))
         rects.append((x / size, y / size, w / size, h / size))
     # Below the wide signs: a vending machine front and two posters.
-    vend = Image.new("RGB", (512, 512), (236, 240, 244))
+    # As tall and narrow as the machine, so the cans keep their shape.
+    vend = Image.new("RGB", (312, 512), (236, 240, 244))
     d = ImageDraw.Draw(vend)
     rng = np.random.default_rng(101)
-    d.rectangle([24, 24, 488, 330], fill=(252, 252, 250))
+    d.rectangle([14, 24, 298, 330], fill=(252, 252, 250))
     for r in range(3):
-        for c in range(9):
-            x, y = 38 + c * 50, 36 + r * 100
+        for c in range(6):
+            x, y = 24 + c * 46, 36 + r * 100
             hue = [(226, 60, 56), (50, 120, 210), (250, 190, 50), (70, 170, 100), (130, 80, 50), (240, 240, 240)][rng.integers(6)]
-            d.rounded_rectangle([x, y, x + 34, y + 72], 8, fill=hue)
-            d.rectangle([x, y + 26, x + 34, y + 44], fill=(252, 252, 250))
-            d.rectangle([x + 4, y + 78, x + 30, y + 88], fill=(60, 130, 230))
-    d.rectangle([40, 420, 330, 484], fill=(36, 40, 50))
-    d.rectangle([370, 350, 470, 484], fill=(190, 196, 204))
+            d.rounded_rectangle([x, y, x + 32, y + 72], 8, fill=hue)
+            d.rectangle([x, y + 26, x + 32, y + 44], fill=(252, 252, 250))
+            d.rectangle([x + 4, y + 78, x + 28, y + 88], fill=(60, 130, 230))
+    d.rectangle([24, 420, 200, 484], fill=(36, 40, 50))
+    d.rectangle([224, 350, 288, 484], fill=(190, 196, 204))
     out.paste(vend, (0, 1536))
-    rects.append((0, 0.75, 0.25, 0.25))
+    rects.append((0, 0.75, 312 / 2048, 0.25))
     for k, (a, b, c, words) in enumerate((((255, 120, 90), (255, 214, 120), (60, 50, 110), ("夏", "SUMMER FES 8.12")), ((90, 190, 235), (230, 250, 255), (250, 90, 120), ("海へ", "RIDE TO THE SEA")))):
         t = np.linspace(0, 1, 512)[:, None, None]
         poster = image(np.broadcast_to((np.array(a) * (1 - t) + np.array(b) * t) / 255, (512, 256, 3)))
@@ -386,5 +414,7 @@ def sky(width=4096):
             haze = 0.6 * np.exp(-pe * 11)
             colour = colour * (1 - haze) + warm * haze
             out[region] =out[region] * (1 - alpha[..., None]) + colour * alpha[..., None]
-    out[int(height * 0.492):] = warm
+    # The haze swallows the horizon gradually; below it there is nothing else.
+    fog = np.clip((v - 0.455) / 0.037, 0, 1)[..., None] ** 2 * (3 - 2 * np.clip((v - 0.455) / 0.037, 0, 1)[..., None])
+    out = out * (1 - fog) + warm * fog
     return image(out)

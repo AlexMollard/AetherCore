@@ -6,6 +6,7 @@ Writes projects/AnimeNPR/assets/models/City/Corner.glb. Metres, +Y up. The main 
 Z (carriageway 9 m), a side street crosses it at z = 0 (6 m), pavements are 3 m wide.
 """
 import io
+import itertools
 import json
 import struct
 import sys
@@ -185,20 +186,33 @@ class City:
 
 TILE = {"asphalt": 4.0, "pavers": 2.0, "tactile": 0.3, "concrete": 3.0, "tiles": 1.2, "wood": 1.2, "roadpaint": 3.0}
 city = City()
-SOLID_POSTS, SOLID_VANS, SOLID_MACHINES = [], [], []
+SOLID_POSTS, SOLID_VANS, SOLID_MACHINES, SOLID_BOXES = [], [], [], []
+INDOORS = []     # shop stock, built with the props: (where, what)
 _, SIGN = tex.signs()
 SIGN = [(x, y, x + w, y + h) for x, y, w, h in SIGN]
 VENDING, POSTERS = SIGN[14], SIGN[15:17]
 
 
+lit_shelves = itertools.count()
+
+
 def window_uv(lit):
     c, r = rng.integers(4), 3 if lit else rng.integers(3)
+    if lit and c == 3 and (n := next(lit_shelves)) % 4:     # one bookcase in sixteen windows, not in four
+        c = n % 4 - 1
     e = 0.004
     return (c / 4 + e, r / 4 + e, (c + 1) / 4 - e, (r + 1) / 4 - e)
 
 
-def shelf_uv(kind):
-    return ((kind % 2) / 2 + 0.002, (kind // 2) / 2 + 0.002, (kind % 2) / 2 + 0.498, (kind // 2) / 2 + 0.498)
+def shelf_uv(kind, left=0.0):
+    """A shop's back wall, or what is right of `left` in it."""
+    return ((kind % 3 + left) / 3 + 0.0015, (kind // 3) / 2 + 0.002, (kind % 3 + 1) / 3 - 0.0015, (kind // 3) / 2 + 0.498)
+
+
+def solid(x0, x1, z0, z1, height):
+    """Something to bump into, in the coordinates of whatever is being built."""
+    p = np.array([[x, 0, z] for x in (x0, x1) for z in (z0, z1)]) @ city.m[:3, :3].T + city.m[:3, 3]
+    SOLID_BOXES.append((p.min(0), p.max(0) + [0, height, 0]))
 
 
 # ---------------------------------------------------------------- buildings (facades face local +Z)
@@ -231,14 +245,16 @@ def wall_bay(x, y, w, h, hole, wall, tint, z=0.0):
     c.quad(wall, (hx + hw, hy, z), (x + w - hx - hw, 0, 0), (0, hh, 0), tint)
 
 
-def ac_unit(x, y, z, drain=0.5):
+def ac_unit(x, y, z):
     c = city
     grey = srgb(226, 226, 220)
     c.box("paint", (x, y, z), (x + 0.78, y + 0.56, z + 0.3), grey, 0.025)
     c.tube("paint", [(x + 0.3, y + 0.28, z + 0.29), (x + 0.3, y + 0.28, z + 0.312)], 0.23, srgb(60, 62, 66), 20)
     for k in range(3):
         c.tube("metal", [(x + 0.3, y + 0.28, z + 0.314), (x + 0.3, y + 0.28, z + 0.318 + 0.003 * k)], 0.21 - 0.06 * k, srgb(*[(150,) * 3, (90,) * 3][k % 2]), 20)
-    c.tube("paint", [(x + 0.74, y + 0.1, z + 0.12), (x + 0.86, y + 0.1, z + 0.1), (x + 0.86, y - drain, z + 0.06)], 0.02, grey, 6)
+    c.tube("paint", [(x + 0.74, y + 0.1, z + 0.12), (x + 0.86, y + 0.1, z + 0.1), (x + 0.86, y, z + 0.06)], 0.02, grey, 6)
+    for k in (0.12, 0.62):
+        c.box("metal", (x + k, y - 0.03, -0.02), (x + k + 0.04, y + 0.01, z + 0.27), srgb(150, 154, 160))
 
 
 def balcony(x, y, w, style, trim):
@@ -246,17 +262,26 @@ def balcony(x, y, w, style, trim):
     c.box("concrete", (x, y - 0.14, 0), (x + w, y, 1.05), srgb(224, 220, 212), 0.015)
     if style == "solid":
         c.box("concrete", (x + 0.02, y, 0.95), (x + w - 0.02, y + 0.95, 1.03), trim, 0.012)
-        c.box("metal", (x, y + 0.98, 0.94), (x + w, y + 1.04, 1.04), srgb(190, 192, 196), 0.015)
+        c.box("metal", (x, y + 0.945, 0.94), (x + w, y + 1.04, 1.04), srgb(190, 192, 196), 0.015)
+        for sx in (x, x + w - 0.1):
+            c.box("concrete", (sx + 0.02, y, 0), (sx + 0.08, y + 0.95, 0.95), trim)
+            c.box("metal", (sx, y + 0.945, -0.02), (sx + 0.1, y + 1.04, 0.945), srgb(190, 192, 196), 0.015)
     else:
         for k in range(int(w / 0.11)):
             c.box("paint", (x + 0.05 + k * 0.11, y, 0.98), (x + 0.075 + k * 0.11, y + 1.0, 1.005), trim)
         c.box("paint", (x, y + 1.0, 0.96), (x + w, y + 1.05, 1.03), trim, 0.012)
         c.box("paint", (x, y + 0.06, 0.97), (x + w, y + 0.1, 1.015), trim, 0.008)
+        for sx in (x, x + w - 0.045):
+            for k in range(8):
+                c.box("paint", (sx + 0.01, y, 0.09 + k * 0.11), (sx + 0.035, y + 1.0, 0.115 + k * 0.11), trim)
+            c.box("paint", (sx, y + 1.0, 0), (sx + 0.045, y + 1.05, 0.965), trim, 0.012)
     if rng.random() < 0.55:
-        ac_unit(x + 0.15, y, 0.12, drain=0)
+        ac_unit(x + 0.15, y, 0.12)
     if rng.random() < 0.3:
         hues = [(240, 240, 236), (120, 170, 210), (240, 170, 150), (250, 214, 120)]
         c.tube("metal", [(x + 0.2, y + 1.75, 0.75), (x + w - 0.2, y + 1.75, 0.75)], 0.012, srgb(190, 190, 190), 6)
+        for px in (x + 0.2, x + w - 0.2):
+            c.tube("metal", [(px, y + 1.75, -0.02), (px, y + 1.75, 0.78)], 0.012, srgb(190, 190, 190), 6)
         for k in range(rng.integers(2, 5)):
             px = x + 0.4 + k * 0.52
             if px + 0.42 < x + w:
@@ -269,10 +294,17 @@ def balcony(x, y, w, style, trim):
 def shopfront(x, w, h, kind, sign, frame, base):
     """A glazed shop with a real room behind it, lit from inside."""
     c = city
-    depth, sill, y1 = 2.6, 0.45 if kind != 3 else 0.7, h - 0.75
+    depth, sill, y1 = 2.6, 0.45, h - 0.75
     room = srgb(*[(250, 248, 240), (214, 176, 130), (236, 244, 230), (190, 130, 88), (236, 206, 170), (200, 196, 210)][kind])
-    c.quad("shopglow", (x + 0.15, 0.1, -depth), (w - 0.3, 0, 0), (0, y1, 0), WHITE, shelf_uv(min(kind, 3)))
-    c.quad("wood", (x + 0.15, 0.1, -0.15), (w - 0.3, 0, 0), (0, 0, -depth + 0.15), srgb(214, 190, 160))
+    # The picture is square. Walls with something written on them show it once, then plain panelling.
+    left, bays = x + 0.15, [(0.0, w - 0.3)] * max(1, round((w - 0.3) / y1))
+    if kind > 2:
+        bays = [(0.0, y1)] + [(0.64, w - 0.3 - y1)] * max(1, round((w - 0.3 - y1) / (0.36 * y1)))
+    for start, span in bays:
+        span /= sum(b[0] == start for b in bays)
+        c.quad("shopglow", (left, 0.1, -depth), (span, 0, 0), (0, y1, 0), WHITE, shelf_uv(kind, start))
+        left += span
+    c.quad("wood", (x + 0.15, 0.1, -0.2), (w - 0.3, 0, 0), (0, 0, -depth + 0.2), srgb(214, 190, 160))
     c.quad("shoplight", (x + 0.15, y1 + 0.1, -depth), (w - 0.3, 0, 0), (0, 0, depth - 0.1), room * 0.45)
     c.quad("shoplight", (x + 0.15, 0.1, -0.1), (0, 0, -depth + 0.1), (0, y1, 0), room * 0.4)
     c.quad("shoplight", (x + w - 0.15, 0.1, -depth), (0, 0, depth - 0.1), (0, y1, 0), room * 0.4)
@@ -282,18 +314,16 @@ def shopfront(x, w, h, kind, sign, frame, base):
         lx = x + 0.55 + k * 1.1
         c.box("lamp", (lx, y1 + 0.02, -1.6), (lx + 0.5, y1 + 0.08, -0.7), srgb(255, 236, 206))
         if kind == 3:
-            c.tube("paint", [(lx + 0.25, y1, -0.6), (lx + 0.25, y1 - 0.55, -0.6)], 0.01, srgb(40, 36, 34), 6)
-            c.ball("lamp", (lx + 0.25, y1 - 0.65, -0.6), 0.11, srgb(255, 214, 150))
-    # Goods on low islands, so there is parallax behind the glass.
+            c.tube("paint", [(lx + 0.25, y1 + 0.1, -0.6), (lx + 0.25, y1 - 0.25, -0.6)], 0.01, srgb(40, 36, 34), 6)
+            c.ball("lamp", (lx + 0.25, y1 - 0.35, -0.6), 0.11, srgb(255, 214, 150))
+    # Something to sell behind the glass, clear of the door. Every island is rolled, built or not.
     for k in range(int((w - 1) / 1.5)):
-        gx = x + 0.6 + k * 1.5
-        c.box("wood", (gx, 0.1, -1.5), (gx + 1.0, 0.8, -0.9), srgb(230, 200, 160), 0.02)
-        for j in range(5):
-            hue = srgb(*[(232, 72, 60), (250, 190, 60), (70, 160, 220), (90, 190, 120), (250, 250, 244), (236, 120, 170)][rng.integers(6)])
-            gh = rng.uniform(0.1, 0.32)
-            c.box("paint", (gx + 0.06 + j * 0.19, 0.8, -1.35), (gx + 0.2 + j * 0.19, 0.8 + gh, -1.1), hue, 0.015)
-    # Base, frame, glass and door.
+        goods = [(rng.integers(6), rng.uniform(0.1, 0.32)) for _ in range(5)]
+        if 0.6 + k * 1.5 + 1.0 < w - 1.35:
+            INDOORS.append((c.m @ np.block([[np.eye(3), np.array([[x + 0.6 + k * 1.5], [0], [0]])], [np.zeros((1, 3)), np.ones((1, 1))]]), kind, goods))
+    # Frame, base, glass and door.
     door = x + w - 1.35
+    c.box("paint", (x, y1 + 0.05, -0.12), (x + w, y1 + 0.17, 0.02), frame, 0.012)
     c.box(base, (x, 0.1, -0.2), (door, sill, 0.02), WHITE, 0.015)
     c.box("concrete", (x, 0, -0.2), (x + w, 0.1, 0.12), srgb(196, 192, 190), 0.012)
     n = max(1, round((w - 1.35) / 1.5))
@@ -302,16 +332,57 @@ def shopfront(x, w, h, kind, sign, frame, base):
         c.box("paint", (px - 0.035, sill, -0.1), (px + 0.035, y1 + 0.1, 0.006), frame, 0.01)
     for px in (door + 0.04, x + w - 0.06):
         c.box("paint", (px - 0.04, 0.1, -0.1), (px + 0.04, y1 + 0.1, 0.006), frame, 0.01)
-    c.box("paint", (x, y1 + 0.05, -0.12), (x + w, y1 + 0.17, 0.02), frame, 0.012)
     c.box("paint", (x, sill, -0.1), (door, sill + 0.07, 0.006), frame, 0.01)
     c.quad("pane", (x + 0.03, sill + 0.05, -0.05), (door - x - 0.05, 0, 0), (0, y1 - sill + 0.02, 0))
     c.quad("pane", (door + 0.08, 0.15, -0.05), (1.2, 0, 0), (0, y1 - 0.1, 0))
-    c.tube("metal", [(door + 0.18, 0.9, 0.0), (door + 0.18, 0.9, 0.05), (door + 0.18, 1.4, 0.05), (door + 0.18, 1.4, 0.0)], 0.014, srgb(220, 210, 190), 8)
+    for lo, hi in ((0.1, 0.3), (2.1, 2.2)):
+        c.box("paint", (door + 0.08, lo, -0.085), (x + w - 0.1, hi, -0.02), frame, 0.01)
+    c.box("paint", (door + 0.08, 0.3, -0.08), (door + 0.13, 2.1, -0.025), frame, 0.008)
+    c.tube("metal", [(door + 0.2, 0.9, -0.05), (door + 0.2, 0.9, 0.03), (door + 0.2, 1.4, 0.03), (door + 0.2, 1.4, -0.05)], 0.014, srgb(220, 210, 190), 8)
     c.quad("sign", (x + 0.25, 1.3, -0.045), (0.42, 0, 0), (0, 0.84, 0), WHITE, POSTERS[rng.integers(2)])
     # Fascia and sign.
     c.box("paint", (x, y1 + 0.17, -0.1), (x + w, h - 0.06, 0.1), frame, 0.02)
-    sw = min(w - 0.5, 4 * (h - y1 - 0.29))
-    c.quad("signglow", (x + (w - sw) / 2, y1 + 0.24, 0.112), (sw, 0, 0), (0, sw / 4, 0), WHITE, SIGN[sign])
+    sw = 1.52     # its top stays under a balcony
+    c.quad("signglow", (x + (w - sw) / 2, y1 + 0.215, 0.112), (sw, 0, 0), (0, sw / 4, 0), WHITE, SIGN[sign])
+
+
+def stock(kind, goods):
+    """One island of a shop's goods, a metre wide, against its back wall."""
+    c = city
+    bright = [(232, 72, 60), (250, 190, 60), (70, 160, 220), (90, 190, 120), (250, 250, 244), (236, 120, 170)]
+    if kind == 3:
+        cafe_table((0.5, 0.1, -1.25), -56, crowd=False)
+        return
+    if kind == 4:      # a counter with stools
+        c.box("wood", (-0.25, 0.1, -1.75), (1.25, 1.0, -1.35), srgb(200, 150, 110), 0.02)
+        for k in range(3):
+            px = 0.0 + k * 0.5
+            c.tube("metal", [(px, 0.1, -0.95), (px, 0.7, -0.95)], 0.025, srgb(150, 154, 160), 8)
+            c.tube("paint", [(px, 0.7, -0.95), (px, 0.76, -0.95)], 0.16, srgb(190, 44, 38), 18)
+            c.tube("gloss", [(px, 1.0, -1.5), (px, 1.09, -1.5)], [0.05, 0.1], srgb(250, 246, 236), 16)
+        return
+    c.box("wood", (0, 0.1, -1.5), (1.0, 0.8, -0.9), srgb(230, 200, 160), 0.02)
+    for j, (hue, tall) in enumerate(goods):
+        at, hue = 0.06 + j * 0.19, srgb(*bright[hue])
+        if kind == 1:      # books lying in piles
+            for n in range(1 + int(tall * 12)):
+                turn = 0.012 * ((n * 7 + j * 3) % 3)
+                c.box("paint", (at + turn, 0.8 + n * 0.035, -1.34 + turn), (at + 0.13 + turn, 0.833 + n * 0.035, -1.14 + turn), srgb(*bright[(n + j) % 6]) * 0.75)
+        elif kind == 2:    # cut flowers in buckets
+            c.tube("metal", [(at + 0.07, 0.8, -1.2), (at + 0.07, 0.98, -1.2)], [0.055, 0.075], srgb(170, 176, 180), 14)
+            c.tube("paint", [(at + 0.07, 0.96, -1.2), (at + 0.07, 1.1 + tall * 0.3, -1.2)], [0.03, 0.075], srgb(80, 150, 80), 7, caps=False)
+            for n in range(8):
+                a = n * 2.4
+                c.ball("paint", (at + 0.07 + 0.012 * n * np.cos(a), 1.13 + tall * 0.3 - 0.008 * n, -1.2 + 0.012 * n * np.sin(a)), 0.036, hue, 3, 6)
+        elif kind == 5:    # framed prints
+            if j % 2 == 0:
+                c.box("paint", (at - 0.04, 0.8, -1.25), (at + 0.2, 1.12 + tall * 0.3, -1.225), srgb(40, 40, 46), 0.006)
+                c.box("paint", (at - 0.015, 0.83, -1.225), (at + 0.175, 1.09 + tall * 0.3, -1.221), srgb(250, 248, 242))
+                c.box("paint", (at + 0.005, 0.85, -1.221), (at + 0.155, 1.07 + tall * 0.3, -1.219), hue)
+                c.ball("paint", (at + 0.08, 0.99 + tall * 0.15, -1.219), 0.032, srgb(92, 62, 58), 6, 12, squash=(1, 1.15, 0.1))
+                c.ball("paint", (at + 0.08, 0.87, -1.219), 0.06, srgb(92, 62, 58), 6, 12, squash=(1, 1, 0.05))
+        else:
+            c.box("paint", (at, 0.8, -1.35), (at + 0.14, 0.8 + tall, -1.1), hue, 0.015)
 
 
 def awning(x, w, y, reach, a, b):
@@ -328,7 +399,7 @@ def awning(x, w, y, reach, a, b):
         c.quad("fabric", (px, y - drop - 0.17, 0.1 + reach), (sw, 0, 0), (0, 0.17, 0), hue)
         c.quad("fabric", (px + sw, y - drop - 0.17, 0.095 + reach), (-sw, 0, 0), (0, 0.17, 0), hue * 0.75)
     for px in (x + 0.02, x + w - 0.02):
-        c.tube("metal", [(px, y - drop, 0.1), (px, y - drop, 0.08 + reach)], 0.012, srgb(210, 210, 210), 6)
+        c.tube("metal", [(px, y - drop, 0), (px, y - drop, 0.08 + reach)], 0.012, srgb(210, 210, 210), 6)
 
 
 def blade_sign(x, y, sign, size=0.62, balcony=False):
@@ -367,7 +438,7 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
     for sw, kind, sign, shade in shops:
         shopfront(x, sw, ground, kind, sign, frame, "tiles" if kind in (0, 4) else "wood")
         if shade is not None:
-            awning(x + 0.05, sw - 0.1, ground - 0.72, 1.15, srgb(*shade), srgb(250, 246, 236))
+            awning(x + 0.05, sw - 0.1, ground - 0.56, 1.15, srgb(*shade), srgb(250, 246, 236))
         x += sw
     if x < w - 0.01:
         c.quad(wall, (x, 0, 0), (w - x, 0, 0), (0, ground, 0), tint)
@@ -402,7 +473,7 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
                         c.box("metal", (hole[0] - 0.05, hole[1], 0.0), (hole[0] - 0.02, hole[1] + 0.6, 0.145), trim)
                         c.box("metal", (hole[0] + ww + 0.02, hole[1], 0.0), (hole[0] + ww + 0.05, hole[1] + 0.6, 0.145), trim)
                     if rng.random() < 0.3:
-                        ac_unit(hole[0] + ww * 0.2, y + 0.05, 0.05)
+                        ac_unit(hole[0] + ww * 0.2, y + 0.14, 0.004)
         c.box("concrete", (0, ground - 0.06, -0.02), (width, ground + 0.1, 0.14), srgb(222, 218, 210), 0.015)
 
     face(w, 0.45)
@@ -420,7 +491,7 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
             _, kind, sign, shade = shops[-1]
             with c.push((lead, 0, 0)):
                 shopfront(0, sw, ground, kind, sign, frame, "tiles" if kind in (0, 4) else "wood")
-                awning(0.05, sw - 0.1, ground - 0.72, 1.15, srgb(*(shade or (60, 110, 120))), srgb(250, 246, 236))
+                awning(0.05, sw - 0.1, ground - 0.56, 1.15, srgb(*(shade or (60, 110, 120))), srgb(250, 246, 236))
             for a, b in ((0, lead), (lead + sw, d)):
                 c.quad(wall, (a, 0, 0), (b - a, 0, 0), (0, ground, 0), tint)
             pillar = lead + sw if flank == "left" else 0
@@ -428,7 +499,8 @@ def building(w, d, floors, style, wall, tint, frame, shops, trim, corner=None, g
                 c.quad("sign", (pillar + 0.4 + 1.15 * k, 0.8, 0.012), (0.85, 0, 0), (0, 1.7, 0), WHITE, POSTERS[k])
             face(d, 0.45)
     c.quad(wall, (w, 0, -d), (-w, 0, 0), (0, h, 0), tint)
-    c.tube("paint", [(w - 0.14, 0.1, 0.08), (w - 0.14, h - 0.02, 0.08)], 0.05, tint * 0.8, 8)
+    # Round the corner, clear of the end shop's door.
+    c.tube("paint", [(w + 0.07, 0, -0.08), (w + 0.07, h - 0.02, -0.08)], 0.05, tint * 0.8, 8)
     rooftop(w, d, h, tint)
     return h
 
@@ -445,6 +517,7 @@ def vending(at, yaw, hue):
 
 def bollard(at):
     with city.push(at) as c:
+        solid(-0.06, 0.06, -0.06, 0.06, 0.85)
         c.tube("metal", [(0, 0, 0), (0, 0.78, 0)], 0.055, srgb(196, 198, 204), 14)
         c.ball("metal", (0, 0.78, 0), 0.055, srgb(196, 198, 204), 6, 14)
         c.tube("lamp", [(0, 0.62, 0), (0, 0.68, 0)], 0.058, srgb(255, 170, 60) * 0.4, 14, caps=False)
@@ -453,6 +526,7 @@ def bollard(at):
 def guard_rail(at, yaw, length):
     white = srgb(240, 240, 238)
     with city.push(at, yaw) as c:
+        solid(0, length, -0.04, 0.04, 0.85)
         n = max(1, round(length / 2))
         for k in range(n):
             x0, x1 = length * k / n + 0.06, length * (k + 1) / n - 0.06
@@ -463,27 +537,31 @@ def guard_rail(at, yaw, length):
             c.tube("gloss", [(x0, 0.42, 0), (x1, 0.42, 0)], 0.022, white, 8)
 
 
-def utility_pole(at, yaw, lamp=True):
+# Where the wires sit on a crossarm; kept short of the signs on the building side (+Z).
+WIRES = (-0.85, -0.45, 0.3, 0.6)
+
+
+def utility_pole(at, yaw, sign):
+    """Stands with its back (-Z) to the road, crossarms over the pavement and the road."""
     SOLID_POSTS.append((at[0], at[2]))
     with city.push(at, yaw) as c:
         grey = srgb(168, 164, 160)
         c.tube("fabric", [(0, 0, 0), (0, 10.4, 0)], [0.17, 0.11], grey, 14)
         for y in (8.4, 9.5):
-            c.box("metal", (-0.95, y, -0.05), (0.95, y + 0.1, 0.05), srgb(130, 134, 140), 0.01)
-            for x in (-0.85, -0.45, 0.45, 0.85):
-                c.tube("gloss", [(x, y + 0.1, 0), (x, y + 0.26, 0)], [0.05, 0.03], srgb(236, 236, 230), 10)
-        c.tube("paint", [(0.42, 6.7, 0), (0.42, 7.7, 0)], 0.28, srgb(176, 180, 182), 18)
-        c.tube("metal", [(0.42, 7.7, 0), (0.42, 7.78, 0)], [0.3, 0.2], srgb(150, 154, 160), 18)
+            c.box("metal", (-0.05, y, -0.95), (0.05, y + 0.1, 0.7), srgb(130, 134, 140), 0.01)
+            for z in WIRES:
+                c.tube("gloss", [(0, y + 0.1, z), (0, y + 0.26, z)], [0.05, 0.03], srgb(236, 236, 230), 10)
+        c.tube("paint", [(0, 6.7, 0.42), (0, 7.7, 0.42)], 0.28, srgb(176, 180, 182), 18)
+        c.tube("metal", [(0, 7.7, 0.42), (0, 7.78, 0.42)], [0.3, 0.2], srgb(150, 154, 160), 18)
         c.box("paint", (-0.36, 1.6, -0.14), (-0.14, 2.5, 0.14), srgb(196, 196, 190), 0.02)
         for k in range(8):
             c.tube("metal", [(0.12, 2.4 + 0.45 * k, 0), (0.34, 2.4 + 0.45 * k, 0)] if k % 2 else [(-0.12, 2.4 + 0.45 * k, 0), (-0.34, 2.4 + 0.45 * k, 0)], 0.012, srgb(120, 124, 130), 6)
-        c.quad("sign", (-0.16, 1.2, 0.178), (0.32, 0, 0), (0, 1.28, 0), WHITE, SIGN[11])
+        c.quad("sign", (0.16, 1.2, -0.178), (-0.32, 0, 0), (0, 1.28, 0), WHITE, SIGN[sign])
         for k in range(6):
             c.tube("paint", [(0, 0.08 + 0.14 * k, 0), (0, 0.22 + 0.14 * k, 0)], 0.178, srgb(250, 200, 40) if k % 2 else srgb(36, 36, 40), 14, caps=False)
-        if lamp:
-            c.tube("metal", [(0, 5.6, 0), (0, 5.9, 0.5), (0, 6.0, 1.3)], 0.035, srgb(150, 154, 160), 8)
-            c.box("paint", (-0.12, 5.93, 1.2), (0.12, 6.05, 1.8), srgb(220, 222, 224), 0.03)
-            c.box("lamp", (-0.09, 5.915, 1.26), (0.09, 5.93, 1.74), srgb(255, 240, 214) * 0.6)
+        c.tube("metal", [(0, 5.6, 0), (0, 5.9, -0.5), (0, 6.0, -1.3)], 0.035, srgb(150, 154, 160), 8)
+        c.box("paint", (-0.12, 5.93, -1.8), (0.12, 6.05, -1.2), srgb(220, 222, 224), 0.03)
+        c.box("lamp", (-0.09, 5.915, -1.74), (0.09, 5.93, -1.26), srgb(255, 240, 214) * 0.6)
 
 
 def cable(a, b, sag, radius=0.014):
@@ -494,7 +572,21 @@ def cable(a, b, sag, radius=0.014):
     city.tube("rubber", path, radius, srgb(34, 34, 40), 5, caps=False)
 
 
-def traffic_light(at, yaw, reach):
+def walk_signal(dark, walk):
+    c = city
+    c.box("paint", (0.1, 2.6, -0.17), (0.3, 3.3, 0.17), dark, 0.03)
+    for y, hue, on, stride in ((2.65, (50, 230, 180), walk, 0.05), (2.98, (240, 50, 40), not walk, 0.022)):
+        c.box("rubber", (0.3, y, -0.12), (0.305, y + 0.27, 0.12), srgb(24, 26, 30))
+        mat, tone = "lamp" if on else "rubber", srgb(*hue) * (1.0 if on else 0.2)
+        c.tube(mat, [(0.305, y + 0.225, 0), (0.31, y + 0.225, 0)], 0.025, tone, 12)
+        c.quad(mat, (0.309, y + 0.1, 0.03), (0, 0, -0.06), (0, 0.095, 0), tone)
+        for s in (-1, 1):
+            c.quad(mat, (0.309, y + 0.1, s * 0.047 + 0.007), (0, 0, -0.014), (0, 0.085, 0), tone)
+            c.quad(mat, (0.309, y + 0.02, s * stride + 0.012), (0, 0, -0.024), (0, 0.08, -s * stride + s * 0.015), tone)
+
+
+def traffic_light(at, yaw, reach, go):
+    """Faces the cars along +Z. The pedestrian signal looks along +X, over the crossing, and says the opposite."""
     SOLID_POSTS.append((at[0], at[2]))
     dark, pole = srgb(52, 60, 66), srgb(150, 154, 158)
     with city.push(at, yaw) as c:
@@ -503,21 +595,28 @@ def traffic_light(at, yaw, reach):
         c.box("paint", (reach - 1.2, 5.62, -0.1), (reach + 0.1, 6.04, 0.12), dark, 0.05)
         for k, hue in enumerate(((40, 220, 170), (250, 190, 40), (240, 60, 50))):
             x = reach - 0.97 + k * 0.42
-            on = k == 0
-            c.tube("lamp" if on else "gloss", [(x, 5.83, 0.12), (x, 5.83, 0.135)], 0.15, srgb(*hue) * (1.6 if on else 0.14), 20)
+            on = k == (0 if go else 2)
+            c.tube("lamp" if on else "rubber", [(x, 5.83, 0.12), (x, 5.83, 0.135)], 0.15, srgb(*hue) * (1.6 if on else 0.14), 20)
             a = np.linspace(-0.2, np.pi + 0.2, 13)
             for s in range(12):
                 p0, p1 = (np.array([x + np.cos(t) * 0.165, 5.83 + np.sin(t) * 0.165, 0.12]) for t in (a[s], a[s + 1]))
                 c.quad("paint", p0, p1 - p0, (0, 0, 0.17), dark)
                 c.quad("paint", p1, p0 - p1, (0, 0, 0.17), dark)
-        # Pedestrian signal, facing across the crossing.
-        c.box("paint", (-0.17, 2.6, 0.1), (0.17, 3.3, 0.3), dark, 0.03)
-        c.box("lamp", (-0.12, 2.65, 0.3), (0.12, 2.92, 0.31), srgb(50, 230, 180) * 1.2)
-        c.box("gloss", (-0.12, 2.98, 0.3), (0.12, 3.25, 0.31), srgb(90, 20, 20))
+        walk_signal(dark, not go)
+
+
+def walk_post(at, yaw, walk):
+    """The pedestrian signal at the crossing's other end."""
+    SOLID_POSTS.append((at[0], at[2]))
+    with city.push(at, yaw) as c:
+        dark = srgb(70, 74, 82)
+        c.tube("paint", [(0, 0, 0), (0, 3.4, 0)], 0.055, dark, 12)
+        walk_signal(dark, walk)
 
 
 def planter(at, yaw, length):
     with city.push(at, yaw) as c:
+        solid(0, length, -0.2, 0.2, 0.6)
         c.box("wood", (0, 0, -0.2), (length, 0.42, 0.2), WHITE, 0.02)
         c.box("paint", (0.03, 0.4, -0.17), (length - 0.03, 0.43, 0.17), srgb(70, 50, 38))
         for k in range(int(length * 9)):
@@ -559,13 +658,13 @@ def tree(at, height, blossom, spread=2.1):
             clumps.append(crown + d * rng.random() ** 0.4 * [spread, height * 0.27, spread])
         for q in clumps:
             for _ in range(26):
-                p = q + rng.normal(size=3) * [0.38, 0.28, 0.38]
+                p = q + np.clip(rng.normal(size=3), -1.4, 1.4) * [0.38, 0.28, 0.38]
                 shade = rng.uniform(0.82, 1.0)
                 tint = (srgb(255, 236, 244) if blossom else srgb(222, 238, 170)) * shade
                 leaves(p, rng.uniform(0.34, 0.52), 1, blossom, tint, crown - [0, height * 0.16, 0])
 
 
-def kei_van(at, yaw, hue):
+def kei_van(at, yaw, hue, lit=False):
     """A small boxy van, lofted from a side profile and rounded in plan."""
     SOLID_VANS.append((at[0], at[2]))
     with city.push(at, yaw) as c:
@@ -595,7 +694,7 @@ def kei_van(at, yaw, hue):
             c.emit("gloss", pts, (sign, 0, 0), np.zeros((len(pts), 2)), np.array(tri).ravel(), body)
         glass = srgb(34, 44, 58)
         up = lambda y: np.interp(y, [0.3, 0.9, 1.9], [0.0, 0.0, 0.11])  # noqa: E731
-        c.quad("gloss", (-0.6, 1.1, 1.545), (1.2, 0, 0), (0, 0.56, -0.32), glass)
+        c.quad("gloss", (-0.6, 1.1, 1.545), (1.2, 0, 0), (0, 0.56, -0.288), glass)
         c.quad("gloss", (0.56, 1.12, -1.685), (-1.12, 0, 0), (0, 0.5, 0.045), glass)
         for z0, z1 in ((0.52, 1.18), (-0.5, 0.42), (-1.45, -0.6)):
             lo, hi = 1.06, 1.62
@@ -611,61 +710,99 @@ def kei_van(at, yaw, hue):
                 x0, x1 = s * 0.6, s * 0.765
                 c.tube("rubber", [(x0, 0.28, z), (x1, 0.28, z)], 0.28, srgb(38, 38, 42), 24)
                 c.tube("metal", [(x1 - s * 0.01, 0.28, z), (x1 + s * 0.012, 0.28, z)], 0.17, srgb(206, 208, 212), 18)
-                c.tube("rubber", [(s * 0.5, 0.33, z), (s * 0.752, 0.33, z)], 0.35, srgb(26, 26, 30), 24)
+                a = np.linspace(0, np.pi, 17)     # the wheel arch: only what the body covers
+                rim = np.stack([np.full(17, s * 0.752), 0.34 + 0.34 * np.sin(a), z + 0.34 * np.cos(a)], 1)
+                fan = [(0, k, k + 1) if s < 0 else (0, k + 1, k) for k in range(1, 16)]
+                c.emit("rubber", rim, (s, 0, 0), np.zeros((17, 2)), np.array(fan).ravel(), srgb(26, 26, 30))
         c.box("paint", (-0.79, 0.24, 1.55), (0.79, 0.52, 1.79), srgb(60, 62, 68), 0.05)
         c.box("paint", (-0.79, 0.24, -1.78), (0.79, 0.52, -1.56), srgb(60, 62, 68), 0.05)
         for s in (-1, 1):
-            c.ball("lamp", (s * 0.54, 0.74, 1.68), 0.13, srgb(255, 250, 236) * 0.5, squash=(1, 1, 0.35))
-            c.box("lamp", (s * 0.66 - 0.05, 0.7, -1.7), (s * 0.66 + 0.05, 1.0, -1.67), srgb(230, 40, 30) * 0.7, 0.01)
-            c.ball("gloss", (s * 0.8, 1.12, 1.12), 0.1, body, squash=(0.6, 1, 0.5))
+            c.ball("lamp" if lit else "gloss", (s * 0.54, 0.74, 1.68), 0.13, srgb(255, 250, 236) * 0.5, squash=(1, 1, 0.35))
+            c.box("lamp" if lit else "gloss", (s * 0.66 - 0.05, 0.7, -1.7), (s * 0.66 + 0.05, 1.0, -1.67), srgb(230, 40, 30) * 0.7, 0.01)
+            c.tube("paint", [(s * 0.69, 1.04, 1.28), (s * 0.84, 1.08, 1.28)], 0.018, srgb(60, 62, 68), 6)
+            c.ball("gloss", (s * 0.86, 1.12, 1.28), 0.11, srgb(60, 62, 68), squash=(0.4, 1.2, 0.5))
         c.box("paint", (-0.17, 0.34, 1.79), (0.17, 0.44, 1.805), srgb(250, 220, 60))
+        c.box("paint", (-0.17, 0.34, -1.795), (0.17, 0.44, -1.78), srgb(250, 220, 60))
 
 
-def cafe_table(at, yaw):
+def cafe_table(at, yaw, crowd=True):
     with city.push(at, yaw) as c:
+        if crowd:
+            solid(-0.3, 0.3, -0.3, 0.3, 0.75)
         c.tube("wood", [(0, 0.7, 0), (0, 0.735, 0)], 0.34, WHITE, 28)
         c.tube("metal", [(0, 0.02, 0), (0, 0.7, 0)], 0.025, srgb(50, 50, 54), 10)
         c.tube("metal", [(0, 0, 0), (0, 0.025, 0)], 0.2, srgb(50, 50, 54), 20)
         c.tube("gloss", [(0.1, 0.735, 0.05), (0.1, 0.81, 0.05)], [0.035, 0.045], srgb(250, 248, 240), 14)
         for a in (0.6, 3.6):
-            with c.push((np.cos(a) * 0.72, 0, np.sin(a) * 0.72), -np.degrees(a) + 90):
+            with c.push((np.cos(a) * 0.72, 0, np.sin(a) * 0.72), -np.degrees(a) - 90):     # facing the table
+                if crowd:
+                    solid(-0.2, 0.2, -0.2, 0.2, 0.85)
                 c.box("wood", (-0.2, 0.43, -0.2), (0.2, 0.46, 0.2), WHITE, 0.01)
                 c.box("wood", (-0.2, 0.62, -0.21), (0.2, 0.84, -0.185), WHITE, 0.01)
                 for sx in (-0.17, 0.17):
-                    c.tube("metal", [(sx, 0, -0.19), (sx, 0.84, -0.2)], 0.011, srgb(50, 50, 54), 6)
+                    c.tube("metal", [(sx, 0, -0.19), (sx, 0.825, -0.2)], 0.011, srgb(50, 50, 54), 6)
                     c.tube("metal", [(sx, 0, 0.18), (sx, 0.44, 0.17)], 0.011, srgb(50, 50, 54), 6)
 
 
 def a_board(at, yaw, sign):
-    with city.push(at, yaw) as c:
-        c.box("wood", (-0.27, 0, -0.02), (0.27, 1.0, 0.02), WHITE, 0.01)
-        c.quad("sign", (-0.21, 0.1, 0.022), (0.42, 0, 0), (0, 0.84, 0), WHITE, sign)
+    """Two leaves leaning on each other, the sign on both."""
+    with city.push(at, yaw):
+        solid(-0.27, 0.27, -0.2, 0.2, 1.0)
+        for turn in (0, 180):
+            with city.push(yaw=turn) as c:
+                lean = np.array([0, 0.98, -0.17])
+                c.quad("wood", (-0.27, 0, 0.2), (0.54, 0, 0), lean)
+                c.quad("wood", (0.27, 0, 0.18), (-0.54, 0, 0), lean)
+                c.quad("wood", (-0.27, 0, 0.18), (0, 0, 0.02), lean)
+                c.quad("wood", (0.27, 0, 0.2), (0, 0, -0.02), lean)
+                c.quad("wood", (-0.27, 0.98, 0.03), (0.54, 0, 0), (0, 0, -0.03))
+                c.quad("sign", (-0.21, 0.1, 0.187), (0.42, 0, 0), lean * 0.857, WHITE, sign)
 
 
 def bicycle(at, yaw, hue):
     with city.push(at, yaw) as c:
-        frame = srgb(*hue)
+        solid(-0.2, 0.2, -0.8, 0.8, 1.0)
+        frame, steel = srgb(*hue), srgb(200, 202, 206)
         a = np.linspace(0, 2 * np.pi, 33)
         for z in (-0.52, 0.52):
             c.tube("rubber", np.stack([np.zeros(33), 0.33 + np.sin(a) * 0.31, z + np.cos(a) * 0.31], 1), 0.018, srgb(34, 34, 38), 8, caps=False)
-            c.tube("metal", np.stack([np.zeros(33), 0.33 + np.sin(a) * 0.285, z + np.cos(a) * 0.285], 1), 0.01, srgb(200, 202, 206), 6, caps=False)
+            c.tube("metal", np.stack([np.zeros(33), 0.33 + np.sin(a) * 0.285, z + np.cos(a) * 0.285], 1), 0.01, steel, 6, caps=False)
+            c.tube("metal", [(-0.045, 0.33, z), (0.045, 0.33, z)], 0.02, steel, 8)
             for k in range(12):
                 t = k * np.pi / 6
-                c.tube("metal", [(0, 0.33, z), (0, 0.33 + np.sin(t) * 0.28, z + np.cos(t) * 0.28)], 0.0022, srgb(200, 202, 206), 4, caps=False)
-        for path in ([(0, 0.33, -0.52), (0, 0.3, -0.05), (0, 0.72, 0.36)], [(0, 0.3, -0.05), (0, 0.8, -0.2)], [(0, 0.33, -0.52), (0, 0.66, -0.17)], [(0, 0.33, 0.52), (0, 0.72, 0.36), (0, 0.98, 0.29)]):
+                c.tube("metal", [(0, 0.33, z), (0, 0.33 + np.sin(t) * 0.28, z + np.cos(t) * 0.28)], 0.0022, steel, 4, caps=False)
+        for path in ([(0, 0.3, -0.05), (0, 0.72, 0.36)], [(0, 0.3, -0.05), (0, 0.8, -0.2)], [(0, 0.7, -0.17), (0, 0.8, 0.33)], [(0, 0.7, 0.37), (0, 1.02, 0.27)]):
             c.tube("gloss", path, 0.017, frame, 8)
+        for s in (-0.035, 0.035):     # stays and fork pass either side of the wheels
+            for path in ([(s, 0.33, -0.52), (s, 0.3, -0.2), (0, 0.3, -0.05)], [(s, 0.33, -0.52), (s, 0.6, -0.27), (0, 0.68, -0.17)], [(s, 0.33, 0.52), (s, 0.67, 0.4), (0, 0.74, 0.36)]):
+                c.tube("gloss", path, 0.01, frame, 6)
+        c.tube("metal", [(0.03, 0.3, -0.05), (0.036, 0.3, -0.05)], 0.09, steel, 20)
+        c.tube("metal", [(0.03, 0.33, -0.52), (0.038, 0.33, -0.52)], 0.045, steel, 12)
+        for front, back in ((0.385, 0.372), (0.215, 0.288)):
+            c.tube("metal", [(0.034, front, -0.05), (0.034, back, -0.52)], 0.006, srgb(50, 50, 54), 6)
+        for s in (-1, 1):
+            c.tube("metal", [(s * 0.05, 0.3, -0.05), (s * 0.06, 0.3 + s * 0.12, -0.05 + s * 0.11)], 0.008, steel, 6)
+            c.box("rubber", (min(s * 0.06, s * 0.15), 0.29 + s * 0.12, -0.08 + s * 0.11), (max(s * 0.06, s * 0.15), 0.31 + s * 0.12, -0.02 + s * 0.11), srgb(34, 34, 38))
+        c.tube("metal", [(-0.04, 0.32, -0.5), (-0.17, 0.005, -0.56)], 0.009, steel, 6)
         c.box("rubber", (-0.07, 0.8, -0.34), (0.07, 0.86, -0.1), srgb(60, 40, 32), 0.025)
-        c.tube("metal", [(-0.27, 0.98, 0.14), (-0.2, 1.02, 0.27), (0.2, 1.02, 0.27), (0.27, 0.98, 0.14)], 0.011, srgb(200, 202, 206), 8)
+        c.tube("metal", [(-0.27, 0.98, 0.14), (-0.2, 1.02, 0.27), (0.2, 1.02, 0.27), (0.27, 0.98, 0.14)], 0.011, steel, 8)
+        ring = [(-0.16, 0.42), (0.16, 0.42), (0.16, 0.66), (-0.16, 0.66), (-0.16, 0.42)]
         for k in range(6):
-            y = 0.76 + 0.036 * k
-            c.tube("metal", [(-0.16, y, 0.42), (0.16, y, 0.42), (0.16, y, 0.66), (-0.16, y, 0.66), (-0.16, y, 0.42)], 0.004, srgb(180, 182, 186), 4, caps=False)
+            c.tube("metal", [(x, 0.76 + 0.036 * k, z) for x, z in ring], 0.004, srgb(180, 182, 186), 4, caps=False)
+        for (x0, z0), (x1, z1) in zip(ring[:-1], ring[1:]):
+            for t in (0, 0.33, 0.67):
+                x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+                c.tube("metal", [(x, 0.76, z), (x, 0.94, z)], 0.004, srgb(180, 182, 186), 4)
+        for x in (-0.1, -0.05, 0, 0.05, 0.1):
+            c.tube("metal", [(x, 0.76, 0.42), (x, 0.76, 0.66)], 0.004, srgb(180, 182, 186), 4)
+        c.tube("metal", [(0, 0.88, 0.31), (0, 0.88, 0.42)], 0.012, steel, 6)
 
 
 # ---------------------------------------------------------------- the block
 
 def ground():
     c = city
-    far = 90.0
+    far = 260.0     # past the last tower, or the sky shows beneath it
     near = SIDE
     asphalt = srgb(236, 238, 246)
     # Finely split so the carriageway can carry a camber.
@@ -704,14 +841,10 @@ def ground():
             for p, q in zip(pts[:-1], pts[1:]):
                 tri = [inner, p, q] if np.cross(p - inner, q - inner)[1] > 0 else [inner, q, p]
                 c.emit("pavers", tri, Y, [(v[0] / 2, v[2] / 2) for v in tri], [0, 1, 2], WHITE, X)
-            # Yellow guide paving toward each crossing.
-            x0 = sx * (ROAD + 1.35)
-            for lo, hi in (((min(x0, x0 + sx * 0.3), SIDE + 1.9), (max(x0, x0 + sx * 0.3), 88)),):
-                za, zb = sorted((sz * lo[1], sz * hi[1]))
-                c.quad("tactile", (lo[0], CURB + 0.004, zb), (hi[0] - lo[0], 0, 0), (0, 0, za - zb))
-            za, zb = sorted((sz * (SIDE + 1.75), sz * (SIDE + 2.95)))
-            xa, xb = sorted((sx * (ROAD + 0.32), sx * (ROAD + 0.92)))
-            c.quad("tactile", (xa, CURB + 0.004, zb), (xb - xa, 0, 0), (0, 0, za - zb))
+            # Yellow guide paving, in whole 0.3 m slabs: the line, its branch, and a pad at each crossing.
+            for x0, x1, z0, z1 in ((5.7, 6.0, 3.9, 87.9), (5.4, 5.7, 5.1, 5.4), (4.8, 5.4, 4.8, 6.0), (5.7, 7.2, 3.3, 3.9)):
+                (xa, xb), (za, zb) = sorted((sx * x0, sx * x1)), sorted((sz * z0, sz * z1))
+                c.quad("tactile", (xa, CURB + 0.004, zb), (xb - xa, 0, 0), (0, 0, za - zb))
 
     lift = 0.012
 
@@ -735,7 +868,13 @@ def ground():
         for k in range(20):
             z = SIDE + 8 + k * 4
             stripe(-0.07, 0.07, *sorted((s * z, s * (z + 2))), srgb(255, 214, 90))
+        stripe(-0.07, 0.07, *sorted((s * (SIDE + 5.6), s * (SIDE + 8))), srgb(255, 214, 90))
+        # The side street: a stop line for whoever comes in, a centre line and edges.
+        stripe(*sorted((s * (ROAD + 4.6), s * (ROAD + 5.0))), *sorted((s * 0.1, s * (SIDE - 0.4))))
+        for k in range(20):
+            stripe(*sorted((s * (ROAD + 5.4 + k * 4), s * (ROAD + 7.4 + k * 4))), -0.06, 0.06)
         for e in (-1, 1):
+            stripe(*sorted((s * (ROAD + 4.6), s * 88)), *sorted((e * (SIDE - 0.35), e * (SIDE - 0.23))))
             stripe(*sorted((e * (ROAD - 0.35), e * (ROAD - 0.22))), *sorted((s * (SIDE + 6), s * 88)))
     for x, z in ((1.6, 12.5), (-2.2, -9.4), (-1.3, 1.2), (8.5, 0.5)):
         # Cast iron, not the polished "metal": flat on the road that mirrors the low sun as a white disc.
@@ -744,9 +883,13 @@ def ground():
         # Each ring a step above the last: level tops flicker through each other.
         for r, top in ((0.27, 0.015), (0.18, 0.018), (0.09, 0.021)):
             c.tube("rubber", [(x, y - 0.02, z), (x, y + top, z)], r, srgb(*(92, 90, 96) if r != 0.18 else (140, 138, 142)), 24)
+        for k in range(12):     # cast ribs
+            with c.push((x, y, z), k * 30):
+                c.box("rubber", (-0.012, -0.02, 0.1), (0.012, 0.025, 0.255), srgb(112, 110, 116))
 
 
 def buildings():
+    global rng
     front = ROAD + WALK
     cream, white, terracotta = srgb(246, 226, 196), srgb(250, 248, 242), srgb(214, 122, 92)
     teal, blue, sand, rose = srgb(116, 176, 170), srgb(150, 184, 214), srgb(228, 204, 168), srgb(236, 188, 176)
@@ -779,19 +922,30 @@ def buildings():
         yaw = 90 if side < 0 else -90
         with city.push((side * front, CURB, start), yaw):
             building(w, d, floors, style, wall, tint, frame, shops, trim, corner=("left" if near_is_left else "right") if corner else None)
+            kinds, taken = [shop[1] for shop in shops], set()
             for k in range(rng.integers(1, 4)):
                 sign = 6 + rng.integers(8)
-                blade_sign(0.35 if k % 2 else w - 0.35, 3.9 + k * 2.75, sign, 0.6, style == "flats")
+                # Upstairs tenants: noodles and books only over such a shop, "2F" and "3F" on that floor, none twice.
+                fits = {6: k == 0, 7: k == 1, 8: 4 in kinds, 9: 1 in kinds}
+                while sign in taken or not fits.get(sign, True):
+                    sign = 6 + (sign - 5) % 8
+                taken.add(sign)
+                edge = 0.02 if style == "office" else 0.35     # an office is glass up to its corners
+                blade_sign(edge if k % 2 else w - edge, 3.9 + k * 2.75, sign, 0.6, style == "flats")
     # Side street backdrops and the skyline beyond the far end.
     city.chunk = "Skyline"
     for sx in (-1, 1):
         for sz in (-1, 1):
-            x = ROAD + WALK + 10.5
+            x = ROAD + WALK + 23     # past the last real building
             for k in range(4):
                 w, h = rng.uniform(8, 12), rng.uniform(8, 17)
-                lo = np.array([min(sx * x, sx * (x + w)), 0, min(sz * (SIDE + 2), sz * (SIDE + 11))])
-                hi = np.array([max(sx * x, sx * (x + w)), h, max(sz * (SIDE + 2), sz * (SIDE + 11))])
+                lo = np.array([min(sx * x, sx * (x + w)), 0, min(sz * (SIDE + WALK), sz * (SIDE + WALK + 9))])
+                hi = np.array([max(sx * x, sx * (x + w)), h, max(sz * (SIDE + WALK), sz * (SIDE + WALK + 9))])
                 skyline_block(lo, hi, [cream, white, sand, rose, blue][rng.integers(5)])
+                city.chunk = ("S" if sz > 0 else "N") + ("W" if sx < 0 else "E")
+                with city.push((hi[0] if sz > 0 else lo[0], CURB, sz * (SIDE + WALK)), 180 if sz > 0 else 0):
+                    far_shops(w)
+                city.chunk = "Skyline"
                 x += w + 0.3
     for sz in (-1, 1):
         for _ in range(46):
@@ -803,6 +957,51 @@ def buildings():
             # Kept low enough to leave sky at both ends; the sun stands over the -Z one.
             h = min(h, (abs(z) - d) * (0.2 if sz < 0 else 0.3) + 4)
             skyline_block((x - w / 2, 0, z - d / 2), (x + w / 2, h, z + d / 2), [white, cool, sand, blue, cream][rng.integers(5)])
+
+
+    # Dice of their own from here, so the street before this stays as it was.
+    street, rng = rng, np.random.default_rng(11)
+    for sx in (-1, 1):       # close the side street, and line the main one past its last shops
+        lo, hi = sorted((sx * 74, sx * 88))
+        skyline_block((lo, 0, -14.6), (hi, 18, 14.6), sand if sx < 0 else cool)
+        for sz in (-1, 1):
+            z = 53.6
+            while z < 92:
+                d, h = rng.uniform(9, 12), rng.uniform(7, 10) if sz < 0 else rng.uniform(10, 17)     # low towards the sun
+                (x0, x1), (z0, z1) = sorted((sx * front, sx * (front + 12))), sorted((sz * z, sz * (z + d)))
+                skyline_block((x0, 0, z0), (x1, h, z1), [cream, white, sand, rose, blue][rng.integers(5)])
+                city.chunk = ("S" if sz > 0 else "N") + ("W4" if sx < 0 else "E4")
+                with city.push((sx * front, CURB, z1 if sx < 0 else z0), 90 if sx < 0 else -90):
+                    far_shops(d)
+                city.chunk = "Skyline"
+                z += d + 0.3
+    # The first building down each side street, as far as one can walk.
+    for name, sx, sz, floors, style, wall, tint, frame, shops, trim in (
+            ("SW", -1, 1, 4, "windows", "tiles", sand, dark, [(6.2, 3, 1, None), (6.2, 1, 0, (40, 92, 156))], srgb(110, 80, 60)),
+            ("NW", -1, -1, 3, "office", "concrete", rose, dark, [(6.2, 5, 5, None), (6.2, 0, 3, (28, 158, 140))], cool),
+            ("SE", 1, 1, 4, "flats", "concrete", cream, brown, [(6.2, 4, 4, (196, 40, 36)), (6.2, 2, 2, None)], white),
+            ("NE", 1, -1, 3, "windows", "tiles", white, dark, [(6.2, 2, 2, (240, 150, 180)), (6.2, 3, 1, None)], dark)):
+        city.chunk = name
+        near = ROAD + WALK + 10.2
+        ends = sorted((sx * near, sx * (near + 12.4)))
+        with city.push((ends[1] if sz > 0 else ends[0], CURB, sz * (SIDE + WALK)), 180 if sz > 0 else 0):
+            building(12.4, 9, floors, style, wall, tint, frame, shops, trim)
+    rng = street
+
+
+def far_shops(w):
+    """A lit shopping floor on the flat front of a block nobody can walk up to."""
+    c, n = city, max(1, round(w / 4.5))
+    dark = srgb(48, 50, 58)
+    c.box("paint", (0, 2.65, 0), (w, 3.4, 0.09), dark)
+    for k in range(n):
+        x, bay, kind = k * w / n, w / n, (k + n) % 3
+        c.quad("shopglow", (x + 0.1, 0.1, 0.02), (bay - 1.3, 0, 0), (0, 2.55, 0), WHITE, shelf_uv(kind))
+        c.quad("shoplight", (x + bay - 1.2, 0.1, 0.02), (1.1, 0, 0), (0, 2.55, 0), srgb(240, 220, 190) * 0.3)
+        for px, half in ((x + 0.05, 0.06), (x + bay - 1.2, 0.04), (x + bay - 0.05, 0.06)):
+            c.box("paint", (px - half, 0, 0), (px + half, 2.65, 0.07), dark)
+        c.box("concrete", (x, 0, 0), (x + bay, 0.1, 0.11), srgb(196, 192, 190))
+        c.quad("signglow", (x + bay / 2 - 0.76, 2.83, 0.1), (1.52, 0, 0), (0, 0.38, 0), WHITE, SIGN[(3, 0, 2)[kind]])
 
 
 def skyline_block(lo, hi, tint):
@@ -822,50 +1021,60 @@ def furniture():
     c.chunk = "Props"
     kerb = ROAD + 0.45
     wall = ROAD + WALK - 0.05
-    for z, side in ((7.6, -1), (22, -1), (36, -1), (-14, -1), (-30, -1), (14.6, 1), (29, 1), (-8.6, 1), (-23, 1), (-38, 1)):
-        utility_pole((side * kerb, CURB, z), 90 if side > 0 else -90)
+    for k, (z, side) in enumerate(((7.6, -1), (22, -1), (36, -1), (-14, -1), (-30, -1), (14.6, 1), (29, 1), (-8.6, 1), (-23, 1), (-38, 1))):
+        utility_pole((side * kerb, CURB, z), 90 if side > 0 else -90, (11, 13, 12, 6, 10)[k % 5])
     west, east = [-30, -14, 7.6, 22, 36], [-38, -23, -8.6, 14.6, 29]
     for side, zs in ((-1, west), (1, east)):
         for a, b in zip(zs[:-1], zs[1:]):
             for y in (8.66, 9.76):
-                for off in (-0.85, -0.45, 0.45, 0.85):
-                    cable((side * kerb, CURB + y, a) + np.array([0, 0, off]), (side * kerb, CURB + y, b) + np.array([0, 0, off]), rng.uniform(0.35, 0.6))
+                for off in WIRES:
+                    cable((side * (kerb + off), CURB + y, a), (side * (kerb + off), CURB + y, b), rng.uniform(0.35, 0.6))
             for y in (7.2, 6.6):
-                cable((side * kerb, CURB + y, a), (side * kerb, CURB + y, b), rng.uniform(0.5, 0.9), 0.03)
+                cable((side * (kerb - 0.17), CURB + y, a), (side * (kerb - 0.17), CURB + y, b), rng.uniform(0.5, 0.9), 0.03)
     for a, b in ((7.6, 14.6), (-14, -8.6), (22, 29), (-30, -23)):
         for y in (8.7, 7.3, 6.9):
-            cable((-kerb, CURB + y, a), (kerb, CURB + y, b), rng.uniform(0.5, 0.9), 0.018)
+            sag = rng.uniform(0.5, 0.9)
+            # Between the low sun and the crossing, only wires whose shadow passes over people's heads.
+            if a > 0 or (a > -20 and y > 8):
+                cable((-kerb, CURB + y, a), (kerb, CURB + y, b), sag, 0.018)
     for k in range(9):     # service drops to the buildings
         z = [7.6, 22, 36, -14, -30][k % 5]
-        cable((-kerb, CURB + 6.9, z), (-ROAD - WALK, CURB + rng.uniform(4.5, 7), z + rng.uniform(-3, 3)), 0.3, 0.012)
+        cable((-kerb, CURB + 5.9, z), (-ROAD - WALK, CURB + 4.6 + 0.4 * (rng.uniform(4.5, 7) - 4.5), np.sign(z) * max(6.3, abs(z + rng.uniform(-3, 3)))), 0.3, 0.012)
 
-    traffic_light((-kerb, CURB, SIDE + 3.6), 0, 3.6)
-    traffic_light((kerb, CURB, -SIDE - 4.5), 180, 3.6)
-    traffic_light((kerb + 0.1, CURB, SIDE + 0.75), 90, 2.4)
+    # On the far side of the junction, where a driver waiting at the line can see them.
+    for s in (-1, 1):
+        traffic_light((s * kerb, CURB, s * (SIDE + 3.6)), 0 if s < 0 else 180, 3.6, go=True)
+        traffic_light((s * (ROAD + 3.7), CURB, -s * (SIDE + 0.45)), 90 if s < 0 else -90, 2.4, go=False)
+        walk_post((-s * kerb, CURB, s * (SIDE + 3.6)), 180 if s < 0 else 0, walk=False)
+        walk_post((s * (ROAD + 3.7), CURB, s * (SIDE + 0.45)), -90 if s < 0 else 90, walk=True)
     for side in (-1, 1):
         for sz in (-1, 1):
             guard_rail((side * (ROAD + 0.22), CURB, sz * (SIDE + (5.4 if sz > 0 else 15.4))), -90, 10)
-            for k in range(3):
-                bollard((side * (ROAD + 0.55 + 0.6 * k), CURB, sz * (SIDE + 1.05 - 0.55 * k + (0.5 if k == 0 else 0))))
-    for at, yaw, hue in (((-wall + 0.8, CURB, 17.6), 90, (232, 52, 48)), ((-wall + 0.8, CURB, 18.7), 90, (246, 246, 246)), ((wall - 0.8, CURB, -7.4), -90, (40, 110, 210)), ((wall - 0.8, CURB, 16.4), -90, (246, 246, 246))):
+            for a in np.radians((12, 35, 58)):     # round the kerb's curve
+                bollard((side * (ROAD + 1.6 - 1.25 * np.cos(a)), CURB, sz * (SIDE + 1.6 - 1.25 * np.sin(a))))
+    for at, yaw, hue in (((-wall + 0.8, CURB, 23.3), 90, (232, 52, 48)), ((-wall + 0.8, CURB, 24.4), 90, (246, 246, 246)), ((wall - 0.8, CURB, -14.45), -90, (40, 110, 210)), ((wall - 0.8, CURB, 22.0), -90, (246, 246, 246))):
         vending(at, yaw, hue)
     c.chunk = "Trees"
-    for x, z, h, pink in ((-kerb - 0.2, 12.2, 5.6, True), (kerb + 0.2, 9.4, 5.4, True), (-kerb - 0.2, 28, 5.4, False), (kerb + 0.2, 23.5, 5.6, False), (-kerb - 0.2, -9.6, 5.2, False), (kerb + 0.2, -15.6, 5.6, True), (-kerb - 0.2, -21.6, 5.6, True), (kerb + 0.2, -30, 5.4, False)):
-        c.box("concrete", (x - 0.5, CURB, z - 0.5), (x + 0.5, CURB + 0.03, z + 0.5), srgb(96, 74, 60))
-        tree((x, CURB, z), h, pink)
+    for x, z, h, pink in ((-kerb - 0.4, 12.2, 5.6, True), (kerb + 0.4, 9.4, 5.4, True), (-kerb - 0.4, 28, 5.4, False), (kerb + 0.4, 23.5, 5.6, False), (-kerb - 0.4, -9.6, 5.2, False), (kerb + 0.4, -15.6, 5.6, True), (-kerb - 0.4, -21.6, 5.6, True), (kerb + 0.4, -30, 5.4, False)):
+        c.box("concrete", (x - 0.35, CURB, z - 0.5), (x + 0.35, CURB + 0.03, z + 0.5), srgb(96, 74, 60))
+        tree((x, CURB, z), h, pink, 1.6)
     c.chunk = "Props"
-    for at, yaw, length in (((-wall + 0.35, CURB, 6.7), -90, 1.0), ((-wall + 0.35, CURB, 10.9), -90, 1.2), ((wall - 0.35, CURB, 8.4), -90, 1.3), ((wall - 0.35, CURB, -11), -90, 1.2), ((-wall + 0.35, CURB, -8.5), -90, 1.2)):
+    for at, yaw, length in (((-wall + 0.35, CURB, 7.5), -90, 1.0), ((-wall + 0.35, CURB, 16.35), -90, 0.65), ((wall - 0.35, CURB, 8.3), -90, 1.2), ((wall - 0.35, CURB, -10.4), -90, 1.2), ((-wall + 0.35, CURB, -8.5), -90, 1.2)):
         planter(at, yaw, length)
-    cafe_table((-wall + 0.7, CURB, 8.65), -30)
-    cafe_table((-wall + 0.7, CURB, 10.15), -30)
-    a_board((-wall + 0.9, CURB, 12.2), 60, POSTERS[0])
-    a_board((wall - 0.8, CURB, 11.7), -70, POSTERS[1])
-    bicycle((-wall + 0.45, CURB, 13.5), 8, (90, 180, 170))
-    bicycle((-wall + 0.5, CURB, 15.5), 14, (236, 120, 90))
-    bicycle((wall - 0.45, CURB, -13.2), 176, (250, 200, 80))
+    # Outside the shops they belong to, and never in front of a door.
+    cafe_table((-wall + 0.7, CURB, 13.9), -30)
+    cafe_table((-wall + 0.7, CURB, 15.4), -30)
+    a_board((-wall + 0.95, CURB, 11.05), 12, POSTERS[0])
+    a_board((wall - 0.8, CURB, 12.2), -12, POSTERS[1])
+    bicycle((-wall + 0.45, CURB, 9.6), 8, (90, 180, 170))
+    bicycle((-wall + 0.5, CURB, 19.9), 14, (236, 120, 90))
+    bicycle((wall - 0.45, CURB, -12.95), 176, (250, 200, 80))
     kei_van((-ROAD + 1.05, -0.03, 20.5), 180, (246, 240, 226))
-    kei_van((ROAD - 1.05, -0.03, -17.5), 0, (120, 190, 196))
+    kei_van((ROAD - 1.05, -0.03, -17.5), 0, (120, 190, 196), lit=True)
     kei_van((ROAD - 1.05, -0.03, 31), 0, (236, 150, 110))
+    for c.m, kind, goods in INDOORS:
+        stock(kind, goods)
+    c.m = np.eye(4)
 
 
 def sky_dome():
@@ -1049,6 +1258,8 @@ def collision():
         c.box("solid", (x - 0.78, -0.1, z - 1.75), (x + 0.78, 1.9, z + 1.75))
     for x, z in SOLID_MACHINES:
         c.box("solid", (x - 0.36, 0, z - 0.5), (x + 0.36, 2, z + 0.5))
+    for lo, hi in SOLID_BOXES:
+        c.box("solid", lo, hi)
     return c
 
 
