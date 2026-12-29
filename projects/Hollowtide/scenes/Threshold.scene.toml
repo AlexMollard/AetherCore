@@ -51,7 +51,7 @@ parent = -1
 
     [entities.ui_canvas]
     reference = [ 1920.0, 1080.0 ]
-    scale_mode = 'constant_pixel'
+    scale_mode = 'scale_with_reference'
     sort_bias = 0
 
     [entities.ui_rect]
@@ -63,8 +63,8 @@ parent = -1
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'ThGloom'
-node = -2259204205133562836
+name = 'ThParish'
+node = -6537867028394823590
 parent = 2
 parent_node = -6729419949155474458
 position = [ 0.0, 0.0, 0.0 ]
@@ -77,12 +77,317 @@ scale = [ 1.0, 1.0, 1.0 ]
     offset_min = [ 0, 0 ]
     pivot = [ 0, 0 ]
 
-    [entities.ui_effect]
-    background = true
-    color0 = [ 0.02745, 0.03137, 0.04314, 1 ]
-    color1 = [ 0.3529, 0.1137, 0.1059, 1 ]
-    shader = 'ui_gloom'
-    sort_order = -10
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/parish_sky.png'
+
+    [entities.ui_material]
+    color0 = [ 0.01961, 0.03529, 0.05882, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 1 ]
+    shader = 'ui_parish'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThMirror5'
+node = 1570644722349091677
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.4349, 0.632 ]
+    anchor_min = [ 0.4349, 0.632 ]
+    offset_max = [ 165, 300.3 ]
+    offset_min = [ -165, -29.7 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/drowned_chapel.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThMirror6'
+node = 8927137814579802357
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.5823, 0.662 ]
+    anchor_min = [ 0.5823, 0.662 ]
+    offset_max = [ 165, 300.3 ]
+    offset_min = [ -165, -29.7 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/pale_shepherd.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThMirror7'
+node = -9010809201803516904
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.9089, 0.632 ]
+    anchor_min = [ 0.9089, 0.632 ]
+    offset_max = [ 165, 300.3 ]
+    offset_min = [ -165, -29.7 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/hollow_mouth.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThMirror2'
+node = -449510418261499977
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.7578, 0.672 ]
+    anchor_min = [ 0.7578, 0.672 ]
+    offset_max = [ 140, 254.8 ]
+    offset_min = [ -140, -25.2 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/weeping_statue.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThMirror0'
+node = 5220686256516803072
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.5078, 0.717 ]
+    anchor_min = [ 0.5078, 0.717 ]
+    offset_max = [ 105, 191.1 ]
+    offset_min = [ -105, -18.9 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/grave_lantern.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThRite5'
+node = 2070054603749134235
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.4349, 0.632 ]
+    anchor_min = [ 0.4349, 0.632 ]
+    offset_max = [ 165, 0 ]
+    offset_min = [ -165, -330 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/drowned_chapel.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThRite6'
+node = -6560734522925790582
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.5823, 0.662 ]
+    anchor_min = [ 0.5823, 0.662 ]
+    offset_max = [ 165, 0 ]
+    offset_min = [ -165, -330 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/pale_shepherd.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThRite7'
+node = -213927809615190097
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.9089, 0.632 ]
+    anchor_min = [ 0.9089, 0.632 ]
+    offset_max = [ 165, 0 ]
+    offset_min = [ -165, -330 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/hollow_mouth.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThRite2'
+node = -1497125374451015477
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.7578, 0.672 ]
+    anchor_min = [ 0.7578, 0.672 ]
+    offset_max = [ 140, 0 ]
+    offset_min = [ -140, -280 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/weeping_statue.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThRite0'
+node = -8455714428417503210
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.5078, 0.717 ]
+    anchor_min = [ 0.5078, 0.717 ]
+    offset_max = [ 105, 0 ]
+    offset_min = [ -105, -210 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/grave_lantern.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'ThShade'
+node = 7298844275269303409
+parent = 2
+parent_node = -6729419949155474458
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 1 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 820, 0 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 1, 1, 1, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_image_style]
+    fill = 'linear'
+    gradient_angle = 90
+    gradient_end = [ 0.01961, 0.03529, 0.05882, 0 ]
+    gradient_middle = [ 0.01961, 0.03529, 0.05882, 0.8 ]
+    gradient_middle_stop = 0.62
+    gradient_start = [ 0.01961, 0.03529, 0.05882, 0.92 ]
+    gradient_stops = 3
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -94,20 +399,17 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 450, -255 ]
-    offset_min = [ -450, -345 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 640, -268 ]
+    offset_min = [ 80, -408 ]
     pivot = [ 0.5, 0.5 ]
 
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'PixelStorm'
-    h_align = 'center'
-    pixel_size = 93.6
-    text = 'HOLLOWTIDE'
-    v_align = 'middle'
-    wrap = false
+    [entities.ui_image]
+    color = [ 1, 1, 1, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/logo.png'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -119,18 +421,18 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 450, -151 ]
-    offset_min = [ -450, -181 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 620, -233 ]
+    offset_min = [ 100, -263 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
     pixel_size = 23.4
-    text = 'keep the parish, and count what it costs you'
+    text = 'Keep the parish. Count what it costs you.'
     v_align = 'middle'
     wrap = false
 
@@ -144,20 +446,20 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 450, -113.5 ]
-    offset_min = [ -450, -139.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 600, -179.8 ]
+    offset_min = [ 120, -227.8 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    pixel_size = 20.8
+    pixel_size = 18.2
     text = ''
     v_align = 'middle'
-    wrap = false
+    wrap = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -169,20 +471,20 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 450, 369 ]
-    offset_min = [ -450, 343 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 620, 448 ]
+    offset_min = [ 100, 392 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    pixel_size = 20.8
+    pixel_size = 18.2
     text = ''
     v_align = 'middle'
-    wrap = false
+    wrap = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -194,18 +496,18 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -69.5 ]
-    offset_min = [ -200, -91.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -140.8 ]
+    offset_min = [ 150, -162.8 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
-    text = 'YOUR NAME'
+    text = 'Your name'
     v_align = 'middle'
     wrap = false
 
@@ -219,27 +521,27 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -24.25 ]
-    offset_min = [ -200, -68.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -91.5 ]
+    offset_min = [ 150, -139.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text_box]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.1373, 0.1569, 0.2, 0.9 ]
+    bg_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    bg_color_focused = [ 0.1059, 0.1647, 0.2235, 0.82 ]
     caret_color = [ 0.2902, 0.8706, 0.6039, 1 ]
     content_type = 'alphanumeric'
-    corner_radius = 4
-    font = 'Roboto-Regular'
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     max_length = 20
     padding = 10
     pixel_size = 23.4
     placeholder = 'Keeper'
-    placeholder_color = [ 0.5565, 0.5878, 0.6463, 1 ]
+    placeholder_color = [ 0.5718, 0.6516, 0.7096, 1 ]
     selection_color = [ 0.1216, 0.4196, 0.298, 1 ]
     text = ''
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -251,23 +553,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 42.25 ]
-    offset_min = [ -200, -11.75 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -21 ]
+    offset_min = [ 150, -79 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.222, 0.4351, 0.3786, 0.9802 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.2137, 0.4525, 0.3924, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'KEEP VIGIL'
-    pixel_size = 22.1
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Keep vigil'
+    pixel_size = 26
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 1, 0, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -283,23 +590,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 95 ]
-    offset_min = [ -200, 47 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, 33.5 ]
+    offset_min = [ 150, -14.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.312, 0.3052, 0.4355, 0.979 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'CONGREGATION'
-    pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.6039, 0.5255, 0.8392, 1 ]
+    label = 'Congregation'
+    pixel_size = 22.1
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 2, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -315,23 +627,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 143.2 ]
-    offset_min = [ -200, 95.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, 87.75 ]
+    offset_min = [ 150, 39.75 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'SETTINGS'
-    pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    label = 'Settings'
+    pixel_size = 22.1
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 3, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -347,23 +664,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 191.5 ]
-    offset_min = [ -200, 143.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, 142 ]
+    offset_min = [ 150, 94 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3658, 0.2317, 0.2503, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'LEAVE'
-    pixel_size = 19.5
-    text_color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
+    label = 'Leave'
+    pixel_size = 22.1
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 4, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -379,18 +701,18 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -69.5 ]
-    offset_min = [ -200, -91.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -140.8 ]
+    offset_min = [ 150, -162.8 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
-    text = 'HOST ADDRESS'
+    text = 'Host address'
     v_align = 'middle'
     wrap = false
 
@@ -404,27 +726,27 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -24.25 ]
-    offset_min = [ -200, -68.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -91.5 ]
+    offset_min = [ 150, -139.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text_box]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.1373, 0.1569, 0.2, 0.9 ]
+    bg_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    bg_color_focused = [ 0.1059, 0.1647, 0.2235, 0.82 ]
     caret_color = [ 0.2902, 0.8706, 0.6039, 1 ]
     content_type = 'host'
-    corner_radius = 4
-    font = 'Roboto-Regular'
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     max_length = 48
     padding = 10
     pixel_size = 23.4
     placeholder = '127.0.0.1:7777'
-    placeholder_color = [ 0.5565, 0.5878, 0.6463, 1 ]
+    placeholder_color = [ 0.5718, 0.6516, 0.7096, 1 ]
     selection_color = [ 0.1216, 0.4196, 0.298, 1 ]
     text = ''
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -436,23 +758,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 39.25 ]
-    offset_min = [ -200, -8.75 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -26 ]
+    offset_min = [ 150, -74 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.312, 0.3052, 0.4355, 0.979 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3235, 0.3318, 0.4747, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'HOST A CONGREGATION'
+    label = 'Host a congregation'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.6039, 0.5255, 0.8392, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 5, 0, 1 ]
+    color1 = [ 0.6039, 0.5255, 0.8392, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -468,23 +795,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 87.5 ]
-    offset_min = [ -200, 39.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, 28.25 ]
+    offset_min = [ 150, -19.75 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.312, 0.3052, 0.4355, 0.979 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'JOIN ONE'
+    label = 'Join one'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.6039, 0.5255, 0.8392, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 6, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -500,18 +832,18 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, -67.5 ]
-    offset_min = [ -200, -93.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 380, -136.8 ]
+    offset_min = [ 150, -166.8 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
-    text = 'SHOW WHISPERS'
+    text = 'Show whispers'
     v_align = 'middle'
     wrap = false
 
@@ -525,19 +857,19 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -67.5 ]
-    offset_min = [ 144, -93.5 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -137.8 ]
+    offset_min = [ 514, -165.8 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_toggle]
     corner_radius = 13
-    knob_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    knob_color = [ 0.902, 0.9412, 0.949, 1 ]
     knob_radius = 10
     on = true
     on_color = [ 0.1216, 0.4196, 0.298, 1 ]
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -553,15 +885,15 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, -29.25 ]
-    offset_min = [ -200, -55.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 380, -98.5 ]
+    offset_min = [ 150, -128.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
     text = ''
@@ -578,21 +910,21 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -29.25 ]
-    offset_min = [ 80, -55.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -100.5 ]
+    offset_min = [ 410, -126.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_slider]
     corner_radius = 4
     fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
-    handle_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    handle_color = [ 0.902, 0.9412, 0.949, 1 ]
     handle_radius = 8
     max = 1.5
     min = 0
     step = 0.1
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
     value = 1
 
     [entities.ui_selectable]
@@ -609,15 +941,15 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, 9 ]
-    offset_min = [ -200, -17 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 380, -60.25 ]
+    offset_min = [ 150, -90.25 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
     text = ''
@@ -634,21 +966,21 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 9 ]
-    offset_min = [ 80, -17 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 570, -62.25 ]
+    offset_min = [ 410, -88.25 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_slider]
     corner_radius = 4
     fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
-    handle_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    handle_color = [ 0.902, 0.9412, 0.949, 1 ]
     handle_radius = 8
     max = 1.75
     min = 0.85
     step = 0.05
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
     value = 1.3
 
     [entities.ui_selectable]
@@ -665,23 +997,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 130, 78.25 ]
-    offset_min = [ -130, 42.25 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 500, 10 ]
+    offset_min = [ 220, -32 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.4169, 0.2377, 0.2468, 0.9835 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'BEGIN A NEW VIGIL'
+    label = 'Begin a new vigil'
     pixel_size = 18.2
-    text_color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 7, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'
@@ -697,23 +1034,28 @@ position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 90, 320 ]
-    offset_min = [ -90, 280 ]
+    anchor_max = [ 0, 0.5 ]
+    anchor_min = [ 0, 0.5 ]
+    offset_max = [ 460, 352 ]
+    offset_min = [ 260, 308 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'BACK'
+    label = 'Back'
     pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 8, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'threshold'

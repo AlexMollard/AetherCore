@@ -20,15 +20,25 @@ public sealed class Hud
 	/// <summary>Width of the ledger. Widened from 620: every row is four columns of one-line
 	/// text, and at 620 the longest of them ran out of room and clipped mid-word. The parish has
 	/// the space to give - it is mostly empty floor.</summary>
-	public const float LedgerWidth = 760.0f;
-	public const float BarHeight = 104.0f;
+	public const float LedgerWidth = 640.0f;
+	public const float BarHeight = 112.0f;
 
-	private const float kSigilSize = 268.0f;
+	// The dock along the foot of the nave: three across with a congregation, two without.
+	private const float kDockLeft = 24.0f;
+	private const float kDockBottom = -24.0f;
+	private const float kDockHeight = 64.0f;
+	private const float kDockGap = 16.0f;
+
+	private const float kSigilSize = 352.0f;
+
+	/// <summary>From the right end of the nave and from the horizon, which is what the scene
+	/// anchors it to: it hangs in front of the painted moon.</summary>
+	private const float kSigilX = -200.0f;
+	private const float kSigilY = 170.0f;
 
 	private Entity _bar;
 	private Entity _nave;
 
-	private Entity _title;
 	private Entity _keeper;
 	private Entity _ichor;
 	private Entity _rate;
@@ -39,6 +49,7 @@ public sealed class Hud
 	private Entity _sigilCount;
 
 	private Entity _sigil;
+	private Entity _wellMirror;
 	private Entity _sigilHint;
 	private Entity _handValue;
 	private Entity _fervourBar;
@@ -135,13 +146,13 @@ public sealed class Hud
 		// The grade said outright and in full, not implied by a shade. A keeper should not have
 		// to compare two rows to work out whether what they just dug up was any good.
 		Ui.SetText(_foundGrade, Relics.GradeName(_found.Grade).ToUpperInvariant() + Pips(_found.Grade));
-		Ui.SetTextColor(_foundGrade, Palette.Mix(Palette.TextDim, Palette.Ichor, GradeWeight(_found.Grade)));
+		Ui.SetTextColor(_foundGrade, Palette.Mix(Palette.PageFaint, Palette.PageIchor, GradeWeight(_found.Grade)));
 		Ui.SetText(_foundName, Relics.NameOf(_found));
 
 		string powers = "";
 		for (int i = 0; i < Relics.PowerCount(_found.Grade); i++)
 		{
-			powers += (powers.Length > 0 ? "   " : "") +
+			powers += (powers.Length > 0 ? "  \u00b7  " : "") +
 				Relics.DescribeOn(_found, i);
 		}
 		Ui.SetText(_foundPowers, powers);
@@ -199,9 +210,9 @@ public sealed class Hud
 		// name on the panel is always the name of the thing that would actually go.
 		int exposedIndex = Vigil.MostExposed();
 		string exposed = exposedIndex >= 0
-			? "   -   " + Relics.NameOf(Vigil.Satchel[exposedIndex]) + " is loose in your satchel"
+			? "  \u00b7  " + Relics.NameOf(Vigil.Satchel[exposedIndex]) + " is loose in your satchel"
 			: "";
-		Ui.SetText(_visClock, "IT ARRIVES IN " + MathF.Ceiling((float)Vigil.ApproachSeconds).ToString("0")
+		Ui.SetText(_visClock, "Arrives in " + MathF.Ceiling((float)Vigil.ApproachSeconds).ToString("0")
 			+ "s" + exposed);
 		// The clock reddens as it runs out, so the pressure is felt rather than read.
 		float urgency = 1.0f - (float)(Vigil.ApproachSeconds / Math.Max(0.001, Vigil.ApproachTotal));
@@ -209,8 +220,8 @@ public sealed class Hud
 
 		bool canWard = Vigil.Wards > 0;
 		bool canOffer = Vigil.Ichor >= Vigil.OfferCost;
-		_answers[0].SetLabel(canWard ? "WARD IT  " + Vigil.Wards : "NO WARD");
-		_answers[1].SetLabel(canOffer ? "OFFER " + Numbers.Short(Vigil.OfferCost) : "CANNOT OFFER");
+		_answers[0].SetLabel(canWard ? "Ward it  " + Vigil.Wards : "No ward");
+		_answers[1].SetLabel(canOffer ? "Offer " + Numbers.Short(Vigil.OfferCost) : "Cannot offer");
 		_answers[0].SetEnabled(canWard);
 		_answers[1].SetEnabled(canOffer);
 		_answers[2].SetEnabled(true);
@@ -219,7 +230,7 @@ public sealed class Hud
 		for (int i = 0; i < _answers.Length; i++)
 		{
 			bool live = i switch { 0 => canWard, 1 => canOffer, _ => true };
-			_answers[i].Style(live, Palette.Mix(Palette.Row, Palette.Dread, 0.45f), Palette.Row, Palette.PanelDeep);
+			_answers[i].Style(live, Palette.Mix(Palette.SlabHot, Palette.Dread, 0.45f), Palette.Slab, Palette.SlabDead);
 			if (live && _answers[i].Activated)
 			{
 				AnswerGiven = (Answer)(i + 1);
@@ -232,7 +243,6 @@ public sealed class Hud
 	public void Bind()
 	{
 		_bar = Scene.Find("HudBar");
-		_title = Scene.Find("HudTitle");
 		_keeper = Scene.Find("HudKeeper");
 		_ichor = Scene.Find("HudIchor");
 		_rate = Scene.Find("HudRate");
@@ -244,6 +254,7 @@ public sealed class Hud
 
 		_nave = Scene.Find("HudNave");
 		_sigil = Scene.Find("NaveSigil");
+		_wellMirror = Scene.Find("NaveWellMirror");
 		_sigilHint = Scene.Find("NaveHint");
 		_handValue = Scene.Find("NaveHandValue");
 		_fervourBar = Scene.Find("NaveFervourBar");
@@ -284,14 +295,14 @@ public sealed class Hud
 			GatheredThisFrame = true;
 			// The pointer if it is over the sigil, the sigil's middle if the activation came
 			// from a key or a pad - either way, a place the player was looking at.
-			Vector4 rect = Ui.GetRect(_sigil);
+			Vector4 rect = UiKit.Rect(_sigil);
 			StrikePoint = Ui.IsHovered(_sigil)
-				? Input.MousePosition
+				? UiKit.Pointer(_sigil)
 				: new Vector2(rect.X + rect.Z * 0.5f, rect.Y + rect.W * 0.5f);
 		}
 		else if (Input.IsKeyPressed(Key.Space) && !Ui.HasFocus)
 		{
-			Vector4 rect = Ui.GetRect(_sigil);
+			Vector4 rect = UiKit.Rect(_sigil);
 			StrikePoint = new Vector2(rect.X + rect.Z * 0.5f, rect.Y + rect.W * 0.5f);
 			// Space works with nothing focused, which is the state the game spends most of its
 			// time in. Gated on HasFocus so it cannot double-fire with the line above, and so a
@@ -332,16 +343,23 @@ public sealed class Hud
 		float size = kSigilSize * scale;
 		if (_sigil.IsValid)
 		{
-			Ui.SetRect(_sigil, 0.0f, -60.0f, size, size);
-			Ui.SetMaterialParams(_sigil, new Vector4(Time.UnscaledTime, dread, eased,
-				Vigil.SurgeSeconds > 0.0 ? 1.0f : 0.0f));
-			Ui.SetMaterialColors(_sigil, Palette.Ichor, Palette.Dread);
+			Ui.SetRect(_sigil, kSigilX, kSigilY, size, size);
+			// Drawn by the rites' own shader, so it burns, sours and flares the way they do.
+			float surge = Vigil.SurgeSeconds > 0.0 ? 0.35f + 0.25f * MathF.Sin(Time.UnscaledTime * 6.0f) : 0.0f;
+			float growth = 0.6f + 0.4f * (float)Vigil.Fervour;
+			float flare = MathF.Min(1.0f, eased * 0.8f + surge);
+			Vector4 ichor = Palette.Mix(Palette.Ichor, Palette.DreadHot, MathF.Max(0.0f, dread - 0.55f) * 1.4f);
+			Ui.SetMaterialParams(_sigil, new Vector4(Time.UnscaledTime, Content.RiteCount, growth, flare));
+			Ui.SetMaterialColors(_sigil, hovered ? Palette.White : Palette.RiteTint(0), ichor);
+			// Below zero is the shader's word for the reflection.
+			Ui.SetMaterialParams(_wellMirror, new Vector4(Time.UnscaledTime, Content.RiteCount, -1.0f - growth, flare));
+			Ui.SetMaterialColors(_wellMirror, Palette.RiteTint(0), ichor);
 		}
 
 		// ── Readouts ─────────────────────────────────────────────────────────────────
 		Ui.SetText(_ichor, Numbers.Short(Vigil.Ichor));
 		Ui.SetText(_rate, Numbers.Rate(Vigil.Rate));
-		Ui.SetText(_keeper, Vigil.KeeperName + (connected ? "  -  keeping vigil with " + Math.Max(0, keeperCount - 1) : "  -  alone"));
+		Ui.SetText(_keeper, Vigil.KeeperName + (connected ? "  \u00b7  with " + Math.Max(0, keeperCount - 1) + " others" : ""));
 		// ── Fervour ──────────────────────────────────────────────────────────────────
 		// Drawn at all, which it never used to be. It is worth up to x1.60 - second only to
 		// dread - and it empties in twelve seconds, so a player who could not see it had no
@@ -355,7 +373,7 @@ public sealed class Hud
 			Palette.Mix(Palette.IchorDim, Palette.Ichor, MathF.Min(1.0f, fervour * 1.4f)));
 
 		Ui.SetText(_handValue, "+" + Numbers.Short(Vigil.HandGain) + " by hand" +
-			(fervour > 0.005f ? "   FERVOUR " + Numbers.Mult(Vigil.FervourMultiplier) : ""));
+			(fervour > 0.005f ? "  \u00b7  fervour " + Numbers.Mult(Vigil.FervourMultiplier) : ""));
 
 		string mult = Numbers.Mult(Vigil.GlobalMultiplier);
 		Ui.SetText(_multiplier, Vigil.SurgeSeconds > 0.0
@@ -367,7 +385,7 @@ public sealed class Hud
 		// The meter said how full it was and how long was left, but never what the risk BOUGHT -
 		// so the game's central decision had two of its four inputs missing, and "ride the top
 		// or play it safe" was a judgement the interface gave the player no way to make.
-		Ui.SetText(_dreadCaption, "DREAD   PAYS " + Numbers.Mult(Vigil.DreadMultiplier));
+		Ui.SetText(_dreadCaption, "Dread pays " + Numbers.Mult(Vigil.DreadMultiplier));
 		// Faint when the bargain is worth nothing, full dread when it is worth a great deal:
 		// the caption brightens as the offer gets good, which is the same thing that makes it
 		// dangerous.
@@ -380,14 +398,14 @@ public sealed class Hud
 		// instead of quoting an infinity.
 		double due = Vigil.SecondsToVisitation;
 		Ui.SetText(_dreadLabel, double.IsInfinity(due)
-			? Numbers.Percent(dread) + "   holding"
-			: Numbers.Percent(dread) + "   " + Numbers.Duration(due));
+			? Numbers.Percent(dread) + "  \u00b7  holding"
+			: Numbers.Percent(dread) + "  \u00b7  " + Numbers.Duration(due));
 		// The meter goes from rust to something brighter as it fills, so the last quarter
 		// reads as urgent without a second widget to say so.
 		_dreadTrack.Component("UI Progress Bar").SetVector4("fill_color",
 			Palette.Mix(Palette.DreadDeep, Palette.DreadHot, MathF.Min(1.0f, dread * 1.15f)));
 
-		Ui.SetText(_sigilCount, Vigil.Sigils + " sigils   " + Vigil.MarksHeld() + "/" + Content.Marks.Length + " marks");
+		Ui.SetText(_sigilCount, Vigil.Sigils + " sigils  \u00b7  " + Vigil.MarksHeld() + "/" + Content.Marks.Length + " marks");
 
 		// ── Buttons ──────────────────────────────────────────────────────────────────
 		// Stoking pays now, so the button says what it pays - and the figure is asked of the
@@ -395,36 +413,41 @@ public sealed class Hud
 		// copies of one formula and had already drifted into being wrong together.
 		bool canStoke = Vigil.CanStoke;
 		_stoke.SetLabel(Vigil.Dread >= 0.999
-			? "IT IS AS CLOSE AS IT GETS"
+			? "As close as it gets"
 			: Vigil.StokeCooldown > 0.0
-				? "IT IS STILL LISTENING  " + Numbers.Duration(Vigil.StokeCooldown)
-				: "STOKE THE DARK  +" + Numbers.Short(Vigil.StokeOffer));
+				? "It is listening  " + Numbers.Duration(Vigil.StokeCooldown)
+				: "Stoke the dark  \u00b7  +" + Numbers.Short(Vigil.StokeOffer));
 		_stoke.SetEnabled(canStoke);
-		_stoke.Style(canStoke, Palette.Mix(Palette.Row, Palette.Dread, 0.55f), Palette.Row, Palette.PanelDeep);
+		_stoke.Style(canStoke, Palette.Mix(Palette.SlabHot, Palette.Dread, 0.55f), Palette.Slab, Palette.SlabDead);
 
 		// Wards are held charges, so the label reports how many are in hand. Insurance the
 		// player cannot count is insurance they will not trust.
 		bool full = Vigil.Wards >= Vigil.MaxWards;
 		bool canWard = Vigil.Ichor >= Vigil.WardCost && !full;
 		_ward.SetLabel(full
-			? "WARDS  " + Vigil.Wards + "/" + Vigil.MaxWards
-			: "SET A WARD  " + Vigil.Wards + "/" + Vigil.MaxWards + "   " + Numbers.Short(Vigil.WardCost));
+			? "Wards  " + Vigil.Wards + "/" + Vigil.MaxWards
+			: "Set a ward  \u00b7  " + Vigil.Wards + "/" + Vigil.MaxWards + "  \u00b7  " + Numbers.Short(Vigil.WardCost));
 		_ward.SetEnabled(canWard);
-		_ward.Style(canWard, Palette.Mix(Palette.Row, Palette.Dread, 0.45f), Palette.Row, Palette.PanelDeep);
+		_ward.Style(canWard, Palette.Mix(Palette.SlabHot, Palette.Dread, 0.45f), Palette.Slab, Palette.SlabDead);
 
 		_bell.SetActive(connected);
+		float across = UiKit.Rect(_nave).Z - kDockLeft * 2.0f;
+		int buttons = connected ? 3 : 2;
+		float share = (across - kDockGap * (buttons - 1)) / buttons;
+		Ui.SetRect(_stoke.Root, kDockLeft, kDockBottom, share, kDockHeight);
+		Ui.SetRect(_ward.Root, kDockLeft + share + kDockGap, kDockBottom, share, kDockHeight);
+		Ui.SetRect(_bell.Root, kDockLeft + (share + kDockGap) * 2.0f, kDockBottom, share, kDockHeight);
 		if (connected)
 		{
 			bool ready = Vigil.CanRing;
-			_bell.SetLabel(ready ? "RING THE BELL" : "BELL  " + Numbers.Duration(Vigil.BellCooldown));
+			_bell.SetLabel(ready ? "Ring the bell" : "Bell  " + Numbers.Duration(Vigil.BellCooldown));
 			_bell.SetEnabled(ready);
-			_bell.Style(ready, Palette.Mix(Palette.Row, Palette.Sigil, 0.40f), Palette.Row, Palette.PanelDeep);
+			_bell.Style(ready, Palette.Mix(Palette.SlabHot, Palette.Sigil, 0.40f), Palette.Slab, Palette.SlabDead);
 		}
 
 		UpdateFound(deltaTime);
 		UpdateVisitation();
 
-		Ui.SetTextColor(_sigilHint, Palette.Mix(Palette.TextFaint, Palette.Ichor, eased));
-		Ui.SetTextColor(_title, Palette.Mix(Palette.TextDim, Palette.DreadText, dread * 0.8f));
+		Ui.SetTextColor(_sigilHint, Palette.Mix(Palette.TextBright, Palette.Ichor, eased));
 	}
 }

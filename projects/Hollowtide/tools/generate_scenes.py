@@ -22,11 +22,6 @@ import argparse
 import hashlib
 import io
 import os
-import sys
-
-import hashlib
-import io
-import os
 import re
 import sys
 
@@ -50,7 +45,8 @@ def _palette():
     for name, digits in re.findall(r"Vector4 (\w+) = Hex\(0x([0-9A-Fa-f]{6})\)", text):
         base[name] = tuple(int(digits[i:i + 2], 16) / 255.0 for i in (0, 2, 4)) + (1.0,)
     missing = [n for n in ("Ink", "Pitch", "Slate", "Stone", "Ash", "Bone", "Pale", "Chalk",
-                           "Ichor", "IchorDim", "Dread", "DreadDeep", "Sigil") if n not in base]
+                           "Ichor", "IchorDim", "Dread", "DreadDeep", "Sigil",
+                           "Slab", "SlabHot", "Page", "PageText", "PageDim", "PageFaint", "PageIchor", "PageOchre") if n not in base]
     if missing:
         raise SystemExit("Palette.cs is missing " + ", ".join(missing) + " - has the ramp been renamed?")
     return base
@@ -71,10 +67,12 @@ VOID = P["Ink"]
 CLEAR = (0.0, 0.0, 0.0, 0.0)
 
 # Panels and rows, at the same weights Palette.cs fades them to.
-PANEL = fade(P["Slate"], 0.94)
-PANEL_DEEP = fade(P["Pitch"], 0.96)
-ROW = fade(P["Stone"], 0.90)
+PANEL = fade(P["Slate"], 0.90)
+PANEL_DEEP = fade(P["Pitch"], 0.88)
+ROW = fade(P["Stone"], 0.82)
 ROW_HOT = fade(mix(P["Stone"], P["Ash"], 0.55), 0.97)
+SLAB = P["Slab"]
+SLAB_HOT = P["SlabHot"]
 
 # Text. These are Palette.TextBright / TextBody / TextDim, which is what the authored labels are
 # actually for - the old numbers here were the ramp's own steps, from before text was moved off
@@ -88,6 +86,10 @@ ICHOR_DIM = P["IchorDim"]
 DREAD = P["Dread"]
 DREAD_DEEP = P["DreadDeep"]
 SIGIL = P["Sigil"]
+
+# What a surface is made of. The numbers are ui_skin.slang's, as UiKit.Skin's are.
+SKINS = {name: float(i) for i, name in enumerate(
+    ("iron", "book", "entry", "stroke", "tablet", "lintel", "shade", "wax", "slip"))}
 
 # Every authored face is multiplied by this. One number, because the complaint was about the
 # interface as a whole rather than any one label: at a short window the whole thing read small.
@@ -140,8 +142,21 @@ BODY = _font("Body")
 WHISPER = _font("Whisper")
 DISPLAY = _font("Display")
 
-LEDGER_W = 760.0  # paired with Hud.LedgerWidth
-BAR_H = 104.0
+LEDGER_W = 640.0  # paired with Hud.LedgerWidth
+BAR_H = 112.0  # paired with Hud.BarHeight
+
+# One margin around everything, and one inset inside every panel.
+MARGIN = 24.0
+INSET = 24.0
+
+# The horizon, as a fraction of the nave: what stands on the parish is anchored to the line the
+# shader draws at Layout.Horizon of the whole canvas.
+HORIZON = (0.62 * 1080.0 - BAR_H) / (1080.0 - BAR_H)
+
+
+def readable(font, size):
+    """The display face is pixel lettering: a title, never a caption or a button."""
+    return BODY if font == DISPLAY and size < 20.0 else font
 
 
 def node_id(name):
@@ -210,6 +225,27 @@ class Scene:
             ],
         )
 
+    @classmethod
+    def skin(cls, kind, accent=None, seed=0.0):
+        """A surface with nothing glowing in it unless an accent is asked for."""
+        return cls.material("ui_skin", [SKINS[kind], seed, 0.0, 1.0], accent or CLEAR)
+
+    @classmethod
+    def surface(cls, kind, color, accent=None, seed=0.0):
+        return [cls.image(color), cls.skin(kind, accent, seed)]
+
+    @classmethod
+    def carved(cls, label, size=15.0, tone=None, seed=0.0, fg=None):
+        """A pointed iron plate. Lit by its tone while it holds focus."""
+        return [cls.button(label, BODY, size, SLAB, mix(SLAB_HOT, tone, 0.35) if tone else SLAB_HOT, fg or BONE, BONE, 0.0),
+                cls.skin("iron", fade(tone, 0.55) if tone else None, seed)]
+
+    @classmethod
+    def inked(cls, label, size=14.0):
+        """A word on the page, reversed out of a bar of ink when it is the one chosen."""
+        return [cls.button(label, BODY, size, fade(P["PageText"], 0.0), fade(P["PageIchor"], 0.90), P["PageDim"], P["Page"], 0.0),
+                cls.skin("stroke")]
+
     @staticmethod
     def text(value, font=BODY, size=17.0, color=BONE, h="left", v="middle", wrap=False):
         # Sizes below are written at their original values and scaled here, in one place, so
@@ -219,7 +255,7 @@ class Scene:
             "ui_text",
             [
                 ("color", list(color)),
-                ("font", font),
+                ("font", readable(font, size)),
                 ("h_align", h),
                 ("pixel_size", round(size * TYPE, 2)),
                 ("text", value),
@@ -229,15 +265,15 @@ class Scene:
         )
 
     @staticmethod
-    def button(label, font=DISPLAY, size=15.0, bg=ROW, bg_focus=ROW_HOT,
-               fg=BONE_DIM, fg_focus=ICHOR, radius=4.0, h="center"):
+    def button(label, font=DISPLAY, size=15.0, bg=SLAB, bg_focus=SLAB_HOT,
+               fg=BONE_DIM, fg_focus=ICHOR, radius=6.0, h="center"):
         return (
             "ui_button",
             [
                 ("bg_color", list(bg)),
                 ("bg_color_focused", list(bg_focus)),
                 ("corner_radius", radius),
-                ("font", font),
+                ("font", readable(font, size)),
                 ("h_align", h),
                 ("label", label),
                 ("pixel_size", round(size * TYPE, 2)),
@@ -288,7 +324,7 @@ class Scene:
                 ("bg_color_focused", list(ROW)),
                 ("caret_color", list(ICHOR)),
                 ("content_type", content_type),
-                ("corner_radius", 4.0),
+                ("corner_radius", 0.0),
                 ("font", BODY),
                 ("max_length", max_length),
                 ("padding", 10.0),
@@ -404,7 +440,7 @@ parent = -1
 
     [entities.ui_canvas]
     reference = [ 1920.0, 1080.0 ]
-    scale_mode = 'constant_pixel'
+    scale_mode = 'scale_with_reference'
     sort_bias = 0
 
     [entities.ui_rect]
@@ -415,8 +451,8 @@ parent = -1
     pivot = [ 0.5, 0.5 ]
 """
 
+ART = "project://assets/textures/"
 CENTRE = (0.5, 0.5)
-BOTTOM = (0.5, 1.0)
 MID = (0.5, 0.5)
 
 
@@ -428,16 +464,20 @@ MID = (0.5, 0.5)
 # all: the complaint it answers is about the parish's text, which the title screen has none of.
 # Two pages would be two chances to add a row to one and forget the other, so both are built
 # from here and the prefix is the only difference.
-def settings_rows(centred, prefix, top, group):
-    H = 26.0
-    centred(prefix + "WhisperLabel", [Scene.text("SHOW WHISPERS", DISPLAY, 15.0, BONE_FAINT)], -100, top, 200, H)
-    centred(prefix + "WhisperToggle", [Scene.toggle(True), Scene.selectable(group)], 172, top, 56, H)
-    centred(prefix + "ShakeLabel", [Scene.text("", DISPLAY, 15.0, BONE_FAINT)], -100, top + SETTINGS_STEP, 200, H)
-    centred(prefix + "ShakeSlider", [Scene.slider(0.0, 1.5, 0.1, 1.0), Scene.selectable(group)], 140, top + SETTINGS_STEP, 120, H)
-    # Type size. The complaint it answers - "the whole interface is too small" - used to need
-    # a rebuild AND the same number moved by hand in two languages.
-    centred(prefix + "TypeLabel", [Scene.text("", DISPLAY, 15.0, BONE_FAINT)], -100, top + SETTINGS_STEP * 2, 200, H)
-    centred(prefix + "TypeSlider", [Scene.slider(SMALLEST_TYPE, LARGEST_TYPE, 0.05, TYPE), Scene.selectable(group)], 140, top + SETTINGS_STEP * 2, 120, H)
+def settings_rows(place, prefix, top, group):
+    H = 30.0
+    rows = (
+        ("WhisperLabel", "Show whispers", None),
+        ("ShakeLabel", "", ("ShakeSlider", Scene.slider(0.0, 1.5, 0.1, 1.0))),
+        ("TypeLabel", "", ("TypeSlider", Scene.slider(SMALLEST_TYPE, LARGEST_TYPE, 0.05, TYPE))),
+    )
+    for i, (label, words, slider) in enumerate(rows):
+        y = top + i * SETTINGS_STEP
+        place(prefix + label, [Scene.text(words, BODY, 15.0, BONE_DIM)], -95, y, 230, H)
+        if slider is None:
+            place(prefix + "WhisperToggle", [Scene.toggle(True), Scene.selectable(group)], 182, y, 56, 28)
+        else:
+            place(prefix + slider[0], [slider[1], Scene.selectable(group)], 130, y, 160, 26)
 
 
 # Threshold - entirely static, so all of it is authored.
@@ -449,82 +489,84 @@ def threshold():
     s.add("Threshold", transform=True)
     canvas = s.add("ThresholdUI", transform=False)
 
-    def centred(name, comps, x, y, w, h):
-        return s.add(name, canvas, [Scene.box(x, y, w, h, MID, CENTRE)] + comps)
-
-    s.add("ThGloom", canvas, [
+    s.add("ThParish", canvas, [
         Scene.stretch((0, 0), (1, 1), (0, 0), (0, 0)),
-        Scene.effect("ui_gloom", VOID, DREAD_DEEP, background=True, sort_order=-10),
+        Scene.image(VOID, texture=ART + "parish_sky.png"),
+        Scene.material("ui_parish", VOID, DREAD),
+    ])
+    # A few of the rites, standing where the vigil stands them: (rite, x, size, how far forward).
+    STANDING = [
+        (5, "drowned_chapel", 835, 330, 0.0), (6, "pale_shepherd", 1118, 330, 0.030),
+        (7, "hollow_mouth", 1745, 330, 0.0), (2, "weeping_statue", 1455, 280, 0.040),
+        (0, "grave_lantern", 975, 210, 0.085),
+    ]
+    for prefix, growth in (("ThMirror", True), ("ThRite", False)):
+        for rite, art, x, size, forward in STANDING:
+            y = 0.632 + forward
+            at = Scene.box(0, -size * 0.09, size, size, (0.5, 0.0), (x / 1920.0, y)) if growth else \
+                Scene.box(0, 0, size, size, (0.5, 1.0), (x / 1920.0, y))
+            s.add(f"{prefix}{rite}", canvas, [at, Scene.image(VOID, texture=f"{ART}rites/{art}.png"),
+                                              Scene.material("ui_rite", BONE, ICHOR)])
+
+    # The column everything is asked in, down the left, so the parish has the rest of the screen.
+    COLUMN = 360.0
+    s.add("ThShade", canvas, [
+        Scene.stretch((0, 0), (0, 1), (0, 0), (820, 0)),
+        Scene.image((1.0, 1.0, 1.0, 1.0)),
+        ("ui_image_style", [("fill", "linear"), ("gradient_angle", 90.0), ("gradient_end", list(fade(VOID, 0.0))),
+                            ("gradient_middle", list(fade(VOID, 0.80))), ("gradient_middle_stop", 0.62),
+                            ("gradient_start", list(fade(VOID, 0.92))), ("gradient_stops", 3)]),
     ])
 
-    # ── Chrome: on every page, because it is what the screen IS rather than what it is asking.
-    #
-    # The gaps below are not chosen by eye. Layout is authored at one scale and the glyphs inside
-    # it grow with the keeper's setting, so every vertical gap has to be at least the written
-    # size of the label above it times the largest scale the slider offers - or dragging the
-    # slider up runs one line into the next. Measured, the title-to-subtitle gap allowed x1.31
-    # against a slider that went to x1.75, so the top third of the range broke the title screen.
+    def place(name, comps, x, y, w, h):
+        return s.add(name, canvas, [Scene.box(COLUMN + x, y, w, h, MID, (0.0, 0.5))] + comps)
+
+    # Layout is authored at one scale and the glyphs inside it grow with the keeper's setting, so
+    # every vertical gap is at least the written size of the label above it times the largest
+    # scale the slider offers.
     def room(written, padding=8.0):
         return written * LARGEST_TYPE + padding
 
-    y = -300.0
-    centred("ThTitle", [Scene.text("HOLLOWTIDE", DISPLAY, 72.0, BONE, "center")], 0, y, 900, 90)
-    y += room(72.0)
-    centred("ThSubtitle", [Scene.text("keep the parish, and count what it costs you", WHISPER, 18.0, BONE_FAINT, "center")], 0, y, 900, 30)
-    y += room(18.0)
-    # What this keeper already is, for a keeper who is already something. The threshold used
-    # to greet a player with fifty-eight sigils and five visitors named exactly as it greeted
-    # someone who had never opened the game - so a title screen that is the front door to a
-    # long save said nothing at all about the save.
-    centred("ThStanding", [Scene.text("", WHISPER, 16.0, BONE_DIM, "center")], 0, y, 900, 26)
-    y += room(16.0, padding=18.0)
-    COLUMN_TOP = y
-    centred("ThStatus", [Scene.text("", WHISPER, 16.0, BONE_DIM, "center")], 0, 356, 900, 26)
-
-    # One 400px column for everything, on every page, so nothing moves sideways when a page
-    # changes. A menu whose controls jump around between pages reads as three screens rather
-    # than as one screen showing different things.
-    FIELD_W = 400.0
+    FIELD_W = 420.0
     ROW_H = 48.0
 
-    # ── Root: who you are, and the four things you can do. ──────────────────────────────
+    place("ThTitle", [Scene.image((1.0, 1.0, 1.0, 1.0), texture=ART + "logo.png")], 0, -338, 560, 140)
+    place("ThSubtitle", [Scene.text("Keep the parish. Count what it costs you.", BODY, 18.0, BONE_DIM, "center")], 0, -248, 520, 30)
+    y = -248 + room(15.0)
+    # What this keeper already is, for a keeper who is already something.
+    place("ThStanding", [Scene.text("", BODY, 14.0, BONE_FAINT, "center", wrap=True)], 0, y + 10, 480, 48)
+    COLUMN_TOP = y + 62.0
+    place("ThStatus", [Scene.text("", BODY, 14.0, BONE_DIM, "center", wrap=True)], 0, 420, 520, 56)
+
     at = COLUMN_TOP
-    centred("ThNameLabel", [Scene.text("YOUR NAME", DISPLAY, 15.0, BONE_FAINT)], 0, at, FIELD_W, 22)
-    at += room(15.0)
-    centred("ThNameBox", [Scene.text_box("Keeper", 20, "alphanumeric")], 0, at, FIELD_W, 44)
-    at += room(18.0, padding=30.0)
+    place("ThNameLabel", [Scene.text("Your name", BODY, 15.0, BONE_FAINT)], 0, at, FIELD_W, 22)
+    at += room(15.0, padding=10.0)
+    place("ThNameBox", [Scene.text_box("Keeper", 20, "alphanumeric")], 0, at, FIELD_W, 48)
+    at += room(18.0, padding=34.0)
+    place("ThPlay", [*Scene.carved("Keep vigil", 20.0, ICHOR, 1.0), Scene.selectable("threshold")], 0, at, FIELD_W, 58)
+    at += room(18.0, padding=28.0)
+    place("ThCongregation", [*Scene.carved("Congregation", 17.0, seed=2.0), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
+    at += room(15.0, padding=28.0)
+    place("ThSettings", [*Scene.carved("Settings", 17.0, seed=3.0), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
+    at += room(15.0, padding=28.0)
+    place("ThLeave", [*Scene.carved("Leave", 17.0, seed=4.0), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
 
-    # KEEP VIGIL is the reason the game is open, so it is the widest, the brightest, and the
-    # first thing focus lands on. The three below it are the same size as each other and
-    # quieter than it - a menu where every entry shouts equally has no first entry.
-    centred("ThPlay", [Scene.button("KEEP VIGIL", DISPLAY, 17.0, ROW, mix(ROW_HOT, ICHOR, 0.34), BONE, ICHOR), Scene.selectable("threshold")], 0, at, FIELD_W, 54)
-    at += room(17.0, padding=26.0)
-    centred("ThCongregation", [Scene.button("CONGREGATION", DISPLAY, 15.0, ROW, mix(ROW_HOT, SIGIL, 0.30), BONE_DIM, SIGIL), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
-    at += room(15.0, padding=22.0)
-    centred("ThSettings", [Scene.button("SETTINGS", DISPLAY, 15.0, ROW, ROW_HOT, BONE_DIM, BONE), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
-    at += room(15.0, padding=22.0)
-    centred("ThLeave", [Scene.button("LEAVE", DISPLAY, 15.0, ROW, mix(ROW_HOT, DREAD, 0.35), BONE_FAINT, DREAD), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
-
-    # ── Congregation: only ever seen by somebody who went looking for it. ───────────────
     at = COLUMN_TOP
-    centred("ThAddressLabel", [Scene.text("HOST ADDRESS", DISPLAY, 15.0, BONE_FAINT)], 0, at, FIELD_W, 22)
-    at += room(15.0)
-    centred("ThAddressBox", [Scene.text_box("127.0.0.1:7777", 48, "host")], 0, at, FIELD_W, 44)
-    at += room(18.0, padding=30.0)
-    centred("ThHost", [Scene.button("HOST A CONGREGATION", DISPLAY, 15.0, ROW, mix(ROW_HOT, SIGIL, 0.30), BONE, SIGIL), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
-    at += room(15.0, padding=22.0)
-    centred("ThJoin", [Scene.button("JOIN ONE", DISPLAY, 15.0, ROW, mix(ROW_HOT, SIGIL, 0.30), BONE, SIGIL), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
+    place("ThAddressLabel", [Scene.text("Host address", BODY, 15.0, BONE_FAINT)], 0, at, FIELD_W, 22)
+    at += room(15.0, padding=10.0)
+    place("ThAddressBox", [Scene.text_box("127.0.0.1:7777", 48, "host")], 0, at, FIELD_W, 48)
+    at += room(18.0, padding=34.0)
+    place("ThHost", [*Scene.carved("Host a congregation", tone=SIGIL, seed=5.0), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
+    at += room(15.0, padding=28.0)
+    place("ThJoin", [*Scene.carved("Join one", seed=6.0), Scene.selectable("threshold")], 0, at, FIELD_W, ROW_H)
 
-    # ── Settings: one row each, control flush to the column's right edge. ──────────────
-    settings_rows(centred, "Th", COLUMN_TOP, "threshold")
-
-    # Beginning again, at the bottom of the page a player has to go looking for rather than on
-    # the front door. It asks twice before it does anything - there is no undo behind this
-    # button and no dialog system to put in front of it, so the button is its own confirmation.
-    centred("ThWipe", [Scene.button("BEGIN A NEW VIGIL", DISPLAY, 14.0, ROW, mix(ROW_HOT, DREAD, 0.45), BONE_FAINT, DREAD), Scene.selectable("threshold")], 0, COLUMN_TOP + SETTINGS_STEP * 3 + 26.0, 260, 36)
+    settings_rows(place, "Th", COLUMN_TOP, "threshold")
+    # Beginning again asks twice before it does anything, and sits on the page a player has to go
+    # looking for.
+    place("ThWipe", [*Scene.carved("Begin a new vigil", 14.0, DREAD, 7.0), Scene.selectable("threshold")], 0, COLUMN_TOP + SETTINGS_STEP * 3 + 26.0, 280, 42)
 
     # One back, shared by every page that is not the root - which is the page it goes to.
-    centred("ThBack", [Scene.button("BACK", DISPLAY, 15.0, ROW, ROW_HOT, BONE_DIM, BONE), Scene.selectable("threshold")], 0, 300, 180, 40)
+    place("ThBack", [*Scene.carved("Back", seed=8.0), Scene.selectable("threshold")], 0, 330, 200, 44)
 
     body = s.render("# Hollowtide - the threshold. Authored chrome; ThresholdScreen only binds and drives it.\n")
     # Splice the hand-written camera / script-root / canvas prologue over the placeholders.
@@ -561,230 +603,190 @@ def vigil():
         s.add(f"Spawn{i}", transform=True)
 
     # ── backdrop ────────────────────────────────────────────────────────────────────
-    s.add("VigilGloom", canvas, [
-        Scene.stretch((0, 0), (1, 1), (0, 0), (0, 0)),
-        Scene.effect("ui_gloom", VOID, DREAD_DEEP, background=True, sort_order=-10),
-    ])
-
-    # The parish, drawn analytically. Behind everything but the gloom, and covering the whole
-    # canvas: it IS the world now, so there is nothing in the scene left for it to hide.
     s.add("ParishBackdrop", canvas, [
         Scene.stretch((0, 0), (1, 1), (0, 0), (0, 0)),
-        Scene.effect("ui_parish", (0.027, 0.031, 0.043, 1.0), (0.698, 0.271, 0.227, 1.0),
-                     background=True, sort_order=-9),
+        Scene.image(VOID, texture=ART + "parish_sky.png"),
+        Scene.material("ui_parish", VOID, DREAD),
     ])
 
-    # ── the bar ─────────────────────────────────────────────────────────────────────
-    bar = s.add("HudBar", canvas, [
-        Scene.stretch((0, 0), (1, 0), (0, 0), (-LEDGER_W, BAR_H)),
-        Scene.image(PANEL_DEEP),
-    ])
     def at(parent, name, comps, x, y, w, h, pivot=(0.0, 0.0), anchor=(0.0, 0.0)):
         return s.add(name, parent, [Scene.box(x, y, w, h, pivot, anchor)] + comps)
 
-    # Four columns on a 28px gutter, each holding one idea. The previous layout had the
-    # ichor number sitting on top of the keeper line and the rate sharing a rect with the
-    # multiplier - readable only because the strings happened to be short.
-    #   identity 28..328 | ichor 356..636 | multiplier 664..904 | dread 932..1332 | sigils right
-    # TWO ROWS, and every element starts on one of them. Row A carries the headline of each
-    # column, row B its detail; nothing sits at an in-between y, which is what turns a bar
-    # into a grid rather than nine independent guesses.
-    ROW_A, ROW_B = 14.0, 64.0
-    at(bar, "HudTitle", [Scene.text("HOLLOWTIDE", DISPLAY, 22.0, BONE_DIM)], 28, ROW_A, 300, 30)
-    at(bar, "HudIchor", [Scene.text("0", BODY, 40.0, ICHOR)], 356, ROW_A, 280, 48)
-    # Widened from 160 to run up to the value column, because this caption stopped being the
-    # static word "DREAD" and now carries what the bargain PAYS - the one number the game's
-    # central decision turns on, and the one it never showed. A player could read how close the
-    # dark was and how long they had, but not what standing there was buying them, which left
-    # "is riding the meter worth it?" as a question the interface refused to answer.
-    at(bar, "HudDreadCaption", [Scene.text("DREAD", DISPLAY, 15.0, BONE_FAINT)], 932, ROW_A, 260, 22)
-    at(bar, "HudDreadValue", [Scene.text("0.0%", BODY, 16.0, DREAD, "right")], 1192, ROW_A, 140, 22)
-
-    at(bar, "HudKeeper", [Scene.text("", BODY, 16.0, BONE_DIM)], 28, ROW_B, 300, 26)
-    at(bar, "HudRate", [Scene.text("0/s", BODY, 18.0, ICHOR_DIM)], 356, ROW_B, 280, 24)
-    at(bar, "HudMultiplier", [Scene.text("", BODY, 18.0, SIGIL)], 664, ROW_B, 240, 24)
-    at(bar, "HudDreadBar", [Scene.image(CLEAR, 6.0), Scene.progress((0.086, 0.075, 0.078, 1.0), DREAD)], 932, ROW_B, 400, 20)
-    at(bar, "HudSigils", [Scene.text("", BODY, 18.0, SIGIL, "right")], -28, ROW_B, 300, 28, (1.0, 0.0), (1.0, 0.0))
-
     # ── the nave ────────────────────────────────────────────────────────────────────
+    # Everything in it hangs from the horizon. The left is the parish; the sigil and what it can
+    # be asked for stand in one column on the right, in front of the moon.
     nave = s.add("HudNave", canvas, [
         Scene.stretch((0, 0), (1, 1), (0, BAR_H), (-LEDGER_W, 0)),
         Scene.image(CLEAR),
     ])
-    at(nave, "NaveSigil", [Scene.image((1, 1, 1, 1)), Scene.material("ui_sigil", ICHOR, DREAD), Scene.selectable("nave")], 0, -60, 268, 268, MID, CENTRE)
-    at(nave, "NaveHint", [Scene.text("GATHER", DISPLAY, 17.0, BONE_FAINT, "center")], 0, 108, 400, 26, MID, CENTRE)
-    at(nave, "NaveHandValue", [Scene.text("", BODY, 17.0, ICHOR_DIM, "center")], 0, 136, 400, 26, MID, CENTRE)
-    # FERVOUR. It sits directly under the hand figure and directly above the buttons, because
-    # it is the one meter you fill with the sigil rather than with the parish - the bar belongs
-    # in the gap between what your hand is worth and what you can spend it on. It was worth up
-    # to 1.6x and drained in twelve seconds while being drawn nowhere at all, which made the
-    # second-largest multiplier in the game invisible, and made a boon that slows its drain a
-    # purchase against something the player could not see.
-    at(nave, "NaveFervourBar", [Scene.image(CLEAR, 4.0), Scene.progress((0.086, 0.075, 0.078, 1.0), ICHOR)], 0, 157, 260, 8, MID, CENTRE)
-    # Stoke and ward are a pair - the two directions you can push the meter - so they share a
-    # row. The bell is a different kind of thing (and only exists in a congregation), so it
-    # sits on its own beneath them rather than making a row of three that is sometimes two.
-    at(nave, "NaveStoke", [Scene.button("STOKE THE DARK", DISPLAY, 16.0, ROW, mix(ROW_HOT, DREAD, 0.55), BONE, BONE), Scene.selectable("nave")], -132, 186, 250, 44, MID, CENTRE)
-    at(nave, "NaveWard", [Scene.button("RAISE WARD", DISPLAY, 16.0, ROW, mix(ROW_HOT, ICHOR, 0.35), BONE, BONE), Scene.selectable("nave")], 132, 186, 250, 44, MID, CENTRE)
-    at(nave, "NaveBell", [Scene.button("RING THE BELL", DISPLAY, 16.0, ROW, mix(ROW_HOT, SIGIL, 0.40), BONE, BONE), Scene.selectable("nave")], 0, 240, 250, 44, MID, CENTRE)
+    ALTAR, GROUND = (1.0, HORIZON), (0.0, HORIZON)
+    AX, WIDE = -200.0, 380.0
+    # The well stands on the flags in front of everything else, with what it gives written under it.
+    # The moon is behind it, so its shadow comes toward the viewer and puts out the light on the water.
+    at(nave, "NaveWellShadow", Scene.surface("shade", fade(VOID, 0.94)), AX, 90, 600, 300, (0.5, 0.0), ALTAR)
+    at(nave, "NaveWellMirror", [Scene.image(VOID, texture=ART + "rites/ichor_well.png"), Scene.material("ui_rite", BONE, ICHOR)], AX, 158, 352, 190, (0.5, 0.0), ALTAR)
+    at(nave, "NaveSigil", [Scene.image(VOID, texture=ART + "rites/ichor_well.png"), Scene.material("ui_rite", BONE, ICHOR), Scene.selectable("nave")], AX, 170, 352, 352, (0.5, 1.0), ALTAR)
+    plate = at(nave, "NavePlate", Scene.surface("shade", fade(VOID, 0.70)), AX, 214, WIDE, 134, (0.5, 0.0), ALTAR)
+    at(plate, "NaveHint", [Scene.text("Gather", DISPLAY, 20.0, BONE, "center")], 20, 18, WIDE - 40, 36)
+    at(plate, "NaveHandValue", [Scene.text("", BODY, 15.0, ICHOR, "center")], 0, 56, WIDE, 30)
+    # Fervour: the one meter filled by hand, between what a hand is worth and what it can buy.
+    at(plate, "NaveFervourBar", [Scene.image(CLEAR), Scene.progress(fade(P["Ash"], 0.55), ICHOR, 0.0)], 60, 96, WIDE - 120, 4)
+    # The dock: everything a keeper can do about the dark, along the foot of the nave. The bell
+    # needs a congregation, so Hud shares its third out when there is nobody to hear it.
+    DOCK_H, FOOT = 64.0, (0.0, 1.0)
+    for i, (nm, label, tone) in enumerate((("NaveStoke", "Stoke the dark", DREAD), ("NaveWard", "Set a ward", ICHOR), ("NaveBell", "Ring the bell", SIGIL))):
+        at(nave, nm, [*Scene.carved(label, 18.0, tone, 11.0 + i), Scene.selectable("nave")],
+           MARGIN + i * 416.0, -MARGIN, 400, DOCK_H, (0.0, 1.0), FOOT)
 
     # ── the visitation ──────────────────────────────────────────────────────────────
-    # Hidden unless something is walking. It sits ABOVE the sigil rather than beside the
-    # buttons because for nine seconds it is the only thing in the game that matters, and a
-    # banner tucked into a corner would read as another readout rather than as an arrival.
-    vis = at(nave, "VisitationPanel", [Scene.image(PANEL_DEEP, 8.0)], 0, -262, 720, 132, MID, CENTRE)
-    at(vis, "VisitationName", [Scene.text("", DISPLAY, 24.0, DREAD, "center")], 20, 14, 680, 32)
-    at(vis, "VisitationLine", [Scene.text("", BODY, 16.0, BONE_DIM, "center", wrap=True)], 40, 52, 640, 60)
-    at(vis, "VisitationClock", [Scene.text("", BODY, 15.0, BONE_FAINT, "center")], 20, 102, 680, 22)
-
-    # Four answers on one row, always in the same order and always all four shown - including
-    # the ones this keeper cannot currently pay for. A menu that hides the answers you cannot
-    # afford teaches nothing; a keeper has to be able to SEE that a ward was the thing to have
-    # bought, which is how the next encounter goes better than this one.
-    ANSWERS = [
-        ("AnswerWard", "WARD IT"),
-        ("AnswerOffer", "OFFER"),
-        ("AnswerBell", "THE BELL"),
-        ("AnswerStill", "STAND STILL"),
-    ]
+    # Hidden unless something is walking. For nine seconds it is the only thing in the game that
+    # matters, so it stands over the parish and not in a corner.
+    # In front of the nave rather than in it: the script raises the rites there, and they would
+    # stand on top of anything authored beside them.
+    front = s.add("HudFront", canvas, [Scene.stretch((0, 0), (1, 1), (0, BAR_H), (-LEDGER_W, 0))])
+    vis = at(front, "VisitationPanel", Scene.surface("tablet", fade(P["Slab"], 0.97), fade(DREAD, 0.75), 21.0), MARGIN, -204, 884, 184, (0.0, 0.0), GROUND)
+    at(vis, "VisitationName", [Scene.text("", DISPLAY, 21.0, DREAD, "center")], INSET, 16, 836, 44)
+    at(vis, "VisitationLine", [Scene.text("", BODY, 15.0, BONE, "center", wrap=True)], 60, 64, 764, 62)
+    at(vis, "VisitationClock", [Scene.text("", BODY, 14.0, BONE_FAINT, "center")], INSET, 134, 836, 32)
+    # All four answers, always, including the ones this keeper cannot pay for: seeing that a ward
+    # was the thing to have bought is how the next encounter goes better.
+    ANSWERS = [("AnswerWard", "Ward it"), ("AnswerOffer", "Offer"), ("AnswerBell", "The bell"), ("AnswerStill", "Stand still")]
     for i, (nm, label) in enumerate(ANSWERS):
-        at(nave, nm, [
-            Scene.button(label, DISPLAY, 15.0, ROW, mix(ROW_HOT, DREAD, 0.40), BONE, BONE),
+        at(front, nm, [
+            *Scene.carved(label, 15.0, DREAD, 31.0 + i),
             Scene.selectable("nave"),
-        ], -264 + i * 176, 300, 168, 44, MID, CENTRE)
+        ], MARGIN + i * 224.0, -10, 212, 60, (0.0, 0.0), GROUND)
 
     # ── something turned up ─────────────────────────────────────────────────────────
-    # Along the BOTTOM of the nave, not over the sigil. Above the sigil it sat in the middle of
-    # where a keeper is looking while they click, so a find interrupted the thing that produced
-    # it; at the foot of the view it is read without being in the way.
-    #
-    # It still yields to a visitation. They no longer share a slot, but at window heights below
-    # about 1030 the answer row and the foot of the nave meet, and a find is never worth
-    # covering an answer the keeper has nine seconds to give.
-    found = at(nave, "FoundPanel", [Scene.image(PANEL_DEEP, 8.0)], 0, -24, 660, 126, BOTTOM, BOTTOM)
-    # VOID, not white: ui_relic computes its own colour and takes only the alpha from the
-    # element, so on any frame before the material resolves the plain image draws instead - and
-    # a white one flashes as a solid block. The same trap the rites and the ledger icons hit.
-    at(found, "FoundArt", [Scene.image(VOID), Scene.material("ui_relic", ICHOR, DREAD)], 16, 16, 84, 84)
-    at(found, "FoundGrade", [Scene.text("", DISPLAY, 15.0, ICHOR)], 116, 12, 480, 26)
-    at(found, "FoundName", [Scene.text("", DISPLAY, 21.0, BONE)], 116, 40, 480, 34)
-    at(found, "FoundPowers", [Scene.text("", BODY, 15.0, ICHOR_DIM)], 116, 78, 480, 28)
+    # On the water, below where a keeper is looking while they gather.
+    found = at(front, "FoundPanel", Scene.surface("slip", P["Page"], seed=5.0), MARGIN, 18, 780, 142, (0.0, 0.0), GROUND)
+    # VOID, not white: ui_relic computes its own colour, so on any frame before the material
+    # resolves the plain image draws instead.
+    at(found, "FoundArt", [Scene.image(VOID), Scene.material("ui_relic", ICHOR, DREAD)], INSET, INSET, 94, 94)
+    at(found, "FoundGrade", [Scene.text("", BODY, 13.0, P["PageIchor"])], 142, 16, 614, 26)
+    at(found, "FoundName", [Scene.text("", BODY, 20.0, P["PageText"])], 142, 48, 614, 36)
+    at(found, "FoundPowers", [Scene.text("", BODY, 15.0, P["PageIchor"])], 142, 94, 614, 30)
+
+    # ── the bar ─────────────────────────────────────────────────────────────────────
+    # Three ideas, left to right: what you have, who you are, how close it is.
+    bar = s.add("HudBar", canvas, [
+        Scene.stretch((0, 0), (1, 0), (0, 0), (-LEDGER_W, BAR_H)),
+    ] + Scene.surface("lintel", mix(P["Stone"], P["Slab"], 0.35), seed=9.0))
+    at(bar, "HudIchor", [Scene.text("0", DISPLAY, 33.0, ICHOR)], 32, 4, 370, 58)
+    at(bar, "HudRate", [Scene.text("0/s", BODY, 17.0, BONE_DIM)], 32, 62, 170, 28)
+    at(bar, "HudMultiplier", [Scene.text("", BODY, 17.0, SIGIL)], 214, 62, 190, 28)
+    at(bar, "HudKeeper", [Scene.text("", DISPLAY, 20.0, BONE)], 446, 12, 290, 42)
+    at(bar, "HudSigils", [Scene.text("", BODY, 17.0, SIGIL)], 446, 62, 290, 28)
+    for i, x in enumerate((418.0, 748.0)):
+        at(bar, f"HudDivider{i}", [Scene.image(fade(P["Bone"], 0.30))], x, 20, 1, 62)
+    at(bar, "HudDreadCaption", [Scene.text("Dread", BODY, 17.0, BONE_FAINT)], -500, 14, 240, 34, anchor=(1.0, 0.0))
+    at(bar, "HudDreadValue", [Scene.text("0.0%", BODY, 17.0, DREAD, "right")], -250, 14, 222, 34, anchor=(1.0, 0.0))
+    at(bar, "HudDreadBar", [Scene.image(CLEAR, 7.0), Scene.progress(fade(P["Ash"], 0.45), DREAD, 7.0)], -500, 62, 472, 10, anchor=(1.0, 0.0))
+
+    # ── the congregation ────────────────────────────────────────────────────────────
+    # Two by two in the sky, clear of the rites below and the moon beside it.
+    CARD_W, CARD_H, CARD_GAP = 436.0, 130.0, 10.0
+    CARDS = 36.0
+    cong = s.add("CongregationPanel", canvas, [
+        Scene.box(MARGIN, BAR_H + 18, CARD_W * 2 + CARD_GAP, CARD_H * 2 + CARD_GAP + CARDS), Scene.image(CLEAR),
+    ])
+    at(cong, "CongHeading", [Scene.text("The congregation", DISPLAY, 20.0, BONE_DIM)], 4, 0, 420, 28)
+    for i in range(4):
+        row = at(cong, f"CongRow{i}", Scene.surface("tablet", fade(P["Slab"], 0.94), seed=41.0 + i), (i % 2) * (CARD_W + CARD_GAP), CARDS + (i // 2) * (CARD_H + CARD_GAP), CARD_W, CARD_H)
+        at(row, f"CongRow{i}Name", [Scene.text("", BODY, 18.0, BONE)], 28, 12, 240, 32)
+        at(row, f"CongRow{i}Ping", [Scene.text("", BODY, 12.0, BONE_FAINT, "right")], 252, 12, CARD_W - 280, 32)
+        at(row, f"CongRow{i}Rate", [Scene.text("", BODY, 15.0, BONE_DIM)], 28, 45, CARD_W - 56, 27)
+        track = at(row, f"CongRow{i}Track", [Scene.image(PANEL_DEEP, 2.0)], 28, CARD_H - 13, CARD_W - 56, 3)
+        at(track, f"CongRow{i}Fill", [Scene.image(DREAD, 2.0)], 0, 0, 1, 4)
+        # Three verbs on one line: give them ichor, your dread, or something you dug up.
+        for k, (verb, tone) in enumerate((("Tithe", ICHOR), ("Shunt", DREAD), ("Give", ICHOR))):
+            at(row, f"CongRow{i}{verb}", [Scene.button(verb, BODY, 13.0, CLEAR, fade(tone, 0.55), BONE_DIM, BONE, 0.0), Scene.skin("stroke", fade(P["Bone"], 0.45)), Scene.selectable("congregation")], 28 + k * 134.0, 78, 124, 34)
 
     # ── inspecting a relic ──────────────────────────────────────────────────────────
-    # Sits to the LEFT of the ledger and outside it, for two reasons: the ledger's viewport is
-    # masked, so anything parented into it would be clipped by the scroll area, and a panel that
-    # covered the list would hide the row the keeper is pointing at. Hidden unless something is
-    # under the pointer.
-    INSPECT_W = 430.0
+    # Beside the ledger and outside it: the ledger's viewport is masked, and a panel over the list
+    # would hide the row being pointed at. Hidden unless something is under the pointer.
+    INSPECT_W = 480.0
     inspect = s.add("RelicInspect", canvas, [
-        Scene.box(-(LEDGER_W + INSPECT_W + 14.0), 150, INSPECT_W, 430, (0, 0), (1, 0)),
-        Scene.image(PANEL_DEEP, 8.0),
-    ])
-    at(inspect, "InspectArt", [Scene.image(VOID), Scene.material("ui_relic", ICHOR, DREAD)], 18, 18, 104, 104)
-    at(inspect, "InspectName", [Scene.text("", DISPLAY, 20.0, BONE, wrap=True)], 136, 16, 278, 60)
-    at(inspect, "InspectGrade", [Scene.text("", DISPLAY, 15.0, ICHOR)], 136, 80, 278, 26)
-    at(inspect, "InspectRule", [Scene.image(ROW)], 18, 136, INSPECT_W - 36, 2)
-    at(inspect, "InspectWhat", [Scene.text("WHAT IT DOES", DISPLAY, 13.0, BONE_FAINT)], 18, 148, 260, 22)
+        Scene.box(-(LEDGER_W + INSPECT_W + MARGIN), BAR_H + MARGIN, INSPECT_W, 516, (0, 0), (1, 0)),
+    ] + Scene.surface("slip", P["Page"], seed=3.0))
+    ACROSS = INSPECT_W - INSET * 2.0
+    at(inspect, "InspectArt", [Scene.image(VOID), Scene.material("ui_relic", ICHOR, DREAD)], INSET, INSET, 110, 110)
+    at(inspect, "InspectName", [Scene.text("", BODY, 19.0, P["PageText"], wrap=True)], 156, 20, INSPECT_W - 156 - INSET, 72)
+    at(inspect, "InspectGrade", [Scene.text("", BODY, 13.0, P["PageIchor"])], 156, 102, INSPECT_W - 156 - INSET, 28)
+    at(inspect, "InspectRule", [Scene.image(fade(P["PageText"], 0.45))], INSET, 156, ACROSS, 1)
+    at(inspect, "InspectWhat", [Scene.text("What it does", BODY, 14.0, P["PageFaint"])], INSET, 172, 260, 24)
     for i in range(5):
-        at(inspect, f"InspectPower{i}", [Scene.text("", BODY, 16.0, ICHOR_DIM)], 18, 178 + i * 30, INSPECT_W - 36, 28)
-    at(inspect, "InspectFlavour", [Scene.text("", BODY, 14.0, BONE_FAINT, wrap=True)], 18, 336, INSPECT_W - 36, 52)
-    at(inspect, "InspectFoot", [Scene.text("", BODY, 15.0, BONE_DIM)], 18, 394, INSPECT_W - 36, 24)
+        at(inspect, f"InspectPower{i}", [Scene.text("", BODY, 16.0, P["PageIchor"])], INSET, 204 + i * 34, ACROSS, 30)
+    at(inspect, "InspectFlavour", [Scene.text("", WHISPER, 15.0, P["PageFaint"], wrap=True)], INSET, 388, ACROSS, 50)
+    at(inspect, "InspectFoot", [Scene.text("", BODY, 14.0, P["PageDim"], wrap=True)], INSET, 448, ACROSS, 44)
 
     # ── the ledger ──────────────────────────────────────────────────────────────────
     ledger = s.add("LedgerPanel", canvas, [
         Scene.stretch((1, 0), (1, 1), (-LEDGER_W, 0), (0, 0)),
-        Scene.image(PANEL),
-    ])
-    at(ledger, "LedgerHeading", [Scene.text("THE LEDGER", DISPLAY, 21.0, BONE_DIM)], 20, 18, 300, 30)
-    # Six tabs. RELICS is where a keeper looks at what the parish has given up, and VOICES is
-    # where they read what it has said - the whisper feed shows a line for nine seconds and then
-    # loses it forever, which is a poor way to treat the only part of the game that has a voice.
-    # Both belong in the same column as everything else the keeper reads or spends.
-    LEDGER_TABS = ["RITES", "OFFERINGS", "COMMUNION", "MARKS", "RELICS", "VOICES"]
-    tab_w = (LEDGER_W - 40.0 - 6.0 * (len(LEDGER_TABS) - 1)) / len(LEDGER_TABS)
+    ] + Scene.surface("book", P["Page"], P["PageFaint"]))
+    SIDE = 40.0  # paired with Ledger.kPad
+    inner = LEDGER_W - SIDE * 2.0
+    at(ledger, "LedgerHeading", [Scene.text("The Ledger", DISPLAY, 20.0, P["PageText"])], SIDE + 4, 36, 290, 40)
+    LEDGER_TABS = ["Rites", "Offerings", "Communion", "Marks", "Relics", "Voices"]
+    tab_w = (inner - 8.0 * 2) / 3
     for i, label in enumerate(LEDGER_TABS):
-        at(ledger, f"LedgerTab{i}", [Scene.button(label, DISPLAY, 13.0), Scene.selectable("ledger")], 20 + i * (tab_w + 6.0), 56, tab_w, 36)
+        at(ledger, f"LedgerTab{i}", [*Scene.inked(label, 16.0), Scene.selectable("ledger")], SIDE + (i % 3) * (tab_w + 8.0), 90 + (i // 3) * 48.0, tab_w, 42)
     # Shares the strip the buy-amount buttons use, which is empty on every tab but the rites.
-    at(ledger, "LedgerWearBest", [Scene.button("WEAR THE BEST THREE", DISPLAY, 15.0), Scene.selectable("ledger")], 20, 102, 300, 32)
-    for i, label in enumerate(["x1", "x10", "x100", "MAX"]):
-        at(ledger, f"LedgerAmount{i}", [Scene.button(label, DISPLAY, 16.0), Scene.selectable("ledger")], 20 + i * 78.0, 102, 72, 32)
+    at(ledger, "LedgerWearBest", [*Scene.inked("Wear the best three"), Scene.selectable("ledger")], LEDGER_W - SIDE - 282, 36, 282, 40)
+    for i, label in enumerate(["x1", "x10", "x100", "Max"]):
+        at(ledger, f"LedgerAmount{i}", [*Scene.inked(label, 15.0), Scene.selectable("ledger")], LEDGER_W - SIDE - 282 + i * 72.0, 36, 66, 40)
     s.add("LedgerViewport", ledger, [
-        Scene.stretch((0, 0), (1, 1), (20, 150), (-20, -20)),
+        Scene.stretch((0, 0), (1, 1), (SIDE, 196), (-SIDE, -30)),
         Scene.image(CLEAR),
         Scene.mask(),
     ])
 
-    # ── the congregation ────────────────────────────────────────────────────────────
-    cong = s.add("CongregationPanel", canvas, [
-        Scene.stretch((0, 0), (0, 1), (20, BAR_H + 16), (20 + 344.0, -220), ),
-        Scene.image(PANEL, 4.0),
+    # The whisper feed: a fixed pool of lines above the dock, newest last, spaced for the largest
+    # type the slider offers, over a shade so they read against the water.
+    WHISPER_STEP, LINES = 15.0 * LARGEST_TYPE + 8.0, 4  # paired with Whispers.kLines
+    DOCK_TOP = MARGIN + DOCK_H + 16.0
+    s.add("WhisperShade", canvas, [
+        Scene.box(0, -DOCK_TOP + 6.0, 1000, LINES * WHISPER_STEP + 12.0, (0.0, 1.0), (0.0, 1.0)),
+        Scene.image((1.0, 1.0, 1.0, 1.0)),
+        ("ui_image_style", [("fill", "linear"), ("gradient_angle", 90.0), ("gradient_end", list(fade(VOID, 0.0))),
+                            ("gradient_start", list(fade(VOID, 0.72)))]),
     ])
-    at(cong, "CongHeading", [Scene.text("THE CONGREGATION", DISPLAY, 16.0, BONE_DIM)], 16, 12, 300, 26)
-    for i in range(4):
-        row = at(cong, f"CongRow{i}", [Scene.image(ROW, 4.0)], 12, 44 + i * 104.0, 320, 96)
-        at(row, f"CongRow{i}Name", [Scene.text("", BODY, 16.0, BONE)], 12, 8, 180, 22)
-        at(row, f"CongRow{i}Ping", [Scene.text("", BODY, 15.0, BONE_FAINT, "right")], 200, 8, 108, 22)
-        at(row, f"CongRow{i}Rate", [Scene.text("", BODY, 16.0, ICHOR_DIM)], 12, 30, 240, 22)
-        track = at(row, f"CongRow{i}Track", [Scene.image(PANEL_DEEP, 3.0)], 12, 52, 296, 6)
-        at(track, f"CongRow{i}Fill", [Scene.image(DREAD, 3.0)], 0, 0, 1, 6)
-        # Three verbs now, on one line: give them ichor, give them your dread, or give them
-        # something you dug up. Narrowed to fit rather than stacked onto a second row, because
-        # a row that is sometimes two buttons tall and sometimes three is a panel that jumps
-        # about as keepers join.
-        at(row, f"CongRow{i}Tithe", [Scene.button("TITHE", DISPLAY, 13.0, PANEL_DEEP, mix(ROW_HOT, ICHOR, 0.35), BONE_DIM, ICHOR), Scene.selectable("congregation")], 12, 64, 93, 26)
-        at(row, f"CongRow{i}Shunt", [Scene.button("SHUNT", DISPLAY, 13.0, PANEL_DEEP, mix(ROW_HOT, DREAD, 0.45), BONE_DIM, DREAD), Scene.selectable("congregation")], 113, 64, 93, 26)
-        at(row, f"CongRow{i}Give", [Scene.button("RELIC", DISPLAY, 13.0, PANEL_DEEP, mix(ROW_HOT, ICHOR, 0.20), BONE_DIM, ICHOR), Scene.selectable("congregation")], 214, 64, 94, 26)
-
-    # ── the offline report ──────────────────────────────────────────────────────────
-    offline = s.add("OfflinePanel", canvas, [
-        Scene.box(0, 0, 640, 340, MID, CENTRE),
-        Scene.image(PANEL_DEEP, 6.0),
-    ])
-    at(offline, "OfflineHeading", [Scene.text("WHILE YOU WERE AWAY", DISPLAY, 20.0, BONE_DIM)], 32, 30, 560, 30)
-    at(offline, "OfflineBody", [Scene.text("", BODY, 17.0, BONE, "left", "top", True)], 32, 78, 560, 150)
-    at(offline, "OfflineDismiss", [Scene.button("TAKE UP THE VIGIL", DISPLAY, 15.0, ROW, mix(ROW_HOT, ICHOR, 0.30), BONE, ICHOR), Scene.selectable("offline")], 190, 262, 260, 44)
-
-    # The whisper feed: a fixed pool of six lines along the bottom, newest last. Fixed count,
-    # so it is chrome - the script only ever rewrites the string and the colour.
-    # Spaced for the largest type the slider offers, like everything else. Twenty-six pixels was
-    # right for eighteen-point text authored at 1.30 and became a pile at x1.44 - the parish's
-    # own voice, illegible at the setting a player reaches for because they could not read it.
-    WHISPER_STEP = 18.0 * LARGEST_TYPE + 6.0
-    for i in range(6):
-        y = -34.0 - (5 - i) * WHISPER_STEP
+    for i in range(LINES):
         s.add(f"WhisperLine{i}", canvas, [
-            Scene.box(34, y, 920, WHISPER_STEP, (0.0, 1.0), (0.0, 1.0)),
-            Scene.text("", WHISPER, 18.0, BONE_DIM),
+            Scene.box(MARGIN + 8.0, -DOCK_TOP - (LINES - 1 - i) * WHISPER_STEP, 900, WHISPER_STEP, (0.0, 1.0), (0.0, 1.0)),
+            Scene.text("", WHISPER, 15.0, BONE_DIM),
         ])
 
+    # ── the offline report ──────────────────────────────────────────────────────────
+    # Its own veil, so the report is the only thing on the screen until it has been read.
+    veil = s.add("OfflinePanel", canvas, [
+        Scene.stretch((0, 0), (1, 1), (0, 0), (0, 0)), Scene.image(fade(VOID, 0.78)),
+    ])
+    offline = at(veil, "OfflineCard", Scene.surface("slip", P["Page"], seed=7.0), 0, 0, 760, 384, MID, CENTRE)
+    at(offline, "OfflineHeading", [Scene.text("While you were away", DISPLAY, 23.0, P["PageText"])], 44, 36, 672, 46)
+    at(offline, "OfflineBody", [Scene.text("", BODY, 17.0, P["PageDim"], "left", "top", True)], 44, 104, 672, 156)
+    at(offline, "OfflineDismiss", [Scene.button("Take up the vigil", BODY, 17.0, fade(P["PageText"], 0.90), fade(P["PageIchor"], 0.95), P["Page"], BONE, 0.0), Scene.skin("stroke"), Scene.selectable("offline")], 44, 280, 672, 60)
+
     # ── The vigil's own menu ────────────────────────────────────────────────────────
-    # Escape used to leave the parish outright: one press, no confirmation, straight back to
-    # the title screen. It saved first, so nothing was lost - but it is still the whole game
-    # closing on the key people press to mean "not this".
-    #
-    # It does NOT pause. The parish keeps working underneath and a visitation that arrives
-    # while this is open resolves as it would have. A menu that stopped the meter would be a
-    # button that suspends the game's one bargain while you think about it.
+    # It does NOT pause: a menu that stopped the meter would suspend the game's one bargain while
+    # you think about it.
     def vg(name, comps, x, y, w, h):
         return s.add(name, canvas, [Scene.box(x, y, w, h, MID, CENTRE)] + comps)
 
-    # The veil dims the parish rather than hiding it: what the menu is over stays legible,
-    # which is the whole reason the settings are reachable from here.
+    # The veil dims the parish without hiding it; the script sets its weight per page.
     s.add("VgMenuVeil", canvas, [
         Scene.stretch((0, 0), (1, 1), (0, 0), (0, 0)),
-        # Authored dark; the script sets the exact weight per page, because the settings page
-        # has to be judged against what is behind it and the root page does not.
         Scene.image((VOID[0], VOID[1], VOID[2], 0.82), 0.0),
     ])
-    vg("VgMenuTitle", [Scene.text("THE VIGIL STANDS", DISPLAY, 34.0, BONE, "center")], 0, -180, 900, 46)
+    vg("VgMenuTitle", [Scene.text("The vigil stands", DISPLAY, 30.0, BONE, "center")], 0, -190, 900, 56)
 
-    MENU_W = 360.0
-    vg("VgResume", [Scene.button("RETURN TO IT", DISPLAY, 16.0, ROW, mix(ROW_HOT, ICHOR, 0.34), BONE, ICHOR), Scene.selectable("vigilmenu")], 0, -80, MENU_W, 50)
-    vg("VgSettings", [Scene.button("SETTINGS", DISPLAY, 15.0, ROW, ROW_HOT, BONE_DIM, BONE), Scene.selectable("vigilmenu")], 0, -24, MENU_W, 46)
-    vg("VgLeave", [Scene.button("LEAVE THE PARISH", DISPLAY, 15.0, ROW, mix(ROW_HOT, DREAD, 0.35), BONE_FAINT, DREAD), Scene.selectable("vigilmenu")], 0, 28, MENU_W, 46)
+    MENU_W = 400.0
+    vg("VgResume", [*Scene.carved("Return to it", 17.0, ICHOR, 51.0), Scene.selectable("vigilmenu")], 0, -90, MENU_W, 56)
+    vg("VgSettings", [*Scene.carved("Settings", seed=3.0), Scene.selectable("vigilmenu")], 0, -26, MENU_W, 50)
+    vg("VgLeave", [*Scene.carved("Leave the parish", seed=52.0), Scene.selectable("vigilmenu")], 0, 32, MENU_W, 50)
 
-    settings_rows(vg, "Vg", -80, "vigilmenu")
-    vg("VgBack", [Scene.button("BACK", DISPLAY, 15.0, ROW, ROW_HOT, BONE_DIM, BONE), Scene.selectable("vigilmenu")], 0, 60, 180, 40)
+    settings_rows(vg, "Vg", -90, "vigilmenu")
+    vg("VgBack", [*Scene.carved("Back", seed=8.0), Scene.selectable("vigilmenu")], 0, 96, 200, 46)
 
     # Flash last: an overlay drawn above everything, gated by its own sort order.
     s.add("VigilFlash", canvas, [

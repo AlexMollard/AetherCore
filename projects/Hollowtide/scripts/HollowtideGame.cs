@@ -49,7 +49,6 @@ public sealed class HollowtideGame : EntityScript
 	private readonly System.Collections.Generic.Dictionary<string, Entity> _menuWidgets = new();
 
 	private Entity _canvas;
-	private Entity _gloom;
 	private Entity _flash;
 
 	private Entity _offlinePanel;
@@ -65,6 +64,8 @@ public sealed class HollowtideGame : EntityScript
 
 	public override void OnAttach()
 	{
+		// Before anything is laid out: the ledger sizes its rows by the keeper's type size.
+		bool resumed = SaveSystem.EnsureLoaded();
 		_canvas = Scene.Find("HollowUI");
 		if (!_canvas.IsValid)
 		{
@@ -98,7 +99,7 @@ public sealed class HollowtideGame : EntityScript
 		Vigil.OnYield = (rite, amount) => _parish.Delivered(rite, amount);
 		Vigil.OnSpent = rite => _parish.Bought(rite);
 
-		if (!SaveSystem.EnsureLoaded())
+		if (!resumed)
 		{
 			_whispers.Say("You take the ledger. The last keeper left it open.", Omen.Plain);
 		}
@@ -194,12 +195,10 @@ public sealed class HollowtideGame : EntityScript
 
 	// ── Backdrop ─────────────────────────────────────────────────────────────────────
 
-	/// <summary>Two instances of one shader, both authored: a fog BEHIND the interface that
-	/// thickens with dread, and a flash IN FRONT of it for the moment something arrives. Only
-	/// their per-frame params are driven from here.</summary>
+	/// <summary>A flash IN FRONT of the interface for the moment something arrives. The parish
+	/// behind it is <see cref="Parish"/>'s to drive.</summary>
 	private void BindBackdrop()
 	{
-		_gloom = Scene.Find("VigilGloom");
 		_flash = Scene.Find("VigilFlash");
 	}
 
@@ -208,8 +207,6 @@ public sealed class HollowtideGame : EntityScript
 		float dread = (float)Vigil.Dread;
 		_flashAmount = MathF.Max(0.0f, _flashAmount - unscaled * 1.25f);
 
-		Ui.SetEffectParams(_gloom, new Vector4(Time.UnscaledTime, dread, 0.0f,
-			Vigil.SurgeSeconds > 0.0 ? 1.0f : 0.0f));
 		// z picks which half of the shader runs, and w carries the flash - so the overlay
 		// costs nothing while it is zero: the shader discards on it rather than blending a
 		// transparent full-screen quad every frame.

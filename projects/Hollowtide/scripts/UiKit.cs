@@ -1,7 +1,11 @@
+using System;
 using System.Numerics;
 using AetherCore;
 
 namespace AetherGame;
+
+/// <summary>What a surface is made of. The numbers are ui_skin.slang's.</summary>
+public enum Skin { Iron, Book, Entry, Stroke, Tablet, Lintel, Shade, Wax, Slip }
 
 /// <summary>
 /// A thin layer over <see cref="Ui"/> that makes runtime UI readable: place a box at
@@ -36,6 +40,14 @@ public static class UiKit
 		Ui.SetImageCornerRadius(e, radius);
 		return e;
 	}
+
+	/// <summary>An element's rect in the canvas units everything is placed in. The engine
+	/// answers in output pixels, and the canvas scales with the window.</summary>
+	public static Vector4 Rect(Entity e) => Ui.GetRect(e) / MathF.Max(Ui.GetCanvasScale(e), 1e-4f);
+
+	/// <summary>The pointer, in the same units as <see cref="Rect"/>.</summary>
+	public static Vector2 Pointer(Entity canvasElement)
+		=> Input.MousePosition / MathF.Max(Ui.GetCanvasScale(canvasElement), 1e-4f);
 
 	/// <summary>An image pinned to a fraction of its parent, with pixel insets: the shape a
 	/// panel that must survive a window resize wants.</summary>
@@ -102,6 +114,13 @@ public static class UiKit
 
 	/// <summary>Ui.CreateImage/CreateText parent to a CANVAS. Anything nested deeper is
 	/// re-parented here, in one place, so a helper cannot forget to.</summary>
+	/// <summary>Make an element out of something: see ui_skin.slang.</summary>
+	public static void Skin(Entity e, Skin skin, int seed, Vector4 accent)
+	{
+		Ui.SetMaterial(e, "ui_skin");
+		Ui.SetMaterialColors(e, new Vector4((float)skin, seed, 0.0f, 1.0f), accent);
+	}
+
 	private static void Reparent(Entity child, Entity parent)
 	{
 		if (parent.IsValid)

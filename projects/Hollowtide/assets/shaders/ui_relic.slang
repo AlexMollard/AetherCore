@@ -46,7 +46,7 @@ struct ShapesPush
 [[vk::push_constant]] ShapesPush pc;
 
 // ── Small helpers ────────────────────────────────────────────────────────────────────
-// Local copies rather than a shared include, matching how ui_rite.slang and ui_sigil.slang
+// Local copies rather than a shared include, matching how ui_rite.slang and its siblings
 // each carry their own: these are four-line functions, and a header shared between shaders
 // that are otherwise independent is a coupling that buys nothing.
 

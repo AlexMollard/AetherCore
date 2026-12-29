@@ -47,6 +47,9 @@ public sealed class ThresholdScreen : EntityScript
 	private readonly System.Collections.Generic.Dictionary<string, Entity> _widgets = new();
 
 	/// <summary>True once the wipe has been pressed and is waiting to be pressed again.</summary>
+	private Entity _parish;
+	private readonly System.Collections.Generic.List<(Entity Element, int Rite, bool Mirrored)> _rites = new();
+
 	private bool _wipeArmed;
 	private float _wipeArms;
 
@@ -81,6 +84,18 @@ public sealed class ThresholdScreen : EntityScript
 		_join = Button.Find("ThJoin");
 		_wipe = Button.Find("ThWipe");
 		_standing = Scene.Find("ThStanding");
+		_parish = Scene.Find("ThParish");
+		for (int rite = 0; rite < Content.RiteCount; rite++)
+		{
+			foreach (bool mirrored in new[] { true, false })
+			{
+				Entity element = Scene.Find((mirrored ? "ThMirror" : "ThRite") + rite);
+				if (element.IsValid)
+				{
+					_rites.Add((element, rite, mirrored));
+				}
+			}
+		}
 
 		// Found by the names the menu itself uses, so a control the table mentions and the scene
 		// does not is an invalid entity here rather than a control that never hides.
@@ -114,6 +129,7 @@ public sealed class ThresholdScreen : EntityScript
 
 	public override void OnUpdate(float deltaTime)
 	{
+		DrawParish();
 		if (_leaving)
 		{
 			return;
@@ -161,6 +177,19 @@ public sealed class ThresholdScreen : EntityScript
 				break;
 			default:
 				break;
+		}
+	}
+
+	/// <summary>The same parish the vigil stands in, with nobody keeping it.</summary>
+	private void DrawParish()
+	{
+		float time = Time.UnscaledTime;
+		Ui.SetMaterialParams(_parish, new Vector4(time, 0.0f, 0.0f, 0.0f));
+		Ui.SetMaterialColors(_parish, Palette.Fade(Palette.Ink, 0.0f), Palette.Fade(Palette.Dread, 0.0f));
+		foreach ((Entity element, int rite, bool mirrored) in _rites)
+		{
+			float working = 0.5f + 0.5f * MathF.Sin(time * 0.7f + rite * 1.9f);
+			Ui.SetMaterialParams(element, new Vector4(time, rite, mirrored ? -1.0f - working : working, 0.0f));
 		}
 	}
 
@@ -220,7 +249,7 @@ public sealed class ThresholdScreen : EntityScript
 			}
 		}
 		_wipeArmed = false;
-		_wipe.SetLabel("BEGIN A NEW VIGIL");
+		_wipe.SetLabel("Begin a new vigil");
 		// Focus follows the page, because a pad or a keyboard left pointing at a control that is
 		// no longer on screen has nowhere sensible to go next.
 		Ui.SetFocus(Menu.Page switch
@@ -263,20 +292,20 @@ public sealed class ThresholdScreen : EntityScript
 		// line still listed only time, sigils, marks and visitors. A keeper coming back after a
 		// week should see the part of their record they are proudest of.
 		string dug = Vigil.RelicsFound > 0
-			? "   " + Vigil.RelicsFound + " found"
+			? "  \u00b7  " + Vigil.RelicsFound + " found"
 				+ (Vigil.BestRelicGrade >= 0
 					? ", best " + Relics.GradeName((Grade)Vigil.BestRelicGrade).ToLowerInvariant()
 					: "")
 			: "";
 		// Only mentioned once it has happened, so a first-time keeper is not shown a zero for a
 		// system they have not met.
-		string lost = Vigil.RelicsLost > 0 ? "   " + Vigil.RelicsLost + " taken from you" : "";
+		string lost = Vigil.RelicsLost > 0 ? "  \u00b7  " + Vigil.RelicsLost + " taken from you" : "";
 
 		Ui.SetText(_standing,
 			"kept " + Numbers.Duration(Vigil.PlayedSeconds) +
-			"   " + Vigil.SigilsEarned + " sigils taken" +
-			"   " + Vigil.MarksHeld() + "/" + Content.Marks.Length + " marks" +
-			"   " + named + "/" + Content.RiteCount + " named" + dug + lost);
+			"  \u00b7  " + Vigil.SigilsEarned + " sigils taken" +
+			"  \u00b7  " + Vigil.MarksHeld() + "/" + Content.Marks.Length + " marks" +
+			"  \u00b7  " + named + "/" + Content.RiteCount + " named" + dug + lost);
 		Ui.SetTextColor(_standing, Palette.TextDim);
 	}
 
@@ -296,7 +325,7 @@ public sealed class ThresholdScreen : EntityScript
 			if (_wipeArms <= 0.0f)
 			{
 				_wipeArmed = false;
-				_wipe.SetLabel("BEGIN A NEW VIGIL");
+				_wipe.SetLabel("Begin a new vigil");
 			}
 		}
 
@@ -308,13 +337,13 @@ public sealed class ThresholdScreen : EntityScript
 		{
 			_wipeArmed = true;
 			_wipeArms = 4.0f;
-			_wipe.SetLabel("EVERYTHING? PRESS AGAIN");
+			_wipe.SetLabel("Everything? Press again");
 			return;
 		}
 
 		SaveSystem.Wipe();
 		_wipeArmed = false;
-		_wipe.SetLabel("BEGIN A NEW VIGIL");
+		_wipe.SetLabel("Begin a new vigil");
 		Ui.SetTextBoxText(_nameBox, Vigil.KeeperName);
 		ShowStanding();
 		SetStatus("The ledger is blank. Whoever you were, the parish has forgotten.", Palette.Dread);

@@ -36,13 +36,16 @@ public sealed class Ledger
 	/// <summary>Gutter inside the panel. Must match the LedgerViewport inset authored in the
 	/// scene: the row pool is sized from it, and 4px of disagreement puts every row past the
 	/// mask.</summary>
-	private const float kPad = 20.0f;
+	private const float kPad = 40.0f;
 
 	/// <summary>Left edge of a row's text, clear of its icon.</summary>
-	private const float kTextLeft = 68.0f;
+	private const float kTextLeft = 94.0f;
 
 	/// <summary>Gap kept between the text column and the figures column.</summary>
 	private const float kColumnGap = 14.0f;
+
+	/// <summary>Clear space at both ends of a row, and either side of its bar.</summary>
+	private const float kRowInset = 18.0f;
 
 	/// <summary>
 	/// The two column widths, derived rather than written down.
@@ -55,27 +58,30 @@ public sealed class Ledger
 	/// there is nothing left to fall out of step: the figures take a fixed column and the text
 	/// takes whatever is left.
 	/// </remarks>
-	private static float FiguresWidth => Typography.Box(150.0f);
+	private static float FiguresWidth => Typography.Box(112.0f);
 
-	private static float TextWidth => kWidth - kPad * 2.0f - FiguresWidth - kTextLeft - kColumnGap;
+	private static float TextWidth => FiguresLeft - kTextLeft - kColumnGap;
 
-	private static float FiguresLeft => kWidth - kPad * 2.0f - FiguresWidth;
+	/// <summary>The second line runs further: what sits right of it is a word, not a price.</summary>
+	private static float SubWidth => TextWidth + 44.0f;
+
+	private static float FiguresLeft => kWidth - kPad * 2.0f - kRowInset - FiguresWidth;
 	/// <summary>Scaled with the type on it. A row is two lines and a rarity bar, and raising the
 	/// faces without raising the row put the second line straight through the bar.</summary>
-	private static readonly float kRowHeight = Typography.Box(64.0f);
-	private const float kRowGap = 6.0f;
+	private static readonly float kRowHeight = Typography.Box(76.0f);
+	private const float kRowGap = 3.0f;
 
 	// ── A row's own geometry ─────────────────────────────────────────────────────────
 	// Named rather than left as arguments to the four calls that build a row. A ledger row is
 	// the densest text in the game - two stacked lines, fourteen rows deep - and it is built at
 	// runtime, so the check that reads the scene files to make sure nothing collides at the
 	// largest type a keeper can ask for cannot see any of it. Written down, it can.
-	private const float kTitleTop = 6.0f;
+	private const float kTitleTop = 12.0f;
 	private const float kTitleHeight = 24.0f;
-	private const float kTitleFace = 17.0f;
-	private const float kSubTop = 32.0f;
-	private const float kSubHeight = 23.0f;
-	private const float kSubFace = 15.0f;
+	private const float kTitleFace = 19.5f;
+	private const float kSubTop = 36.0f;
+	private const float kSubHeight = 34.0f;
+	private const float kSubFace = 13.5f;
 	private const float kListTop = 150.0f;
 	private const int kRowPool = 14;
 
@@ -93,11 +99,13 @@ public sealed class Ledger
 		/// with the pool rather than per relic: there is no upper bound on how many relics
 		/// exist, but there is a hard bound on how many rows can be on screen.</summary>
 		public Entity Icon;
+		public Entity Art;
+		public Entity Seal;
 	}
 
 	private Entity _panel;
 	private Entity _viewport;
-	private readonly Button[] _tabs = new Button[5];
+	private readonly Button[] _tabs = new Button[6];
 	private readonly Button[] _amounts = new Button[4];
 
 	/// <summary>
@@ -138,10 +146,10 @@ public sealed class Ledger
 	/// <summary>Tab labels, kept here because the tab now has a mark appended when it has
 	/// something waiting, and the scene's authored label is no longer the whole story.</summary>
 	private static readonly string[] s_tabNames =
-		{ "RITES", "OFFERINGS", "COMMUNION", "MARKS", "RELICS", "VOICES" };
+		{ "Rites", "Offerings", "Communion", "Marks", "Relics", "Voices" };
 
 	private static readonly int[] s_amounts = { 1, 10, 100, -1 };
-	private static readonly string[] s_amountLabels = { "x1", "x10", "x100", "MAX" };
+	private static readonly string[] s_amountLabels = { "x1", "x10", "x100", "Max" };
 
 	private LedgerTab _tab = LedgerTab.Rites;
 	private int _amountIndex;
@@ -207,24 +215,32 @@ public sealed class Ledger
 			// The composed button's own centred label is unused: a ledger row has four columns,
 			// so they are placed individually and the pooled label is emptied.
 			Ui.SetText(row.Box.Label, "");
+			UiKit.Skin(row.Box.Root, Skin.Entry, i, Palette.PageText);
 			row.Title = UiKit.Text(row.Box.Root, "", kTextLeft, Typography.Box(kTitleTop), TextWidth,
-				Typography.Box(kTitleHeight), Typography.Face(kTitleFace), Palette.TextBright);
-			row.Sub = UiKit.Text(row.Box.Root, "", kTextLeft, Typography.Box(kSubTop), TextWidth,
-				Typography.Box(kSubHeight), Typography.Face(kSubFace), Palette.TextFaint,
+				Typography.Box(kTitleHeight), Typography.Face(kTitleFace), Palette.PageText);
+			row.Sub = UiKit.Text(row.Box.Root, "", kTextLeft, Typography.Box(kSubTop), SubWidth,
+				Typography.Box(kSubHeight), Typography.Face(kSubFace), Palette.PageFaint,
 				UiHAlign.Left, Palette.Body);
 			row.Cost = UiKit.Text(row.Box.Root, "", FiguresLeft,
 				Typography.Box(kTitleTop), FiguresWidth, Typography.Box(kTitleHeight),
-				Typography.Face(kTitleFace), Palette.Ichor, UiHAlign.Right);
+				Typography.Face(kTitleFace), Palette.PageIchor, UiHAlign.Right);
 			row.Note = UiKit.Text(row.Box.Root, "", FiguresLeft,
 				Typography.Box(kSubTop), FiguresWidth, Typography.Box(kSubHeight),
-				Typography.Face(kSubFace), Palette.TextFaint, UiHAlign.Right);
-			row.Progress = UiKit.Image(row.Box.Root, 0.0f, kRowHeight - 3.0f, 0.0f, 3.0f, Palette.IchorDim);
+				Typography.Face(kSubFace), Palette.PageFaint, UiHAlign.Right);
+			row.Progress = UiKit.Image(row.Box.Root, kRowInset, kRowHeight - 4.0f, 0.0f, 3.0f, Palette.PageIchor);
 			// Ink, not white: ui_relic computes its own colour and takes only the alpha from the
 			// element, so on any frame before the material resolves the plain image draws
 			// instead - and a white one flashes as a solid block. The same trap the rites hit.
-			row.Icon = UiKit.Image(row.Box.Root, 8.0f, 7.0f, 52.0f, 52.0f, Palette.Ink);
+			row.Icon = UiKit.Image(row.Box.Root, 16.0f, 17.0f, 64.0f, 64.0f, Palette.Ink);
 			Ui.SetMaterial(row.Icon, "ui_relic");
 			row.Icon.SetActive(false);
+			row.Art = UiKit.Image(row.Box.Root, 13.0f, 14.0f, 70.0f, 70.0f, Palette.Transparent);
+			row.Seal = UiKit.Image(row.Box.Root, 20.0f, 21.0f, 56.0f, 56.0f, Palette.Ink);
+			UiKit.Skin(row.Seal, Skin.Wax, i, Palette.PageDread);
+			Ui.SetTextWrap(row.Sub, true);
+			Ui.SetTextAlign(row.Sub, UiHAlign.Left, UiVAlign.Middle);
+			Ui.SetTextWrap(row.Note, true);
+			Ui.SetTextAlign(row.Note, UiHAlign.Right, UiVAlign.Middle);
 			_rows[i] = row;
 		}
 	}
@@ -247,8 +263,8 @@ public sealed class Ledger
 			// for anything - and offerings are permanent doublings, easily missed for an hour.
 			bool waiting = Waiting((LedgerTab)i);
 			_tabs[i].SetLabel(s_tabNames[i] + (waiting ? " +" : ""));
-			_tabs[i].SetColour(active ? Palette.RowHot : Palette.Row);
-			_tabs[i].SetLabelColour(active ? Palette.Ichor : waiting ? Palette.Sigil : Palette.TextDim);
+			_tabs[i].SetColour(active ? Palette.PageStruck : Palette.PageRow);
+			_tabs[i].SetLabelColour(active ? Palette.Page : waiting ? Palette.PageSigil : Palette.PageDim);
 			if (_tabs[i].Activated && !active)
 			{
 				_tab = (LedgerTab)i;
@@ -264,9 +280,9 @@ public sealed class Ledger
 			// does nothing - and says so plainly when the hand is already the best it can be.
 			bool worthIt = Vigil.WouldWearBestChange();
 			_wearBest.SetEnabled(worthIt);
-			_wearBest.SetColour(worthIt ? Palette.Row : Palette.PanelDeep);
-			_wearBest.SetLabel(worthIt ? "WEAR THE BEST THREE" : "WEARING THE BEST THREE");
-			_wearBest.SetLabelColour(worthIt ? Palette.Ichor : Palette.TextFaint);
+			_wearBest.SetColour(worthIt ? Palette.PageStruck : Palette.PageRow);
+			_wearBest.SetLabel(worthIt ? "Wear the best three" : "Wearing the best three");
+			_wearBest.SetLabelColour(worthIt ? Palette.Page : Palette.PageFaint);
 			if (_wearBest.Activated && worthIt)
 			{
 				Vigil.WearBest();
@@ -282,8 +298,8 @@ public sealed class Ledger
 				continue;
 			}
 			bool active = _amountIndex == i;
-			_amounts[i].SetColour(active ? Palette.RowHot : Palette.Row);
-			_amounts[i].SetLabelColour(active ? Palette.Ichor : Palette.TextDim);
+			_amounts[i].SetColour(active ? Palette.PageStruck : Palette.PageRow);
+			_amounts[i].SetLabelColour(active ? Palette.Page : Palette.PageDim);
 			if (_amounts[i].Activated)
 			{
 				_amountIndex = i;
@@ -411,10 +427,10 @@ public sealed class Ledger
 			Palette.Dread);
 
 		Ui.SetText(_inspectName, Relics.NameOf(relic));
-		Ui.SetTextColor(_inspectName, Palette.Mix(Palette.TextDim, Palette.Ichor,
+		Ui.SetTextColor(_inspectName, Palette.Mix(Palette.PageDim, Palette.PageIchor,
 			Hud.GradeWeight(relic.Grade)));
 		Ui.SetText(_inspectGrade, Relics.GradeName(relic.Grade).ToUpperInvariant() + Hud.Pips(relic.Grade));
-		Ui.SetTextColor(_inspectGrade, Palette.Mix(Palette.TextFaint, Palette.Ichor,
+		Ui.SetTextColor(_inspectGrade, Palette.Mix(Palette.PageFaint, Palette.PageIchor,
 			Hud.GradeWeight(relic.Grade)));
 
 		int powers = Relics.PowerCount(relic.Grade);
@@ -429,7 +445,7 @@ public sealed class Ledger
 				// instead of a coefficient, so it is the only one drawn in the colour reserved
 				// for what a communion leaves behind.
 				Ui.SetTextColor(_inspectPowers[i], Relics.PowerAt(relic, i) == Power.Foundation
-					? Palette.Sigil : Palette.Ichor);
+					? Palette.PageSigil : Palette.PageIchor);
 			}
 		}
 
@@ -438,7 +454,7 @@ public sealed class Ledger
 			? "Worn. Click the row to take it off."
 			: "Carried. Click to wear   -   right-click twice to render for +"
 				+ Numbers.Short(_inspectRenders));
-		Ui.SetTextColor(_inspectFoot, _inspectingWorn ? Palette.Ichor : Palette.TextFaint);
+		Ui.SetTextColor(_inspectFoot, _inspectingWorn ? Palette.PageIchor : Palette.PageFaint);
 	}
 
 	/// <summary>Put every row's four columns back where the shared layout wants them.</summary>
@@ -446,6 +462,22 @@ public sealed class Ledger
 	/// Mirrors the rects the rows are BUILT with, and has to keep mirroring them: if a column
 	/// moves where it is created and not here, switching tabs would quietly undo the change.
 	/// </remarks>
+	/// <summary>A rite's portrait at the head of a row; <paramref name="lit"/> fades it toward a
+	/// silhouette for something not yet raised, met or hired.</summary>
+	private static void ShowArt(Row row, int rite, float lit)
+	{
+		row.Art.SetActive(true);
+		Ui.SetImageTexture(row.Art, Content.Rites[rite].Art);
+		Ui.SetImageColor(row.Art, Palette.Mix(Palette.Ash, Palette.White, lit));
+	}
+
+	/// <summary>The sigil at the head of a row that belongs to the keeper and not to one rite.</summary>
+	private static void ShowSeal(Row row, Vector4 colour, bool lit)
+	{
+		row.Seal.SetActive(true);
+		UiKit.Skin(row.Seal, Skin.Wax, 0, lit ? Palette.Mix(colour, Palette.White, 0.12f) : Palette.PageFaint);
+	}
+
 	private void ResetColumns()
 	{
 		foreach (Row row in _rows)
@@ -454,11 +486,11 @@ public sealed class Ledger
 			{
 				continue;
 			}
-			Ui.SetRect(row.Title, kTextLeft, Typography.Box(6.0f), TextWidth, Typography.Box(24.0f));
+			Ui.SetRect(row.Title, kTextLeft, Typography.Box(kTitleTop), TextWidth, Typography.Box(kTitleHeight));
 			Ui.SetTextWrap(row.Title, false);
-			Ui.SetRect(row.Sub, kTextLeft, Typography.Box(32.0f), TextWidth, Typography.Box(23.0f));
-			Ui.SetRect(row.Cost, FiguresLeft, Typography.Box(6.0f), FiguresWidth, Typography.Box(24.0f));
-			Ui.SetRect(row.Note, FiguresLeft, Typography.Box(32.0f), FiguresWidth, Typography.Box(23.0f));
+			Ui.SetRect(row.Sub, kTextLeft, Typography.Box(kSubTop), SubWidth, Typography.Box(kSubHeight));
+			Ui.SetRect(row.Cost, FiguresLeft, Typography.Box(kTitleTop), FiguresWidth, Typography.Box(kTitleHeight));
+			Ui.SetRect(row.Note, FiguresLeft, Typography.Box(kSubTop), FiguresWidth, Typography.Box(kSubHeight));
 		}
 	}
 
@@ -515,7 +547,7 @@ public sealed class Ledger
 		// How many rows actually fit is a function of the window height, so it is measured from
 		// the resolved viewport rather than assumed. A short window shows fewer rows instead of
 		// drawing them under the edge of the screen.
-		Vector4 rect = Ui.GetRect(_viewport);
+		Vector4 rect = UiKit.Rect(_viewport);
 		if (rect.W > 0.0f)
 		{
 			_visibleRows = Math.Clamp((int)MathF.Floor(rect.W / (kRowHeight + kRowGap)), 1, kRowPool);
@@ -553,6 +585,8 @@ public sealed class Ledger
 			// tab turns on and the others forget to turn off follows the reader around - the
 			// same shape as the tithe button that went missing from the congregation.
 			_rows[i].Icon.SetActive(false);
+			_rows[i].Art.SetActive(false);
+			_rows[i].Seal.SetActive(false);
 		}
 
 		// Every tab shares eleven rows, and the voices tab lays them out differently - one wide
@@ -628,13 +662,14 @@ public sealed class Ledger
 
 			if (!Revealed(rite))
 			{
+				ShowArt(row, rite, 0.0f);
 				Ui.SetText(row.Title, "???");
 				Ui.SetText(row.Sub, "Something further down. You are not deep enough to name it.");
 				Ui.SetText(row.Cost, "");
 				Ui.SetText(row.Note, "");
-				Ui.SetTextColor(row.Title, Palette.TextFaint);
+				Ui.SetTextColor(row.Title, Palette.PageFaint);
 				row.Box.SetEnabled(false);
-				row.Box.SetColour(Palette.PanelDeep);
+				row.Box.SetColour(Palette.PageRowDead);
 				continue;
 			}
 
@@ -642,8 +677,9 @@ public sealed class Ledger
 			double cost = Vigil.CostOfMany(rite, count);
 			bool affordable = cost <= Vigil.Ichor;
 
+			ShowArt(row, rite, owned > 0 ? 1.0f : 0.45f);
 			Ui.SetText(row.Title, def.Name + (owned > 0 ? "   x" + owned : ""));
-			Ui.SetTextColor(row.Title, owned > 0 ? def.Colour : Palette.TextBright);
+			Ui.SetTextColor(row.Title, owned > 0 ? Palette.Inked(def.Colour) : Palette.PageText);
 			// AftermathScale included, because the HUD's total includes it and two readouts of the
 			// same thing must not disagree. Without it, a keeper who had just been visited saw
 			// every rite claiming full production while the bar above said half - the ledger
@@ -652,16 +688,16 @@ public sealed class Ledger
 			// keeper sees their whole parish quietly producing a fifth less with no explanation.
 			if (Vigil.Consecrated >= 0 && Vigil.Consecrated != rite && owned > 0)
 			{
-				Ui.SetTextColor(row.Title, Palette.TextDim);
+				Ui.SetTextColor(row.Title, Palette.PageDim);
 			}
 			Ui.SetText(row.Sub, owned > 0
 				? Numbers.Rate(owned * def.BaseRate * Vigil.RiteMultiplier(rite) * Vigil.AftermathScale) +
-				  "   each " + Numbers.Mult(Vigil.RiteMultiplier(rite)) + "   next double at " +
+				  "  \u00b7  " + Numbers.Mult(Vigil.RiteMultiplier(rite)) + "  \u00b7  doubles at " +
 				  ((owned / Content.MilestoneStep + 1) * Content.MilestoneStep)
 				: def.Blurb);
 			Ui.SetText(row.Cost, Numbers.Short(cost));
-			Ui.SetTextColor(row.Cost, affordable ? Palette.Ichor : Palette.TextFaint);
-			Ui.SetText(row.Note, "buy " + count + (Vigil.Overseers[rite] ? "   overseen" : ""));
+			Ui.SetTextColor(row.Cost, affordable ? Palette.PageIchor : Palette.PageFaint);
+			Ui.SetText(row.Note, "buy " + count + (Vigil.Overseers[rite] ? "  \u00b7  overseen" : ""));
 
 			// The one irreversible choice in a vigil, offered on the row of the thing being
 			// chosen rather than behind a menu of its own - it is a statement ABOUT a rite, so
@@ -669,20 +705,20 @@ public sealed class Ledger
 			// and says what it will cost, exactly as rendering a relic does.
 			if (Vigil.Consecrated == rite)
 			{
-				Ui.SetText(row.Note, "CONSECRATED   x" + Numbers.Mult(Vigil.ConsecratedGain).Substring(1));
-				Ui.SetTextColor(row.Note, Palette.Sigil);
+				Ui.SetText(row.Note, "consecrated  x" + Numbers.Mult(Vigil.ConsecratedGain).Substring(1));
+				Ui.SetTextColor(row.Note, Palette.PageSigil);
 			}
 			else if (Vigil.Consecrated >= 0)
 			{
-				Ui.SetTextColor(row.Note, Palette.TextFaint);
+				Ui.SetTextColor(row.Note, Palette.PageFaint);
 			}
 			else if (owned > 0)
 			{
 				bool armed = _consecrateArmed == rite;
 				Ui.SetText(row.Note, armed
-					? "RIGHT-CLICK AGAIN TO CONSECRATE"
-					: "buy " + count + "   right-click to consecrate");
-				Ui.SetTextColor(row.Note, armed ? Palette.Sigil : Palette.TextFaint);
+					? "right-click again to consecrate"
+					: Ui.IsHovered(row.Box.Root) ? "right-click to consecrate" : "buy " + count);
+				Ui.SetTextColor(row.Note, armed ? Palette.PageSigil : Palette.PageFaint);
 
 				if (Ui.IsHovered(row.Box.Root) && Input.IsMousePressed(MouseButton.Right))
 				{
@@ -701,13 +737,13 @@ public sealed class Ledger
 
 			// The working bar: owned rites show their cadence, unowned ones show nothing,
 			// because an empty bar on something you do not have is just noise.
-			float rowWidth = kWidth - kPad * 2.0f;
+			float rowWidth = kWidth - kPad * 2.0f - kRowInset * 2.0f;
 			float fill = owned > 0 ? (float)Vigil.CycleProgress[rite] : 0.0f;
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, rowWidth * fill, 3.0f);
-			Ui.SetImageColor(row.Progress, Palette.Fade(def.Colour, owned > 0 ? 0.75f : 0.0f));
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 5.0f, rowWidth * fill, 3.0f);
+			Ui.SetImageColor(row.Progress, Palette.Fade(Palette.Inked(def.Colour), owned > 0 ? 0.75f : 0.0f));
 
 			row.Box.SetEnabled(affordable);
-			row.Box.Style(affordable, Palette.RowHot, Palette.Row, Palette.PanelDeep);
+			row.Box.Style(affordable, Palette.PageRowHot, Palette.PageRow, Palette.PageRowDead);
 
 			if (row.Box.Activated && affordable)
 			{
@@ -743,11 +779,19 @@ public sealed class Ledger
 			Row row = _rows[slot];
 
 			bool affordable = def.Cost <= Vigil.Ichor;
+			if (def.Target >= 0)
+			{
+				ShowArt(row, def.Target, affordable ? 1.0f : 0.45f);
+			}
+			else
+			{
+				ShowSeal(row, Palette.PageIchor, affordable);
+			}
 			Ui.SetText(row.Title, def.Name);
-			Ui.SetTextColor(row.Title, Palette.TextBright);
+			Ui.SetTextColor(row.Title, Palette.PageText);
 			Ui.SetText(row.Sub, def.Blurb);
 			Ui.SetText(row.Cost, Numbers.Short(def.Cost));
-			Ui.SetTextColor(row.Cost, affordable ? Palette.Ichor : Palette.TextFaint);
+			Ui.SetTextColor(row.Cost, affordable ? Palette.PageIchor : Palette.PageFaint);
 			// Both halves of what it does, or the figures column lies.
 			//
 			// It showed the multiplier alone, which was true while every offering was only a
@@ -762,16 +806,16 @@ public sealed class Ledger
 				: def.Target == OfferingDef.TargetHand ? " by hand" : "");
 			if (def.DreadScale != 1.0)
 			{
-				effect += "   dread " + Numbers.Mult(def.DreadScale);
+				effect += "  \u00b7  dread " + Numbers.Mult(def.DreadScale);
 			}
 			Ui.SetText(row.Note, effect);
 			// A bargain that raises the dread is the only row in the ledger that carries a
 			// warning, so it is the only one drawn in the colour the game uses for the dark.
-			Ui.SetTextColor(row.Note, def.DreadScale > 1.0 ? Palette.DreadText
-				: def.DreadScale < 1.0 ? Palette.Ichor : Palette.TextFaint);
+			Ui.SetTextColor(row.Note, def.DreadScale > 1.0 ? Palette.PageDread
+				: def.DreadScale < 1.0 ? Palette.PageIchor : Palette.PageFaint);
 
 			row.Box.SetEnabled(affordable);
-			row.Box.Style(affordable, Palette.RowHot, Palette.Row, Palette.PanelDeep);
+			row.Box.Style(affordable, Palette.PageRowHot, Palette.PageRow, Palette.PageRowDead);
 
 			if (row.Box.Activated && affordable)
 			{
@@ -786,9 +830,9 @@ public sealed class Ledger
 			Ui.SetText(row.Sub, "Keep more of a rite, or gather more, and the parish will ask.");
 			Ui.SetText(row.Cost, "");
 			Ui.SetText(row.Note, "");
-			Ui.SetTextColor(row.Title, Palette.TextFaint);
+			Ui.SetTextColor(row.Title, Palette.PageFaint);
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(Palette.PanelDeep);
+			row.Box.SetColour(Palette.PageRowDead);
 			slot = 1;
 		}
 		BlankFrom(slot);
@@ -818,8 +862,9 @@ public sealed class Ledger
 			double share = payout / already;
 			bool worthIt = share >= 0.25;
 
-			Ui.SetText(row.Title, "COMMUNE   +" + payout + " sigils");
-			Ui.SetTextColor(row.Title, !ready ? Palette.TextFaint : worthIt ? Palette.Sigil : Palette.TextDim);
+			ShowSeal(row, Palette.PageSigil, ready);
+			Ui.SetText(row.Title, "Commune   +" + payout + " sigils");
+			Ui.SetTextColor(row.Title, !ready ? Palette.PageFaint : worthIt ? Palette.PageSigil : Palette.PageDim);
 			Ui.SetText(row.Sub, ready
 				? worthIt
 					? "Give the parish back. You keep the sigils, the boons, the overseers and the marks."
@@ -827,8 +872,8 @@ public sealed class Ledger
 				: "Gather " + Numbers.Short(NextSigilAt()) + " this run for the first sigil.");
 			// Held and earned, both, because the difference between them is the one rule of this
 			// tab a player has to trust: spending sigils never costs you the bonus they pay.
-			Ui.SetText(row.Cost, Vigil.Sigils + " held  /  " + Vigil.SigilsEarned + " taken");
-			Ui.SetTextColor(row.Cost, Palette.Sigil);
+			Ui.SetText(row.Cost, Vigil.Sigils + " of " + Vigil.SigilsEarned + " held");
+			Ui.SetTextColor(row.Cost, Palette.PageSigil);
 			// The MULTIPLIER, before and after, because that is the only thing a sigil does and
 			// this row is the only place it is quoted. It used to read "+X% on what you hold",
 			// where X was the payout as a share of sigils TAKEN - which is neither what is held
@@ -841,9 +886,9 @@ public sealed class Ledger
 				? Numbers.Mult(Vigil.SigilMultiplier) + "  ->  "
 					+ Numbers.Mult(Vigil.SigilMultiplierFor(Vigil.SigilsEarned + payout))
 				: Numbers.Mult(Vigil.SigilMultiplier) + " from every sigil taken");
-			Ui.SetTextColor(row.Note, ready && !worthIt ? Palette.TextFaint : Palette.Sigil);
+			Ui.SetTextColor(row.Note, ready && !worthIt ? Palette.PageFaint : Palette.PageSigil);
 			row.Box.SetEnabled(ready);
-			row.Box.Style(ready, Palette.Mix(Palette.RowHot, Palette.Sigil, 0.28f), Palette.Row, Palette.PanelDeep);
+			row.Box.Style(ready, Palette.Mix(Palette.PageRowHot, Palette.PageSigil, 0.28f), Palette.PageRow, Palette.PageRowDead);
 			if (row.Box.Activated && ready)
 			{
 				Vigil.Commune();
@@ -866,28 +911,29 @@ public sealed class Ledger
 			// reaches it and nobody is meant to - so printing "12/200" would answer a question
 			// the keeper is not asking and answer it discouragingly, six percent of a goal that
 			// is not a goal.
+			ShowSeal(row, Palette.PageSigil, level > 0);
 			bool longLadder = def.MaxLevel > 10;
 			Ui.SetText(row.Title, def.Name + "   " + level + (longLadder ? "" : "/" + def.MaxLevel));
-			Ui.SetTextColor(row.Title, level > 0 ? Palette.Sigil : Palette.TextBright);
+			Ui.SetTextColor(row.Title, level > 0 ? Palette.PageSigil : Palette.PageText);
 			Ui.SetText(row.Sub, def.Blurb);
 			Ui.SetText(row.Cost, maxed ? "KEPT" : cost + " sigils");
-			Ui.SetTextColor(row.Cost, maxed ? Palette.Ichor : affordable ? Palette.Sigil : Palette.TextFaint);
+			Ui.SetTextColor(row.Cost, maxed ? Palette.PageIchor : affordable ? Palette.PageSigil : Palette.PageFaint);
 			Ui.SetText(row.Note, "");
 
 			// The level pips: the same thin fill a rite uses for its working, standing in for
 			// how far along a boon is. One widget, two meanings, no third layout to keep.
-			float boonWidth = kWidth - kPad * 2.0f;
+			float boonWidth = kWidth - kPad * 2.0f - kRowInset * 2.0f;
 			// The long ladder's bar fills toward the NEXT ten rather than toward two hundred, so
 			// it keeps meaning something instead of sitting near empty forever. A bar that never
 			// visibly moves is worse than no bar.
 			float along = longLadder
 				? level % 10 / 10.0f
 				: (float)level / def.MaxLevel;
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, boonWidth * along, 3.0f);
-			Ui.SetImageColor(row.Progress, Palette.Fade(Palette.Sigil, level > 0 ? 0.75f : 0.0f));
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 5.0f, boonWidth * along, 3.0f);
+			Ui.SetImageColor(row.Progress, Palette.Fade(Palette.PageSigil, level > 0 ? 0.75f : 0.0f));
 
 			row.Box.SetEnabled(affordable);
-			row.Box.Style(affordable, Palette.RowHot, maxed ? Palette.PanelDeep : Palette.Row, Palette.PanelDeep);
+			row.Box.Style(affordable, Palette.PageRowHot, maxed ? Palette.PageRowDead : Palette.PageRow, Palette.PageRowDead);
 
 			if (row.Box.Activated && affordable)
 			{
@@ -903,17 +949,18 @@ public sealed class Ledger
 			bool hired = Vigil.Overseers[rite];
 			bool affordable = !hired && Vigil.Sigils >= cost;
 
+			ShowArt(row, rite, hired ? 1.0f : 0.45f);
 			Ui.SetText(row.Title, "Overseer: " + Content.Rites[rite].Name);
-			Ui.SetTextColor(row.Title, hired ? Content.Rites[rite].Colour : Palette.TextBright);
+			Ui.SetTextColor(row.Title, hired ? Palette.Inked(Content.Rites[rite].Colour) : Palette.PageText);
 			Ui.SetText(row.Sub, hired
 				? "It buys for you, out of surplus, and never touches the ward money."
 				: "Hire someone to keep this rite topped up while you are elsewhere.");
 			Ui.SetText(row.Cost, hired ? "HIRED" : cost + " sigils");
-			Ui.SetTextColor(row.Cost, hired ? Palette.Ichor : affordable ? Palette.Sigil : Palette.TextFaint);
+			Ui.SetTextColor(row.Cost, hired ? Palette.PageIchor : affordable ? Palette.PageSigil : Palette.PageFaint);
 			Ui.SetText(row.Note, "");
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, 0.0f, 3.0f);
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 4.0f, 0.0f, 3.0f);
 			row.Box.SetEnabled(affordable);
-			row.Box.Style(affordable, Palette.RowHot, hired ? Palette.PanelDeep : Palette.Row, Palette.PanelDeep);
+			row.Box.Style(affordable, Palette.PageRowHot, hired ? Palette.PageRowDead : Palette.PageRow, Palette.PageRowDead);
 
 			if (row.Box.Activated && affordable)
 			{
@@ -951,18 +998,18 @@ public sealed class Ledger
 			if (!relic.Exists)
 			{
 				Ui.SetText(row.Title, "An empty hand");
-				Ui.SetTextColor(row.Title, Palette.TextFaint);
+				Ui.SetTextColor(row.Title, Palette.PageFaint);
 				Ui.SetText(row.Sub, "Anything you are carrying can go here.");
 				Ui.SetText(row.Cost, "");
 				Ui.SetText(row.Note, "");
 				row.Box.SetEnabled(false);
-				row.Box.SetColour(Palette.PanelDeep);
+				row.Box.SetColour(Palette.PageRowDead);
 				continue;
 			}
 
 			DressRelic(row, relic, worn: true);
 			row.Box.SetEnabled(true);
-			row.Box.Style(true, Palette.RowHot, Palette.Row, Palette.PanelDeep);
+			row.Box.Style(true, Palette.PageRowHot, Palette.PageRow, Palette.PageRowDead);
 			if (row.Box.Activated)
 			{
 				Vigil.Remove(worn);
@@ -984,11 +1031,11 @@ public sealed class Ledger
 			{
 				_inspectRenders = Vigil.RenderValue(i);
 			}
-			Ui.SetText(row.Note, (i == 0 ? "next to give   " : "") +
+			Ui.SetText(row.Note, (i == 0 ? "next to give  \u00b7  " : "") +
 				"render +" + Numbers.Short(Vigil.RenderValue(i)));
-			Ui.SetTextColor(row.Note, i == 0 ? Palette.Sigil : Palette.IchorDim);
+			Ui.SetTextColor(row.Note, i == 0 ? Palette.PageSigil : Palette.PageIchor);
 			row.Box.SetEnabled(true);
-			row.Box.Style(true, Palette.RowHot, Palette.Row, Palette.PanelDeep);
+			row.Box.Style(true, Palette.PageRowHot, Palette.PageRow, Palette.PageRowDead);
 
 			// Right-click renders it down for ichor rather than binning it. Asking somebody to
 			// throw away a thing they went and found is a poor trade even when the thing is
@@ -1002,7 +1049,7 @@ public sealed class Ledger
 			if (_renderArmed == relic.Seed)
 			{
 				Ui.SetText(row.Note, "RIGHT-CLICK AGAIN   +" + Numbers.Short(Vigil.RenderValue(i)));
-				Ui.SetTextColor(row.Note, Palette.DreadText);
+				Ui.SetTextColor(row.Note, Palette.PageDread);
 			}
 
 			if (Ui.IsHovered(row.Box.Root) && Input.IsMousePressed(MouseButton.Right))
@@ -1050,9 +1097,9 @@ public sealed class Ledger
 			Ui.SetText(row.Sub, "Gather by hand. The deeper in the dark you are, the better what you turn up.");
 			Ui.SetText(row.Cost, "");
 			Ui.SetText(row.Note, "");
-			Ui.SetTextColor(row.Title, Palette.TextFaint);
+			Ui.SetTextColor(row.Title, Palette.PageFaint);
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(Palette.PanelDeep);
+			row.Box.SetColour(Palette.PageRowDead);
 			slot++;
 		}
 		BlankFrom(slot);
@@ -1082,12 +1129,12 @@ public sealed class Ledger
 		Ui.SetText(row.Title, Relics.NameOf(relic));
 		// Grade shown by how much ichor the name carries, not by a colour of its own: the
 		// palette allows three accents and a rarity ramp is not one of them.
-		Ui.SetTextColor(row.Title, Palette.Mix(Palette.TextDim, Palette.Ichor, Hud.GradeWeight(relic.Grade)));
+		Ui.SetTextColor(row.Title, Palette.Mix(Palette.PageDim, Palette.PageIchor, Hud.GradeWeight(relic.Grade)));
 
 		string powers = "";
 		for (int i = 0; i < Relics.PowerCount(relic.Grade); i++)
 		{
-			powers += (powers.Length > 0 ? "   " : "") +
+			powers += (powers.Length > 0 ? "  \u00b7  " : "") +
 				Relics.DescribeOn(relic, i);
 		}
 		Ui.SetText(row.Sub, powers);
@@ -1095,18 +1142,20 @@ public sealed class Ledger
 		// The grade spelled out AND counted in marks. Playtested, a keeper could not tell what
 		// they were holding: one word in a slightly different shade is not a rarity, and shades
 		// cannot be compared across two rows that are not next to each other.
-		Ui.SetText(row.Cost, Relics.GradeName(relic.Grade).ToUpperInvariant() + Hud.Pips(relic.Grade));
-		Ui.SetTextColor(row.Cost, Palette.Mix(Palette.TextFaint, Palette.Ichor, Hud.GradeWeight(relic.Grade)));
-		Ui.SetText(row.Note, worn ? "worn" : "carried");
-		Ui.SetTextColor(row.Note, Palette.TextFaint);
+		// On the second line, because a relic's name can need the whole of the first.
+		Ui.SetRect(row.Title, kTextLeft, Typography.Box(kTitleTop),
+			kWidth - kPad * 2.0f - kTextLeft - kRowInset, Typography.Box(kTitleHeight));
+		Ui.SetText(row.Cost, "");
+		Ui.SetText(row.Note, Relics.GradeName(relic.Grade) + Hud.Pips(relic.Grade));
+		Ui.SetTextColor(row.Note, Palette.Mix(Palette.PageFaint, Palette.PageIchor, Hud.GradeWeight(relic.Grade)));
 		// The row's own fill, used here as a rarity bar - the same widget the rites use for a
 		// working and the boons for their levels. A length can be compared down a column at a
 		// glance, which is the thing a shade of green cannot do.
-		float rowWidth = kWidth - kPad * 2.0f;
-		Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f,
+		float rowWidth = kWidth - kPad * 2.0f - kRowInset * 2.0f;
+		Ui.SetRect(row.Progress, kRowInset, kRowHeight - 5.0f,
 			rowWidth * ((int)relic.Grade + 1) / (float)((int)Grade.Hollowed + 1), 3.0f);
 		Ui.SetImageColor(row.Progress, Palette.Fade(
-			Palette.Mix(Palette.IchorDim, Palette.Ichor, Hud.GradeWeight(relic.Grade)), 0.85f));
+			Palette.Mix(Palette.PageIchor, Palette.PageIchor, Hud.GradeWeight(relic.Grade)), 0.85f));
 	}
 
 	// ── Voices ───────────────────────────────────────────────────────────────────────
@@ -1139,24 +1188,23 @@ public sealed class Ledger
 			(string line, Omen omen, double at) = Transcript.At(i);
 
 			// The whole row for the sentence, wrapped, and the clock alone on the right.
-			Ui.SetRect(row.Title, kTextLeft - 46.0f, Typography.Box(6.0f),
-				kWidth - kPad * 2.0f - (kTextLeft - 46.0f) - FiguresWidth - kColumnGap,
-				Typography.Box(52.0f));
+			Ui.SetRect(row.Title, kRowInset, Typography.Box(10.0f),
+				FiguresLeft - kRowInset - kColumnGap, Typography.Box(54.0f));
 			Ui.SetTextWrap(row.Title, true);
 			Ui.SetText(row.Title, line);
 			Ui.SetTextColor(row.Title, ColourOf(omen));
 
 			Ui.SetText(row.Sub, "");
 			Ui.SetText(row.Cost, Numbers.Duration(at));
-			Ui.SetTextColor(row.Cost, Palette.TextFaint);
+			Ui.SetTextColor(row.Cost, Palette.PageFaint);
 			Ui.SetText(row.Note, "");
 
 			row.Icon.SetActive(false);
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, 0.0f, 3.0f);
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 4.0f, 0.0f, 3.0f);
 			// Nothing here is bought, so nothing here is a button. Left focusable would put
 			// eleven dead stops in the d-pad's path through the ledger.
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(Palette.PanelDeep);
+			row.Box.SetColour(Palette.PageRowDead);
 		}
 
 		if (Transcript.Count == 0 && _visibleRows > 0)
@@ -1166,9 +1214,9 @@ public sealed class Ledger
 			Ui.SetText(row.Sub, "It will. Everything it says is kept here, and kept through a communion.");
 			Ui.SetText(row.Cost, "");
 			Ui.SetText(row.Note, "");
-			Ui.SetTextColor(row.Title, Palette.TextFaint);
+			Ui.SetTextColor(row.Title, Palette.PageFaint);
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(Palette.PanelDeep);
+			row.Box.SetColour(Palette.PageRowDead);
 			slot = 1;
 		}
 		BlankFrom(slot);
@@ -1178,10 +1226,10 @@ public sealed class Ledger
 	/// thing read back as it did when it was said.</summary>
 	private static Vector4 ColourOf(Omen omen) => omen switch
 	{
-		Omen.Good => Palette.Ichor,
-		Omen.Dread => Palette.DreadText,
-		Omen.Taken => Palette.DreadText,
-		_ => Palette.TextDim,
+		Omen.Good => Palette.PageIchor,
+		Omen.Dread => Palette.PageDread,
+		Omen.Taken => Palette.PageDread,
+		_ => Palette.PageDim,
 	};
 
 	// ── Marks ────────────────────────────────────────────────────────────────────────
@@ -1205,16 +1253,17 @@ public sealed class Ledger
 		if (_scroll == 0 && slot < _visibleRows)
 		{
 			Row row = _rows[slot];
-			Ui.SetText(row.Title, "THE RECORD");
-			Ui.SetTextColor(row.Title, Palette.TextDim);
-			Ui.SetText(row.Sub, "Kept " + Numbers.Duration(Vigil.PlayedSeconds) + "   " +
-				Vigil.Communions + " communions   " + Vigil.TimesTaken + " taken   " +
+			ShowSeal(row, Palette.PageIchor, true);
+			Ui.SetText(row.Title, "The record");
+			Ui.SetTextColor(row.Title, Palette.PageDim);
+			Ui.SetText(row.Sub, "Kept " + Numbers.Duration(Vigil.PlayedSeconds) + "  \u00b7  " +
+				Vigil.Communions + " communions  \u00b7  " + Vigil.TimesTaken + " taken  \u00b7  " +
 				Vigil.WardsRaised + " wards");
 			Ui.SetText(row.Cost, Numbers.Short(Vigil.LifetimeIchor));
-			Ui.SetTextColor(row.Cost, Palette.Ichor);
+			Ui.SetTextColor(row.Cost, Palette.PageIchor);
 			Ui.SetText(row.Note, "all told");
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(Palette.PanelDeep);
+			row.Box.SetColour(Palette.PageRowDead);
 			slot++;
 		}
 
@@ -1222,35 +1271,36 @@ public sealed class Ledger
 		{
 			Row row = _rows[slot];
 			bool earned = Vigil.MarksEarned[i];
+			ShowSeal(row, Palette.PageIchor, earned);
 			Ui.SetText(row.Title, Content.Marks[i].Name);
-			Ui.SetTextColor(row.Title, earned ? Palette.Ichor : Palette.TextFaint);
+			Ui.SetTextColor(row.Title, earned ? Palette.PageIchor : Palette.PageFaint);
 			Ui.SetText(row.Sub, Content.Marks[i].Blurb);
 			Ui.SetText(row.Cost, earned ? "KEPT" : "");
-			Ui.SetTextColor(row.Cost, Palette.IchorDim);
+			Ui.SetTextColor(row.Cost, Palette.PageIchor);
 			// Say when a mark needs other people. Two of them cannot be earned alone, and left
 			// unlabelled they read as a completionist's dead end rather than as an invitation.
 			Ui.SetText(row.Note, !earned && Content.Marks[i].NeedsCongregation ? "needs a congregation" : "");
-			Ui.SetTextColor(row.Note, Palette.Sigil);
+			Ui.SetTextColor(row.Note, Palette.PageSigil);
 
 			// How far along, for the marks that count something. The same bar the relics use for
 			// rarity and the rites use for a working, so a length means the same thing wherever
 			// it appears - and drawn only while the mark is unearned, because a full bar under a
 			// mark already marked KEPT is one more thing to read that says nothing.
-			float rowWidth = kWidth - kPad * 2.0f;
+			float rowWidth = kWidth - kPad * 2.0f - kRowInset * 2.0f;
 			double toward = !earned && Content.Marks[i].Toward != null
 				? Math.Clamp(Content.Marks[i].Toward!(), 0.0, 1.0)
 				: 0.0;
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, rowWidth * (float)toward, 3.0f);
-			Ui.SetImageColor(row.Progress, Palette.Fade(Palette.IchorDim, 0.85f));
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 5.0f, rowWidth * (float)toward, 3.0f);
+			Ui.SetImageColor(row.Progress, Palette.Fade(Palette.PageIchor, 0.85f));
 			// Never over the congregation note: "needs a congregation" is the more useful of
 			// the two, since it explains why the bar is not moving.
 			if (!earned && Content.Marks[i].Toward != null && !Content.Marks[i].NeedsCongregation)
 			{
 				Ui.SetText(row.Note, Numbers.Percent(toward));
-				Ui.SetTextColor(row.Note, Palette.TextFaint);
+				Ui.SetTextColor(row.Note, Palette.PageFaint);
 			}
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(earned ? Palette.Row : Palette.PanelDeep);
+			row.Box.SetColour(earned ? Palette.PageRow : Palette.PageRowDead);
 		}
 
 		// ── What has come for you ────────────────────────────────────────────────────
@@ -1266,22 +1316,23 @@ public sealed class Ledger
 			bool met = Vigil.VisitorsMet[i];
 			bool bested = Vigil.VisitorsBested[i];
 
+			ShowArt(row, i, bested ? 1.0f : met ? 0.45f : 0.0f);
 			Ui.SetText(row.Title, met ? def.VisitorName : "Something else");
-			Ui.SetTextColor(row.Title, bested ? def.Colour : met ? Palette.TextBright : Palette.TextFaint);
+			Ui.SetTextColor(row.Title, bested ? Palette.Inked(def.Colour) : met ? Palette.PageText : Palette.PageFaint);
 			Ui.SetText(row.Sub, bested
 				? def.Approach
 				: met
 					? "You have seen it. You have not yet learned what it wants."
 					: "The " + def.Name + " has not called anything to you yet.");
 			Ui.SetText(row.Cost, bested ? "ANSWERED" : "");
-			Ui.SetTextColor(row.Cost, Palette.Ichor);
+			Ui.SetTextColor(row.Cost, Palette.PageIchor);
 			// The answer, and only once it has been proved - being taken by something teaches
 			// you nothing about it.
 			Ui.SetText(row.Note, bested ? "turned by " + AnswerWord(def.Answer) : "");
-			Ui.SetTextColor(row.Note, Palette.TextDim);
-			Ui.SetRect(row.Progress, 0.0f, kRowHeight - 3.0f, 0.0f, 3.0f);
+			Ui.SetTextColor(row.Note, Palette.PageDim);
+			Ui.SetRect(row.Progress, kRowInset, kRowHeight - 4.0f, 0.0f, 3.0f);
 			row.Box.SetEnabled(false);
-			row.Box.SetColour(bested ? Palette.Row : Palette.PanelDeep);
+			row.Box.SetColour(bested ? Palette.PageRow : Palette.PageRowDead);
 		}
 		BlankFrom(slot);
 	}

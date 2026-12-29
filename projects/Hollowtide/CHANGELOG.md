@@ -5,6 +5,20 @@ playing the rules in `tools/balance`, not estimated — see `README.md` for how 
 
 ---
 
+## The look, redone
+
+- **The interface is made of things the parish would own.** A ledger with a printed border,
+  black iron plates with brass lines, wax seals and slips of paper, all drawn by one shader
+  (`ui_skin.slang`) in place of nested rounded panels.
+- **Every rite is a sculpture**, rendered from a signed distance field by `tools/render_rites.py`.
+  They were pixel sprites. The parish behind them is painted by `tools/paint_parish.py`.
+- **You gather from a well** that stands in the water with the rites, reflection and shadow
+  included. It was a glowing symbol that belonged to no part of the scene.
+- **The ledger's columns no longer collide.** A relic's grade moved to its second line, because
+  a name can need the whole of the first.
+- **A visitation is drawn over the rites**, and a relic's slip over the echoes.
+- **The saved type size applies wherever the game starts.** The vigil read it before loading it.
+
 ## Features
 
 ### The encounter

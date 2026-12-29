@@ -186,7 +186,7 @@ public sealed class Parish
 		get
 		{
 			Vector4 bd = Backdrop;
-			Vector4 sg = Ui.GetRect(_sigil);
+			Vector4 sg = UiKit.Rect(_sigil);
 			if (bd.Z < kMinFrame || sg.Z < kMinFrame)
 			{
 				return new Vector2(0.5f, 0.45f);
@@ -215,6 +215,12 @@ public sealed class Parish
 		_nave = Scene.Find("HudNave");
 		_backdrop = Scene.Find("ParishBackdrop");
 		_sigil = Scene.Find("NaveSigil");
+
+		for (int rank = 0; rank < _ranks.Length; rank++)
+		{
+			_ranks[rank] = UiKit.Stretch(_nave, Vector2.Zero, Vector2.One, Vector2.Zero, Vector2.Zero,
+				Palette.Transparent);
+		}
 
 		// Bearers and rites are created here rather than authored: there is one per rite the
 		// keeper actually owns, and forty bearers is a pool sized to traffic, neither of which
@@ -253,11 +259,11 @@ public sealed class Parish
 	}
 
 	/// <summary>The nave's pixel rect: the frame these entities are laid out in.</summary>
-	private Vector4 Nave => Ui.GetRect(_nave);
+	private Vector4 Nave => UiKit.Rect(_nave);
 
 	/// <summary>The backdrop's pixel rect: the frame the SHADER is drawing in, and so the frame
 	/// every fraction in this file is measured against.</summary>
-	private Vector4 Backdrop => Ui.GetRect(_backdrop);
+	private Vector4 Backdrop => UiKit.Rect(_backdrop);
 
 	/// <summary>
 	/// The smallest rect this file will do arithmetic against, in pixels.
@@ -272,6 +278,25 @@ public sealed class Parish
 	/// which is why it looked like a renderer fault that got worse with the parish.
 	/// </remarks>
 	private const float kMinFrame = 32.0f;
+
+	/// <summary>The room kept for the last rite before the sigil, in backdrop fractions.</summary>
+	private const float kRiteWidth = 0.10f;
+
+	/// <summary>Every second rite stands this far forward of the horizon, in backdrop fractions.
+	/// Two ranks let each be nearly twice as wide as the gap to its neighbour.</summary>
+	private const float kFrontRank = 0.062f;
+
+	/// <summary>How wide a rite may be against the gap between neighbours, across both ranks.</summary>
+	private const float kRankOverlap = 1.95f;
+
+	private static float Forward(int rite) => (rite & 1) * kFrontRank;
+
+	/// <summary>The back rank, the front rank, and what each throws on the water. Separate
+	/// parents, because within one parent the order things were bought in would be the order
+	/// they overlap in.</summary>
+	private readonly Entity[] _ranks = new Entity[2];
+
+	private readonly Entity[] _reflections = new Entity[Content.RiteCount];
 
 	/// <summary>Whether both frames are resolved enough to position anything against.</summary>
 	private bool Laid
@@ -307,14 +332,14 @@ public sealed class Parish
 		get
 		{
 			Vector4 bd = Backdrop;
-			Vector4 sg = Ui.GetRect(_sigil);
+			Vector4 sg = UiKit.Rect(_sigil);
 			if (bd.Z < kMinFrame || sg.Z < kMinFrame)
 			{
 				return 0.34f;
 			}
 			float centre = (sg.X + sg.Z * 0.5f - bd.X) / bd.Z;
 			return Layout.RiteRight(centre, SigilRest / bd.Z,
-				Layout.RiteWidthCap(bd.Z, bd.W) * 0.5f);
+				MathF.Min(Layout.RiteWidthCap(bd.Z, bd.W), kRiteWidth) * 0.5f);
 		}
 	}
 
@@ -328,7 +353,7 @@ public sealed class Parish
 
 	/// <summary>The sigil's unstruck width in pixels, or its live width if it has not been
 	/// measured yet - which only happens before the first frame that laid out.</summary>
-	private float SigilRest => _sigilRest == float.MaxValue ? Ui.GetRect(_sigil).Z : _sigilRest;
+	private float SigilRest => _sigilRest == float.MaxValue ? UiKit.Rect(_sigil).Z : _sigilRest;
 
 	/// <summary>
 	/// Take the sigil's resting size, once per frame, before anything reads it.
@@ -351,7 +376,7 @@ public sealed class Parish
 	/// </remarks>
 	private void MeasureSigil()
 	{
-		Vector4 sg = Ui.GetRect(_sigil);
+		Vector4 sg = UiKit.Rect(_sigil);
 		if (sg.Z >= kMinFrame)
 		{
 			_sigilRest = MathF.Min(_sigilRest, sg.Z);
@@ -415,7 +440,7 @@ public sealed class Parish
 		// The approach drives the same channel as dread, so the parish sours toward its worst
 		// while something is on its way in whatever the meter happens to read. The shake still
 		// passes through DreadShake, so a keeper who turned the unsteadiness down keeps it down.
-		Ui.SetEffectParams(_backdrop,
+		Ui.SetMaterialParams(_backdrop,
 			new Vector4(ShaderTime, MathF.Max(dread, MathF.Max(_reel * 0.75f, _walking)),
 				_shake * _shake * SaveSystem.DreadShake, PackWave(0)));
 		// The two ALPHAS carry the other two waves. Params holds four numbers and three of them
@@ -424,13 +449,23 @@ public sealed class Parish
 		// same note in ui_parish.slang.
 		// Reeling reads as the dread souring without any of the dread payoff - the parish
 		// looks like it has been got at, which is exactly what has happened to it.
-		Ui.SetEffectColors(_backdrop,
+		Ui.SetMaterialColors(_backdrop,
 			Palette.Fade(Palette.Ink, PackWave(1)),
 			Palette.Fade(Palette.Mix(Palette.Dread, Palette.DreadDeep, _reel), PackWave(2)));
 
 		SyncRites(dread, unscaledDelta);
 		UpdateBearers(unscaledDelta);
 		UpdatePops(unscaledDelta);
+	}
+
+	private Entity MakeRite(Entity rank, int rite)
+	{
+		Entity e = UiKit.Image(rank, 0.0f, 0.0f, 10.0f, 10.0f, Palette.Ink);
+		Ui.SetImageTexture(e, Content.Rites[rite].Art);
+		Ui.SetMaterial(e, "ui_rite");
+		Ui.SetMaterialParams(e, new Vector4(ShaderTime, rite, 0.0f, 0.0f));
+		Ui.SetMaterialColors(e, Palette.RiteTint(rite), Palette.Ichor);
+		return e;
 	}
 
 	/// <summary>Create, retire and dress one element per rite the keeper holds.</summary>
@@ -462,6 +497,7 @@ public sealed class Parish
 				if (_rites[rite].IsValid)
 				{
 					_rites[rite].SetActive(false);
+					_reflections[rite].SetActive(false);
 					_counts[rite].SetActive(false);
 				}
 				HideWire(rite);
@@ -472,25 +508,16 @@ public sealed class Parish
 
 			if (!_rites[rite].IsValid)
 			{
-				// A material, not a sprite. Drawn analytically for the same reason the floor
-				// is: a 48x48 hand-drawn image has no light on it, no contact with the ground
-				// and no resolution beyond its own, so however crisply it was sampled it still
-				// read as a sticker laid over a lit scene.
-				// Created INK, not white. ui_rite takes only the alpha from the element's colour
-				// and computes its own rgb, so the fill is invisible while the material is
-				// drawing - but on any frame the material is not yet resolved (the creation
-				// frame, and again after a shader hot-reload) the plain image draws instead, and
-				// a white one flashed as a solid quad across the parish. Ink flashes as nothing.
-				_rites[rite] = UiKit.Image(_nave, 0.0f, 0.0f, 10.0f, 10.0f, Palette.Ink);
-				Ui.SetMaterial(_rites[rite], "ui_rite");
-				// Params before the first draw, so a rite never renders as rite 0 for a frame.
-				Ui.SetMaterialParams(_rites[rite], new Vector4(ShaderTime, rite, 0.0f, 0.0f));
-				Ui.SetMaterialColors(_rites[rite], Palette.RiteTint(rite), Palette.Ichor);
+				// Ink, so a frame drawn before the material resolves shows a silhouette and not a flash.
+				Entity rank = _ranks[rite & 1];
+				_reflections[rite] = MakeRite(rank, rite);
+				_rites[rite] = MakeRite(rank, rite);
 				_counts[rite] = UiKit.Text(_nave, "", 0.0f, 0.0f, Typography.Box(90.0f),
 					Typography.Box(21.0f), Typography.Face(15.0f), Palette.TextDim,
 					UiHAlign.Center);
 			}
 			_rites[rite].SetActive(true);
+			_reflections[rite].SetActive(true);
 			_counts[rite].SetActive(true);
 			_appear[rite] = MathF.Min(1.0f, _appear[rite] + unscaledDelta * 2.2f);
 
@@ -517,12 +544,12 @@ public sealed class Parish
 			// floor costs nothing and means the element is always a real rectangle.
 			float raise = a >= 1.0f ? 1.0f : MathF.Max(0.06f, 1.0f - MathF.Cos(a * 1.9f) * (1.0f - a));
 			float punch = _punch[rite] * _punch[rite];
-			float size = bd.W * 0.20f * bulk * raise
+			float size = bd.W * 0.235f * bulk * raise
 				* (1.0f + working * 0.05f + flare * 0.16f + punch * 0.20f);
 			// Capped to the gap between neighbours. Growth is the reward for buying, but a rite
 			// that has outgrown its slot reads as a collision, not as progress - so past this
 			// point it stops widening and the count under it carries the rest of the story.
-			size = MathF.Min(size, bd.Z * RiteSpacing * 0.92f);
+			size = MathF.Min(size, bd.Z * RiteSpacing * kRankOverlap);
 			// A last clamp against the backdrop itself. Every term above is derived from live
 			// rects, and one screen-filling quad is worse than every rite being a little small.
 			//
@@ -551,33 +578,39 @@ public sealed class Parish
 
 			// Art is drawn on a square canvas but its subject stands in the middle of it, so
 			// the sprite is sunk slightly to put the SUBJECT'S feet on the line, not the box's.
-			Vector2 foot = ToLocal(new Vector2(RiteX(rite), Layout.Horizon));
+			Vector2 foot = ToLocal(new Vector2(RiteX(rite), Layout.Horizon + 0.012f + Forward(rite)));
 			Ui.SetAnchors(_rites[rite], Vector2.Zero, Vector2.Zero);
 			Ui.SetPivot(_rites[rite], new Vector2(0.5f, 1.0f));
 			// Pivot is bottom-centre, so the foot IS the y - subtracting the height as well
 			// lifted every rite by its own size and turned the row into a diagonal.
 			Ui.SetRect(_rites[rite], foot.X, foot.Y, size, size);
+			Ui.SetAnchors(_reflections[rite], Vector2.Zero, Vector2.Zero);
+			Ui.SetPivot(_reflections[rite], new Vector2(0.5f, 0.0f));
+			Ui.SetRect(_reflections[rite], foot.X, foot.Y - size * 0.09f, size, size);
 
 			// Structure stays on the ramp; the flare is the only thing that brightens it, and
 			// only for as long as the rite is handing something over.
+			Vector4 stone = Palette.Mix(Palette.RiteTint(rite), Palette.DreadHot, dread * 0.35f);
+			Vector4 ichor = Palette.Mix(Palette.Ichor, Palette.DreadHot, dread * 0.60f);
 			Ui.SetMaterialParams(_rites[rite], new Vector4(ShaderTime, rite, working, flare));
-			Ui.SetMaterialColors(_rites[rite],
-				Palette.Mix(Palette.RiteTint(rite), Palette.Dread, dread * 0.30f),
-				Palette.Mix(Palette.Ichor, Palette.Dread, dread * 0.45f));
+			Ui.SetMaterialColors(_rites[rite], stone, ichor);
+			// Below zero is the shader's word for the reflection.
+			Ui.SetMaterialParams(_reflections[rite], new Vector4(ShaderTime, rite, -1.0f - working, flare));
+			Ui.SetMaterialColors(_reflections[rite], stone, ichor);
 
 			// Above each rite rather than in a row on the floor. A row was tidier, but the floor
 			// just below the horizon is where the buttons are, and a count sitting on a control
 			// is worse than a count at an uneven height.
 			Ui.SetAnchors(_counts[rite], Vector2.Zero, Vector2.Zero);
 			Ui.SetPivot(_counts[rite], new Vector2(0.5f, 1.0f));
-			Ui.SetRect(_counts[rite], foot.X, foot.Y - size - 8.0f,
+			Ui.SetRect(_counts[rite], foot.X, foot.Y - size - 2.0f,
 				Typography.Box(90.0f), Typography.Box(21.0f));
 			Ui.SetText(_counts[rite], "x" + owned);
 
 			// Where this rite's conduit leaves it: above its count, not at its foot. The wire is
 			// tapped off the top of the structure, so it must start clear of the number sitting
 			// there or the first pip lands on a digit.
-			_crown[rite] = new Vector2(RiteX(rite), Layout.CrownY(size / bd.W, bd.W));
+			_crown[rite] = new Vector2(RiteX(rite), Layout.CrownY(size / bd.W, bd.W) + Forward(rite));
 		}
 
 		// The canopy, once every crown is known, and then the conduits under it. Two passes

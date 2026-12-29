@@ -31,20 +31,20 @@ namespace AetherGame;
 public static class Palette
 {
 	// Fonts are engine-baked atlases, addressed by name. ASCII only.
-	public const string Body = "Roboto-Regular";
-	public const string Whisper = "IBMPlexMono-Italic";
-	public const string Display = "PixelStorm";
+	public const string Body = "EBGaramond-Lining";
+	public const string Whisper = "EBGaramond-LiningItalic";
+	public const string Display = "Cinzel";
 
 	// ── The ramp. Cold, desaturated, eight steps from the void to the brightest bone. ──
 	// Everything structural in the game is one of these and nothing else.
-	public static readonly Vector4 Ink = Hex(0x07080B);      // the void behind everything
-	public static readonly Vector4 Pitch = Hex(0x0D0F14);    // deepest panel, sunken control
-	public static readonly Vector4 Slate = Hex(0x15181F);    // panel
-	public static readonly Vector4 Stone = Hex(0x232833);    // row, shadowed structure
-	public static readonly Vector4 Ash = Hex(0x3A4150);      // structure in shade
-	public static readonly Vector4 Bone = Hex(0x6E7686);     // lit structure, secondary text
-	public static readonly Vector4 Pale = Hex(0xA8B0BE);     // primary text
-	public static readonly Vector4 Chalk = Hex(0xDCE2EA);    // headings and highlights, used sparingly
+	public static readonly Vector4 Ink = Hex(0x05090F);      // the void behind everything
+	public static readonly Vector4 Pitch = Hex(0x0A121B);    // deepest panel, sunken control
+	public static readonly Vector4 Slate = Hex(0x101B27);    // panel
+	public static readonly Vector4 Stone = Hex(0x1B2A39);    // row, shadowed structure
+	public static readonly Vector4 Ash = Hex(0x30465A);      // structure in shade
+	public static readonly Vector4 Bone = Hex(0x73899A);     // lit structure, secondary text
+	public static readonly Vector4 Pale = Hex(0xABBECB);     // primary text
+	public static readonly Vector4 Chalk = Hex(0xE6F0F2);    // headings and highlights, used sparingly
 
 	// ── The three accents. Each means one thing. ──
 	/// <summary>What you gather. The only green in the game.</summary>
@@ -56,15 +56,32 @@ public static class Palette
 	/// <summary>What survives a communion. The only violet in the game.</summary>
 	public static readonly Vector4 Sigil = Hex(0x9A86D6);
 
+	// ── The ledger's pages. Ink on paper, so every role has a dark twin of its own. ──
+	public static readonly Vector4 Slab = Hex(0x18212B);     // iron plate
+	public static readonly Vector4 SlabHot = Hex(0x2C3A47);
+	public static readonly Vector4 SlabDead = Hex(0x10161D);
+
+	public static readonly Vector4 Page = Hex(0xA8936F);
+	public static readonly Vector4 PageText = Hex(0x0E0806);
+	public static readonly Vector4 PageDim = Hex(0x1E140E);
+	public static readonly Vector4 PageFaint = Hex(0x32221A);
+	public static readonly Vector4 PageIchor = Hex(0x04301D);
+	public static readonly Vector4 PageSigil = Hex(0x310F57);
+	public static readonly Vector4 PageDread = Hex(0x74170F);
+	public static readonly Vector4 PageOchre = Hex(0x6B4216);
+
+	/// <summary>An untinted texture.</summary>
+	public static readonly Vector4 White = new Vector4(1.0f, 1.0f, 1.0f, 1.0f);
+
 	public static readonly Vector4 Transparent = new Vector4(0.0f, 0.0f, 0.0f, 0.0f);
 
 	// ── Named roles, so a caller asks for a JOB and not for a colour. ──
 	// Anything that wants a colour goes through one of these, which is what stops a new panel
 	// inventing a ninth grey that is almost but not quite Slate.
 	public static Vector4 Void => Ink;
-	public static Vector4 Panel => Fade(Slate, 0.94f);
-	public static Vector4 PanelDeep => Fade(Pitch, 0.96f);
-	public static Vector4 Row => Fade(Stone, 0.90f);
+	public static Vector4 Panel => Fade(Slate, 0.90f);
+	public static Vector4 PanelDeep => Fade(Pitch, 0.88f);
+	public static Vector4 Row => Fade(Stone, 0.82f);
 	/// <summary>
 	/// A row under the pointer.
 	/// </summary>
@@ -145,20 +162,26 @@ public static class Palette
 	/// A rite's tint: a step down the ramp, deepest rite darkest.
 	/// </summary>
 	/// <remarks>
-	/// No hue, deliberately. Eight arbitrary colours made the parish look like a toybox and
-	/// told the player nothing; a luminance ramp says the thing the fiction says, which is
-	/// that going deeper means going further from the light. They are told apart by their
-	/// silhouettes, which is what the silhouettes are for.
+	/// It multiplies a sprite that is already lit and names a row in the ledger, so it stays in
+	/// the text half of the ramp at both ends.
 	/// </remarks>
 	public static Vector4 RiteTint(int rite)
 	{
 		float t = Content.RiteCount > 1 ? rite / (float)(Content.RiteCount - 1) : 0.0f;
-		return Mix(Pale, Ash, t);
+		return Mix(Chalk, Pale, t);
 	}
 
 	/// <summary>The light a rite casts. Cold and pale like everything else it touches - only
 	/// its emissive core is ichor, and that is drawn into the sprite.</summary>
 	public static Vector4 RiteLight(int rite) => Mix(Chalk, Bone, rite / (float)Content.RiteCount);
+
+	public static Vector4 PageRow => Fade(PageOchre, 0.0f);
+	public static Vector4 PageRowHot => Fade(PageOchre, 0.34f);
+	public static Vector4 PageRowDead => Fade(PageText, 0.10f);
+	public static Vector4 PageStruck => Fade(PageText, 0.90f);
+
+	/// <summary>A colour chosen for the dark, as the ink that means the same on a page.</summary>
+	public static Vector4 Inked(Vector4 colour) => Fade(Mix(PageText, colour, 0.05f), 1.0f);
 
 	public static Vector4 Fade(Vector4 colour, float alpha) => new Vector4(colour.X, colour.Y, colour.Z, alpha);
 

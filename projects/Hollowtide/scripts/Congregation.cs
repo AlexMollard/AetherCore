@@ -86,7 +86,7 @@ public sealed class Congregation
 
 		VigilPresence? local = VigilPresence.Local;
 		int count = VigilPresence.All.Count;
-		Ui.SetText(_heading, count > 1 ? "THE CONGREGATION  " + count : "THE CONGREGATION  alone");
+		Ui.SetText(_heading, count > 1 ? "The congregation  " + count : "The congregation");
 
 		for (int i = 0; i < MaxKeepers; i++)
 		{
@@ -104,17 +104,17 @@ public sealed class Congregation
 
 			Ui.SetText(row.Name, presence.Keeper + (isSelf ? "  (you)" : ""));
 			Ui.SetTextColor(row.Name, isSelf ? Palette.Ichor : Palette.TextBright);
-			Ui.SetText(row.Rate, Numbers.Rate(presence.Rate) + "   " + presence.Sigils + " sigils");
+			Ui.SetText(row.Rate, Numbers.Rate(presence.Rate) + "  \u00b7  " + presence.Sigils + " sigils");
 			Ui.SetText(row.Ping, isSelf ? "" : Net.GetPlayerPing(presence.Self) + "ms");
 
 			// The dread bar is two images with the fill resized each frame rather than a
 			// progress-bar widget, because it has to sit inside a row that is itself pooled -
 			// a widget here would be a component added and removed as the roster changes.
-			Vector4 trackRect = Ui.GetRect(row.Track);
+			Vector4 trackRect = UiKit.Rect(row.Track);
 			float width = MathF.Max(1.0f, trackRect.Z * dread);
-			Ui.SetRect(row.Fill, 0.0f, 0.0f, width, 6.0f);
+			Ui.SetRect(row.Fill, 0.0f, 0.0f, width, 4.0f);
 			Ui.SetImageColor(row.Fill, Palette.Mix(Palette.DreadDeep, Palette.DreadHot, dread));
-			Ui.SetImageColor(row.Box, isSelf ? Palette.RowHot : Palette.Row);
+			Ui.SetImageColor(row.Box, isSelf ? Palette.SlabHot : Palette.Slab);
 
 			// You cannot tithe or shunt yourself; the buttons stay visible so the row does not
 			// change shape when the roster reorders, and go dead instead.
@@ -129,7 +129,8 @@ public sealed class Congregation
 			// runs first - without this line, tithing was dead in multiplayer from the moment
 			// the lone keeper's panel learned to draw ghosts.
 			row.Tithe.SetActive(true);
-			row.Tithe.SetLabel(canTithe ? "TITHE " + Numbers.Short(gift) : "TITHE");
+			Ui.SetRect(row.Shunt.Root, 162.0f, 78.0f, 124.0f, 34.0f);
+			row.Tithe.SetLabel(canTithe ? "Tithe " + Numbers.Short(gift) : "Tithe");
 
 			// Hands over the FIRST thing in the satchel, and says which. There is no per-relic
 			// target picker and there should not be one for three buttons in a 320px row - the
@@ -139,21 +140,21 @@ public sealed class Congregation
 			bool canGive = canAct && Vigil.Satchel.Count > 0;
 			row.Give.SetLabel(canGive
 				? Relics.GradeName(Vigil.Satchel[0].Grade).ToUpperInvariant()
-				: "NOTHING");
+				: "No relic");
 			row.Give.SetEnabled(canGive);
 			row.Give.Style(canGive, Palette.Mix(Palette.RowHot, Palette.Ichor, 0.20f),
-				Palette.PanelDeep, Palette.PanelDeep);
+				Palette.Transparent, Palette.Transparent);
 			if (canGive && row.Give.Activated)
 			{
 				VigilRites? handing = local!.Self.GetScript<VigilRites>();
 				handing?.GiveRelic(presence.Connection, 0);
 			}
 			row.Tithe.SetEnabled(canTithe);
-			row.Tithe.Style(canTithe, Palette.Mix(Palette.RowHot, Palette.Ichor, 0.35f), Palette.PanelDeep, Palette.PanelDeep);
+			row.Tithe.Style(canTithe, Palette.Mix(Palette.RowHot, Palette.Ichor, 0.35f), Palette.Transparent, Palette.Transparent);
 
-			row.Shunt.SetLabel(canShunt ? "SHUNT " + Numbers.Percent(Math.Min(Vigil.kShuntShare, Vigil.Dread)) : "SHUNT");
+			row.Shunt.SetLabel(canShunt ? "Shunt " + Numbers.Percent(Math.Min(Vigil.kShuntShare, Vigil.Dread)) : "Shunt");
 			row.Shunt.SetEnabled(canShunt);
-			row.Shunt.Style(canShunt, Palette.Mix(Palette.RowHot, Palette.Dread, 0.45f), Palette.PanelDeep, Palette.PanelDeep);
+			row.Shunt.Style(canShunt, Palette.Mix(Palette.RowHot, Palette.Dread, 0.45f), Palette.Transparent, Palette.Transparent);
 
 			if (canTithe && row.Tithe.Activated)
 			{
@@ -188,7 +189,7 @@ public sealed class Congregation
 			return;
 		}
 
-		Ui.SetText(_heading, "THOSE WHO CAME BEFORE  " + Vigil.Echoes.Count);
+		Ui.SetText(_heading, "Those who came before");
 
 		for (int i = 0; i < MaxKeepers; i++)
 		{
@@ -206,36 +207,35 @@ public sealed class Congregation
 			// Who they were, not just what they are carrying. A line of four names with four
 			// burdens is a table; a line of four keepers you can tell apart is a congregation.
 			string was = echo.Rite >= 0
-				? "  -  gave it all to the " + Content.Rites[echo.Rite].Name
+				? "gave it all to the " + Content.Rites[echo.Rite].Name
 				: echo.Depth >= 0
-					? "  -  never chose, and got as far as the " + Content.Rites[echo.Depth].Name
+					? "got as far as the " + Content.Rites[echo.Depth].Name
 					: "";
-			Ui.SetText(row.Name, echo.Name + was);
+			Ui.SetText(row.Name, echo.Name);
 			Ui.SetTextColor(row.Name, Palette.TextDim);
-			Ui.SetText(row.Rate, burden > 0.01f
-				? "carrying " + Numbers.Percent(burden) + " of what you gave them"
-				: "carrying nothing yet");
-			Ui.SetText(row.Ping, "");
+			Ui.SetText(row.Rate, was);
+			Ui.SetText(row.Ping, burden > 0.01f ? "holds " + Numbers.Percent(burden) : "");
 
-			Vector4 trackRect = Ui.GetRect(row.Track);
-			Ui.SetRect(row.Fill, 0.0f, 0.0f, MathF.Max(1.0f, trackRect.Z * burden), 6.0f);
+			Vector4 trackRect = UiKit.Rect(row.Track);
+			Ui.SetRect(row.Fill, 0.0f, 0.0f, MathF.Max(1.0f, trackRect.Z * burden), 4.0f);
 			Ui.SetImageColor(row.Fill, Palette.Mix(Palette.DreadDeep, Palette.Dread, burden));
-			Ui.SetImageColor(row.Box, Palette.Row);
+			Ui.SetImageColor(row.Box, Palette.Slab);
 
 			// There is nobody to tithe, and nobody to trade with. The dead have no use for
 			// ichor and no hands to take a relic with.
 			row.Tithe.SetActive(false);
 			row.Give.SetActive(false);
+			Ui.SetRect(row.Shunt.Root, 28.0f, 78.0f, 380.0f, 34.0f);
 
 			bool canShunt = Vigil.CanShunt(i);
 			row.Shunt.SetLabel(Vigil.ShuntCooldown > 0.0
-				? "THEY ARE STILL SETTLING"
+				? "Still settling"
 				: canShunt
-					? "GIVE THEM " + Numbers.Percent(Math.Min(Vigil.kShuntShare, Vigil.Dread))
-					: burden >= 1.0 - 1e-6 ? "THEY CAN HOLD NO MORE" : "GIVE THEM YOUR DREAD");
+					? "Give them " + Numbers.Percent(Math.Min(Vigil.kShuntShare, Vigil.Dread))
+					: burden >= 1.0 - 1e-6 ? "They can hold no more" : "Give them your dread");
 			row.Shunt.SetEnabled(canShunt);
 			row.Shunt.Style(canShunt, Palette.Mix(Palette.RowHot, Palette.Dread, 0.45f),
-				Palette.PanelDeep, Palette.PanelDeep);
+				Palette.Transparent, Palette.Transparent);
 
 			if (canShunt && row.Shunt.Activated)
 			{

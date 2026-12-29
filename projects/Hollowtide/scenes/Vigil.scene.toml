@@ -58,7 +58,7 @@ parent = -1
 
     [entities.ui_canvas]
     reference = [ 1920.0, 1080.0 ]
-    scale_mode = 'constant_pixel'
+    scale_mode = 'scale_with_reference'
     sort_bias = 0
 
     [entities.ui_rect]
@@ -114,29 +114,6 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'VigilGloom'
-node = 6792022714888425414
-parent = 2
-parent_node = -496166502187134547
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 1, 1 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 0, 0 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_effect]
-    background = true
-    color0 = [ 0.02745, 0.03137, 0.04314, 1 ]
-    color1 = [ 0.3529, 0.1137, 0.1059, 1 ]
-    shader = 'ui_gloom'
-    sort_order = -10
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
 name = 'ParishBackdrop'
 node = -7327762134750404919
 parent = 2
@@ -151,262 +128,16 @@ scale = [ 1.0, 1.0, 1.0 ]
     offset_min = [ 0, 0 ]
     pivot = [ 0, 0 ]
 
-    [entities.ui_effect]
-    background = true
-    color0 = [ 0.027, 0.031, 0.043, 1 ]
-    color1 = [ 0.698, 0.271, 0.227, 1 ]
-    shader = 'ui_parish'
-    sort_order = -9
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudBar'
-node = -3053623805751480920
-parent = 2
-parent_node = -496166502187134547
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 1, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ -760, 104 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
     [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
     corner_radius = 0
     pixel_art = false
-    texture = ''
+    texture = 'project://assets/textures/parish_sky.png'
 
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudTitle'
-node = 4549810661328004443
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 328, 44 ]
-    offset_min = [ 28, 14 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'PixelStorm'
-    h_align = 'left'
-    pixel_size = 28.6
-    text = 'HOLLOWTIDE'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudIchor'
-node = -8653378341710252791
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 636, 62 ]
-    offset_min = [ 356, 14 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.2902, 0.8706, 0.6039, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 52
-    text = '0'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudDreadCaption'
-node = -5999218227953894917
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1192, 36 ]
-    offset_min = [ 932, 14 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
-    h_align = 'left'
-    pixel_size = 19.5
-    text = 'DREAD'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudDreadValue'
-node = -148300672373269354
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1332, 36 ]
-    offset_min = [ 1192, 14 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.698, 0.2706, 0.2275, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 20.8
-    text = '0.0%'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudKeeper'
-node = -7756640105605673974
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 328, 90 ]
-    offset_min = [ 28, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudRate'
-node = 9091626273610646911
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 636, 88 ]
-    offset_min = [ 356, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 23.4
-    text = '0/s'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudMultiplier'
-node = -2110571102678727124
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 904, 88 ]
-    offset_min = [ 664, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6039, 0.5255, 0.8392, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 23.4
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudDreadBar'
-node = -8351042436870804031
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1332, 84 ]
-    offset_min = [ 932, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0, 0, 0, 0 ]
-    corner_radius = 6
-    pixel_art = false
-    texture = ''
-
-    [entities.ui_progress_bar]
-    corner_radius = 6
-    fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
-    track_color = [ 0.086, 0.075, 0.078, 1 ]
-    value = 0
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'HudSigils'
-node = -4070955831345600300
-parent = 10
-parent_node = -3053623805751480920
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 1, 0 ]
-    anchor_min = [ 1, 0 ]
-    offset_max = [ -28, 92 ]
-    offset_min = [ -328, 64 ]
-    pivot = [ 1, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6039, 0.5255, 0.8392, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 23.4
-    text = ''
-    v_align = 'middle'
-    wrap = false
+    [entities.ui_material]
+    color0 = [ 0.01961, 0.03529, 0.05882, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 1 ]
+    shader = 'ui_parish'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -420,8 +151,8 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 1, 1 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ -760, 0 ]
-    offset_min = [ 0, 104 ]
+    offset_max = [ -640, 0 ]
+    offset_min = [ 0, 112 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
@@ -432,30 +163,84 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'NaveSigil'
-node = -3602334471639093674
-parent = 20
+name = 'NaveWellShadow'
+node = 5190207054168507535
+parent = 9
 parent_node = 5847687633702655343
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 134, 74 ]
-    offset_min = [ -134, -194 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 1, 0.576 ]
+    anchor_min = [ 1, 0.576 ]
+    offset_max = [ 100, 390 ]
+    offset_min = [ -500, 90 ]
+    pivot = [ 0.5, 0 ]
 
     [entities.ui_image]
-    color = [ 1, 1, 1, 1 ]
+    color = [ 0.01961, 0.03529, 0.05882, 0.94 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
 
     [entities.ui_material]
-    color0 = [ 0.2902, 0.8706, 0.6039, 1 ]
-    color1 = [ 0.698, 0.2706, 0.2275, 1 ]
-    shader = 'ui_sigil'
+    color0 = [ 6, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'NaveWellMirror'
+node = 8387406265618874145
+parent = 9
+parent_node = 5847687633702655343
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0.576 ]
+    anchor_min = [ 1, 0.576 ]
+    offset_max = [ -24, 348 ]
+    offset_min = [ -376, 158 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/ichor_well.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'NaveSigil'
+node = -3602334471639093674
+parent = 9
+parent_node = 5847687633702655343
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0.576 ]
+    anchor_min = [ 1, 0.576 ]
+    offset_max = [ -24, 170 ]
+    offset_min = [ -376, -182 ]
+    pivot = [ 0.5, 1 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = 'project://assets/textures/rites/ichor_well.png'
+
+    [entities.ui_material]
+    color0 = [ 0.902, 0.9412, 0.949, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 1 ]
+    shader = 'ui_rite'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -463,26 +248,53 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'NaveHint'
-node = -8442555417222764096
-parent = 20
+name = 'NavePlate'
+node = -6495138487190430412
+parent = 9
 parent_node = 5847687633702655343
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 121 ]
-    offset_min = [ -200, 95 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 1, 0.576 ]
+    anchor_min = [ 1, 0.576 ]
+    offset_max = [ -10, 348 ]
+    offset_min = [ -390, 214 ]
+    pivot = [ 0.5, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 0.7 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 6, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'NaveHint'
+node = -8442555417222764096
+parent = 13
+parent_node = -6495138487190430412
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 360, 54 ]
+    offset_min = [ 20, 18 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'Cinzel'
     h_align = 'center'
-    pixel_size = 22.1
-    text = 'GATHER'
+    pixel_size = 26
+    text = 'Gather'
     v_align = 'middle'
     wrap = false
 
@@ -490,23 +302,23 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'NaveHandValue'
 node = -2732914818043172979
-parent = 20
-parent_node = 5847687633702655343
+parent = 13
+parent_node = -6495138487190430412
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 149 ]
-    offset_min = [ -200, 123 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 380, 86 ]
+    offset_min = [ 0, 56 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.2902, 0.8706, 0.6039, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    pixel_size = 22.1
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
@@ -515,57 +327,62 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'NaveFervourBar'
 node = -7745594475307167879
-parent = 20
-parent_node = 5847687633702655343
+parent = 13
+parent_node = -6495138487190430412
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 130, 161 ]
-    offset_min = [ -130, 153 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 320, 100 ]
+    offset_min = [ 60, 96 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_image]
     color = [ 0, 0, 0, 0 ]
-    corner_radius = 4
+    corner_radius = 0
     pixel_art = false
     texture = ''
 
     [entities.ui_progress_bar]
-    corner_radius = 6
+    corner_radius = 0
     fill_color = [ 0.2902, 0.8706, 0.6039, 1 ]
-    track_color = [ 0.086, 0.075, 0.078, 1 ]
+    track_color = [ 0.1882, 0.2745, 0.3529, 0.55 ]
     value = 0
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'NaveStoke'
 node = 1409916462903035199
-parent = 20
+parent = 9
 parent_node = 5847687633702655343
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ -7, 208 ]
-    offset_min = [ -257, 164 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 1 ]
+    anchor_min = [ 0, 1 ]
+    offset_max = [ 424, -24 ]
+    offset_min = [ 24, -88 ]
+    pivot = [ 0, 1 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.468, 0.2437, 0.2432, 0.9865 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'STOKE THE DARK'
-    pixel_size = 20.8
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    label = 'Stoke the dark'
+    pixel_size = 23.4
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 11, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -575,29 +392,34 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'NaveWard'
 node = 9162483918039309164
-parent = 20
+parent = 9
 parent_node = 5847687633702655343
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 257, 208 ]
-    offset_min = [ 7, 164 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 1 ]
+    anchor_min = [ 0, 1 ]
+    offset_max = [ 840, -24 ]
+    offset_min = [ 440, -88 ]
+    pivot = [ 0, 1 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.223, 0.4417, 0.382, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.2137, 0.4525, 0.3924, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'RAISE WARD'
-    pixel_size = 20.8
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    label = 'Set a ward'
+    pixel_size = 23.4
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 12, 0, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -607,29 +429,34 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'NaveBell'
 node = -2344159607155234492
-parent = 20
+parent = 9
 parent_node = 5847687633702655343
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 125, 262 ]
-    offset_min = [ -125, 218 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 1 ]
+    anchor_min = [ 0, 1 ]
+    offset_max = [ 1256, -24 ]
+    offset_min = [ 856, -88 ]
+    pivot = [ 0, 1 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3537, 0.3367, 0.4932, 0.982 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3235, 0.3318, 0.4747, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'RING THE BELL'
-    pixel_size = 20.8
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    label = 'Ring the bell'
+    pixel_size = 23.4
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 13, 0, 1 ]
+    color1 = [ 0.6039, 0.5255, 0.8392, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -637,31 +464,52 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'VisitationPanel'
-node = 4265300967782431208
-parent = 20
-parent_node = 5847687633702655343
+name = 'HudFront'
+node = -8591498214929249561
+parent = 2
+parent_node = -496166502187134547
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 360, -196 ]
-    offset_min = [ -360, -328 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 1, 1 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ -640, 0 ]
+    offset_min = [ 0, 112 ]
+    pivot = [ 0, 0 ]
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'VisitationPanel'
+node = 4265300967782431208
+parent = 20
+parent_node = -8591498214929249561
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 908, -20 ]
+    offset_min = [ 24, -204 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 8
+    color = [ 0.09412, 0.1294, 0.1686, 0.97 ]
+    corner_radius = 0
     pixel_art = false
     texture = ''
+
+    [entities.ui_material]
+    color0 = [ 4, 21, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.75 ]
+    shader = 'ui_skin'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'VisitationName'
 node = 3476892896494452863
-parent = 28
+parent = 21
 parent_node = 4265300967782431208
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -669,15 +517,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 700, 46 ]
-    offset_min = [ 20, 14 ]
+    offset_max = [ 860, 60 ]
+    offset_min = [ 24, 16 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
     color = [ 0.698, 0.2706, 0.2275, 1 ]
-    font = 'PixelStorm'
+    font = 'Cinzel'
     h_align = 'center'
-    pixel_size = 31.2
+    pixel_size = 27.3
     text = ''
     v_align = 'middle'
     wrap = false
@@ -686,7 +534,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'VisitationLine'
 node = 4221507549725814341
-parent = 28
+parent = 21
 parent_node = 4265300967782431208
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -694,15 +542,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 680, 112 ]
-    offset_min = [ 40, 52 ]
+    offset_max = [ 824, 126 ]
+    offset_min = [ 60, 64 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    pixel_size = 20.8
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = true
@@ -711,7 +559,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'VisitationClock'
 node = 2763428408487235161
-parent = 28
+parent = 21
 parent_node = 4265300967782431208
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -719,15 +567,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 700, 124 ]
-    offset_min = [ 20, 102 ]
+    offset_max = [ 860, 166 ]
+    offset_min = [ 24, 134 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    pixel_size = 19.5
+    pixel_size = 18.2
     text = ''
     v_align = 'middle'
     wrap = false
@@ -737,28 +585,33 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'AnswerWard'
 node = 4447562737309372890
 parent = 20
-parent_node = 5847687633702655343
+parent_node = -8591498214929249561
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ -180, 322 ]
-    offset_min = [ -348, 278 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 236, 50 ]
+    offset_min = [ 24, -10 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3913, 0.2347, 0.2485, 0.982 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'WARD IT'
+    label = 'Ward it'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 31, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -769,28 +622,33 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'AnswerOffer'
 node = -7511386102942680808
 parent = 20
-parent_node = 5847687633702655343
+parent_node = -8591498214929249561
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ -4, 322 ]
-    offset_min = [ -172, 278 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 460, 50 ]
+    offset_min = [ 248, -10 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3913, 0.2347, 0.2485, 0.982 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'OFFER'
+    label = 'Offer'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 32, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -801,28 +659,33 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'AnswerBell'
 node = 3167359879714683478
 parent = 20
-parent_node = 5847687633702655343
+parent_node = -8591498214929249561
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 172, 322 ]
-    offset_min = [ 4, 278 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 684, 50 ]
+    offset_min = [ 472, -10 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3913, 0.2347, 0.2485, 0.982 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'THE BELL'
+    label = 'The bell'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 33, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -833,28 +696,33 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'AnswerStill'
 node = -306923210728759840
 parent = 20
-parent_node = 5847687633702655343
+parent_node = -8591498214929249561
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 348, 322 ]
-    offset_min = [ 180, 278 ]
-    pivot = [ 0.5, 0.5 ]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 908, 50 ]
+    offset_min = [ 696, -10 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3913, 0.2347, 0.2485, 0.982 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.3565, 0.2425, 0.2606, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'STAND STILL'
+    label = 'Stand still'
     pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 34, 0, 1 ]
+    color1 = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'nave'
@@ -865,28 +733,33 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'FoundPanel'
 node = -2987062579348739988
 parent = 20
-parent_node = 5847687633702655343
+parent_node = -8591498214929249561
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0.5, 1 ]
-    anchor_min = [ 0.5, 1 ]
-    offset_max = [ 330, -24 ]
-    offset_min = [ -330, -150 ]
-    pivot = [ 0.5, 1 ]
+    anchor_max = [ 0, 0.576 ]
+    anchor_min = [ 0, 0.576 ]
+    offset_max = [ 804, 160 ]
+    offset_min = [ 24, 18 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 8
+    color = [ 0.6588, 0.5765, 0.4353, 1 ]
+    corner_radius = 0
     pixel_art = false
     texture = ''
+
+    [entities.ui_material]
+    color0 = [ 8, 5, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'FoundArt'
 node = -2303833076536924608
-parent = 36
+parent = 29
 parent_node = -2987062579348739988
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -894,12 +767,12 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 100, 100 ]
-    offset_min = [ 16, 16 ]
+    offset_max = [ 118, 118 ]
+    offset_min = [ 24, 24 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.02745, 0.03137, 0.04314, 1 ]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
@@ -913,7 +786,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'FoundGrade'
 node = 1789823251507608694
-parent = 36
+parent = 29
 parent_node = -2987062579348739988
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -921,15 +794,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 596, 38 ]
-    offset_min = [ 116, 12 ]
+    offset_max = [ 756, 42 ]
+    offset_min = [ 142, 16 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.2902, 0.8706, 0.6039, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 19.5
+    pixel_size = 16.9
     text = ''
     v_align = 'middle'
     wrap = false
@@ -938,7 +811,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'FoundName'
 node = -3581263511508054998
-parent = 36
+parent = 29
 parent_node = -2987062579348739988
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -946,15 +819,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 596, 74 ]
-    offset_min = [ 116, 40 ]
+    offset_max = [ 756, 84 ]
+    offset_min = [ 142, 48 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.0549, 0.03137, 0.02353, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 27.3
+    pixel_size = 26
     text = ''
     v_align = 'middle'
     wrap = false
@@ -963,7 +836,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'FoundPowers'
 node = -7438836210717735385
-parent = 36
+parent = 29
 parent_node = -2987062579348739988
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -971,18 +844,1367 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 596, 106 ]
-    offset_min = [ 116, 78 ]
+    offset_max = [ 756, 124 ]
+    offset_min = [ 142, 94 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudBar'
+node = -3053623805751480920
+parent = 2
+parent_node = -496166502187134547
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ -640, 112 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.1018, 0.1524, 0.2043, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 5, 9, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudIchor'
+node = -8653378341710252791
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 402, 62 ]
+    offset_min = [ 32, 4 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.2902, 0.8706, 0.6039, 1 ]
+    font = 'Cinzel'
+    h_align = 'left'
+    pixel_size = 42.9
+    text = '0'
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudRate'
+node = 9091626273610646911
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 202, 90 ]
+    offset_min = [ 32, 62 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 22.1
+    text = '0/s'
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudMultiplier'
+node = -2110571102678727124
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 404, 90 ]
+    offset_min = [ 214, 62 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6039, 0.5255, 0.8392, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 22.1
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudKeeper'
+node = -7756640105605673974
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 736, 54 ]
+    offset_min = [ 446, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'Cinzel'
+    h_align = 'left'
+    pixel_size = 26
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudSigils'
+node = -4070955831345600300
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 736, 90 ]
+    offset_min = [ 446, 62 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6039, 0.5255, 0.8392, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 22.1
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudDivider0'
+node = -9223201917313679001
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 419, 82 ]
+    offset_min = [ 418, 20 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.451, 0.5373, 0.6039, 0.3 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudDivider1'
+node = 6519501922204798879
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 749, 82 ]
+    offset_min = [ 748, 20 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.451, 0.5373, 0.6039, 0.3 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudDreadCaption'
+node = -5999218227953894917
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0 ]
+    anchor_min = [ 1, 0 ]
+    offset_max = [ -260, 48 ]
+    offset_min = [ -500, 14 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 22.1
+    text = 'Dread'
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudDreadValue'
+node = -148300672373269354
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0 ]
+    anchor_min = [ 1, 0 ]
+    offset_max = [ -28, 48 ]
+    offset_min = [ -250, 14 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.698, 0.2706, 0.2275, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'right'
+    pixel_size = 22.1
+    text = '0.0%'
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'HudDreadBar'
+node = -8351042436870804031
+parent = 34
+parent_node = -3053623805751480920
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 1, 0 ]
+    anchor_min = [ 1, 0 ]
+    offset_max = [ -28, 72 ]
+    offset_min = [ -500, 62 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0, 0, 0, 0 ]
+    corner_radius = 7
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_progress_bar]
+    corner_radius = 7
+    fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
+    track_color = [ 0.1882, 0.2745, 0.3529, 0.45 ]
+    value = 0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongregationPanel'
+node = -8195894833406059684
+parent = 2
+parent_node = -496166502187134547
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 906, 436 ]
+    offset_min = [ 24, 130 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0, 0, 0, 0 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongHeading'
+node = -4010156093207706752
+parent = 45
+parent_node = -8195894833406059684
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 424, 28 ]
+    offset_min = [ 4, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'Cinzel'
+    h_align = 'left'
+    pixel_size = 26
+    text = 'The congregation'
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0'
+node = 1190168854857221185
+parent = 45
+parent_node = -8195894833406059684
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 436, 166 ]
+    offset_min = [ 0, 36 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.09412, 0.1294, 0.1686, 0.94 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 4, 41, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Name'
+node = 6399985013682557565
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 268, 44 ]
+    offset_min = [ 28, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 23.4
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Ping'
+node = 8474745840938996743
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 44 ]
+    offset_min = [ 252, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'right'
+    pixel_size = 15.6
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Rate'
+node = -6908814546244357421
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 72 ]
+    offset_min = [ 28, 45 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 19.5
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Track'
+node = -5716285395171585275
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 120 ]
+    offset_min = [ 28, 117 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Fill'
+node = 7530258249281470421
+parent = 51
+parent_node = -5716285395171585275
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 1, 4 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.698, 0.2706, 0.2275, 1 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Tithe'
+node = 2460557320682944288
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 152, 112 ]
+    offset_min = [ 28, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Tithe'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Shunt'
+node = 318820642598420122
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 286, 112 ]
+    offset_min = [ 162, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Shunt'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow0Give'
+node = 3616020934074957484
+parent = 47
+parent_node = 1190168854857221185
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 420, 112 ]
+    offset_min = [ 296, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Give'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1'
+node = 8710995097474980729
+parent = 45
+parent_node = -8195894833406059684
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 882, 166 ]
+    offset_min = [ 446, 36 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.09412, 0.1294, 0.1686, 0.94 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 4, 42, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Name'
+node = -6584543200989152517
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 268, 44 ]
+    offset_min = [ 28, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 23.4
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Ping'
+node = -853424326932717143
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 44 ]
+    offset_min = [ 252, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'right'
+    pixel_size = 15.6
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Rate'
+node = 9182181137319715092
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 72 ]
+    offset_min = [ 28, 45 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 19.5
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Track'
+node = -5983293465594267781
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 120 ]
+    offset_min = [ 28, 117 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Fill'
+node = -7882866324296759809
+parent = 60
+parent_node = -5983293465594267781
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 1, 4 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.698, 0.2706, 0.2275, 1 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Tithe'
+node = -6776439386589484457
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 152, 112 ]
+    offset_min = [ 28, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Tithe'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Shunt'
+node = 5189090978053505287
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 286, 112 ]
+    offset_min = [ 162, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Shunt'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow1Give'
+node = 1300111022457000819
+parent = 56
+parent_node = 8710995097474980729
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 420, 112 ]
+    offset_min = [ 296, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Give'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2'
+node = -351949316851353657
+parent = 45
+parent_node = -8195894833406059684
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 436, 306 ]
+    offset_min = [ 0, 176 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.09412, 0.1294, 0.1686, 0.94 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 4, 43, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Name'
+node = 7300038935311777916
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 268, 44 ]
+    offset_min = [ 28, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 23.4
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Ping'
+node = 4464719761066469167
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 44 ]
+    offset_min = [ 252, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'right'
+    pixel_size = 15.6
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Rate'
+node = -3794256291747180528
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 72 ]
+    offset_min = [ 28, 45 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 19.5
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Track'
+node = 4019484807605122825
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 120 ]
+    offset_min = [ 28, 117 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Fill'
+node = 8366703701641023220
+parent = 69
+parent_node = 4019484807605122825
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 1, 4 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.698, 0.2706, 0.2275, 1 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Tithe'
+node = 7890942116009131438
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 152, 112 ]
+    offset_min = [ 28, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Tithe'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Shunt'
+node = 6742760826807139301
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 286, 112 ]
+    offset_min = [ 162, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Shunt'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow2Give'
+node = -4619168213511227366
+parent = 65
+parent_node = -351949316851353657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 420, 112 ]
+    offset_min = [ 296, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Give'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3'
+node = 4751532566774237657
+parent = 45
+parent_node = -8195894833406059684
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 882, 306 ]
+    offset_min = [ 446, 176 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.09412, 0.1294, 0.1686, 0.94 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 4, 44, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Name'
+node = -1888501173692102849
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 268, 44 ]
+    offset_min = [ 28, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 23.4
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Ping'
+node = -3972354442760155037
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 44 ]
+    offset_min = [ 252, 12 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.5718, 0.6516, 0.7096, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'right'
+    pixel_size = 15.6
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Rate'
+node = 9004909672054571254
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 72 ]
+    offset_min = [ 28, 45 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_text]
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
+    h_align = 'left'
+    pixel_size = 19.5
+    text = ''
+    v_align = 'middle'
+    wrap = false
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Track'
+node = 8770820137442167906
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 408, 120 ]
+    offset_min = [ 28, 117 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Fill'
+node = -4456963220280574422
+parent = 78
+parent_node = 8770820137442167906
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 1, 4 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.698, 0.2706, 0.2275, 1 ]
+    corner_radius = 2
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Tithe'
+node = 1685901403806996606
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 152, 112 ]
+    offset_min = [ 28, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Tithe'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Shunt'
+node = 5932434909009744441
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 286, 112 ]
+    offset_min = [ 162, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.698, 0.2706, 0.2275, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Shunt'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'CongRow3Give'
+node = -7723949998820064209
+parent = 74
+parent_node = 4751532566774237657
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 420, 112 ]
+    offset_min = [ 296, 78 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0, 0, 0, 0 ]
+    bg_color_focused = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Give'
+    pixel_size = 16.9
+    text_color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
+    v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0.451, 0.5373, 0.6039, 0.45 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'congregation'
+    interactable = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -996,21 +2218,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 1, 0 ]
     anchor_min = [ 1, 0 ]
-    offset_max = [ -774, 580 ]
-    offset_min = [ -1204, 150 ]
+    offset_max = [ -664, 652 ]
+    offset_min = [ -1144, 136 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 8
+    color = [ 0.6588, 0.5765, 0.4353, 1 ]
+    corner_radius = 0
     pixel_art = false
     texture = ''
+
+    [entities.ui_material]
+    color0 = [ 8, 3, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectArt'
 node = 7655008443649538628
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1018,12 +2245,12 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 122, 122 ]
-    offset_min = [ 18, 18 ]
+    offset_max = [ 134, 134 ]
+    offset_min = [ 24, 24 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.02745, 0.03137, 0.04314, 1 ]
+    color = [ 0.01961, 0.03529, 0.05882, 1 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
@@ -1037,7 +2264,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectName'
 node = -5444486492683306063
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1045,15 +2272,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 414, 76 ]
-    offset_min = [ 136, 16 ]
+    offset_max = [ 456, 92 ]
+    offset_min = [ 156, 20 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.0549, 0.03137, 0.02353, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 26
+    pixel_size = 24.7
     text = ''
     v_align = 'middle'
     wrap = true
@@ -1062,7 +2289,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectGrade'
 node = -7064943352298523085
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1070,15 +2297,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 414, 106 ]
-    offset_min = [ 136, 80 ]
+    offset_max = [ 456, 130 ]
+    offset_min = [ 156, 102 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.2902, 0.8706, 0.6039, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 19.5
+    pixel_size = 16.9
     text = ''
     v_align = 'middle'
     wrap = false
@@ -1087,7 +2314,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectRule'
 node = 5604175901999373805
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1095,12 +2322,12 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 138 ]
-    offset_min = [ 18, 136 ]
+    offset_max = [ 456, 157 ]
+    offset_min = [ 24, 156 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.1373, 0.1569, 0.2, 0.9 ]
+    color = [ 0.0549, 0.03137, 0.02353, 0.45 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
@@ -1109,7 +2336,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectWhat'
 node = 6894040095182149709
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1117,16 +2344,16 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 278, 170 ]
-    offset_min = [ 18, 148 ]
+    offset_max = [ 284, 196 ]
+    offset_min = [ 24, 172 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.1961, 0.1333, 0.102, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 16.9
-    text = 'WHAT IT DOES'
+    pixel_size = 18.2
+    text = 'What it does'
     v_align = 'middle'
     wrap = false
 
@@ -1134,7 +2361,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectPower0'
 node = 4676462468831019558
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1142,13 +2369,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 206 ]
-    offset_min = [ 18, 178 ]
+    offset_max = [ 456, 234 ]
+    offset_min = [ 24, 204 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 20.8
     text = ''
@@ -1159,7 +2386,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectPower1'
 node = 1895908977962038593
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1167,13 +2394,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 236 ]
-    offset_min = [ 18, 208 ]
+    offset_max = [ 456, 268 ]
+    offset_min = [ 24, 238 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 20.8
     text = ''
@@ -1184,7 +2411,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectPower2'
 node = -5338742436422232352
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1192,13 +2419,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 266 ]
-    offset_min = [ 18, 238 ]
+    offset_max = [ 456, 302 ]
+    offset_min = [ 24, 272 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 20.8
     text = ''
@@ -1209,7 +2436,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectPower3'
 node = -1746109661274546671
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1217,13 +2444,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 296 ]
-    offset_min = [ 18, 268 ]
+    offset_max = [ 456, 336 ]
+    offset_min = [ 24, 306 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 20.8
     text = ''
@@ -1234,7 +2461,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectPower4'
 node = 5968938673366578019
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1242,13 +2469,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 326 ]
-    offset_min = [ 18, 298 ]
+    offset_max = [ 456, 370 ]
+    offset_min = [ 24, 340 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.01569, 0.1882, 0.1137, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 20.8
     text = ''
@@ -1259,7 +2486,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectFlavour'
 node = -7426276858631301349
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1267,15 +2494,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 388 ]
-    offset_min = [ 18, 336 ]
+    offset_max = [ 456, 438 ]
+    offset_min = [ 24, 388 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.1961, 0.1333, 0.102, 1 ]
+    font = 'EBGaramond-LiningItalic'
     h_align = 'left'
-    pixel_size = 18.2
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = true
@@ -1284,7 +2511,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'InspectFoot'
 node = 4793039301123457306
-parent = 41
+parent = 83
 parent_node = 6438505382360278636
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1292,18 +2519,18 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 412, 418 ]
-    offset_min = [ 18, 394 ]
+    offset_max = [ 456, 492 ]
+    offset_min = [ 24, 448 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'Roboto-Regular'
+    color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 19.5
+    pixel_size = 18.2
     text = ''
     v_align = 'middle'
-    wrap = false
+    wrap = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -1318,20 +2545,25 @@ scale = [ 1.0, 1.0, 1.0 ]
     anchor_max = [ 1, 1 ]
     anchor_min = [ 1, 0 ]
     offset_max = [ 0, 0 ]
-    offset_min = [ -760, 0 ]
+    offset_min = [ -640, 0 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.08235, 0.09412, 0.1216, 0.94 ]
+    color = [ 0.6588, 0.5765, 0.4353, 1 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
+
+    [entities.ui_material]
+    color0 = [ 1, 0, 0, 1 ]
+    color1 = [ 0.1961, 0.1333, 0.102, 1 ]
+    shader = 'ui_skin'
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerHeading'
 node = -5367101914548085708
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1339,16 +2571,16 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 320, 48 ]
-    offset_min = [ 20, 18 ]
+    offset_max = [ 334, 76 ]
+    offset_min = [ 44, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.0549, 0.03137, 0.02353, 1 ]
+    font = 'Cinzel'
     h_align = 'left'
-    pixel_size = 27.3
-    text = 'THE LEDGER'
+    pixel_size = 26
+    text = 'The Ledger'
     v_align = 'middle'
     wrap = false
 
@@ -1356,7 +2588,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab0'
 node = -1687474728129215833
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1364,21 +2596,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 135, 92 ]
-    offset_min = [ 20, 56 ]
+    offset_max = [ 221.3, 132 ]
+    offset_min = [ 40, 90 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'RITES'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Rites'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1388,7 +2625,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab1'
 node = 578299986028328964
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1396,21 +2633,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 256, 92 ]
-    offset_min = [ 141, 56 ]
+    offset_max = [ 410.7, 132 ]
+    offset_min = [ 229.3, 90 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'OFFERINGS'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Offerings'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1420,7 +2662,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab2'
 node = -7746528048092419675
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1428,21 +2670,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 377, 92 ]
-    offset_min = [ 262, 56 ]
+    offset_max = [ 600, 132 ]
+    offset_min = [ 418.7, 90 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'COMMUNION'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Communion'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1452,7 +2699,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab3'
 node = -5857199547737691484
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1460,21 +2707,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 498, 92 ]
-    offset_min = [ 383, 56 ]
+    offset_max = [ 221.3, 180 ]
+    offset_min = [ 40, 138 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'MARKS'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Marks'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1484,7 +2736,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab4'
 node = 5531587650617498848
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1492,21 +2744,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 619, 92 ]
-    offset_min = [ 504, 56 ]
+    offset_max = [ 410.7, 180 ]
+    offset_min = [ 229.3, 138 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'RELICS'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Relics'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1516,7 +2773,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerTab5'
 node = 5224413046461181166
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1524,21 +2781,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 740, 92 ]
-    offset_min = [ 625, 56 ]
+    offset_max = [ 600, 180 ]
+    offset_min = [ 418.7, 138 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'VOICES'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Voices'
+    pixel_size = 20.8
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1548,7 +2810,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerWearBest'
 node = 168612346356018571
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1556,21 +2818,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 320, 134 ]
-    offset_min = [ 20, 102 ]
+    offset_max = [ 600, 76 ]
+    offset_min = [ 318, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'WEAR THE BEST THREE'
-    pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Wear the best three'
+    pixel_size = 18.2
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1580,7 +2847,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerAmount0'
 node = 1748636627262007883
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1588,21 +2855,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 92, 134 ]
-    offset_min = [ 20, 102 ]
+    offset_max = [ 384, 76 ]
+    offset_min = [ 318, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
     label = 'x1'
-    pixel_size = 20.8
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    pixel_size = 19.5
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1612,7 +2884,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerAmount1'
 node = -8520772305737085865
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1620,21 +2892,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 170, 134 ]
-    offset_min = [ 98, 102 ]
+    offset_max = [ 456, 76 ]
+    offset_min = [ 390, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
     label = 'x10'
-    pixel_size = 20.8
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    pixel_size = 19.5
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1644,7 +2921,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerAmount2'
 node = 2962000521223390111
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1652,21 +2929,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 248, 134 ]
-    offset_min = [ 176, 102 ]
+    offset_max = [ 528, 76 ]
+    offset_min = [ 462, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
     label = 'x100'
-    pixel_size = 20.8
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    pixel_size = 19.5
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1676,7 +2958,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerAmount3'
 node = 1792138427578765546
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1684,21 +2966,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 0 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ 326, 134 ]
-    offset_min = [ 254, 102 ]
+    offset_max = [ 600, 76 ]
+    offset_min = [ 534, 36 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.9 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'MAX'
-    pixel_size = 20.8
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Max'
+    pixel_size = 19.5
+    text_color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    text_color_focused = [ 0.6588, 0.5765, 0.4353, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'ledger'
@@ -1708,7 +2995,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'LedgerViewport'
 node = 8725629901129429427
-parent = 54
+parent = 96
 parent_node = -3729631669586427396
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
@@ -1716,8 +3003,8 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 1, 1 ]
     anchor_min = [ 0, 0 ]
-    offset_max = [ -20, -20 ]
-    offset_min = [ 20, 150 ]
+    offset_max = [ -40, -30 ]
+    offset_min = [ 40, 196 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
@@ -1732,8 +3019,8 @@ scale = [ 1.0, 1.0, 1.0 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongregationPanel'
-node = -8195894833406059684
+name = 'WhisperShade'
+node = 769096793867691891
 parent = 2
 parent_node = -496166502187134547
 position = [ 0.0, 0.0, 0.0 ]
@@ -1741,1093 +3028,22 @@ scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
     anchor_max = [ 0, 1 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 364, -220 ]
-    offset_min = [ 20, 120 ]
-    pivot = [ 0, 0 ]
+    anchor_min = [ 0, 1 ]
+    offset_max = [ 1000, -98 ]
+    offset_min = [ 0, -247 ]
+    pivot = [ 0, 1 ]
 
     [entities.ui_image]
-    color = [ 0.08235, 0.09412, 0.1216, 0.94 ]
-    corner_radius = 4
+    color = [ 1, 1, 1, 1 ]
+    corner_radius = 0
     pixel_art = false
     texture = ''
 
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongHeading'
-node = -4010156093207706752
-parent = 68
-parent_node = -8195894833406059684
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 316, 38 ]
-    offset_min = [ 16, 12 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'PixelStorm'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = 'THE CONGREGATION'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0'
-node = 1190168854857221185
-parent = 68
-parent_node = -8195894833406059684
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 332, 140 ]
-    offset_min = [ 12, 44 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    corner_radius = 4
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Name'
-node = 6399985013682557565
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 192, 30 ]
-    offset_min = [ 12, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Ping'
-node = 8474745840938996743
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 30 ]
-    offset_min = [ 200, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 19.5
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Rate'
-node = -6908814546244357421
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 252, 52 ]
-    offset_min = [ 12, 30 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Track'
-node = -5716285395171585275
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 58 ]
-    offset_min = [ 12, 52 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Fill'
-node = 7530258249281470421
-parent = 74
-parent_node = -5716285395171585275
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1, 6 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.698, 0.2706, 0.2275, 1 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Tithe'
-node = 2460557320682944288
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 105, 90 ]
-    offset_min = [ 12, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.223, 0.4417, 0.382, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'TITHE'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Shunt'
-node = 318820642598420122
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 206, 90 ]
-    offset_min = [ 113, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.4169, 0.2377, 0.2468, 0.9835 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'SHUNT'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow0Give'
-node = 3616020934074957484
-parent = 70
-parent_node = 1190168854857221185
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 90 ]
-    offset_min = [ 214, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.2075, 0.3427, 0.3308, 0.976 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'RELIC'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1'
-node = 8710995097474980729
-parent = 68
-parent_node = -8195894833406059684
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 332, 244 ]
-    offset_min = [ 12, 148 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    corner_radius = 4
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Name'
-node = -6584543200989152517
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 192, 30 ]
-    offset_min = [ 12, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Ping'
-node = -853424326932717143
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 30 ]
-    offset_min = [ 200, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 19.5
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Rate'
-node = 9182181137319715092
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 252, 52 ]
-    offset_min = [ 12, 30 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Track'
-node = -5983293465594267781
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 58 ]
-    offset_min = [ 12, 52 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Fill'
-node = -7882866324296759809
-parent = 83
-parent_node = -5983293465594267781
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1, 6 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.698, 0.2706, 0.2275, 1 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Tithe'
-node = -6776439386589484457
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 105, 90 ]
-    offset_min = [ 12, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.223, 0.4417, 0.382, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'TITHE'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Shunt'
-node = 5189090978053505287
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 206, 90 ]
-    offset_min = [ 113, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.4169, 0.2377, 0.2468, 0.9835 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'SHUNT'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow1Give'
-node = 1300111022457000819
-parent = 79
-parent_node = 8710995097474980729
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 90 ]
-    offset_min = [ 214, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.2075, 0.3427, 0.3308, 0.976 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'RELIC'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2'
-node = -351949316851353657
-parent = 68
-parent_node = -8195894833406059684
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 332, 348 ]
-    offset_min = [ 12, 252 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    corner_radius = 4
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Name'
-node = 7300038935311777916
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 192, 30 ]
-    offset_min = [ 12, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Ping'
-node = 4464719761066469167
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 30 ]
-    offset_min = [ 200, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 19.5
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Rate'
-node = -3794256291747180528
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 252, 52 ]
-    offset_min = [ 12, 30 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Track'
-node = 4019484807605122825
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 58 ]
-    offset_min = [ 12, 52 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Fill'
-node = 8366703701641023220
-parent = 92
-parent_node = 4019484807605122825
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1, 6 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.698, 0.2706, 0.2275, 1 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Tithe'
-node = 7890942116009131438
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 105, 90 ]
-    offset_min = [ 12, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.223, 0.4417, 0.382, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'TITHE'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Shunt'
-node = 6742760826807139301
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 206, 90 ]
-    offset_min = [ 113, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.4169, 0.2377, 0.2468, 0.9835 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'SHUNT'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow2Give'
-node = -4619168213511227366
-parent = 88
-parent_node = -351949316851353657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 90 ]
-    offset_min = [ 214, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.2075, 0.3427, 0.3308, 0.976 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'RELIC'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3'
-node = 4751532566774237657
-parent = 68
-parent_node = -8195894833406059684
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 332, 452 ]
-    offset_min = [ 12, 356 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    corner_radius = 4
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Name'
-node = -1888501173692102849
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 192, 30 ]
-    offset_min = [ 12, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Ping'
-node = -3972354442760155037
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 30 ]
-    offset_min = [ 200, 8 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'right'
-    pixel_size = 19.5
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Rate'
-node = 9004909672054571254
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 252, 52 ]
-    offset_min = [ 12, 30 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.1216, 0.4196, 0.298, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 20.8
-    text = ''
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Track'
-node = 8770820137442167906
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 58 ]
-    offset_min = [ 12, 52 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Fill'
-node = -4456963220280574422
-parent = 101
-parent_node = 8770820137442167906
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 1, 6 ]
-    offset_min = [ 0, 0 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_image]
-    color = [ 0.698, 0.2706, 0.2275, 1 ]
-    corner_radius = 3
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Tithe'
-node = 1685901403806996606
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 105, 90 ]
-    offset_min = [ 12, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.223, 0.4417, 0.382, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'TITHE'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Shunt'
-node = 5932434909009744441
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 206, 90 ]
-    offset_min = [ 113, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.4169, 0.2377, 0.2468, 0.9835 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'SHUNT'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'CongRow3Give'
-node = -7723949998820064209
-parent = 97
-parent_node = 4751532566774237657
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 308, 90 ]
-    offset_min = [ 214, 64 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    bg_color_focused = [ 0.2075, 0.3427, 0.3308, 0.976 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'RELIC'
-    pixel_size = 16.9
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'congregation'
-    interactable = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'OfflinePanel'
-node = -2094373122575494275
-parent = 2
-parent_node = -496166502187134547
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0.5, 0.5 ]
-    anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 320, 170 ]
-    offset_min = [ -320, -170 ]
-    pivot = [ 0.5, 0.5 ]
-
-    [entities.ui_image]
-    color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
-    corner_radius = 6
-    pixel_art = false
-    texture = ''
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'OfflineHeading'
-node = 3295840540001162078
-parent = 106
-parent_node = -2094373122575494275
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 592, 60 ]
-    offset_min = [ 32, 30 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'PixelStorm'
-    h_align = 'left'
-    pixel_size = 26
-    text = 'WHILE YOU WERE AWAY'
-    v_align = 'middle'
-    wrap = false
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'OfflineBody'
-node = -815276289161997161
-parent = 106
-parent_node = -2094373122575494275
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 592, 228 ]
-    offset_min = [ 32, 78 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'Roboto-Regular'
-    h_align = 'left'
-    pixel_size = 22.1
-    text = ''
-    v_align = 'top'
-    wrap = true
-
-[[entities]]
-euler = [ 0.0, 0.0, 0.0 ]
-name = 'OfflineDismiss'
-node = 3777394010251393597
-parent = 106
-parent_node = -2094373122575494275
-position = [ 0.0, 0.0, 0.0 ]
-scale = [ 1.0, 1.0, 1.0 ]
-
-    [entities.ui_rect]
-    anchor_max = [ 0, 0 ]
-    anchor_min = [ 0, 0 ]
-    offset_max = [ 450, 306 ]
-    offset_min = [ 190, 262 ]
-    pivot = [ 0, 0 ]
-
-    [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.2179, 0.4087, 0.365, 0.979 ]
-    corner_radius = 4
-    font = 'PixelStorm'
-    h_align = 'center'
-    label = 'TAKE UP THE VIGIL'
-    pixel_size = 19.5
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
-    v_align = 'middle'
-
-    [entities.ui_selectable]
-    group = 'offline'
-    interactable = true
+    [entities.ui_image_style]
+    fill = 'linear'
+    gradient_angle = 90
+    gradient_end = [ 0.01961, 0.03529, 0.05882, 0 ]
+    gradient_start = [ 0.01961, 0.03529, 0.05882, 0.72 ]
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -2841,15 +3057,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 1 ]
     anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -221.5 ]
-    offset_min = [ 34, -259 ]
+    offset_max = [ 932, -206.8 ]
+    offset_min = [ 32, -241 ]
     pivot = [ 0, 1 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-LiningItalic'
     h_align = 'left'
-    pixel_size = 23.4
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
@@ -2866,15 +3082,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 1 ]
     anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -184 ]
-    offset_min = [ 34, -221.5 ]
+    offset_max = [ 932, -172.5 ]
+    offset_min = [ 32, -206.8 ]
     pivot = [ 0, 1 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-LiningItalic'
     h_align = 'left'
-    pixel_size = 23.4
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
@@ -2891,15 +3107,15 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 1 ]
     anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -146.5 ]
-    offset_min = [ 34, -184 ]
+    offset_max = [ 932, -138.2 ]
+    offset_min = [ 32, -172.5 ]
     pivot = [ 0, 1 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-LiningItalic'
     h_align = 'left'
-    pixel_size = 23.4
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
@@ -2916,68 +3132,154 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0, 1 ]
     anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -109 ]
-    offset_min = [ 34, -146.5 ]
+    offset_max = [ 932, -104 ]
+    offset_min = [ 32, -138.2 ]
     pivot = [ 0, 1 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-LiningItalic'
     h_align = 'left'
-    pixel_size = 23.4
+    pixel_size = 19.5
     text = ''
     v_align = 'middle'
     wrap = false
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'WhisperLine4'
-node = 1783168043609791949
+name = 'OfflinePanel'
+node = -2094373122575494275
 parent = 2
 parent_node = -496166502187134547
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0, 1 ]
-    anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -71.5 ]
-    offset_min = [ 34, -109 ]
-    pivot = [ 0, 1 ]
+    anchor_max = [ 1, 1 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 0, 0 ]
+    offset_min = [ 0, 0 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_image]
+    color = [ 0.01961, 0.03529, 0.05882, 0.78 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'OfflineCard'
+node = 3252102899899985672
+parent = 115
+parent_node = -2094373122575494275
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0.5, 0.5 ]
+    anchor_min = [ 0.5, 0.5 ]
+    offset_max = [ 380, 192 ]
+    offset_min = [ -380, -192 ]
+    pivot = [ 0.5, 0.5 ]
+
+    [entities.ui_image]
+    color = [ 0.6588, 0.5765, 0.4353, 1 ]
+    corner_radius = 0
+    pixel_art = false
+    texture = ''
+
+    [entities.ui_material]
+    color0 = [ 8, 7, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'OfflineHeading'
+node = 3295840540001162078
+parent = 116
+parent_node = 3252102899899985672
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 716, 82 ]
+    offset_min = [ 44, 36 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.0549, 0.03137, 0.02353, 1 ]
+    font = 'Cinzel'
     h_align = 'left'
-    pixel_size = 23.4
-    text = ''
+    pixel_size = 29.9
+    text = 'While you were away'
     v_align = 'middle'
     wrap = false
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
-name = 'WhisperLine5'
-node = -8506501030518029846
-parent = 2
-parent_node = -496166502187134547
+name = 'OfflineBody'
+node = -815276289161997161
+parent = 116
+parent_node = 3252102899899985672
 position = [ 0.0, 0.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.ui_rect]
-    anchor_max = [ 0, 1 ]
-    anchor_min = [ 0, 1 ]
-    offset_max = [ 954, -34 ]
-    offset_min = [ 34, -71.5 ]
-    pivot = [ 0, 1 ]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 716, 260 ]
+    offset_min = [ 44, 104 ]
+    pivot = [ 0, 0 ]
 
     [entities.ui_text]
-    color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    font = 'IBMPlexMono-Italic'
+    color = [ 0.1176, 0.07843, 0.0549, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
-    pixel_size = 23.4
+    pixel_size = 22.1
     text = ''
+    v_align = 'top'
+    wrap = true
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'OfflineDismiss'
+node = 3777394010251393597
+parent = 116
+parent_node = 3252102899899985672
+position = [ 0.0, 0.0, 0.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.ui_rect]
+    anchor_max = [ 0, 0 ]
+    anchor_min = [ 0, 0 ]
+    offset_max = [ 716, 340 ]
+    offset_min = [ 44, 280 ]
+    pivot = [ 0, 0 ]
+
+    [entities.ui_button]
+    bg_color = [ 0.0549, 0.03137, 0.02353, 0.9 ]
+    bg_color_focused = [ 0.01569, 0.1882, 0.1137, 0.95 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
+    h_align = 'center'
+    label = 'Take up the vigil'
+    pixel_size = 22.1
+    text_color = [ 0.6588, 0.5765, 0.4353, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
-    wrap = false
+
+    [entities.ui_material]
+    color0 = [ 3, 0, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
+
+    [entities.ui_selectable]
+    group = 'offline'
+    interactable = true
 
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
@@ -2996,7 +3298,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pivot = [ 0, 0 ]
 
     [entities.ui_image]
-    color = [ 0.02745, 0.03137, 0.04314, 0.82 ]
+    color = [ 0.01961, 0.03529, 0.05882, 0.82 ]
     corner_radius = 0
     pixel_art = false
     texture = ''
@@ -3013,16 +3315,16 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 450, -157 ]
-    offset_min = [ -450, -203 ]
+    offset_max = [ 450, -162 ]
+    offset_min = [ -450, -218 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.902, 0.9412, 0.949, 1 ]
+    font = 'Cinzel'
     h_align = 'center'
-    pixel_size = 44.2
-    text = 'THE VIGIL STANDS'
+    pixel_size = 39
+    text = 'The vigil stands'
     v_align = 'middle'
     wrap = false
 
@@ -3038,21 +3340,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 180, -55 ]
-    offset_min = [ -180, -105 ]
+    offset_max = [ 200, -62 ]
+    offset_min = [ -200, -118 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.222, 0.4351, 0.3786, 0.9802 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.2137, 0.4525, 0.3924, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'RETURN TO IT'
-    pixel_size = 20.8
-    text_color = [ 0.8627, 0.8863, 0.9176, 1 ]
-    text_color_focused = [ 0.2902, 0.8706, 0.6039, 1 ]
+    label = 'Return to it'
+    pixel_size = 22.1
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 51, 0, 1 ]
+    color1 = [ 0.2902, 0.8706, 0.6039, 0.55 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'vigilmenu'
@@ -3070,21 +3377,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 180, -1 ]
-    offset_min = [ -180, -47 ]
+    offset_max = [ 200, -1 ]
+    offset_min = [ -200, -51 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'SETTINGS'
+    label = 'Settings'
     pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 3, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'vigilmenu'
@@ -3102,21 +3414,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 180, 51 ]
-    offset_min = [ -180, 5 ]
+    offset_max = [ 200, 57 ]
+    offset_min = [ -200, 7 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.3658, 0.2317, 0.2503, 0.9805 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'LEAVE THE PARISH'
+    label = 'Leave the parish'
     pixel_size = 19.5
-    text_color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    text_color_focused = [ 0.698, 0.2706, 0.2275, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 52, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'vigilmenu'
@@ -3134,16 +3451,16 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, -67 ]
-    offset_min = [ -200, -93 ]
+    offset_max = [ 20, -75 ]
+    offset_min = [ -210, -105 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
-    text = 'SHOW WHISPERS'
+    text = 'Show whispers'
     v_align = 'middle'
     wrap = false
 
@@ -3159,17 +3476,17 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -67 ]
-    offset_min = [ 144, -93 ]
+    offset_max = [ 210, -76 ]
+    offset_min = [ 154, -104 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_toggle]
     corner_radius = 13
-    knob_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    knob_color = [ 0.902, 0.9412, 0.949, 1 ]
     knob_radius = 10
     on = true
     on_color = [ 0.1216, 0.4196, 0.298, 1 ]
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
 
     [entities.ui_selectable]
     group = 'vigilmenu'
@@ -3187,13 +3504,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, -28.75 ]
-    offset_min = [ -200, -54.75 ]
+    offset_max = [ 20, -36.75 ]
+    offset_min = [ -210, -66.75 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
     text = ''
@@ -3212,19 +3529,19 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, -28.75 ]
-    offset_min = [ 80, -54.75 ]
+    offset_max = [ 210, -38.75 ]
+    offset_min = [ 50, -64.75 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_slider]
     corner_radius = 4
     fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
-    handle_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    handle_color = [ 0.902, 0.9412, 0.949, 1 ]
     handle_radius = 8
     max = 1.5
     min = 0
     step = 0.1
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
     value = 1
 
     [entities.ui_selectable]
@@ -3243,13 +3560,13 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 0, 9.5 ]
-    offset_min = [ -200, -16.5 ]
+    offset_max = [ 20, 1.5 ]
+    offset_min = [ -210, -28.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_text]
-    color = [ 0.5565, 0.5878, 0.6463, 1 ]
-    font = 'PixelStorm'
+    color = [ 0.6706, 0.7451, 0.7961, 1 ]
+    font = 'EBGaramond-Lining'
     h_align = 'left'
     pixel_size = 19.5
     text = ''
@@ -3268,19 +3585,19 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 200, 9.5 ]
-    offset_min = [ 80, -16.5 ]
+    offset_max = [ 210, -0.5 ]
+    offset_min = [ 50, -26.5 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_slider]
     corner_radius = 4
     fill_color = [ 0.698, 0.2706, 0.2275, 1 ]
-    handle_color = [ 0.8627, 0.8863, 0.9176, 1 ]
+    handle_color = [ 0.902, 0.9412, 0.949, 1 ]
     handle_radius = 8
     max = 1.75
     min = 0.85
     step = 0.05
-    track_color = [ 0.05098, 0.05882, 0.07843, 0.96 ]
+    track_color = [ 0.03922, 0.07059, 0.1059, 0.88 ]
     value = 1.3
 
     [entities.ui_selectable]
@@ -3299,21 +3616,26 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_rect]
     anchor_max = [ 0.5, 0.5 ]
     anchor_min = [ 0.5, 0.5 ]
-    offset_max = [ 90, 80 ]
-    offset_min = [ -90, 40 ]
+    offset_max = [ 100, 119 ]
+    offset_min = [ -100, 73 ]
     pivot = [ 0.5, 0.5 ]
 
     [entities.ui_button]
-    bg_color = [ 0.1373, 0.1569, 0.2, 0.9 ]
-    bg_color_focused = [ 0.1869, 0.2108, 0.2625, 0.97 ]
-    corner_radius = 4
-    font = 'PixelStorm'
+    bg_color = [ 0.09412, 0.1294, 0.1686, 1 ]
+    bg_color_focused = [ 0.1725, 0.2275, 0.2784, 1 ]
+    corner_radius = 0
+    font = 'EBGaramond-Lining'
     h_align = 'center'
-    label = 'BACK'
+    label = 'Back'
     pixel_size = 19.5
-    text_color = [ 0.6588, 0.6902, 0.7451, 1 ]
-    text_color_focused = [ 0.8627, 0.8863, 0.9176, 1 ]
+    text_color = [ 0.902, 0.9412, 0.949, 1 ]
+    text_color_focused = [ 0.902, 0.9412, 0.949, 1 ]
     v_align = 'middle'
+
+    [entities.ui_material]
+    color0 = [ 0, 8, 0, 1 ]
+    color1 = [ 0, 0, 0, 0 ]
+    shader = 'ui_skin'
 
     [entities.ui_selectable]
     group = 'vigilmenu'
@@ -3338,6 +3660,6 @@ scale = [ 1.0, 1.0, 1.0 ]
     [entities.ui_effect]
     background = false
     color0 = [ 0.698, 0.2706, 0.2275, 1 ]
-    color1 = [ 0.02745, 0.03137, 0.04314, 1 ]
+    color1 = [ 0.01961, 0.03529, 0.05882, 1 ]
     shader = 'ui_gloom'
     sort_order = 1000

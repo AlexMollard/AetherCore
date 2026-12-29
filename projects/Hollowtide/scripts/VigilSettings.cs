@@ -62,7 +62,7 @@ public sealed class VigilSettings
 			TypeScale.Apply(SaveSystem.TypeScale);
 			SaveSystem.Save();
 		}
-		Ui.SetText(_shakeLabel, "UNSTEADINESS " + Numbers.Percent(SaveSystem.DreadShake / 1.5f));
-		Ui.SetText(_typeLabel, "TYPE SIZE " + Numbers.Percent(SaveSystem.TypeScale / Typography.Authored));
+		Ui.SetText(_shakeLabel, "Unsteadiness " + Numbers.Percent(SaveSystem.DreadShake / 1.5f));
+		Ui.SetText(_typeLabel, "Type size " + Numbers.Percent(SaveSystem.TypeScale / Typography.Authored));
 	}
 }

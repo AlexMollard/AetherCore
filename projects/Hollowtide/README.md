@@ -45,8 +45,12 @@ scripts/TypeScale.cs       re-sizes every authored label when the type size chan
 scripts/Transcript.cs      everything the parish has said, as a ring (engine-free)
 scripts/Typography.cs      how big the type is - one number (engine-free)
 scripts/{Hud,Ledger,Parish,Congregation,Whispers}.cs   views onto the simulation
+assets/shaders/ui_skin.slang    what the interface is made of: iron, brass, paper, ink and wax
 assets/shaders/ui_relic.slang   relics drawn from their seed; grade adds layers, not colours
 tools/generate_scenes.py   scaffolds the authored chrome - read its header before running it
+tools/render_rites.py      sculpts and renders the rites and the well
+tools/paint_parish.py      paints the parish behind them
+tools/draw_logo.py         draws the title
 tools/balance/             the balance harness
 ```
 

@@ -23,7 +23,7 @@ namespace AetherGame;
 /// </remarks>
 public sealed class Whispers
 {
-	private const int kLines = 6;
+	private const int kLines = 4;
 	private const float kLifetime = 9.0f;
 	private const float kFadeSeconds = 2.5f;
 	private const float kWidth = 720.0f;
@@ -41,7 +41,7 @@ public sealed class Whispers
 
 	/// <summary>Build the feed under the given canvas, anchored to the bottom-left so it sits
 	/// clear of the ledger on the right and grows upward.</summary>
-	/// <summary>Bind the authored feed. Six lines, fixed, so the scene owns where they sit and
+	/// <summary>Bind the authored feed. A fixed few lines, so the scene owns where they sit and
 	/// this only ever rewrites the string and the colour.</summary>
 	public void Bind()
 	{

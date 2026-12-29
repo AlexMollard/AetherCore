@@ -50,7 +50,7 @@ public static class Menu
 	/// because they are what the screen IS rather than what it is currently asking.</summary>
 	public static readonly string[] Always =
 	{
-		"ThGloom", "ThTitle", "ThSubtitle", "ThStanding", "ThStatus",
+		"ThParish", "ThShade", "ThTitle", "ThSubtitle", "ThStanding", "ThStatus",
 	};
 
 	/// <summary>Who you are, and the four things you can do about it.</summary>
