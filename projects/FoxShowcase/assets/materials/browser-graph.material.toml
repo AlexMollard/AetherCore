@@ -11,7 +11,7 @@ alphablend = false
 alphamask = false
 modulatevertexcolor = false
 receiveshadows = true
-shader = 'shaders://BrowserGraph.spv'
+shader = 'shaders://browser-graph.spv'
 
 # Node graph for this material's shader. Edited in the editor's Material window.
 [graph]

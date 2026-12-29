@@ -20,7 +20,7 @@ gameplay_script! { pub struct ExplorerController {
     joints: Entity = Entity::NONE,
     camera: Entity = Entity::NONE,
     velocity: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 },
-    body_yaw: f32 = 0.0,
+    body_yaw: f32 = 180.0,
     playback: f32 = 1.0,
     jump_held: bool = false,
     respawn_held: bool = false
@@ -33,7 +33,7 @@ impl Script for ExplorerController {
         self.joints = ctx.find_entity("Explorer joints")?;
         self.camera = ctx.find_entity("Third person camera")?;
         self.position = ctx.position(ctx.entity())?;
-        Ok(())
+        ctx.set_euler(self.visual, v(0.0, self.body_yaw, 0.0))
     }
 
     fn update(&mut self, ctx: &mut Context<'_>, delta: f32) -> Result {
@@ -125,7 +125,7 @@ impl Script for ExplorerController {
 
     fn event(&mut self, ctx: &mut Context<'_>, event: &Event) -> Result {
         let Some(kind) = event.physics_kind() else {
-            return Err(aethercore::Error(aethercore::abi::AE_GAMEPLAY_UNSUPPORTED, "Explorer only handles physics events".into()));
+            return Ok(());
         };
         if kind == PhysicsEventKind::CollisionEnter {
             self.collisions = self.collisions.saturating_add(1);

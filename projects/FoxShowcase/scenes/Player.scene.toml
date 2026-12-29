@@ -37,7 +37,7 @@ kind = 'model'
 path = 'project://assets/models/Human/Human.gltf'
 index = 0
 [entities.material]
-base_color = [0.837, 0.3023, 0.2637, 1.0]
+base_color = [0.62, 0.55, 0.45, 1.0]
 metallic = 0.0
 roughness = 0.81
 receive_shadows = true
@@ -58,7 +58,7 @@ kind = 'model'
 path = 'project://assets/models/Human/Human.gltf'
 index = 1
 [entities.material]
-base_color = [0.3333, 0.1245, 0.1010, 1.0]
+base_color = [0.09, 0.16, 0.17, 1.0]
 metallic = 0.0
 roughness = 0.86
 receive_shadows = true

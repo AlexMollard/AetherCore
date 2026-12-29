@@ -4,15 +4,16 @@
 startupscene = 'FoxShowcase'
 
 [graphics]
+autoexposure = false
 bloomstrength = 0.035
 chromaticaberration = 0.25
 contactshadows = true
-exposure = 0.85
+exposure = 0.62
 exposurekey = 0.06
 exposurespeed = 0.8
 filmgrain = 0.015
-gradecontrast = 1.04
-gradesaturation = 1.06
+gradecontrast = 1.1
+gradesaturation = 1.12
 gradetemperature = 0.06
 gradetint = 0.01
 gtaostrength = 0.65
