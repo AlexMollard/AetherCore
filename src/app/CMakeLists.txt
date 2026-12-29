@@ -325,7 +325,7 @@ aethercore_enable_dead_strip_report(GameRuntime)
 if(AETHERCORE_BUILD_EDITOR)
 set_target_properties(Editor PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
-    # F5 boots straight into TestingProject; the Launcher passes --project when it spawns.
+    # F5 boots straight into AETHERCORE_PROJECT_DIR; the Launcher passes --project when it spawns.
     VS_DEBUGGER_COMMAND_ARGUMENTS "--project \"${AETHERCORE_PROJECT_DIR}\""
 )
 endif()

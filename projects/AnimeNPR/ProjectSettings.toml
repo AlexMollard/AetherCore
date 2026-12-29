@@ -5,20 +5,17 @@ startupscene = 'default'
 
 [graphics]
 autoexposure = false
-bloomstrength = 0.006
+bloomstrength = 0.004
 contactshadows = true
-exposure = 0.25
+exposure = 0.7
 exposurekey = 0.06
 exposurespeed = 0.8
-filmgrain = 0.008
-gradecontrast = 0.98
+gradecontrast = 1.03
 gtaostrength = 0.45
-motionblur = 0.06
 motionblurmaxradius = 4.0
 reflectionintensity = 0.55
 renderscale = 1
 sharpness = 0.12
-vignetteintensity = 0.08
 
 [paths]
 assets = 'assets'
@@ -29,8 +26,7 @@ scripts = 'scripts'
 [project]
 kind = '3d'
 name = 'Anime NPR Slice'
-rendering_profile = 'anime_npr'
-template = 'anime_3d'
+template = '3d'
 version = 2
 
 [publish]

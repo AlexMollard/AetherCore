@@ -47,7 +47,7 @@ set(AETHER_GAME_RUNTIME_EXE_NAME "AetherGame${CMAKE_EXECUTABLE_SUFFIX}" CACHE ST
     "File name of the GameRuntime executable (baked into the editor binary)")
 
 # Default project for the dev runtime and the VS debugger launch args.
-set(AETHERCORE_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/projects/TestingProject"
+set(AETHERCORE_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/projects/AnimeNPR"
     CACHE PATH "Default Aether project for the dev runtime and IDE launch args")
 
 option(AETHERCORE_WEB_RUNTIME "Build the isolated single-thread browser runtime" OFF)

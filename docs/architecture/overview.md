@@ -41,7 +41,7 @@ flowchart LR
     VFS --> Engine
 ```
 
-The frame pipeline follows an extract-and-consume model: the producer thread gathers render data into an immutable `RenderFramePacket`, then the render thread consumes that packet without reading mutable ECS state. See [Render-frame extraction](render-frame-extraction.md) and [Modular rendering and Anime/NPR](rendering-modules.md).
+The frame pipeline follows an extract-and-consume model: the producer thread gathers render data into an immutable `RenderFramePacket`, then the render thread consumes that packet without reading mutable ECS state. See [Render-frame extraction](render-frame-extraction.md).
 
 ### Main native areas
 
@@ -106,8 +106,9 @@ src/include/                Shared binary-format headers
 managed/AetherCore/         Public C# gameplay SDK
 managed/AetherCore.Interop/ Managed ABI and CoreCLR boot assembly
 rust/aethercore/            Safe Rust gameplay SDK
-projects/TestingProject/    Example editor project (scripts/AetherGame.csproj = game scripts)
-projects/FoxShowcase/       3D example project (currently local work in progress)
+projects/AnimeNPR/          Reference scene: F5 and the gauntlet's GPU smokes open this anime street
+projects/TestingProject/    Small single-feature scenes (2D physics, tilemaps, AO, depth of field...)
+projects/FoxShowcase/       Rust web demo, published on the website
 website/                   Static product site and engineering articles
 resources/                  Engine-owned config, fonts, branding, and templates
 tools/assetpack/            Asset processing and PAK tooling
