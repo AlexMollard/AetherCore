@@ -247,7 +247,7 @@ def preflight(project, startup_override=None):
             'physics', 'joint', 'joint_2d', 'ui_image', 'effect', 'camera', 'scripts',
             'script_joints', 'particles', 'audio_source'}
     network_tables = {'network_identity', 'network_transform', 'net_player'}
-    allowed_entity_tables |= network_tables | {'ui_text_box', 'ui_mask', 'ui_effect', 'ui_material'}
+    allowed_entity_tables |= network_tables | {'ui_text_box', 'ui_image_style', 'ui_mask', 'ui_effect', 'ui_material'}
     features_used = set()
     if is_3d and settings.get('graphics'):
         features_used.add('effects')
