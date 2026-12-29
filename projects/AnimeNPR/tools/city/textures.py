@@ -65,12 +65,13 @@ def pavers(size=2048, across=8):
 
 
 def tactile(size=512):
-    """The yellow guide paving: 5 x 5 studs on a 30 cm slab."""
+    """The yellow guide paving, two 30 cm slabs: 5 x 5 studs for "stop", four bars for "this way"."""
     y, x = np.mgrid[0:size, 0:size] / size
     d = np.hypot((x * 5) % 1 - 0.5, (y * 5) % 1 - 0.5)
-    stud = np.clip((0.34 - d) * 12, 0, 1)
+    bar = np.maximum(np.abs((x * 4) % 1 - 0.5) / 0.26, np.abs(y - 0.5) / 0.44)
+    stud = np.concatenate([np.clip((0.34 - d) * 12, 0, 1), np.clip((1 - bar) * 5, 0, 1)], 1)
     edge = np.clip(np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) * 60, 0, 1)
-    grime = noise(size, 2, 30, 21)
+    edge, grime = np.tile(edge, (1, 2)), np.tile(noise(size, 2, 30, 21), (1, 2))
     return image(tint(0.62 + 0.2 * grime + 0.16 * stud, (150, 92, 10), (255, 206, 60)) * (0.6 + 0.4 * edge[..., None])), normal_map(stud * 3 + edge, 3.0), orm(0.72 - 0.15 * stud)
 
 

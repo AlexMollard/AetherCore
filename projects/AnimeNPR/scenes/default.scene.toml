@@ -11738,3 +11738,291 @@ scale = [ 1.0, 1.0, 1.0 ]
     schema_version = 1
     speed = 1.0
     time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 9'
+node = 1178032213966879813
+parent = -1
+position = [ -7.9, 2.3, -46.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 10'
+node = 1653453212602450073
+parent = -1
+position = [ -7.9, 2.3, -38.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 11'
+node = 3184124066148765239
+parent = -1
+position = [ -7.9, 2.3, -30.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 12'
+node = 3880784345061157866
+parent = -1
+position = [ -7.9, 2.3, -22.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 13'
+node = 3006965461044297257
+parent = -1
+position = [ -7.9, 2.3, 22.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 14'
+node = 2444377393760927136
+parent = -1
+position = [ -7.9, 2.3, 30.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 15'
+node = 3875421692216795887
+parent = -1
+position = [ -7.9, 2.3, 38.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 16'
+node = 3578477267383421915
+parent = -1
+position = [ -7.9, 2.3, 46.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 17'
+node = 1148552655040140148
+parent = -1
+position = [ 7.9, 2.3, -46.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 18'
+node = 239130922696520277
+parent = -1
+position = [ 7.9, 2.3, -38.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 19'
+node = 723349062897723963
+parent = -1
+position = [ 7.9, 2.3, -30.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 20'
+node = 1714594234024792310
+parent = -1
+position = [ 7.9, 2.3, -22.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 21'
+node = 4004997769345689762
+parent = -1
+position = [ 7.9, 2.3, 22.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 22'
+node = 1755935957701322152
+parent = -1
+position = [ 7.9, 2.3, 30.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 23'
+node = 470273911652870504
+parent = -1
+position = [ 7.9, 2.3, 38.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Shop Light 24'
+node = 1149834997544111941
+parent = -1
+position = [ 7.9, 2.3, 46.0 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.point_light]
+    color = [ 1.0, 0.66, 0.36 ]
+    flicker = 0.0
+    flickerSpeed = 8.0
+    intensity = 36.0
+    radius = 7.0
+    schema_version = 1
+    shadow = false
+    sourceRadius = 0.1

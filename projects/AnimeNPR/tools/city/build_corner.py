@@ -193,7 +193,7 @@ SIGN = [(x, y, x + w, y + h) for x, y, w, h in SIGN]
 VENDING, POSTERS = SIGN[14], SIGN[15:17]
 
 
-lit_shelves = itertools.count()
+lit_shelves, shop_posters = itertools.count(), itertools.count()
 
 
 def window_uv(lit):
@@ -207,6 +207,48 @@ def window_uv(lit):
 def shelf_uv(kind, left=0.0):
     """A shop's back wall, or what is right of `left` in it."""
     return ((kind % 3 + left) / 3 + 0.0015, (kind // 3) / 2 + 0.002, (kind % 3 + 1) / 3 - 0.0015, (kind // 3) / 2 + 0.498)
+
+
+def pavement(x, z):
+    """How high the paving is: it dips to the road wherever people cross."""
+    x, z = abs(x), abs(z)
+    def dip(along, middle, half, back):
+        return np.clip(1 - (abs(along - middle) - half) / 0.8, 0, 1) * np.clip(1 - back / 1.2, 0, 1)
+    return CURB - 0.16 * max(dip(z, SIDE + 2.5, 1.5, x - ROAD), dip(x, ROAD + 2.15, 1.25, z - SIDE))
+
+
+def kerb_line(far):
+    """The kerb of the +X +Z corner as (edge point, the point 1.6 m in from it), finely split by the crossings."""
+    r = 1.6
+    cx, cz = ROAD + r, SIDE + r
+    main = [((ROAD, z), (cx, z)) for z in [far, *np.arange(cz + 4.4, cz, -0.2)]]
+    arc = [((cx - r * np.cos(t), cz - r * np.sin(t)), (cx, cz)) for t in np.linspace(0, np.pi / 2, 17)]
+    side = [((x, SIDE), (x, cz)) for x in [*np.arange(cx + 0.2, cx + 4.5, 0.2), far]]
+    return main + arc + side
+
+
+def paving(far, face):
+    """Every triangle and quad of the four pavements' tops, passed to face as counter-clockwise points."""
+    rows = np.linspace(0, 1, 9)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            line = kerb_line(far)
+            def at(k, t):
+                (ax, az), (bx, bz) = line[k]
+                x, z = ax + (bx - ax) * t, az + (bz - az) * t
+                return np.array([sx * x, pavement(x, z), sz * z])
+            def up(points):
+                n = np.cross(points[1] - points[0], points[2] - points[0])
+                face(points if n[1] > 0 else points[::-1])
+            for k in range(len(line) - 1):
+                for t0, t1 in zip(rows[:-1], rows[1:]):
+                    a, b, c, d = at(k, t0), at(k + 1, t0), at(k + 1, t1), at(k, t1)
+                    up([a, b, c])
+                    if np.linalg.norm(c - d) > 1e-6:
+                        up([a, c, d])
+            inner, end, middle = (np.array([sx * x, CURB, sz * z]) for x, z in ((far, far), (ROAD + 1.6, far), (ROAD + 1.6, SIDE + 1.6)))
+            up([inner, end, middle])
+            up([inner, middle, np.array([sx * far, CURB, sz * (SIDE + 1.6)])])
 
 
 def solid(x0, x1, z0, z1, height):
@@ -339,7 +381,10 @@ def shopfront(x, w, h, kind, sign, frame, base):
         c.box("paint", (door + 0.08, lo, -0.085), (x + w - 0.1, hi, -0.02), frame, 0.01)
     c.box("paint", (door + 0.08, 0.3, -0.08), (door + 0.13, 2.1, -0.025), frame, 0.008)
     c.tube("metal", [(door + 0.2, 0.9, -0.05), (door + 0.2, 0.9, 0.03), (door + 0.2, 1.4, 0.03), (door + 0.2, 1.4, -0.05)], 0.014, srgb(220, 210, 190), 8)
-    c.quad("sign", (x + 0.25, 1.3, -0.045), (0.42, 0, 0), (0, 0.84, 0), WHITE, POSTERS[rng.integers(2)])
+    # Not every window has a poster, nor in the same place.
+    poster, n = POSTERS[rng.integers(2)], next(shop_posters)
+    if n % 3 == 0 or (c.chunk, "sign") not in c.chunks:
+        c.quad("sign", (x + 0.25 if n % 2 else door - 0.6, 1.1 + 0.1 * (n % 3), -0.045), (0.42, 0, 0), (0, 0.84, 0), WHITE, poster)
     # Fascia and sign.
     c.box("paint", (x, y1 + 0.17, -0.1), (x + w, h - 0.06, 0.1), frame, 0.02)
     sw = 1.52     # its top stays under a balcony
@@ -587,6 +632,7 @@ def walk_signal(dark, walk):
 
 def traffic_light(at, yaw, reach, go):
     """Faces the cars along +Z. The pedestrian signal looks along +X, over the crossing, and says the opposite."""
+    at = (at[0], pavement(at[0], at[2]), at[2])
     SOLID_POSTS.append((at[0], at[2]))
     dark, pole = srgb(52, 60, 66), srgb(150, 154, 158)
     with city.push(at, yaw) as c:
@@ -607,6 +653,7 @@ def traffic_light(at, yaw, reach, go):
 
 def walk_post(at, yaw, walk):
     """The pedestrian signal at the crossing's other end."""
+    at = (at[0], pavement(at[0], at[2]), at[2])
     SOLID_POSTS.append((at[0], at[2]))
     with city.push(at, yaw) as c:
         dark = srgb(70, 74, 82)
@@ -816,35 +863,46 @@ def ground():
         c.quad("asphalt", (lo, -0.05, near), (hi - lo, 0, 0), (0, 0, -2 * near), asphalt)
     # Under the rounded kerbs, where the two carriageways leave a gap.
     c.quad("asphalt", (-ROAD - 3, -0.056, SIDE + 3), (2 * ROAD + 6, 0, 0), (0, 0, -2 * SIDE - 6), asphalt)
-    # Pavements: four L-shaped corners with rounded kerbs.
+    # Pavements: four L-shaped corners with rounded kerbs, dropped at the crossings.
+    grey = srgb(206, 204, 202)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            r = 1.6
-            cx, cz = sx * (ROAD + r), sz * (SIDE + r)
-            arc = [(cx - sx * r * np.cos(t), cz - sz * r * np.sin(t)) for t in np.linspace(0, np.pi / 2, 9)]
-            edge = [(sx * ROAD, sz * far)] + arc + [(sx * far, sz * SIDE)]
+            line = kerb_line(far)
             if sx * sz > 0:
-                edge = edge[::-1]
-            grey = srgb(206, 204, 202)
-            for (ax, az), (bx, bz) in zip(edge[:-1], edge[1:]):
-                a, d = np.array([ax, 0, az]), np.array([bx - ax, 0, bz - az])
-                inward = np.cross(d / np.linalg.norm(d), Y) * -1
-                if inward @ (np.array([sx * far, 0, sz * far]) - a) < 0:
+                line = line[::-1]
+            for ((ax, az), (px, pz)), ((bx, bz), _) in zip(line[:-1], line[1:]):
+                a = np.array([sx * ax, pavement(ax, az), sz * az])
+                d = np.array([sx * bx, pavement(bx, bz), sz * bz]) - a
+                inward = np.cross(d, Y) * [-1, 0, -1]
+                inward /= np.linalg.norm(inward)
+                if inward @ [sx * (px - ax), 0, sz * (pz - az)] < 0:
                     inward = -inward
-                c.quad("concrete", a - [0, 0.06, 0], *((d, (0, CURB + 0.04, 0)) if np.cross(d, Y) @ inward < 0 else (d, (0, CURB + 0.04, 0))), grey)
-                c.quad("concrete", a + [0, CURB - 0.02, 0], d, inward * 0.03 + [0, 0.02, 0], grey)
-                top = a + [0, CURB, 0] + inward * 0.03
+                face = ((0, CURB + 0.04, 0), d) if np.cross(d, Y) @ inward > 0 else (d, (0, CURB + 0.04, 0))
+                c.quad("concrete", a - [0, CURB + 0.06, 0], *face, grey)
+                c.quad("concrete", a - [0, 0.02, 0], d, inward * 0.03 + [0, 0.02, 0], grey)
+                top = a + inward * 0.03 + [0, 0.002, 0]
                 c.quad("concrete", top, d, inward * 0.15, grey) if np.cross(d, inward)[1] > 0 else c.quad("concrete", top + d, -d, inward * 0.15, grey)
-            # The slab under everything, as a fan from the corner building's plot.
-            pts = np.array([(x, CURB - 0.004, z) for x, z in edge])
-            inner = np.array([sx * far, CURB - 0.004, sz * far])
-            for p, q in zip(pts[:-1], pts[1:]):
-                tri = [inner, p, q] if np.cross(p - inner, q - inner)[1] > 0 else [inner, q, p]
-                c.emit("pavers", tri, Y, [(v[0] / 2, v[2] / 2) for v in tri], [0, 1, 2], WHITE, X)
-            # Yellow guide paving, in whole 0.3 m slabs: the line, its branch, and a pad at each crossing.
-            for x0, x1, z0, z1 in ((5.7, 6.0, 3.9, 87.9), (5.4, 5.7, 5.1, 5.4), (4.8, 5.4, 4.8, 6.0), (5.7, 7.2, 3.3, 3.9)):
-                (xa, xb), (za, zb) = sorted((sx * x0, sx * x1)), sorted((sz * z0, sz * z1))
-                c.quad("tactile", (xa, CURB + 0.004, zb), (xb - xa, 0, 0), (0, 0, za - zb))
+
+    def slab(points):
+        n = np.cross(points[1] - points[0], points[2] - points[0])
+        c.emit("pavers", [p - [0, 0.004, 0] for p in points], n / np.linalg.norm(n), [(p[0] / 2, p[2] / 2) for p in points], [0, 1, 2], WHITE, X)
+    paving(far, slab)
+
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            # Yellow guide paving, slab by slab: bars along the line, studs where it branches and at each crossing.
+            for x0, x1, z0, z1, studs in ((5.7, 6.0, 3.9, 5.1, False), (5.7, 6.0, 5.1, 5.4, True), (5.7, 6.0, 5.4, 87.9, False), (5.4, 5.7, 5.1, 5.4, False), (4.8, 5.4, 4.8, 6.0, True), (5.7, 7.2, 3.3, 3.9, True)):
+                across = x1 - x0 < 0.31 and z1 - z0 < 0.31      # the branch runs over to the pad
+                for x in np.arange(x0, x1 - 0.01, 0.3):
+                    for z in np.arange(z0, z1 - 0.01, 0.3):
+                        q = [np.array([sx * u, pavement(u, v) + 0.007, sz * v]) for u, v in ((x, z), (x + 0.3, z), (x + 0.3, z + 0.3), (x, z + 0.3))]
+                        u0 = 0.002 if studs else 0.502
+                        uv = [(u0, 0), (u0 + 0.496, 0), (u0 + 0.496, 1), (u0, 1)]
+                        if across and not studs:
+                            uv = uv[1:] + uv[:1]
+                        n = np.cross(q[1] - q[0], q[3] - q[0])
+                        flat = [0, 1, 2, 0, 2, 3] if n[1] > 0 else [0, 2, 1, 0, 3, 2]
+                        c.emit("tactile", q, n * np.sign(n[1]) / np.linalg.norm(n), uv, flat, WHITE, Z if across and not studs else X)
 
     lift = 0.012
 
@@ -1051,7 +1109,8 @@ def furniture():
         for sz in (-1, 1):
             guard_rail((side * (ROAD + 0.22), CURB, sz * (SIDE + (5.4 if sz > 0 else 15.4))), -90, 10)
             for a in np.radians((12, 35, 58)):     # round the kerb's curve
-                bollard((side * (ROAD + 1.6 - 1.25 * np.cos(a)), CURB, sz * (SIDE + 1.6 - 1.25 * np.sin(a))))
+                x, z = side * (ROAD + 1.6 - 1.25 * np.cos(a)), sz * (SIDE + 1.6 - 1.25 * np.sin(a))
+                bollard((x, pavement(x, z), z))
     for at, yaw, hue in (((-wall + 0.8, CURB, 23.3), 90, (232, 52, 48)), ((-wall + 0.8, CURB, 24.4), 90, (246, 246, 246)), ((wall - 0.8, CURB, -14.45), -90, (40, 110, 210)), ((wall - 0.8, CURB, 22.0), -90, (246, 246, 246))):
         vending(at, yaw, hue)
     c.chunk = "Trees"
@@ -1248,10 +1307,10 @@ def collision():
             def block(x0, x1, y1, z0, z1):
                 xs, zs = sorted((sx * x0, sx * x1)), sorted((sz * z0, sz * z1))
                 c.box("solid", (xs[0], -0.5, zs[0]), (xs[1], y1, zs[1]))
-            block(ROAD, 60, CURB, SIDE, 60)
             block(front, 60, 20, SIDE + WALK, 60)
             block(0, 60, 20, 46, 60)            # the walkable block ends here
             block(30, 60, 20, 0, SIDE + WALK)
+    paving(60, lambda points: c.emit("solid", points, Y, np.zeros((3, 2)), [0, 1, 2]))
     for x, z in SOLID_POSTS:
         c.box("solid", (x - 0.17, 0, z - 0.17), (x + 0.17, 4, z + 0.17))
     for x, z in SOLID_VANS:
