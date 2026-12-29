@@ -197,7 +197,7 @@ float4 fragmentMain(VSOutput input) : SV_Target0
 
     const float2 envBrdf = EnvBrdfApprox(roughness, NdotV);
     // ambientColor is the scene's authored floor - the light that is not the sky at all.
-    const float3 ambientDiffuse  = (fc->ambientColor.rgb + skyDiffuse) * albedo * kD;
+    const float3 ambientDiffuse  = (fc->ambientColor.rgb + skyDiffuse) * albedo * (1.0f - F0) * (1.0f - metallic);
     // Multi-scatter compensated, so a rough surface stops losing the light that bounces
     // between its own microfacets.
     const float3 ambientSpecular = skySpecular * EnvSpecularWeight(F0, envBrdf);
