@@ -1500,258 +1500,269 @@ path = 'project://assets/models/City/textures/Corner_embedded_25.png'
 type = 'texture'
 
 [[assets]]
-id = '509fbba0d7c7ba16'
+id = '5f78b6f8c2772ace'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 0
 type = 'mesh'
 
 [[assets]]
-id = 'ea4d6d8bcda5f865'
+id = '5e1c8ca859052723'
 path = 'project://assets/models/Ember/textures/Ember_embedded_0.png'
 type = 'texture'
 
 [[assets]]
-id = '433109907452a65f'
+id = '8352f1aac943eae9'
 path = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
 type = 'texture'
 
 [[assets]]
-id = '4ba218a945c81292'
+id = 'c141339ab58f5510'
 path = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
 type = 'texture'
 
 [[assets]]
-id = '8f5450dd1ee434b5'
+id = '2c2b9daa26f749e5'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 1
 type = 'mesh'
 
 [[assets]]
-id = 'a6c2b082d139a62c'
+id = '3bff9ab5290a1f76'
 path = 'project://assets/models/Ember/textures/Ember_embedded_3.png'
 type = 'texture'
 
 [[assets]]
-id = '77a67715af760390'
+id = '650ec9439c9ef640'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 2
 type = 'mesh'
 
 [[assets]]
-id = '9de4a169ff676819'
+id = '2a6f55a622973cef'
 path = 'project://assets/models/Ember/textures/Ember_embedded_4.png'
 type = 'texture'
 
 [[assets]]
-id = 'd54158eee1f61a67'
+id = '9df60e0c625d036f'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 3
 type = 'mesh'
 
 [[assets]]
-id = 'a8474c8c5f2b5b66'
+id = '39a0feab9a5ec67c'
 path = 'project://assets/models/Ember/textures/Ember_embedded_5.png'
 type = 'texture'
 
 [[assets]]
-id = '20e93e7aa727b813'
+id = '2640bdc7af83d035'
 path = 'project://assets/models/Ember/textures/Ember_embedded_6.png'
 type = 'texture'
 
 [[assets]]
-id = '09c8b920fec9ca02'
+id = '7530175448c34c7a'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 4
 type = 'mesh'
 
 [[assets]]
-id = 'da02e785074abe80'
+id = 'de8066d20eed32e2'
 path = 'project://assets/models/Ember/textures/Ember_embedded_7.png'
 type = 'texture'
 
 [[assets]]
-id = '6338daa12b7aad11'
+id = '70df3edb99798ee1'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 5
 type = 'mesh'
 
 [[assets]]
-id = '25f1e6591af4e3bd'
+id = 'aef0257643537b1b'
 path = 'project://assets/models/Ember/textures/Ember_embedded_8.png'
 type = 'texture'
 
 [[assets]]
-id = '5edff4453812f42c'
+id = '3865a0ca01594b2c'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 6
 type = 'mesh'
 
 [[assets]]
-id = '47c6af5f2d9250aa'
+id = 'babbce7bb837dba8'
 path = 'project://assets/models/Ember/textures/Ember_embedded_9.png'
 type = 'texture'
 
 [[assets]]
-id = 'ea645f248bab2fa3'
+id = '5efc023672367f4b'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 7
 type = 'mesh'
 
 [[assets]]
-id = '05a309a4cf89662c'
+id = 'fb594c29bf7dff46'
 path = 'project://assets/models/Ember/textures/Ember_embedded_10.png'
 type = 'texture'
 
 [[assets]]
-id = 'a21162b272a2665f'
+id = '97c7a5376296ff79'
 path = 'project://assets/models/Ember/textures/Ember_embedded_11.png'
 type = 'texture'
 
 [[assets]]
-id = 'f67174be0164955e'
+id = '86b6695e9f3c3996'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 8
 type = 'mesh'
 
 [[assets]]
-id = 'aa8271cb4417d292'
+id = 'd329e7274cb8e460'
 path = 'project://assets/models/Ember/textures/Ember_embedded_12.png'
 type = 'texture'
 
 [[assets]]
-id = '5a4e37888a072d5d'
+id = 'c499cea6b1bb08cd'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 9
 type = 'mesh'
 
 [[assets]]
-id = '492dc6adcbf5b865'
+id = '1d763e1cef7906f3'
 path = 'project://assets/models/Ember/textures/Ember_embedded_13.png'
 type = 'texture'
 
 [[assets]]
-id = '1a2dac063ecb8c98'
+id = 'd2df8cf29543fa68'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 10
 type = 'mesh'
 
 [[assets]]
-id = '38e340a7059a7e80'
+id = '482f184b8e196172'
 path = 'project://assets/models/Ember/textures/Ember_embedded_14.png'
 type = 'texture'
 
 [[assets]]
-id = '3d7f8199378c510f'
+id = '33b96583c7fe4537'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 11
 type = 'mesh'
 
 [[assets]]
-id = '7fc9979ca5777813'
+id = '3ab5715448d6e4c5'
 path = 'project://assets/models/Ember/textures/Ember_embedded_15.png'
 type = 'texture'
 
 [[assets]]
-id = '0727a5ae5d7b1b66'
+id = 'a0a5b45034693d8c'
 path = 'project://assets/models/Ember/textures/Ember_embedded_16.png'
 type = 'texture'
 
 [[assets]]
-id = '6c70a7bbaa70328a'
+id = '4bfc545eb4bfd922'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 12
 type = 'mesh'
 
 [[assets]]
-id = 'fcc4fa8bfdb72819'
+id = '3fbe0932bca3f53f'
 path = 'project://assets/models/Ember/textures/Ember_embedded_17.png'
 type = 'texture'
 
 [[assets]]
-id = '81c91cc12a099839'
+id = '78acb68960304689'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 13
 type = 'mesh'
 
 [[assets]]
-id = 'd2b9a596bb4439c4'
+id = 'c949e81babf2769e'
 path = 'project://assets/models/Ember/textures/Ember_embedded_18.png'
 type = 'texture'
 
 [[assets]]
-id = 'da424e4d0243ff94'
-path = 'project://assets/models/Ember/Ember.vrm'
-sub = 14
-type = 'mesh'
-
-[[assets]]
-id = '0bbd97a19c675ee3'
-path = 'project://assets/models/Ember/textures/Ember_embedded_20.png'
-type = 'texture'
-
-[[assets]]
-id = 'e53f7ae839623cab'
+id = '94ebe9e9f2229d53'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 15
 type = 'mesh'
 
 [[assets]]
-id = '6ee33e93f8f33fd0'
-path = 'project://assets/models/Ember/textures/Ember_embedded_21.png'
+id = '258b26ed30d314d1'
+path = 'project://assets/models/Ember/textures/Ember_embedded_20.png'
 type = 'texture'
 
 [[assets]]
-id = '4fc63128a928e6c6'
+id = 'b8bc93419e29307e'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 16
 type = 'mesh'
 
 [[assets]]
-id = '3459fca40f894ba9'
-path = 'project://assets/models/Ember/textures/Ember_embedded_22.png'
+id = '8988cddf8e15337e'
+path = 'project://assets/models/Ember/textures/Ember_embedded_21.png'
 type = 'texture'
 
 [[assets]]
-id = '332d5efdb19c0ca5'
+id = '62da913d558d7cd5'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 17
 type = 'mesh'
 
 [[assets]]
-id = 'e9a1a5ae6c6e0a36'
-path = 'project://assets/models/Ember/textures/Ember_embedded_23.png'
+id = '2a92becba49e724b'
+path = 'project://assets/models/Ember/textures/Ember_embedded_22.png'
 type = 'texture'
 
 [[assets]]
-id = 'b538b602eabb9340'
+id = '61c8bfdcfcccda70'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 18
 type = 'mesh'
 
 [[assets]]
-id = 'db76609f68dc9daf'
-path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
+id = '8b7a69e91c63ba98'
+path = 'project://assets/models/Ember/textures/Ember_embedded_23.png'
 type = 'texture'
 
 [[assets]]
-id = 'ed49902597a2ef57'
+id = '714eef5ecaae535f'
 path = 'project://assets/models/Ember/Ember.vrm'
 sub = 19
 type = 'mesh'
 
 [[assets]]
-id = '90be09a9c5c15c3c'
+id = 'e013cfea604737fd'
+path = 'project://assets/models/Ember/textures/Ember_embedded_24.png'
+type = 'texture'
+
+[[assets]]
+id = 'b6b8d1c8408ebb6a'
+path = 'project://assets/models/Ember/Ember.vrm'
+sub = 20
+type = 'mesh'
+
+[[assets]]
+id = 'ab6498f55ae502ea'
 path = 'project://assets/models/Ember/textures/Ember_embedded_25.png'
 type = 'texture'
 
 [[assets]]
-id = '8c2271cb52511da2'
+id = '2dfc360602488104'
 path = 'project://assets/models/Ember/textures/Ember_embedded_27.png'
 type = 'texture'
 
 [[assets]]
-id = '80c2c8c5ddc7dbf5'
+id = 'e1996bf3ee3aa037'
 path = 'project://assets/models/Ember/textures/Ember_embedded_26.png'
+type = 'texture'
+
+[[assets]]
+id = '10a5c8e1492ea9d4'
+path = 'project://assets/models/Ember/Ember.vrm'
+sub = 14
+type = 'mesh'
+
+[[assets]]
+id = 'be7a3cf94bd1b171'
+path = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
 type = 'texture'
 
 [[entities]]
@@ -10094,7 +10105,7 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 14
+    index = 15
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_008_01_Shoes_01_CLOTH (Instance)'
@@ -10148,7 +10159,7 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 15
+    index = 16
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_03_Tops_01_CLOTH_04 (Instance)'
@@ -10202,7 +10213,7 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 16
+    index = 17
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_010_01_Onepiece_00_CLOTH (Instance)'
@@ -10256,7 +10267,7 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 17
+    index = 18
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_01 (Instance)'
@@ -10310,7 +10321,7 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 18
+    index = 19
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Body13:Body (merged)material:N00_007_01_Accessory_Tie_01_CLOTH_02 (Instance)'
@@ -10364,10 +10375,64 @@ scale = [ 1.0, 1.0, 1.0 ]
         terminator_color = [ 0.0, 0.0, 0.0 ]
 
     [entities.mesh]
-    index = 19
+    index = 20
     kind = 'model'
     path = 'project://assets/models/Ember/Ember.vrm'
     primitive_key = 'logical:4:Hair16:Hair001 (merged)material:N00_000_Hair_00_HAIR (Instance)'
+    schema_version = 1
+
+    [entities.skinned]
+    clip = 0
+    looping = true
+    schema_version = 1
+    speed = 1.0
+    time = 0.0
+
+[[entities]]
+euler = [ 0.0, 0.0, 0.0 ]
+name = 'Ember mesh'
+node = 199472968627658327
+parent = 240
+parent_node = -2267751565392882205
+position = [ 0.4, 0.1, 5.5 ]
+scale = [ 1.0, 1.0, 1.0 ]
+
+    [entities.material]
+    albedo = 'project://assets/models/Ember/textures/Ember_embedded_19.png'
+    alpha_blend = false
+    alpha_cutoff = 0.5
+    alpha_mask = true
+    base_color = [ 1.0, 1.0, 1.0, 1.0 ]
+    double_sided = true
+    emissive = [ 0.0, 0.0, 0.0 ]
+    emissive_tex = 'project://assets/models/Ember/textures/Ember_embedded_1.png'
+    metallic = 0.0
+    normal = 'project://assets/models/Ember/textures/Ember_embedded_2.png'
+    occlusion = 1.0
+    receive_shadows = true
+    roughness = 0.9
+    schema_version = 1
+    vertex_color = false
+
+        [entities.material.anime]
+        highlight_color = [ 0.0, 0.0, 0.0 ]
+        highlight_size = 0.3
+        normal_strength = 0.5
+        outline_color = [ 0.24498422, 0.03427249, 0.057775352 ]
+        outline_width = 1.5999999
+        rim_color = [ 0.6, 0.6, 0.6 ]
+        rim_width = 0.008
+        role = 'cloth'
+        shade_color = [ 0.8539086, 0.8539086, 0.8539086 ]
+        shade_softness = 0.06
+        shade_threshold = 0.050000012
+        terminator_color = [ 0.0, 0.0, 0.0 ]
+
+    [entities.mesh]
+    index = 14
+    kind = 'model'
+    path = 'project://assets/models/Ember/Ember.vrm'
+    primitive_key = 'logical:4:Body13:Body (merged)material:N00_001_02_Bottoms_01_CLOTH (Instance)'
     schema_version = 1
 
     [entities.skinned]
