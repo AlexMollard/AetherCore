@@ -425,12 +425,11 @@ position = [-39.000, -0.099, 32.000]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 0
 [entities.material]
-base_color = [0.17, 0.38, 0.35, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.947, 0.704, 0.627, 1.0]
 
 [[entities]]
 name = 'West tree trunk'
@@ -439,26 +438,10 @@ position = [-39.000, -0.099, 32.000]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 1
 [entities.material]
-base_color = [0.29, 0.20, 0.16, 1.0]
-metallic = 0.0
-roughness = 0.95
-
-[[entities]]
-name = 'West tree detail'
-mesh_renderer = true
-position = [-39.000, -0.099, 32.000]
-scale = [5.0, 5.0, 5.0]
-[entities.mesh]
-kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
-index = 2
-[entities.material]
-base_color = [0.27, 0.38, 0.32, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-bark.material.toml'
 
 [[entities]]
 name = 'East tree canopy'
@@ -468,12 +451,11 @@ euler = [0.0, 40.0, 0.0]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 0
 [entities.material]
-base_color = [0.17, 0.38, 0.35, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [1.015, 0.662, 0.576, 1.0]
 
 [[entities]]
 name = 'East tree trunk'
@@ -483,27 +465,10 @@ euler = [0.0, 40.0, 0.0]
 scale = [5.0, 5.0, 5.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 1
 [entities.material]
-base_color = [0.29, 0.20, 0.16, 1.0]
-metallic = 0.0
-roughness = 0.95
-
-[[entities]]
-name = 'East tree detail'
-mesh_renderer = true
-position = [28.000, 0.202, -16.000]
-euler = [0.0, 40.0, 0.0]
-scale = [5.0, 5.0, 5.0]
-[entities.mesh]
-kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
-index = 2
-[entities.material]
-base_color = [0.27, 0.38, 0.32, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-bark.material.toml'
 
 [[entities]]
 name = 'West mossy rock'
@@ -720,12 +685,11 @@ euler = [0.0, 100.0, 0.0]
 scale = [4.5, 4.5, 4.5]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 0
 [entities.material]
-base_color = [0.23, 0.34, 0.26, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [1.039, 0.620, 0.524, 1.0]
 
 [[entities]]
 name = 'Rear west grove trunk'
@@ -735,27 +699,10 @@ euler = [0.0, 100.0, 0.0]
 scale = [4.5, 4.5, 4.5]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 1
 [entities.material]
-base_color = [0.32, 0.22, 0.15, 1.0]
-metallic = 0.0
-roughness = 0.95
-
-[[entities]]
-name = 'Rear west grove detail'
-mesh_renderer = true
-position = [-16.000, 0.203, 47.000]
-euler = [0.0, 100.0, 0.0]
-scale = [4.5, 4.5, 4.5]
-[entities.mesh]
-kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
-index = 2
-[entities.material]
-base_color = [0.30, 0.37, 0.27, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-bark.material.toml'
 
 [[entities]]
 name = 'Rear east grove leaves'
@@ -765,12 +712,11 @@ euler = [0.0, -55.0, 0.0]
 scale = [4.0, 4.0, 4.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 0
 [entities.material]
-base_color = [0.23, 0.34, 0.26, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.901, 0.644, 0.554, 1.0]
 
 [[entities]]
 name = 'Rear east grove trunk'
@@ -780,27 +726,10 @@ euler = [0.0, -55.0, 0.0]
 scale = [4.0, 4.0, 4.0]
 [entities.mesh]
 kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
+path = 'project://assets/models/trees/broadleaf-a.glb'
 index = 1
 [entities.material]
-base_color = [0.32, 0.22, 0.15, 1.0]
-metallic = 0.0
-roughness = 0.95
-
-[[entities]]
-name = 'Rear east grove detail'
-mesh_renderer = true
-position = [18.000, -0.024, 36.000]
-euler = [0.0, -55.0, 0.0]
-scale = [4.0, 4.0, 4.0]
-[entities.mesh]
-kind = 'model'
-path = 'project://assets/models/sanctuary/tree.glb'
-index = 2
-[entities.material]
-base_color = [0.30, 0.37, 0.27, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-bark.material.toml'
 
 [[entities]]
 name = 'Molten shrine stone'

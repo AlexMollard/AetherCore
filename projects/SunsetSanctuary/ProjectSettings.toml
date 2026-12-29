@@ -32,7 +32,7 @@ scripts = 'scripts'
 
 [project]
 kind = '3d'
-name = 'SunsetSanctuary'
+name = 'Sunset Sanctuary'
 template = 'blank_3d'
 version = 2
 

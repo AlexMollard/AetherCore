@@ -1,0 +1,18 @@
+# AetherCore material. Edit here or in the editor's material inspector.
+[material]
+schema_version = 1
+basecolorfactor = [ 0.62, 0.56, 0.5, 1 ]
+emissivefactor = [ 0, 0, 0 ]
+metallicfactor = 0
+roughnessfactor = 0.9
+occlusionstrength = 1
+alphacutoff = 0.4
+doublesided = false
+alphablend = false
+alphamask = false
+modulatevertexcolor = true
+receiveshadows = true
+
+[textures]
+albedo = 'project://assets/textures/trees/bark.png'
+normal = 'project://assets/textures/trees/bark-normal.png'

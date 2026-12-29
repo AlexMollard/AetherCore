@@ -1,0 +1,18 @@
+# AetherCore material. Edit here or in the editor's material inspector.
+[material]
+schema_version = 1
+basecolorfactor = [ 1, 1, 1, 1 ]
+emissivefactor = [ 0, 0, 0 ]
+metallicfactor = 0
+roughnessfactor = 0.9
+occlusionstrength = 1
+alphacutoff = 0.4
+doublesided = true
+alphablend = false
+alphamask = true
+modulatevertexcolor = true
+receiveshadows = true
+foliage = true
+
+[textures]
+albedo = 'project://assets/textures/trees/leaves.png'
