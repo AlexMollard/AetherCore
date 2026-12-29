@@ -41,7 +41,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'BG Hills Far'
 guid = 3
 parent = 0
-position = [ 40.0, 2.5, 0.0 ]
+position = [ 40.0, 4.4, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.parallax]
@@ -56,7 +56,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     order_in_layer = 0
     pivot = [ 0.5, 0.5 ]
     pixel_art = true
-    pixel_size = [ 3720.0, 72.0 ]
+    pixel_size = [ 5120.0, 176.0 ]
     pixel_snap = false
     pixels_per_unit = 16.0
     sorting_layer = -40
@@ -69,7 +69,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'BG Stalactites'
 guid = 4
 parent = 0
-position = [ 40.0, 7.8, 0.0 ]
+position = [ 40.0, 7.4, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.parallax]
@@ -84,7 +84,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     order_in_layer = 0
     pivot = [ 0.5, 0.5 ]
     pixel_art = true
-    pixel_size = [ 3430.0, 68.0 ]
+    pixel_size = [ 5120.0, 96.0 ]
     pixel_snap = false
     pixels_per_unit = 16.0
     sorting_layer = -45
@@ -97,7 +97,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'BG Hills Near'
 guid = 5
 parent = 0
-position = [ 40.0, 0.5, 0.0 ]
+position = [ 40.0, 1.6, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.parallax]
@@ -112,20 +112,20 @@ scale = [ 1.0, 1.0, 1.0 ]
     order_in_layer = 0
     pivot = [ 0.5, 0.5 ]
     pixel_art = true
-    pixel_size = [ 3400.0, 96.0 ]
+    pixel_size = [ 5120.0, 128.0 ]
     pixel_snap = false
     pixels_per_unit = 16.0
     sorting_layer = -30
     texture = 'project://assets/textures/background/bg_hills_near.png'
     tint = [ 1.0, 1.0, 1.0, 1.0 ]
-    uv_rect = [ 0.0, 0.0, 8.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 10.0, 1.0 ]
     visible = true
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'BG Grass FG'
 guid = 6
 parent = 0
-position = [ 40.0, -1.3, 0.0 ]
+position = [ 40.0, -2.3, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.parallax]
@@ -140,20 +140,20 @@ scale = [ 1.0, 1.0, 1.0 ]
     order_in_layer = 0
     pivot = [ 0.5, 0.5 ]
     pixel_art = true
-    pixel_size = [ 3501.0, 31.0 ]
+    pixel_size = [ 5120.0, 48.0 ]
     pixel_snap = false
     pixels_per_unit = 16.0
     sorting_layer = 100
     texture = 'project://assets/textures/background/bg_grass_fg.png'
     tint = [ 1.0, 1.0, 1.0, 1.0 ]
-    uv_rect = [ 0.0, 0.0, 9.0, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 10.0, 1.0 ]
     visible = true
 [[entities]]
 euler = [ 0.0, 0.0, 0.0 ]
 name = 'BG Grass Fill'
 guid = 7
 parent = 0
-position = [ 40.0, -10.0, 0.0 ]
+position = [ 40.0, -12.8, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.parallax]
@@ -173,6 +173,6 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 99
     texture = ''
-    tint = [ 0.086, 0.102, 0.133, 1.0 ]
+    tint = [ 0.0012, 0.0018, 0.0033, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true

@@ -16,8 +16,10 @@ pixelart = true
 
 [graphics]
 asynccompute = true
+autoexposure = false
 fxaa = false
 vsync = true
+exposure = 1.7
 
 [paths]
 assets = "assets"

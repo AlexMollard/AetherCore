@@ -166,7 +166,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -193,7 +193,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -235,7 +235,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -262,7 +262,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -304,7 +304,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -331,7 +331,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -373,7 +373,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -400,7 +400,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -442,7 +442,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -469,7 +469,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -511,7 +511,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -538,7 +538,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -580,7 +580,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -607,7 +607,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -649,7 +649,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -676,7 +676,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -718,7 +718,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     color = [ 0.3, 0.85, 1.0 ]
     flicker = 0.0
     flickerSpeed = 8.0
-    intensity = 2.0
+    intensity = 1.1
     radius = 3.0
     shadow = false
 
@@ -745,7 +745,7 @@ scale = [ 1.0, 1.0, 1.0 ]
     pixels_per_unit = 16.0
     sorting_layer = 0
     texture = 'project://assets/textures/tex_Coin.png'
-    tint = [ 1.0, 1.0, 1.0, 1.0 ]
+    tint = [ 0.42, 0.72, 0.9, 1.0 ]
     uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
     visible = true
 
@@ -765,7 +765,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = -4533590922441216064
 parent = -1
-position = [ 16.0, 1.0, 0.0 ]
+position = [ 14.0, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -838,7 +838,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = -1379227498726205745
 parent = -1
-position = [ 29.0, 1.0, 0.0 ]
+position = [ 32.0, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -911,7 +911,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = -9105531329811714515
 parent = -1
-position = [ 55.0, 1.0, 0.0 ]
+position = [ 65.0, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1093,6 +1093,23 @@ scale = [ 1.0, 1.0, 1.0 ]
     linear_damping = 0.0
     start_awake = true
 
+    [entities.sprite]
+    atlas = ''
+    blend_mode = 'alpha'
+    flip_x = false
+    flip_y = false
+    order_in_layer = 1
+    pivot = [ 0.5, 0.625 ]
+    pixel_art = true
+    pixel_size = [ 48.0, 64.0 ]
+    pixel_snap = false
+    pixels_per_unit = 16.0
+    sorting_layer = -1
+    texture = 'project://assets/textures/exit_arch.png'
+    tint = [ 0.5, 0.62, 0.7, 1.0 ]
+    uv_rect = [ 0.0, 0.0, 1.0, 1.0 ]
+    visible = true
+
     [[entities.scripts]]
     type = 'GoalFlag'
 
@@ -1105,7 +1122,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = 5102952306838222591
 parent = -1
-position = [ 10.0, 1.0, 0.0 ]
+position = [ 6.0, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1178,7 +1195,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = 5722177082497111699
 parent = -1
-position = [ 40.0, 1.0, 0.0 ]
+position = [ 42.0, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1251,7 +1268,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Chomper'
 node = -4724602761014158320
 parent = -1
-position = [ 48.0, 1.0, 0.0 ]
+position = [ 45.5, 1.0, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1324,7 +1341,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Spikes'
 node = -7575083496713746388
 parent = -1
-position = [ 22.0, 1.1, 0.0 ]
+position = [ 28.5, 1.1, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1377,7 +1394,7 @@ euler = [ 0.0, 0.0, 0.0 ]
 name = 'Spikes'
 node = -1330373262791374923
 parent = -1
-position = [ 52.0, 1.1, 0.0 ]
+position = [ 54.5, 1.1, 0.0 ]
 scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.collider_2d]
@@ -1450,7 +1467,7 @@ scale = [ 1.0, 1.0, 1.0 ]
 
     [entities.light_2d_settings]
     ambientIntensity = 1.0
-    ambient_color = [ 0.035, 0.04, 0.055 ]
+    ambient_color = [ 0.42, 0.5, 0.66 ]
     shadowSoftness = 2.2
     shadowStrength = 0.9
 

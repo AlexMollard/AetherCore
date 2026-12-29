@@ -175,7 +175,7 @@
 19.id = "d4c02ed365f3c2c8"
 19.name = "grass"
 19.property_count = 0.00
-19.sprite_id = "18b0c544dba6125b"
+19.sprite_id = "0f8c9644d6558598"
 20.animation_fps = 8.00
 20.atlas = "project://assets/textures/world/tileset_16x16.spriteatlas.toml"
 20.collision = "none"
@@ -329,8 +329,24 @@
 38.name = "dead_br"
 38.property_count = 0.00
 38.sprite_id = "e0141f36a9ffa657"
+39.animation_fps = 8.00
+39.atlas = "project://assets/textures/world/tileset_16x16.spriteatlas.toml"
+39.collision = "none"
+39.frame_count = 0.00
+39.id = "5c1e0a7b93d24f61"
+39.name = "lip_l"
+39.property_count = 0.00
+39.sprite_id = "18b0c944dba61927"
+40.animation_fps = 8.00
+40.atlas = "project://assets/textures/world/tileset_16x16.spriteatlas.toml"
+40.collision = "none"
+40.frame_count = 0.00
+40.id = "8e47b2d6015fa3c9"
+40.name = "lip_r"
+40.property_count = 0.00
+40.sprite_id = "18b0c544dba6125b"
 [tileset]
 cell_size = 1.00
 name = "world"
 schema_version = 1.00
-tile_count = 39.00
+tile_count = 41.00
