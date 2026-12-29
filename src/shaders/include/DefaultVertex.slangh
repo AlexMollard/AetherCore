@@ -30,6 +30,9 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     float4 worldPos;
     float3 worldNormal;
     float3 worldTangent;
+#ifdef AETHER_VS_SHADE_ANCHOR
+    float3 shadeAnchor = instance.worldBoundingSphere.xyz;
+#endif
 
     if (pc.skinPalette.addr != 0uL && instance.skinJointCount > 0u)
     {
@@ -65,6 +68,14 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
 
         float4x4 worldMatrix = mul(instance.model, skinMatrix);
         worldPos = mul(worldMatrix, float4(input.position, 1.0));
+#ifdef AETHER_VS_SHADE_ANCHOR
+        // The sphere is the bind pose's, already in the world: back into the mesh, then through the bones.
+        const float3 offset = shadeAnchor - mul(instance.model, float4(0.0, 0.0, 0.0, 1.0)).xyz;
+        const float3x3 axes = transpose(float3x3(instance.model[0].xyz, instance.model[1].xyz, instance.model[2].xyz));
+        const float3 bind = float3(dot(offset, axes[0]) / max(dot(axes[0], axes[0]), 1e-8), dot(offset, axes[1]) / max(dot(axes[1], axes[1]), 1e-8),
+            dot(offset, axes[2]) / max(dot(axes[2], axes[2]), 1e-8));
+        shadeAnchor = mul(worldMatrix, float4(bind, 1.0)).xyz;
+#endif
 
         float3x3 world3 = transpose(float3x3(
             worldMatrix[0].xyz,
@@ -139,6 +150,9 @@ VSOutput vertexMain(uint vertexId : SV_VertexID, uint startInstance : SV_StartIn
     o.vertexColor = input.color;
 #ifdef AETHER_VS_VERTEX_OPACITY
     o.vertexOpacity = input.colorAlpha;
+#endif
+#ifdef AETHER_VS_SHADE_ANCHOR
+    o.shadeAnchor = shadeAnchor;
 #endif
     o.materialIndex = instance.materialIndex;
 #ifdef AETHER_VS_EFFECT_PARAMS

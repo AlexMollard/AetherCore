@@ -18,6 +18,7 @@
 #include "include/AnimeShading.slangh"
 #define AETHER_VS_ANIME 1
 #define AETHER_VS_VERTEX_OPACITY 1
+#define AETHER_VS_SHADE_ANCHOR 1
 #include "include/MeshVertex.slangh"
 #include "include/DefaultVertex.slangh"
 
@@ -130,7 +131,8 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint 
     const float3 sun = AnimeSun(fc);
     const float3 ambient = AnimeAmbient(fc, geometric, L);
     const bool receives = (material.flags & kFlagNoReceiveShadows) == 0u;
-    const float openSky = receives ? AnimeEnvironmentVisibility(fc, input.worldPos, L) : 1.0;
+    // The street shades a face as a whole: the edge of a wire's or a roof's shadow crossing it reads as a smear.
+    const float openSky = receives ? AnimeEnvironmentVisibility(fc, face || eyes ? input.shadeAnchor : input.worldPos, L) : 1.0;
 
     float lit;
     if (eyes)

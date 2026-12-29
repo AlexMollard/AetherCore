@@ -64,6 +64,10 @@ struct VSOutput
 #ifdef AETHER_VS_VERTEX_OPACITY
     [[vk::location(9)]] float vertexOpacity : TEXCOORD9;
 #endif
+#ifdef AETHER_VS_SHADE_ANCHOR
+    // The mesh's centre, carried along by the bones that move this vertex.
+    [[vk::location(10)]] float3 shadeAnchor : TEXCOORD10;
+#endif
 #ifdef AETHER_VS_EFFECT_PARAMS
     // Per-entity EffectParams slot. Only effect shaders (plasma/molten) consume
     // it, so it is an opt-in varying: shaders that do not define
