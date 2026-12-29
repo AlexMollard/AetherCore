@@ -43,7 +43,7 @@ aether-ctl describe        # every method, with parameters and descriptions
 
 | Tool | Needs editor running? | Purpose |
 |------|:---:|---------|
-| `run_gauntlet` | no | Build Editor/GameRuntime/EngineTests, run the unit suite; `mode:"full"` also runs the GPU validation smokes. Returns `gauntlet-report.json`. |
+| `run_gauntlet` | no | Build Editor/GameRuntime/EngineTests, run the unit suite; `mode:"full"` also plays the AnimeNPR street scene in the editor and the standalone game under Vulkan validation. Returns `gauntlet-report.json`. |
 | `kenney_list_packs` | no | List the Kenney CC0 asset packs available for import, from the checked-in `tools/assetpack/kenney_packs.toml` manifest. |
 | `kenney_list_models` | no | List the `.glb`/`.gltf` models in one Kenney pack, by `slug`. First call for a pack downloads/caches its zip (a few seconds); later calls for the same pack/version are instant. |
 | `kenney_import` | no | Import one CC0 Kenney model into a project as a spawnable prop: fetch/cache the pack, bake the model, append a `CREDITS.md` line, and register a bare-model-reference entry in `PropSpawner.cs` (the engine builds its collider as a convex hull from the baked mesh itself) - one call, idempotent. |
@@ -222,4 +222,4 @@ The stdio entry point pins input/output to UTF-8, so raw Unicode project/case na
 
 ### Autonomous creation-to-export qualification
 
-Run `./scripts/Run-DistributionGauntlet.ps1 -PlaywrightModule <pinned-module-path> -SlangCompiler <slangc-path> -ReportPath logs/distribution-report.json` for the Task 13 local gate. It creates a fresh Rust project through the same worker used by `gameplay_job_start`, proves a compiler failure/repair, runs native assertions, publishes and edits/re-publishes a Web game, measures its relocated package and sandboxed cross-origin iframe, then runs native/C#/Rust/browser regressions. It requires no live editor; child processes are hidden and owned. See [distribution qualification](../../docs/distribution-qualification.md) for deadlines, budgets, report fields and external-host limits. No upload is performed, and local success keeps external host qualification pending.
+Run `python tools/project/distribution.py --playwright-module <pinned-module-path> --slang-compiler <slangc-path>` for the Task 13 local gate. It creates a fresh Rust project through the same worker used by `gameplay_job_start`, proves a compiler failure/repair, runs native assertions, publishes and edits/re-publishes a Web game, measures its relocated package and sandboxed cross-origin iframe, then runs native/C#/Rust/browser regressions. It requires no live editor; child processes are hidden and owned. See [distribution qualification](../../docs/distribution-qualification.md) for deadlines, budgets, report fields and external-host limits. No upload is performed, and local success keeps external host qualification pending.

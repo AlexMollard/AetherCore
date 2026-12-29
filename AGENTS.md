@@ -45,7 +45,7 @@ cmake --build --preset default --target EngineTests
 ctest --test-dir build/default -C RelWithDebInfo --output-on-failure
 ```
 
-Or run the whole gauntlet — build + unit suite + (in `mode:"full"`) GPU validation smokes — via the AetherCore MCP `run_gauntlet` tool; it needs no running app and returns a structured report.
+Or run the whole gauntlet — build + unit suite + (in `mode:"full"`) a validated playtest of `projects/AnimeNPR` in the editor and the standalone game — via the AetherCore MCP `run_gauntlet` tool; it needs no running app and returns a structured report.
 
 Running the Editor/Launcher:
 
@@ -193,7 +193,7 @@ The editor exposes a localhost control endpoint (`ControlServer`, ENet) that the
 3. Open or create a project: the Launcher stops its hub endpoint and the spawned Editor inherits the same `AETHER_CONTROL_PORT`, so the MCP client stays on one port across the handoff and the full editor tool set comes online — entities/components/transforms, selection + window staging, play/stop, scene save/load/new, `screenshot`, `capture_texture` (any GPU texture: shadow maps, GBuffer, …), render-graph queries and benchmarks.
 4. Or bypass the hub and drive an editor directly: `$env:AETHER_CONTROL_PORT="8787"; .\build\default\src\app\RelWithDebInfo\Editor.exe --project <path>`.
 
-`run_gauntlet` needs no running app: it builds Editor/GameRuntime/EngineTests, runs the unit suite, and with `mode:"full"` the GPU validation smokes, returning a structured pass/fail report. Prefer it for build/test verification.
+`run_gauntlet` needs no running app: it builds Editor/GameRuntime/EngineTests, runs the unit suite, and with `mode:"full"` the validated playtests, returning a structured pass/fail report. Prefer it for build/test verification.
 
 An agent can author a scene as freely as a user: `scene.add_model {path, position?, scale?, ...}` bakes-if-needed and spawns a model with the correct layout (multi-primitive / skinned → root + one child per primitive, each with its own material and skin) - the same one-call import as the File Explorer's "Add to Scene". `scene.get_component` / `scene.set_component {id, type, values}` read/write the same fields the Inspector edits; `list_component_types` lists every component and its fields.
 

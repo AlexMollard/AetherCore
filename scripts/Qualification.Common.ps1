@@ -254,9 +254,9 @@ function Measure-ValidationFindings([string[]]$LogLines) {
     # Exact loader-policy exceptions shared by startup, sustained run and teardown.
     # A VUID always remains an application finding, even if its message contains
     # wording resembling an installed implicit-layer diagnostic.
-    $loaderNoise = 'Validation: General: (Removing layer .* because it is a duplicate|Layer .* uses API version .* older than the application specified API version|Layer .* forced disabled because name matches filter of env var)'
-    $benignValidation = @($clean | Where-Object { $_ -match '\bWARN\b.*Validation:' -and $_ -match $loaderNoise -and $_ -notmatch '\bVUID-|Validation (Error|Warning)' })
-    $errors = @($clean | Where-Object { $_ -match '\b(ERRO|ERROR|FATAL)\b' })
+    $loaderNoise = 'Validation: General: (Removing layer .* because it is a duplicate|Layer .* uses API version .* older than the application specified API version|Layer .* forced disabled because name matches filter of env var|loader_get_json: Failed to open JSON file .*[\\/]EOSOverlayVkLayer-Win(32|64)\.json)'
+    $benignValidation = @($clean | Where-Object { $_ -match '\b(WARN|ERRO)\b.*Validation:' -and $_ -match $loaderNoise -and $_ -notmatch '\bVUID-|Validation (Error|Warning)' })
+    $errors = @($clean | Where-Object { $_ -match '\b(ERRO|ERROR|FATAL)\b' -and $_ -notin $benignValidation })
     $valWarn = @($clean | Where-Object { $_ -match '\bWARN\b.*Validation:' -and $_ -notin $benignValidation })
     $valInfo = @($clean | Where-Object { $_ -match '\bINFO\b.*Validation:' })
     $otherWarn = @($clean | Where-Object { $_ -match '\bWARN\b' -and $_ -notmatch 'Validation:' }) + $benignValidation

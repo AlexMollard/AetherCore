@@ -3,13 +3,12 @@
 Task 13 provides a local acceptance command that starts from new Rust and C# projects and retains reports for every required stage. It never uploads, installs dependencies, changes CI triggers or opens a human editor.
 
 ```powershell
-./scripts/Run-DistributionGauntlet.ps1 `
-    -PlaywrightModule <absolute-path-to-pinned-playwright> `
-    -SlangCompiler <absolute-path-to-pinned-slangc> `
-    -TimeoutSeconds 1200 -ReportPath logs/distribution-report.json
+python tools/project/distribution.py `
+    --playwright-module <absolute-path-to-pinned-playwright> `
+    --slang-compiler <absolute-path-to-pinned-slangc>
 ```
 
-Python entry point: `python tools/project/distribution.py --help`. The PowerShell command uses the same options as `-ReportPath`, `-TimeoutSeconds`, `-PlaywrightModule`, `-SlangCompiler` and `-Budgets`. Prerequisites and tool pins are in [Web exports](web-export.md) and [toolchain.json](../tools/experiments/rust-webgpu/toolchain.json). Missing tools fail the run; there is no automatic installation.
+It writes `logs/distribution-report.json` and stops after 1200 seconds; `--help` lists the options that change either. Prerequisites and tool pins are in [Web exports](web-export.md) and [toolchain.json](../tools/experiments/rust-webgpu/toolchain.json). Missing tools fail the run; there is no automatic installation.
 
 ## Acceptance and artifacts
 

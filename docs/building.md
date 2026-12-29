@@ -165,5 +165,5 @@ Common options:
 
 - Third-party dependencies are fetched with CPM and should not be edited under build directories.
 - `clangd` users should regenerate `build/ninja-clang/compile_commands.json` with `cmake --preset clangd` after changing C++ source lists or CMake files.
-- Verify locally before pushing - no workflow will do it for you: `./scripts/Run-DebugGauntlet.ps1` (GPU abstraction guard, build, unit suite, editor and runtime validation smokes). `ctest --test-dir build/default -C RelWithDebInfo -N` lists the suites registered for your configuration; these include `EngineTests` and, when their prerequisites are available, managed and gameplay API checks.
+- Verify locally before pushing - no workflow will do it for you: `./scripts/Run-DebugGauntlet.ps1` (GPU abstraction guard, build, unit suite, and a validated playtest of the AnimeNPR street scene in the editor and the standalone game). The playtest needs Python 3 with Pillow; accept an intended new look with `tools/playtest/playtest.py editor ... --update-references`. `ctest --test-dir build/default -C RelWithDebInfo -N` lists the suites registered for your configuration; these include `EngineTests` and, when their prerequisites are available, managed and gameplay API checks.
 - Generated shader binaries and local tool state are intentionally excluded from source control.

@@ -26,7 +26,8 @@ Assert-ShutdownLog @('Application shutdown complete.')
 $loaderWarnings=@(
     'WARN Validation: General: Removing layer VK_LAYER_AMD_switchable_graphics because it is a duplicate of VK_LAYER_AMD_switchable_graphics',
     'WARN Validation: General: Layer VK_LAYER_OBS_HOOK uses API version 1.3 which is older than the application specified API version of 1.4.',
-    'WARN Validation: General: Layer VK_LAYER_TEST forced disabled because name matches filter of env var VK_LOADER_LAYERS_DISABLE'
+    'WARN Validation: General: Layer VK_LAYER_TEST forced disabled because name matches filter of env var VK_LOADER_LAYERS_DISABLE',
+    'ERRO Validation: General: loader_get_json: Failed to open JSON file C:\Epic\Overlay\EOSOverlayVkLayer-Win64.json'
 )
 Assert-ShutdownLog @($loaderWarnings + 'Application shutdown complete.')
 Check ((Measure-ValidationFindings $loaderWarnings).Failing -eq 0) 'Known loader warnings classified as application validation findings'
@@ -35,6 +36,7 @@ foreach ($diagnostic in @(
     'ERRO Validation: VUID-vkDestroyDevice-device-05137: live child resource',
     'INFO Validation: Best practices: redundant synchronization',
     'WARN Validation: General: Layer VK_LAYER_TEST uses API version 1.0 older than the application specified API version; VUID-vkQueueSubmit-test-12345',
+    'ERRO Validation: General: loader_get_json: Failed to open JSON file C:\VulkanSDK\Bin\VkLayer_khronos_validation.json',
     'ERRO App: teardown failed', 'FATAL App: allocator corruption during shutdown'
 )) {
     Must-Throw { Assert-ShutdownLog @('Application shutdown complete.', $diagnostic) } "Teardown diagnostic accepted: $diagnostic"

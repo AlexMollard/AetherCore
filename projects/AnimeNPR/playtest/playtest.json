@@ -1,0 +1,11 @@
+{
+  "hero": "Vita",
+  "walkMeters": 1.0,
+  "scriptLog": "Vita reached stop",
+  "shots": [
+    { "key": "1", "name": "crossing" },
+    { "key": "2", "name": "portrait" },
+    { "key": "3", "name": "into-the-sun" },
+    { "key": "4", "name": "golden-hour" }
+  ]
+}
