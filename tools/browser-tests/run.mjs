@@ -11,6 +11,7 @@ import {isHardwareAdapter} from '../web-runtime/browser-checks.mjs';
 
 import {stopTree} from './processes.mjs';
 import {legacyCaseNames, qualify, requiredBridgeCases} from './report.mjs';
+import {launchChromium} from './launch-chromium.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const options = Object.fromEntries(process.argv.slice(2).map(arg => {
@@ -149,7 +150,7 @@ try {
     }
     await serve();
     report.phase = 'browser-launch';
-    browser = await chromium.launch({
+    browser = await launchChromium(chromium, {
 	...(options.executable ? {executablePath : options.executable} : {channel : 'chrome'}),
 	headless : true,
 	timeout : 15000,

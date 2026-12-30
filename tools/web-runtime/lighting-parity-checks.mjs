@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {crc32, deflateSync} from 'node:zlib';
 import {isHardwareAdapter} from './browser-checks.mjs';
+import {launchChromium} from '../browser-tests/launch-chromium.mjs';
 
 const options = Object.fromEntries(process.argv.slice(2).map(arg => {
     const split = arg.indexOf('=');
@@ -55,7 +56,7 @@ try {
         }catch{res.writeHead(404).end();}
     });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    browser=await chromium.launch({channel:'chrome',headless:true,timeout:15000,args:['--enable-gpu']});
+    browser=await launchChromium(chromium, {channel:'chrome',headless:true,timeout:15000,args:['--enable-gpu']});
     report.browserVersion=browser.version();
     timer=setTimeout(()=>{report.diagnostics.push('Browser helper exceeded 180 seconds');void browser.close();},180000);
     for(const capture of request.captures){

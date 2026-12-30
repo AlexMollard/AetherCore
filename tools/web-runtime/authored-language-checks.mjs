@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {isHardwareAdapter} from './browser-checks.mjs';
+import {launchChromium} from '../browser-tests/launch-chromium.mjs';
 
 if (process.argv.includes('--help')) {
     console.log('Private authored 3D language qualifier: node authored-language-checks.mjs --packages=packages.json --report=logs/report.json [--playwright=module] [--executable=chrome]');
@@ -74,7 +75,7 @@ try {
     const pins = JSON.parse(await readFile(new URL('./toolchain.json', import.meta.url), 'utf8'));
     assert.equal(require(path.join(module, 'package.json')).version, pins.playwright);
     const {chromium} = require(module);
-    browser = await chromium.launch({...options.executable ? {executablePath:options.executable} : {channel:'chrome'}, headless:true, args:['--enable-gpu'], timeout:20000});
+    browser = await launchChromium(chromium, {...options.executable ? {executablePath:options.executable} : {channel:'chrome'}, headless:true, args:['--enable-gpu'], timeout:20000});
     report.browserVersion = browser.version();
     await mkdir(path.dirname(reportPath), {recursive:true});
     for (const entry of packages) {

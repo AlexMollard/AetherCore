@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {isHardwareAdapter} from './browser-checks.mjs';
+import {launchChromium} from '../browser-tests/launch-chromium.mjs';
 
 // Steps the browser runtime to the requested checkpoint ticks and records the read-only
 // aetherTest.entities() state. Never writes ECS state; input uses the same key-down bridge as tests.
@@ -44,7 +45,7 @@ try {
         }catch{res.writeHead(404).end();}
     });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    browser=await chromium.launch({channel:'chrome',headless:true,timeout:15000,args:['--enable-gpu']});
+    browser=await launchChromium(chromium, {channel:'chrome',headless:true,timeout:15000,args:['--enable-gpu']});
     report.browserVersion=browser.version();
     timer=setTimeout(()=>{report.diagnostics.push('Browser helper exceeded its deadline');void browser.close();},request.deadlineMs ?? 180000);
     for(const scene of request.scenes){

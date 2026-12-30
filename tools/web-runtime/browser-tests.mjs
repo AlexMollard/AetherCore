@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 
 import {isHardwareAdapter} from './browser-checks.mjs';
+import {launchChromium} from '../browser-tests/launch-chromium.mjs';
 
 const require = createRequire(import.meta.url);
 const options = Object.fromEntries(process.argv.slice(2).map(value => {
@@ -92,7 +93,7 @@ try {
     const pins = JSON.parse(await readFile(new URL('./toolchain.json', import.meta.url), 'utf8'));
     assert.equal(report.playwrightVersion, pins.playwright, 'Browser qualification requires pinned Playwright');
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    browser = await chromium.launch({
+    browser = await launchChromium(chromium, {
 	...(options.executable ? {executablePath : options.executable} : {channel : 'chrome'}),
 	headless : true,
 	args : [ '--enable-gpu' ]

@@ -7,7 +7,8 @@ const siteUrl = process.argv[2] || 'http://127.0.0.1:8000/website/';
 const outputDir = path.resolve(__dirname, '../../logs/website');
 fs.mkdirSync(outputDir, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const { launchChromium } = await import('../browser-tests/launch-chromium.mjs');
+  const browser = await launchChromium(chromium, { headless: true, executablePath: process.env.AETHER_CHROME_EXECUTABLE });
   try {
     for (const width of [1920, 1440, 768, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });

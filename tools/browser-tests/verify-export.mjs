@@ -10,6 +10,7 @@ import {checkBudgets, measureDistribution, qualifyAgentGame} from './distributio
 import {isHardwareAdapter} from '../web-runtime/browser-checks.mjs';
 import {isExportPath, pakPaths, streamingPaths, validate3dAssets} from './export-paths.mjs';
 import {overrideVerificationGateway} from './gateway-override.mjs';
+import {launchChromium} from './launch-chromium.mjs';
 
 const options=Object.fromEntries(process.argv.slice(2).map(arg=>{const i=arg.indexOf('=');return [arg.slice(2,i),arg.slice(i+1)];}));
 const root=path.resolve(options.root), reportPath=path.resolve(options.report);
@@ -70,7 +71,7 @@ try {
  const base=`http://127.0.0.1:${server.address().port}`;
  const executable=options.executable || process.env.AETHER_CHROME_EXECUTABLE;
  report.environment.browserExecutable=executable ? path.resolve(executable) : 'chrome';
- browser=await chromium.launch({...executable ? {executablePath:path.resolve(executable)} : {channel:'chrome'},headless:true,timeout:15000,args:['--enable-gpu']});
+ browser=await launchChromium(chromium, {...executable ? {executablePath:path.resolve(executable)} : {channel:'chrome'},headless:true,timeout:15000,args:['--enable-gpu']});
  report.environment.browserVersion=browser.version();
  const context=await browser.newContext();
  try {

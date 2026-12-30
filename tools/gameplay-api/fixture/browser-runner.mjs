@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { createRequire } from 'node:module';
+import {launchChromium} from '../../browser-tests/launch-chromium.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map(value => {
   const index = value.indexOf('=');
@@ -23,7 +24,7 @@ const server = createServer(async (request, response) => {
 try {
   const {chromium} = require(args.playwright || 'playwright');
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  browser = await chromium.launch(args.executable ? {executablePath: args.executable, headless: true} : {channel: 'chrome', headless: true});
+  browser = await launchChromium(chromium, args.executable ? {executablePath: args.executable, headless: true} : {channel: 'chrome', headless: true});
   report.browserVersion = browser.version();
   const page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
