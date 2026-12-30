@@ -566,6 +566,33 @@ TEST_CASE("Generated material ownership never claims legacy or hand edited bytes
 	}
 }
 
+TEST_CASE("Materials older than ownership records upgrade in place only when their content is unchanged")
+{
+	using namespace aether;
+	for (const bool changed : {false, true})
+	{
+		ModelBakeFixture fixture;
+		REQUIRE(assetpipeline::BakeAllModels(fixture.root).baked == 1);
+		const auto materialPath = fixture.root / "assets/models/materials/Shared.material";
+		const auto current = ReadBakeBytes(materialPath);
+		// Version 2 ended before the shader and anime trailers.
+		auto old = current;
+		old.resize(current.size() - 3);
+		const std::uint32_t version = 2;
+		std::memcpy(old.data() + 4, &version, sizeof(version));
+		if (changed)
+		{
+			const float red = 0.25f;
+			std::memcpy(old.data() + offsetof(MaterialHeaderDisk, baseColorFactor), &red, sizeof(red));
+		}
+		std::ofstream(materialPath, std::ios::binary | std::ios::trunc).write(reinterpret_cast<const char*>(old.data()), static_cast<std::streamsize>(old.size()));
+		std::filesystem::remove_all(fixture.root / ".aether");
+		const auto result = assetpipeline::BakeAllModels(fixture.root);
+		CHECK(result.failed == (changed ? 1 : 0));
+		CHECK(ReadBakeBytes(materialPath) == (changed ? old : current));
+	}
+}
+
 TEST_CASE("Failed model companion writes cannot certify a partial bake")
 {
 	using namespace aether;

@@ -225,6 +225,25 @@ namespace aether::assetpipeline
 			return input.read(reinterpret_cast<char*>(&header), sizeof(header)) && std::string_view(header.magic, 4) == "MATL" && header.version < MATL_VERSION;
 		}
 
+		// An older material that says the same thing as the new one loses nothing by being rewritten,
+		// whoever wrote it. Later formats only append, so its body must be a prefix and the rest unset.
+		bool IsFormatUpgradeOnly(const fs::path& path, const ByteBuffer& next)
+		{
+			constexpr std::size_t kBody = offsetof(MaterialHeaderDisk, baseColorFactor);
+			ByteBuffer old;
+			return IsOutdatedMaterial(path) && ReadWholeFile(path, old) && old.size() >= sizeof(MaterialHeaderDisk) && old.size() <= next.size() &&
+			       std::equal(old.begin() + kBody, old.end(), next.begin() + kBody) &&
+			       std::all_of(next.begin() + static_cast<std::ptrdiff_t>(old.size()), next.end(), [](std::byte value) { return value == std::byte{}; });
+		}
+
+		bool Owns(const Receipt& receipt, const Fingerprint& existing, const fs::path& root)
+		{
+			return std::any_of(receipt.outputs.begin(), receipt.outputs.end(), [&](const Fingerprint& output)
+			{
+				return output.owned && output.hash == existing.hash && output.size == existing.size && SameOutputPath(output.path, existing.path, root);
+			});
+		}
+
 		// A format bump leaves every sharer's bytes stale at once, so no model owns them alone.
 		// They may be replaced while all receipts still agree that the baker wrote them.
 		bool IsUneditedByAllSharers(const Fingerprint& existing, const fs::path& root)
@@ -260,14 +279,7 @@ namespace aether::assetpipeline
 
 		bool CanReplaceMaterial(const Fingerprint& existing, const Receipt& previous, const Receipt& pending, const fs::path& model, const fs::path& root)
 		{
-			const auto owns = [&](const Receipt& candidate)
-			{
-				return std::any_of(candidate.outputs.begin(), candidate.outputs.end(), [&](const Fingerprint& output)
-				{
-					return SameOutputPath(output.path, existing.path, root) && output.owned && output.hash == existing.hash && output.size == existing.size;
-				});
-			};
-			if (!owns(previous) && !owns(pending))
+			if (!Owns(previous, existing, root) && !Owns(pending, existing, root))
 			{
 				return false;
 			}
@@ -397,8 +409,11 @@ namespace aether::assetpipeline
 					result.error = "cannot inspect existing generated material '" + output.path + "'";
 					return result;
 				}
-				output.owned = !existing.exists || CanReplaceMaterial(existing, previous, pending, modelDiskPath, projectRoot) || (IsOutdatedMaterial(path) && IsUneditedByAllSharers(existing, projectRoot));
-				if (existing.exists && (existing.hash != output.hash || existing.size != output.size) && !output.owned)
+				// Checked first: it needs no scan of the project's receipts, which is slow over a whole old project.
+				const bool upgradeOnly = existing.exists && IsFormatUpgradeOnly(path, *bytes);
+				output.owned = !existing.exists || (upgradeOnly ? Owns(previous, existing, projectRoot) || Owns(pending, existing, projectRoot)
+				                                                : CanReplaceMaterial(existing, previous, pending, modelDiskPath, projectRoot) || (IsOutdatedMaterial(path) && IsUneditedByAllSharers(existing, projectRoot)));
+				if (existing.exists && (existing.hash != output.hash || existing.size != output.size) && !output.owned && !upgradeOnly)
 				{
 					result.error = "generated material collision at '" + output.path + "': existing bytes are shared, edited, or have no proven exclusive owner; use unique glTF material names or an authored material override";
 					return result;
