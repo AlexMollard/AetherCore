@@ -126,7 +126,7 @@ impl Script for RuinExperiment {
                 }
                 if g && !self.g_held {
                     if self.launched != Entity::NONE { ctx.destroy_entity(self.launched)?; self.launched = Entity::NONE; }
-                    ctx.set_position(self.stone, v(-5.0, 0.45, -16.0))?;
+                    ctx.set_position(self.stone, v(-5.0, 0.52, -16.0))?;
                     ctx.set_euler(self.stone, v(0.0, 0.0, 0.0))?;
                     ctx.set_velocity_3d(self.stone, v(0.0, 0.0, 0.0))?;
                     ctx.set_ui_text(self.modal_body, SITES[2].3)?;

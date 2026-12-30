@@ -82,28 +82,6 @@ center = [0.0, 0.32, 0.0]
 friction = 0.8
 
 [[entities]]
-name = "Western broken column collision"
-position = [-10.0, 0.213, -22.0]
-euler = [0.0, 0.0, 0.0]
-[entities.physics]
-shape = "box"
-motion = "static"
-half_extents = [0.6, 1.4, 0.6]
-center = [0.0, 1.2, 0.0]
-friction = 0.8
-
-[[entities]]
-name = "Eastern broken column collision"
-position = [-1.0, 0.187, -23.0]
-euler = [0.0, 30.0, 0.0]
-[entities.physics]
-shape = "box"
-motion = "static"
-half_extents = [0.6, 1.4, 0.6]
-center = [0.0, 1.2, 0.0]
-friction = 0.8
-
-[[entities]]
 name = "Rear west grove trunk collision"
 position = [-16.0, 0.0034922854643747634, 47.0]
 euler = [0.0, 100.0, 0.0]
@@ -207,17 +185,6 @@ shape = "box"
 motion = "static"
 half_extents = [1.8, 0.455, 1.7850000000000001]
 center = [0.0, 0.28, 0.0]
-friction = 0.8
-
-[[entities]]
-name = "Rear ruin rock collision"
-position = [-12.0, 0.108, -24.0]
-euler = [0.0, 60.0, 0.0]
-[entities.physics]
-shape = "box"
-motion = "static"
-half_extents = [1.2000000000000002, 0.364, 1.53]
-center = [0.0, 0.22399999999999998, 0.0]
 friction = 0.8
 
 [[entities]]
@@ -1678,13 +1645,12 @@ center = [0.0, 0.6, 0.0]
 friction = 0.8
 
 [[entities]]
-name = "Ruined arch exact collision"
-position = [-5.0, 0.02, -22.0]
-euler = [0.0, 90.0, 0.0]
+name = "Sanctuary ruins collision"
+position = [-5.0, 0.0, -18.0]
 [entities.physics]
 shape = "mesh"
 motion = "static"
-mesh_source = "project://assets/models/sanctuary-arch-collision.gltf"
+mesh_source = "project://assets/models/sanctuary-ruin-collision.gltf"
 friction = 0.8
 
 [[entities]]

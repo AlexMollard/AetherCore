@@ -32,7 +32,8 @@ class Part:
         self.p.append(p)
         self.n.append(np.broadcast_to(np.asarray(n, float), p.shape))
         self.uv.append(np.asarray(uv, float))
-        self.c.append(np.broadcast_to(np.asarray(shade, float).reshape(-1, 1), (len(p), 1)))
+        shade = np.asarray(shade, float)
+        self.c.append(np.broadcast_to(shade if shade.ndim == 2 else shade.reshape(-1, 1), (len(p), 3)))
         self.i.append(np.asarray(tris) + self.count)
         self.count += len(p)
 
@@ -224,19 +225,19 @@ def write_glb(path, parts):
     for m, b in enumerate(parts):
         i = np.concatenate(b.i).astype("<u4").ravel()
         triangles += len(i) // 3
-        grey = np.rint(np.clip(np.concatenate(b.c), 0, 1) * 255).astype("u1")
+        colour = np.rint(np.clip(np.concatenate(b.c), 0, 1) * 255).astype("u1")
         prims.append({"material": m, "indices": accessor(i, "SCALAR", 5125, 34963), "attributes": {
             "POSITION": accessor(np.concatenate(b.p).astype("<f4"), "VEC3", 5126, 34962, True),
             "NORMAL": accessor(np.concatenate(b.n).astype("<f4"), "VEC3", 5126, 34962),
             "TEXCOORD_0": accessor(np.concatenate(b.uv).astype("<f4"), "VEC2", 5126, 34962),
-            "COLOR_0": accessor(np.concatenate([grey, grey, grey, np.full_like(grey, 255)], 1), "VEC4", 5121, 34962)}})
+            "COLOR_0": accessor(np.concatenate([colour, np.full((len(colour), 1), 255, "u1")], 1), "VEC4", 5121, 34962)}})
     # The scene links real materials; these only tell the baker which part is foliage.
     pbr = {"metallicFactor": 0.0, "roughnessFactor": 0.85}
     materials = [{"name": "tree_leaves", "pbrMetallicRoughness": pbr, "alphaMode": "MASK", "doubleSided": True, "extras": {"foliage": True}},
                  {"name": "tree_bark", "pbrMetallicRoughness": pbr}]
     while len(blob) % 4:
         blob.append(0)
-    doc = json.dumps({"asset": {"version": "2.0", "generator": "SunsetSanctuary build_trees.py"}, "scene": 0, "scenes": [{"nodes": [0]}],
+    doc = json.dumps({"asset": {"version": "2.0", "generator": "SunsetSanctuary tools"}, "scene": 0, "scenes": [{"nodes": [0]}],
                       "nodes": [{"name": path.stem, "mesh": 0}], "meshes": [{"name": path.stem, "primitives": prims}], "materials": materials,
                       "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
     doc += b" " * (-len(doc) % 4)

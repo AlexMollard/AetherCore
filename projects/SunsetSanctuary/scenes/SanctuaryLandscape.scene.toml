@@ -3295,61 +3295,55 @@ roughness = 0.9
 name = "Coastal lookout fragment 1 part 1"
 mesh_renderer = true
 position = [-47, 0.3722727272727273, 21]
-scale = [2.8, 3.2, 2.8]
+scale = [1.0, 1.0, 1.0]
 euler = [0.0, 15, 0.0]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 0
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 1
 [entities.material]
-base_color = [0.38, 0.43, 0.42, 1.0]
-metallic = 0.0
-roughness = 0.85
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Coastal lookout fragment 1 part 2"
 mesh_renderer = true
 position = [-47, 0.3722727272727273, 21]
-scale = [2.8, 3.2, 2.8]
+scale = [1.0, 1.0, 1.0]
 euler = [0.0, 15, 0.0]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 1
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 0
 [entities.material]
-base_color = [0.28, 0.34, 0.31, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Coastal lookout fragment 2 part 1"
 mesh_renderer = true
 position = [-45, 0.44499999999999995, 29]
-scale = [2.8, 3.2, 2.8]
+scale = [1.0, 1.0, 1.0]
 euler = [0.0, -20, 0.0]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 0
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 1
 [entities.material]
-base_color = [0.38, 0.43, 0.42, 1.0]
-metallic = 0.0
-roughness = 0.85
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Coastal lookout fragment 2 part 2"
 mesh_renderer = true
 position = [-45, 0.44499999999999995, 29]
-scale = [2.8, 3.2, 2.8]
+scale = [1.0, 1.0, 1.0]
 euler = [0.0, -20, 0.0]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 1
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 0
 [entities.material]
-base_color = [0.28, 0.34, 0.31, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Exposed mountain scree"
@@ -3370,26 +3364,23 @@ receive_shadows = true
 name = "Trailhead journal marker part 1"
 mesh_renderer = true
 position = [1.0, 0.0644457439097478, 30.0]
-scale = [1.5, 2.0, 1.5]
+scale = [0.62, 0.62, 0.62]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 0
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 1
 [entities.material]
-base_color = [0.38, 0.43, 0.42, 1.0]
-metallic = 0.0
-roughness = 0.85
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Trailhead journal marker part 2"
 mesh_renderer = true
 position = [1.0, 0.0644457439097478, 30.0]
-scale = [1.5, 2.0, 1.5]
+scale = [0.62, 0.62, 0.62]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/column.glb"
-index = 1
+path = "project://assets/models/sanctuary/ruin-column.glb"
+index = 0
 [entities.material]
-base_color = [0.28, 0.34, 0.31, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
