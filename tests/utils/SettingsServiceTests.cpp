@@ -95,10 +95,13 @@ TEST_CASE("A previewed setting applies now but is never saved")
 	EngineSettings base;
 	ServiceContainer services;
 	SettingsService service(values, base, base, services);
+	// renderScale belongs to the user's file and sharpness to the project's.
+	const auto projectFile = std::filesystem::path(userFile).replace_extension(".project.toml");
+	service.SetProjectFile(projectFile);
 	const auto saved = [&]
 	{
 		service.Save(userFile.string());
-		return io::file_util::ReadText(userFile).value_or("");
+		return io::file_util::ReadText(userFile).value_or("") + io::file_util::ReadText(projectFile).value_or("");
 	};
 
 	REQUIRE(service.PreviewField("graphics.renderScale", "2"));
@@ -119,4 +122,5 @@ TEST_CASE("A previewed setting applies now but is never saved")
 	service.ApplyField("graphics.renderScale");
 	CHECK(saved().find("renderScale = 1.5") != std::string::npos);
 	std::filesystem::remove(userFile);
+	std::filesystem::remove(projectFile);
 }
