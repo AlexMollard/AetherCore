@@ -398,6 +398,7 @@ namespace aether
 		// $EngineForward's own depth. Its shaders sample m_sceneDepth (contact shadows, water,
 		// toon rims), so it cannot also be the attachment they write.
 		RGImage m_forwardDepth;
+		std::uint32_t m_forwardDepthBindlessSlot = 0xFFFFFFFFu;
 		// What the sky and forward passes draw into when multisampling; resolved into the HDR
 		// colour and m_forwardDepth. Invalid otherwise.
 		RGImage m_sceneColorMs;

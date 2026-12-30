@@ -56,9 +56,10 @@ namespace aether::webgpu
 			std::uint32_t pad = 0, frameAddress = 1;
 			float aberration = 0, grain = 0;
 			std::int32_t originX = 0, originY = 0;
+			float dofFocus = 0, dofCoefficient = 0;
 		};
 
-		static_assert(sizeof(TonemapUniform) == 112);
+		static_assert(sizeof(TonemapUniform) == 120);
 	} // namespace
 
 	struct WebPostRenderer::ShaderFrame
@@ -507,6 +508,8 @@ namespace aether::webgpu
 			const std::array<unsigned, 7> composite{1, 5, 1, frame.fog->width, frame.fog->height, 0, 0};
 			Draw(device, queue, encoder, Pass::FogComposite, scene, w, h, inputs, constants, composite.data(), sizeof(composite), packet, frame, true);
 		}
+		// The lens effects need the depth the main pass wrote: ink outlines are not in the prepass.
+		inputs[1] = frame.depthAttachment->view;
 		if (frame.dof)
 		{
 			struct Push
@@ -535,7 +538,7 @@ namespace aether::webgpu
 		auto constants = FrameConstants(packet, frame, shadows);
 		const auto& settings = packet.postEffects;
 		const unsigned w = frame.plan.width, h = frame.plan.height;
-		std::array<WGPUTextureView, 8> inputs{scene, frame.depth->view, frame.normal->view, frame.albedo->view, frame.aoDenoised ? frame.aoDenoised->view : nullptr, nullptr, nullptr, shadows.atlas};
+		std::array<WGPUTextureView, 8> inputs{scene, frame.depthAttachment->view, frame.normal->view, frame.albedo->view, frame.aoDenoised ? frame.aoDenoised->view : nullptr, nullptr, nullptr, shadows.atlas};
 		if (frame.bloom[0])
 		{
 			unsigned sourceWidth = w, sourceHeight = h;
@@ -581,6 +584,8 @@ namespace aether::webgpu
 		tone.bloomSlot = frame.bloom[0] ? 6 : UINT32_MAX;
 		tone.bloomStrength = settings.bloomStrength;
 		tone.dofSlot = frame.dof ? 5 : UINT32_MAX;
+		tone.dofFocus = packet.dofParams.x;
+		tone.dofCoefficient = packet.dofParams.y;
 		tone.background = packet.backgroundMode == 2 ? 0 : 1;
 		tone.contrast = settings.gradeContrast;
 		tone.saturation = settings.gradeSaturation;

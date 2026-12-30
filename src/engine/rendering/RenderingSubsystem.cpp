@@ -138,6 +138,7 @@ namespace aether
 		// The slot belongs to the graph: RenderGraph::Clear() releases it on the rebuild path
 		// and Shutdown() on the teardown path, both of which run after this.
 		m_sceneDepthBindlessSlot = 0xFFFFFFFFu;
+		m_forwardDepthBindlessSlot = 0xFFFFFFFFu;
 		m_sceneDepth = {};
 		m_forwardDepth = {};
 		m_sceneColorMs = {};
@@ -312,7 +313,7 @@ namespace aether
 		// Written by $ScenePreDepth and only sampled after that. Nothing outside the graph reads
 		// it, so the graph decides where it lives.
 		m_sceneDepth = graph.CreateTransientDepth(depthFormat, extent, gpu::ImageUsage::Sampled);
-		m_forwardDepth = graph.CreateTransientDepth(depthFormat, extent);
+		m_forwardDepth = graph.CreateTransientDepth(depthFormat, extent, gpu::ImageUsage::Sampled);
 		m_sceneColorMs = {};
 		m_sceneDepthMs = {};
 		if (m_msaa)
@@ -326,8 +327,14 @@ namespace aether
 		{
 			Throw(AetherError::Engine("RenderingSubsystem: Scene.Depth bindless registration failed"));
 		}
-		// Camera motion blur reprojects through this in the tonemap pass.
-		m_postProcessStack.SetSceneDepthSlot(m_sceneDepthBindlessSlot);
+		m_forwardDepthBindlessSlot = graph.EnsureBindlessSampled(m_forwardDepth);
+		if (m_forwardDepthBindlessSlot == 0xFFFFFFFFu)
+		{
+			Throw(AetherError::Engine("RenderingSubsystem: Forward.Depth bindless registration failed"));
+		}
+		// The lens effects read the forward pass's depth, not the prepass's: only the forward
+		// pass draws ink outlines, and depth of field dissolved them as if they were background.
+		m_postProcessStack.SetSceneDepth(m_forwardDepth, m_forwardDepthBindlessSlot);
 
 		// Same extent and lifetime as the depth it is written beside.
 		m_sceneGBuffer = graph.CreateTransientColor(gpu::Format::R8G8B8A8Unorm, extent, gpu::ImageUsage::Sampled);
@@ -1352,7 +1359,7 @@ namespace aether
 		// front of. Mixed in during tonemapping rather than written back over the HDR
 		// buffer, which would need a second full-resolution target for a pass that only
 		// ever produces something out of focus.
-		if (m_dofColor.IsValid() && m_sceneDepth.IsValid())
+		if (m_dofColor.IsValid() && m_forwardDepth.IsValid())
 		{
 			m_renderGraph
 			        .AddFullscreenPass({
@@ -1361,10 +1368,9 @@ namespace aether
 			                .extent = gpu::Extent2D{(sceneExtent.width + 1u) / 2u, (sceneExtent.height + 1u) / 2u},
 			                .loadOp = gpu::LoadOp::Clear,
 			                .clearValue = ClearColorValue(0.0f, 0.0f, 0.0f, 0.0f),
-			                .consumes = {RenderGraph::Product<FrameTextureProduct>(kFrameProductSceneDepth),
-			                        RenderGraph::Product<FrameTextureProduct>(kFrameProductHdrColor)},
+			                .consumes = {RenderGraph::Product<FrameTextureProduct>(kFrameProductHdrColor)},
 			        })
-			        .ConsumeTextureProduct<FrameTextureProduct>(kFrameProductSceneDepth, FrameResourceId::SceneDepth)
+			        .ReadTexture(m_forwardDepth)
 			        .ConsumeTextureProduct<FrameTextureProduct>(kFrameProductHdrColor, FrameResourceId::HdrColor)
 			        .Execute(
 			                [this, bindless = frame.bindless](PassContext& ctx)
@@ -1377,8 +1383,8 @@ namespace aether
 				                // slot is an out-of-bounds descriptor index, which does not
 				                // fail gracefully - it hangs the device.
 				                const std::uint32_t hdrSlot = m_postProcessStack.GetHdrBindlessSlot();
-				                const bool slotsValid = hdrSlot != 0xFFFFFFFFu && m_sceneDepthBindlessSlot != 0xFFFFFFFFu && m_dofBindlessSlot != 0xFFFFFFFFu;
-				                m_postProcessStack.SetDepthOfFieldSlot((wantLens && slotsValid) ? m_dofBindlessSlot : 0xFFFFFFFFu);
+				                const bool slotsValid = hdrSlot != 0xFFFFFFFFu && m_forwardDepthBindlessSlot != 0xFFFFFFFFu && m_dofBindlessSlot != 0xFFFFFFFFu;
+				                m_postProcessStack.SetDepthOfField((wantLens && slotsValid) ? m_dofBindlessSlot : 0xFFFFFFFFu, m_dofParams.x, m_dofParams.y);
 				                if (!wantLens || !slotsValid)
 				                {
 					                return;
@@ -1401,7 +1407,7 @@ namespace aether
 				                } push{
 				                        .frameConstantsAddr = ctx.frameConstantsAddr,
 				                        .hdrSlot = hdrSlot,
-				                        .depthSlot = m_sceneDepthBindlessSlot,
+				                        .depthSlot = m_forwardDepthBindlessSlot,
 				                        .width = ctx.extent.width,
 				                        .height = ctx.extent.height,
 				                        .focusDistance = m_dofParams.x,

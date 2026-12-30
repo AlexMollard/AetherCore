@@ -401,6 +401,10 @@ namespace aether
 		{
 			postProcessPass.ReadTexture(m_dofImage);
 		}
+		if (m_sceneDepthImage.IsValid())
+		{
+			postProcessPass.ReadTexture(m_sceneDepthImage);
+		}
 		postProcessPass.Execute(
 		        [this, &bindless](PassContext& ctx)
 		        {
@@ -456,6 +460,8 @@ namespace aether
 			        push.screenWidth = m_extent.width;
 			        push.screenHeight = m_extent.height;
 			        push.dofSlot = m_dofSlot;
+			        push.dofFocusDistance = m_dofFocusDistance;
+			        push.dofCocCoeff = m_dofCocCoeff;
 			        push.gradeContrast = m_gradeContrast;
 			        push.gradeSaturation = m_gradeSaturation;
 			        push.gradeTemperature = m_gradeTemperature;

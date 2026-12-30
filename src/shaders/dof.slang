@@ -18,6 +18,7 @@
 
 #include "include/FullScreenTriangle.slangh"
 #include "include/ShadowSampling.slangh"
+#include "include/DepthOfField.slangh"
 
 struct DofPush
 {
@@ -89,14 +90,15 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 	//
 	// A tap is near field only if it is both in front of focus and actually defocused;
 	// a sharp near tap belongs with the far pool, where its own outline is preserved.
-	const bool centreIsNear = (centreCoc < 0.0f) && (centreRadius > 0.5f);
+	const bool centreIsNear = (centreCoc < 0.0f) && (abs(centreCoc) > kDofFullResPixels);
 
 	// The centre is a tap like any other and must carry the same weight, or it wins by
 	// default. A tap's weight is 1/r^2 because a wide disc spreads the same light over
 	// more area; giving the centre a flat 1.0 while its neighbours each got 1/36 left a
 	// fully defocused pixel still 60% its own sharp value, and the silhouette of a sphere
 	// well outside the focus plane softened by two pixels instead of twenty-four.
-	const float centreWeight = 1.0f / max(centreRadius * centreRadius, 1.0f);
+	// It stands for the area of its own texel, in the units the spiral below uses.
+	const float centreWeight = 0.318f / max(centreRadius * centreRadius, 1.0f);
 	const float3 centreColour = g_textures[pc.hdrSlot].SampleLevel(g_linearSampler, uv, 0.0f).rgb;
 
 	float3 farSum = centreIsNear ? float3(0.0f, 0.0f, 0.0f) : centreColour * centreWeight;
@@ -104,9 +106,8 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 	float3 nearSum = centreIsNear ? centreColour * centreWeight : float3(0.0f, 0.0f, 0.0f);
 	float nearWeight = centreIsNear ? centreWeight : 0.0f;
 
-	// Accumulated only over the spiral, never the centre: the coverage estimate below
-	// assumes a uniform sample density over the search disc, and the centre is an extra
-	// sample sitting at the origin rather than part of that set.
+	// Accumulated only over the spiral, never the centre: the spiral's taps already divide
+	// the whole search disc between them, and the centre is an extra sample at the origin.
 	float nearCoverageWeight = 0.0f;
 
 	// The gather radius has to cover the widest disc that could reach here, not this
@@ -119,10 +120,19 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 		// everywhere, which would show the disc as a fixed star pattern.
 		const float phi = InterleavedGradientNoise(svPos.xy) * kTwoPi;
 
+		// The taps crowd towards the middle, and each is weighted by the ring of the disc it
+		// stands for. Spread evenly, a pixel whose own disc is a third of the search radius
+		// was left with three or four taps, and thin lines came out as dots.
+		float innerArea = 0.0f;
+
 		[unroll]
 		for (uint i = 0u; i < kTaps; ++i)
 		{
-			const float2 offset = VogelDiskSample(i, kTaps, phi) * searchRadius;
+			const float outerArea = pow(float(i + 1u) / float(kTaps), 1.5f);
+			const float area = (outerArea - innerArea) * searchRadius * searchRadius;
+			innerArea = outerArea;
+			const float angle = float(i) * 2.39996323f + phi;
+			const float2 offset = pow((float(i) + 0.5f) / float(kTaps), 0.75f) * searchRadius * float2(cos(angle), sin(angle));
 			const float dist = length(offset);
 			const float2 tapUv = clamp((float2(coord) + 0.5f + offset) / halfSize, 0.0f, 1.0f);
 
@@ -141,14 +151,14 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 			// A wide disc spreads the same light over more area, so it arrives dimmer.
 			// Without this a single bright out-of-focus pixel dominates everything its
 			// disc touches and reads as a hard blob rather than as bokeh.
-			const float w = 1.0f / max(tapRadius * tapRadius, 1.0f);
+			const float w = area / max(tapRadius * tapRadius, 1.0f);
 			const float3 tapColour = g_textures[pc.hdrSlot].SampleLevel(g_linearSampler, tapUv, 0.0f).rgb;
 
-			if (tapCoc < 0.0f && tapRadius > 0.5f)
+			if (tapCoc < 0.0f && abs(tapCoc) > kDofFullResPixels)
 			{
 				nearSum += tapColour * w;
 				nearWeight += w;
-				nearCoverageWeight += w;
+				nearCoverageWeight += w * DofHalfResShare(tapCoc);
 			}
 			else
 			{
@@ -175,23 +185,22 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 
 	// How much of the lens the near field blocks, derived rather than dialled in.
 	//
-	// The taps are spread uniformly over the search disc, so each one stands for an area
-	// of pi*R^2/kTaps. A near tap of radius r was itself smeared across pi*r^2 by the
-	// lens, so the share of the aperture looking at it is the ratio of those two areas,
-	// R^2 / (kTaps * r^2) - which is the 1/r^2 weight already in hand, scaled by
-	// R^2/kTaps. Summing over the near taps gives the blocked fraction directly.
+	// Each tap stands for a known area of the search disc. A near tap of radius r was
+	// itself smeared across pi*r^2 by the lens, so the share of the aperture looking at it
+	// is the ratio of those two areas - which is the weight already in hand. Summing over
+	// the near taps gives the blocked fraction directly.
 	//
 	// It lands where it should at both ends: a pixel entirely inside a near object whose
-	// blur fills the search disc collects kTaps taps of weight 1/R^2 and comes out at
+	// blur fills the search disc collects the whole disc over R^2 and comes out at
 	// exactly 1, and a small near object that fills only its own narrower disc still
 	// reaches 1 because its taps are correspondingly heavier. Nothing to tune.
-	const float nearCoverage = saturate(nearCoverageWeight * (searchRadius * searchRadius) / float(kTaps));
+	const float nearCoverage = saturate(nearCoverageWeight);
 
-	// Alpha is how far this pixel has left focus: nothing until the disc is wider than
-	// the pixel it is drawn on, because below that a lens is sharp. A pixel that is
+	// Alpha is how far this pixel has left focus: nothing until the disc is wide enough
+	// for half resolution to hold it. A pixel that is
 	// itself sharp still has to yield to a near disc lying over it, so whichever of the
 	// two claims more wins.
-	const float farBlend = saturate(abs(centreCoc) - 1.0f);
+	const float farBlend = DofHalfResShare(centreCoc);
 	const float alpha = max(farBlend, nearCoverage);
 
 	// The colour has to be what belongs at THIS alpha, not the finished pixel.

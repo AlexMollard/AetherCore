@@ -71,16 +71,19 @@ namespace aether
 
 		// Which texture the tonemap samples the out-of-focus image from. Set per frame
 		// because it follows the main camera, which a scene can change at any time.
-		void SetDepthOfFieldSlot(std::uint32_t slot)
+		void SetDepthOfField(std::uint32_t slot, float focusDistance, float cocCoeff)
 		{
 			m_dofSlot = slot;
+			m_dofFocusDistance = focusDistance;
+			m_dofCocCoeff = cocCoeff;
 		}
 
-		// Scene depth, which camera motion blur reprojects through. Unlike the DoF image
-		// this needs no ReadTexture declaration: the depth buffer is produced and consumed
-		// by passes the graph already orders, so nothing is culled by reading it here.
-		void SetSceneDepthSlot(std::uint32_t slot)
+		// Scene depth, which camera motion blur and depth of field read in the tonemap pass.
+		// The image comes with its slot because the pass has to declare the read: otherwise
+		// the depth's lifetime ends early and the graph may hand its memory to another target.
+		void SetSceneDepth(RGImage image, std::uint32_t slot)
 		{
+			m_sceneDepthImage = image;
 			m_sceneDepthSlot = slot;
 		}
 
@@ -435,6 +438,9 @@ namespace aether
 		std::array<std::uint32_t, kBloomMipCount> m_bloomSlots{};
 		// 0xFFFFFFFF whenever the main camera is not using a lens, which is the usual case.
 		std::uint32_t m_dofSlot = 0xFFFFFFFFu;
+		float m_dofFocusDistance = 0.0f;
+		float m_dofCocCoeff = 0.0f;
+		RGImage m_sceneDepthImage;
 		std::uint32_t m_sceneDepthSlot = 0xFFFFFFFFu;
 		float m_motionBlurStrength = 0.0f;
 		float m_motionBlurMaxRadiusPixels = 64.0f;

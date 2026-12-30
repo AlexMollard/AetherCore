@@ -16,6 +16,7 @@
 #include "include/FullScreenTriangle.slangh"
 #include "include/ShadowSampling.slangh"
 #include "include/Tonemap/ColorGrade.slangh"
+#include "include/DepthOfField.slangh"
 
 // Push constants.
 struct TonemapPush
@@ -48,6 +49,8 @@ struct TonemapPush
     float filmGrain;                // grain strength in display space; 0 = off
     int   sampleOriginX;            // viewport origin in the target; 0 for a full-target pass
     int   sampleOriginY;
+    float dofFocusDistance;         // same lens dof.slang gathers with
+    float dofCocCoeff;
 };
 AE_POST_PUSH(TonemapPush)
 
@@ -283,6 +286,96 @@ float MotionBlurViewDistance(float ndcDepth, float2 uv, AE_POST_FRAME_REF fc)
     return distance(world.xyz / max(world.w, 1e-6f), AE_POST_FIELD(fc, cameraWorldPos).xyz);
 }
 
+static const uint kDofFineTaps = 16u;
+
+// 1 for a surface at this pixel's own distance, 0 for one in front of or behind it.
+float DofSameSurface(float tapDistance, float centreDistance)
+{
+    const float gap = abs(tapDistance - centreDistance) / max(min(tapDistance, centreDistance), 1e-4f);
+    return saturate(1.5f - gap * 10.0f);
+}
+
+float DofDistanceAt(int2 pixel, int2 size, AE_POST_FRAME_REF fc)
+{
+    const float depth = g_textures[pc.motionBlurDepthSlot].Load(int3(pixel, 0)).r;
+    return MotionBlurViewDistance(depth, (float2(pixel) + 0.5f) / float2(size), fc);
+}
+
+float DofDiameter(float distance, int2 size)
+{
+    return pc.dofCocCoeff * float(size.y) * abs(distance - pc.dofFocusDistance) / max(distance, 1e-4f);
+}
+
+// Two resolutions of blur. Slight defocus is gathered here at full resolution; wide blur
+// comes from dof.slang's half-res image. Both count a neighbour only as far as it sits at
+// this pixel's own distance, or one surface's blur would smear over another's silhouette.
+// The exception is a surface blurred in front of the focus plane: its own edge dissolves.
+float3 ApplyDepthOfField(float3 sharp, int2 coord)
+{
+    if (pc.dofSlot == 0xFFFFFFFFu || pc.motionBlurDepthSlot == 0xFFFFFFFFu || pc.frameConstantsAddr == 0)
+    {
+        return sharp;
+    }
+
+    AE_POST_FRAME_REF fc = AE_POST_LOAD_FRAME(pc.frameConstantsAddr);
+    const int2 size = int2(pc.screenWidth, pc.screenHeight);
+    const float dist = DofDistanceAt(coord, size, fc);
+    const float coc = DofDiameter(dist, size);
+    const bool isNear = dist < pc.dofFocusDistance;
+
+    float3 fine = sharp;
+    if (coc > 1.0f && (isNear || coc < kDofHalfResPixels))
+    {
+        // Starts from nothing at one pixel of blur, so focus falls away without a step.
+        // Wide near blur comes here too, so an ink line at its dissolving edge softens with it.
+        const float radius = (min(coc, kDofHalfResPixels) - 1.0f) * 0.5f;
+        float weight = 1.0f;
+        for (uint i = 0u; i < kDofFineTaps; ++i)
+        {
+            const float angle = float(i) * 2.39996323f;
+            const float2 offset = sqrt((float(i) + 0.5f) / float(kDofFineTaps)) * radius * float2(cos(angle), sin(angle));
+            const float2 uv = (float2(coord) + 0.5f + offset) / float2(size);
+            const int2 tap = clamp(int2(uv * float2(size)), int2(0, 0), size - 1);
+            const float tapDist = DofDistanceAt(tap, size, fc);
+            const float w = (isNear && tapDist > dist) ? 1.0f : DofSameSurface(tapDist, dist);
+            fine += g_textures[pc.hdrSlot].Load(int3(tap, 0)).rgb * w;
+            weight += w;
+        }
+        fine /= weight;
+    }
+
+    const int2 halfSize = (size + 1) / 2;
+    const float2 position = (float2(coord) + 0.5f) * 0.5f - 0.5f;
+    const int2 corner = int2(floor(position));
+    const float2 blend = position - floor(position);
+    float4 sum = 0.0f;
+    float matched = 0.0f;
+    for (int i = 0; i < 4; ++i)
+    {
+        const int2 offset = int2(i & 1, i >> 1);
+        const int2 tap = clamp(corner + offset, int2(0, 0), halfSize - 1);
+        const float2 side = lerp(1.0f - blend, blend, float2(offset));
+        // tap * 2 is the pixel dof.slang took this texel's distance from.
+        const float tapDist = DofDistanceAt(min(tap * 2, size - 1), size, fc);
+        const float front = min(tapDist, dist);
+        const float dissolves = (front < pc.dofFocusDistance) ? DofHalfResShare(DofDiameter(front, size)) : 0.0f;
+        const float w = side.x * side.y * max(DofSameSurface(tapDist, dist), dissolves);
+        const float4 blurred = g_textures[pc.dofSlot].Load(int3(tap, 0));
+        sum += float4(blurred.rgb * blurred.a, blurred.a) * w;
+        matched += w;
+    }
+    if (matched > 0.02f)
+    {
+        sum /= matched;
+        return fine * (1.0f - sum.a) + sum.rgb;
+    }
+
+    // Thinner than a half-res texel, such as an ink line: no neighbour speaks for it, so
+    // its own blur decides.
+    const float3 around = g_textures[pc.dofSlot].SampleLevel(g_linearSampler, (float2(coord) + 0.5f) / float2(size), 0.0f).rgb;
+    return lerp(fine, around, DofHalfResShare(coc));
+}
+
 float3 ApplyCameraMotionBlur(float3 centre, int2 coord, float2 svPos)
 {
     if (pc.motionBlurStrength <= 0.0f || pc.frameConstantsAddr == 0 || pc.motionBlurDepthSlot == 0xFFFFFFFFu)
@@ -483,12 +576,7 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
     // small, and closing it would mean writing the defocused image back to a second
     // full-resolution target for the chain to read - a real cost for a subtle gain on a
     // pass that only runs when a camera has a lens at all.
-    if (pc.dofSlot != 0xFFFFFFFFu)
-    {
-        const float2 dofUv = (float2(coord) + 0.5f) / float2(pc.screenWidth, pc.screenHeight);
-        const float4 blurred = g_textures[pc.dofSlot].SampleLevel(g_linearSampler, dofUv, 0.0);
-        scene = lerp(scene, blurred.rgb, blurred.a);
-    }
+    scene = ApplyDepthOfField(scene, coord);
 
     if (pc.bloomSlot != 0xFFFFFFFFu)
     {

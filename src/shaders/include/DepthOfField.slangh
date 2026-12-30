@@ -1,0 +1,15 @@
+#ifndef AETHER_DEPTH_OF_FIELD_SLANGH
+#define AETHER_DEPTH_OF_FIELD_SLANGH
+
+// How much of a pixel the half-res blur supplies, from its blur diameter in full-res
+// pixels. Below the first bound a half-res texel is as wide as the blur itself and shows
+// as a staircase, so the tonemap pass blurs those at full resolution instead.
+static const float kDofFullResPixels = 4.0f;
+static const float kDofHalfResPixels = 10.0f;
+
+float DofHalfResShare(float cocPixels)
+{
+	return smoothstep(kDofFullResPixels, kDofHalfResPixels, abs(cocPixels));
+}
+
+#endif

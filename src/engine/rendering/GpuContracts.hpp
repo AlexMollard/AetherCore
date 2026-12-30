@@ -127,6 +127,10 @@ namespace TonemapContracts
 		// time, is the only thing that sets it. Appended, so no offset below moves.
 		std::int32_t sampleOriginX = 0;
 		std::int32_t sampleOriginY = 0;
+		// The lens dof.slang gathers with, so a pixel the half-res blur has no answer for
+		// can work out its own.
+		float dofFocusDistance = 0.0f;
+		float dofCocCoeff = 0.0f;
 	};
 
 	static_assert(offsetof(PushConstants, hdrSlot) == 0);
@@ -143,7 +147,8 @@ namespace TonemapContracts
 	static_assert(offsetof(PushConstants, sampleOriginX) == 112);
 	// Vulkan only guarantees 128 bytes of push constants.
 	static_assert(sizeof(PushConstants) <= 128);
-	static_assert(sizeof(PushConstants) == 120, "Keep in lockstep with TonemapPush in shaders/tonemap.slang.");
+	static_assert(offsetof(PushConstants, dofFocusDistance) == 120);
+	static_assert(sizeof(PushConstants) == 128, "Keep in lockstep with TonemapPush in shaders/tonemap.slang.");
 } // namespace TonemapContracts
 
 namespace CullContracts
