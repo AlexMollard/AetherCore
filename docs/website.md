@@ -18,6 +18,7 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `sunset-sanctuary.webp`, `sunset-meadow.webp`, `sunset-trail.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
 | `share.jpg` | `website-hero.webp` cropped to 1200 × 630, for link previews. Every page names it in its `og:image` tag |
 | `project-*.webp` | One per project card: the running game, native renderer |
+| `oathmere-*.webp` | Oathmere on its test server, native renderer: `PostProcess.FinalColor` at 2560 × 1440, downsampled once |
 | `twinsanity-*.webp` | The Twinsanity hub, native renderer. `twinsanity-normals` is Crash before and after smoothing |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
 | `editor-material-graph`, `-anime-material`, `-animation` | AnimeNPR in the editor |

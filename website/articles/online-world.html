@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="How Oathmere, an online village role-playing game, splits its work between a standalone C++ server and an AetherCore client on desktop and in the browser.">
+<title>Building a small MMO in the engine — AetherCore development notes</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AetherCore">
+<meta property="og:title" content="Building a small MMO in the engine — AetherCore development notes">
+<meta property="og:description" content="How Oathmere, an online village role-playing game, splits its work between a standalone C++ server and an AetherCore client on desktop and in the browser.">
+<meta property="og:url" content="https://alexmollard.github.io/AetherCore/articles/online-world.html">
+<meta property="og:image" content="https://alexmollard.github.io/AetherCore/assets/share.jpg?v=7fcbe553">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ember and Ash, two anime characters, on a Japanese shopping street at sunset">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css?v=674585c3">
+
+<script src="../js/navigation.js" defer></script>
+</head>
+<body class="article-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<main id="main" class="article-layout">
+<article class="article-content">
+<header class="article-hero">
+<a class="read-link" href="../notes.html">← All development notes</a>
+<h1>Building a small MMO in the engine</h1>
+<p class="article-intro">Oathmere is an online village role-playing game with nine skills, parties and a boss. This note covers how it is split between a server and an AetherCore client, what each side is allowed to decide, and how a bot plays the whole thing to check the pacing.</p>
+</header>
+<section id="split">
+<h2>The server is not the engine</h2>
+<p>The world runs in a <b>separate C++ program</b> that does not link AetherCore at all. It has no window, no GPU and no scripting host, so it can run on a plain Windows or Linux box. The engine draws the world, plays the animations and handles input.</p><figure class="diagram"><div><svg viewBox="0 0 720 200" role="img" aria-label="Desktop talks to the server over UDP, the browser goes through a WebSocket gateway"><rect class="" x="20" y="20" width="180" height="60" rx="3"/><text class="t" x="110.0" y="46">Desktop client</text><text class="s" x="110.0" y="65">AetherCore, Vulkan</text><rect class="" x="20" y="120" width="180" height="60" rx="3"/><text class="t" x="110.0" y="146">Browser client</text><text class="s" x="110.0" y="165">AetherCore, WebGPU</text><rect class="" x="270" y="120" width="170" height="60" rx="3"/><text class="t" x="355.0" y="146">Gateway</text><text class="s" x="355.0" y="165">WebSocket to UDP</text><rect class="hot" x="510" y="70" width="190" height="60" rx="3"/><text class="t" x="605.0" y="96">World server</text><text class="s" x="605.0" y="115">C++, no engine</text><path class="l " d="M200 50L605 50L605 68M601 60L605 68L609 60"/><path class="l " d="M200 150L268 150M260 146L268 150L260 154"/><path class="l " d="M440 150L605 150L605 132M601 140L605 132L609 140"/></svg></div><figcaption>Both clients run the same C# scripts and speak the same protocol.</figcaption></figure>
+<p>A browser cannot open a UDP socket, so its messages pass through the engine’s <b>network gateway</b>. The server cannot tell the two kinds of player apart, and they share one village.</p>
+</section>
+<section id="authority">
+<h2>Clients ask, the server decides</h2>
+<p>A click sends a request, never a result. The server finds the path, checks the reach and the tool, runs the timer and hands over the item. A modified client can ask for a steel sword as often as it likes.</p><figure class="diagram"><div><svg viewBox="0 0 720 120" role="img" aria-label="A click becomes a request, the server decides, the client plays the result"><rect class="" x="20" y="30" width="190" height="60" rx="3"/><text class="t" x="115.0" y="56">Client asks</text><text class="s" x="115.0" y="75">“chop tree 41”</text><rect class="hot" x="265" y="30" width="190" height="60" rx="3"/><text class="t" x="360.0" y="56">Server decides</text><text class="s" x="360.0" y="75">path, range, tool</text><rect class="" x="510" y="30" width="190" height="60" rx="3"/><text class="t" x="605.0" y="56">Client shows</text><text class="s" x="605.0" y="75">150 ms behind</text><path class="l " d="M210 60L263 60M255 56L263 60L255 64"/><path class="l " d="M455 60L508 60M500 56L508 60L500 64"/></svg></div><figcaption>Nothing in the backpack changes until the server says so.</figcaption></figure>
+<p>Requests are limited too. A message over <b>2 KB</b> is refused, and a client that sends more than <b>eight</b> in one tick is disconnected.</p>
+</section>
+<section id="snapshots">
+<h2>Twenty small pictures a second</h2>
+<p>The server steps the world <b>20 times a second</b>. After each step every player gets a snapshot of what is near them:</p>
+<div class="table-wrap"><table><thead><tr><th>Rule</th><th>Value</th><th>Why</th></tr></thead><tbody><tr><td>View distance</td><td><b>32 m</b></td><td>The far side of the map costs nothing to send</td></tr><tr><td>Leaving view</td><td><b>36 m</b></td><td>Someone walking along the edge does not blink in and out</td></tr><tr><td>Other players</td><td><b>63</b> at most</td><td>Party members first, then the nearest</td></tr><tr><td>Size</td><td><b>64 KB</b> at most</td><td>The furthest players are dropped before a packet can grow past it</td></tr></tbody></table></div>
+<p>Snapshots are sent unreliably. If one is lost, the next is only 50 ms away and more useful than a late copy. Chat and error messages go on a separate reliable channel.</p>
+<p>The first load test went badly. With <b>64</b> test clients standing in one spot, a step took between <b>37 and 58 ms</b>, and the budget is 50. Every snapshot was writing out all 64 players again, so one step wrote the same people <b>4,096 times</b>. Now each player is written once per step and the text is shared, and the same crowd takes <b>15 ms</b>.</p>
+</section>
+<section id="smooth">
+<h2>Smooth movement from 20 updates</h2>
+<p>Drawing each snapshot as it arrives would make people stutter. The client instead plays the world back <b>three ticks late</b>, 150 ms, and slides between positions it already has. When packets arrive unevenly it runs up to <b>4%</b> faster or slower to get back in step, which nobody notices.</p>
+<p>It never guesses ahead. If the connection stalls, characters stop where the server last put them, rather than walking through a wall and snapping back.</p><figure class="article-capture"><a href="../assets/oathmere-campfire.webp"><img src="../assets/oathmere-campfire.webp" width="1920" height="1080" loading="lazy" alt="A traveller beside a lit campfire in the village at dusk"></a><figcaption>A fire is a server object: anyone nearby sees it, can cook on it, and watches it burn out.</figcaption></figure>
+</section>
+<section id="data">
+<h2>Content is data</h2>
+<p>The items, <b>83</b> recipes, trees, ore, enemies and shops live in one world file. A recipe says which skill it needs, what it uses and where it can be made. Fletching is mostly new recipes: only shooting the bow needed new server code.</p>
+<p>The client reads the same file to build its menus. A level-up screen can therefore list exactly what the new level unlocked, with nothing to keep in step by hand.</p><figure class="article-capture"><a href="../assets/oathmere-level-up.webp"><img src="../assets/oathmere-level-up.webp" width="1920" height="1080" loading="lazy" alt="A level-up banner naming the skill, the new level and what it unlocked"></a><figcaption>The unlocks come from the same file the server checks against.</figcaption></figure>
+</section>
+<section id="pacing">
+<h2>A bot plays the whole game</h2>
+<p>Whether a game like this feels slow is hard to judge from a table of numbers. So a test plays it: a bot joins the real server code, gathers, crafts, shops, cooks, fights and trains until it wears a <b>full set of steel</b> and has every skill at <b>25</b>.</p>
+<p>The clock runs as fast as the machine allows. The latest run took <b>13 hours</b> of game time without a death, and listed the hours by skill, which shows at once when one of them drags.</p>
+<p>It catches dead ends as well. If a recipe needs something nobody can get, the bot stops there and says so.</p>
+</section>
+<section id="saves">
+<h2>Saves that survive a crash</h2>
+<p>The world is written to a temporary file, flushed, and then <b>swapped in with one rename</b>, so a power cut leaves the old save or the new one and never half of each. That happens every five seconds, and whenever someone joins or leaves.</p>
+<p>A new player’s login key is saved <b>before</b> it is sent to them. The other order could give someone a key to a character the server had forgotten.</p>
+</section>
+<section id="limits">
+<h2>What it does not do</h2>
+<p>One server is <b>one process and one world</b>, set up for 64 players and capped at 128. At 128 in one spot the server kept its pace, but the test clients could not keep up with the data. Snapshots are complete JSON every time, which is easy to debug and wasteful to send. Sending only what changed is the obvious next step, and would be needed long before the numbers became massive.</p>
+</section>
+<div class="article-next"><a href="ps2-disc.html">Next: Rebuilding a PS2 level from its disc →</a></div>
+</article>
+<aside class="article-sidebar">
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#split">Two programs</a><a href="#authority">Who decides</a><a href="#snapshots">Snapshots</a><a href="#smooth">Smooth movement</a><a href="#data">Content as data</a><a href="#pacing">The bot</a><a href="#saves">Saves</a><a href="#limits">Limits</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore/ServerConnection.cs">Client connection ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/net-gateway/Program.cs">Network gateway ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/web-export.md">Web export guide ↗</a></div>
+</aside>
+</main>
+<footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>
+</body>
+</html>
