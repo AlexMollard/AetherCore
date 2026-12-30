@@ -4,19 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Development notes · AetherCore</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AetherCore">
+<meta property="og:title" content="Development notes · AetherCore">
+<meta property="og:description" content="Engineering notes on AetherCore’s rendering, gameplay and editor tooling, with implementation details and source links.">
+<meta property="og:url" content="https://alexmollard.github.io/AetherCore/notes.html">
+<meta property="og:image" content="https://alexmollard.github.io/AetherCore/assets/share.jpg?v=7fcbe553">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ember and Ash, two anime characters, on a Japanese shopping street at sunset">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Engineering notes on AetherCore’s rendering, gameplay and editor tooling, with implementation details and source links.">
 <link rel="icon" href="assets/aethercore-app-icon.png">
-<link rel="stylesheet" href="css/app.css?v=plain">
+<link rel="stylesheet" href="css/app.css?v=59599261">
 <script src="js/navigation.js" defer></script>
 </head>
 <body class="article-page notes-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><a class="brand" href="./"><img src="assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="./#projects">Projects</a><a href="./#features">Features</a><a href="./#anime">Anime</a><a href="notes.html" aria-current="page">Development</a><a href="demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<header class="masthead"><a class="brand" href="./"><img src="assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="./#projects">Projects</a><a href="./#features">Features</a><a href="notes.html" aria-current="page">Development</a><a href="demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="section-pad">
 <header class="notes-heading"><h1>Development notes</h1><p>How parts of AetherCore work, what went wrong on the way, and where to find each one in the source.</p></header>
 <div class="notes-list">
       <a class="note-row" href="articles/anime-lighting.html"><img class="note-image" src="assets/anime-portrait.webp" width="2560" height="1440" loading="lazy" alt="Close portrait of Ember on the street at dusk"><div class="note-content"><h2>Lighting anime characters in a PBR street</h2><p>Ember and Ash are cel shaded. The street behind them is not. Both use the same sun, and that took a few rules.</p><span class="read-link">Read the note</span></div></a>
-      <a class="note-row" href="articles/grass-rings.html"><img class="note-image" src="assets/sunset-sanctuary.webp?v=f40160b8" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary’s dense meadow"><div class="note-content"><h2>Drawing a million blades of grass</h2><p>The grass was built in rings around the camera, and you could see every ring. Here is how it works and how the edges went away.</p><span class="read-link">Read the note</span></div></a>
+      <a class="note-row" href="articles/grass-rings.html"><img class="note-image" src="assets/sunset-meadow.webp?v=b1c1b277" width="1920" height="1080" loading="lazy" alt="Lupins and daisies in Sunset Sanctuary’s dense grass"><div class="note-content"><h2>Drawing a million blades of grass</h2><p>The grass was built in rings around the camera, and you could see every ring. Here is how it works and how the edges went away.</p><span class="read-link">Read the note</span></div></a>
       <a class="note-row" href="articles/browser-port.html"><img class="note-image" src="assets/engine-publish.webp?v=d5985718" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary’s start screen in a browser"><div class="note-content"><h2>Taking a desktop game to the browser</h2><p>Sunset Sanctuary runs from a static web page, with no install. This is what had to change, and what did not.</p><span class="read-link">Read the note</span></div></a>
       <a class="note-row" href="articles/render-frame.html"><img class="note-image" src="assets/editor-render-graph.webp?v=14b8d5f2" width="2560" height="1440" loading="lazy" alt="GPU cost per pass beside the frame it drew"><div class="note-content"><h2>How a frame gets to the screen</h2><p>The render thread never looks at the game world. Each frame it gets a packet. This follows one from start to finish.</p><span class="read-link">Read the note</span></div></a>
       <a class="note-row" href="articles/csharp-iteration.html"><img class="note-image" src="assets/editor-scripting.webp?v=bdcdc67d" width="2560" height="1440" loading="lazy" alt="A C# script’s fields in the Inspector"><div class="note-content"><h2>What survives a C# reload?</h2><p>F5 replaces your gameplay code without restarting the editor. Your saved fields come back. Everything else starts again.</p><span class="read-link">Read the note</span></div></a>

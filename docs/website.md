@@ -2,7 +2,7 @@
 
 The public-facing site lives in `website/`. Edit that copy rather than the earlier temporary preview. It is plain HTML, CSS and JavaScript, with no build step or server-side runtime. Development articles live in `website/articles/`.
 
-The landing page flows from the hero and direct Play action into a grid of eight projects (why each exists and what it shows off), one image-led feature explorer, an anime-rendering gallery, a compact three-entry development-note preview, and a compact resource footer with Get started. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
+The landing page flows from the hero and direct Play action into one image-led feature explorer, a grid of eight projects (why each exists and what it shows off), Get started (requirements, licence, build commands and a first script), a compact three-entry development-note preview, and a compact resource footer. Features come before projects so a visitor meets the engine first. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
 
 The hero uses a factual engine description, not an advertising slogan or repeated brand labels. It uses a foreground gradient into the page background on desktop and mobile. Keep that vertical fade above the horizontal text-contrast shade so the bottom edge reaches the exact background colour.
 
@@ -15,7 +15,8 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | Asset in `website/assets/` | Source |
 | --- | --- |
 | `website-hero.webp`, `anime-*.webp` | AnimeNPR street, native renderer (see below) |
-| `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
+| `sunset-sanctuary.webp`, `sunset-meadow.webp`, `sunset-trail.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
+| `share.jpg` | `website-hero.webp` cropped to 1200 × 630, for link previews. Every page names it in its `og:image` tag |
 | `project-*.webp` | One per project card: the running game, native renderer |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
 | `editor-material-graph`, `-anime-material`, `-animation` | AnimeNPR in the editor |
@@ -31,7 +32,7 @@ The README's `docs/images/showcase.webp` tiles `sunset-sanctuary.webp` over four
 
 ### Anime captures
 
-The `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). `anime-street`, `anime-street-above` and `anime-closeup` move the `Camera` entity with `scene.transform` after shot 1, 1 and 2. Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
+The `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). `anime-street`, `anime-street-above` and `anime-closeup` move the `Camera` entity with `scene.transform` after shots 1, 1 and 2. Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
 
 ### Hero capture
 

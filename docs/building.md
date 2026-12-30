@@ -10,9 +10,9 @@ Build commands assume the repository root unless stated otherwise.
 
 Requirements:
 
-- Visual Studio 2022 or newer with the Desktop development with C++ workload
-- CMake 4.0+
-- Vulkan SDK
+- Visual Studio 2022 or 2026 with the Desktop development with C++ workload
+- CMake 4.0+ (4.2+ for Visual Studio 2026)
+- Vulkan SDK, and a GPU and driver that support Vulkan 1.4
 - .NET 10 SDK for managed gameplay scripting
 
 Configure and build the default MSVC development preset:
@@ -21,6 +21,9 @@ Configure and build the default MSVC development preset:
 cmake --preset default
 cmake --build --preset default
 ```
+
+The `default` preset needs Visual Studio 2022. With Visual Studio 2026, use `vs2026-msvc` in both commands and
+`build/vs2026-msvc` in place of `build/default` below.
 
 This builds both the project hub and the editor. Start with the Launcher:
 

@@ -4,13 +4,23 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="What AetherCore keeps, and what it loses, when it replaces C# gameplay code without restarting the editor.">
 <title>What survives a C# reload? — AetherCore development notes</title>
-<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AetherCore">
+<meta property="og:title" content="What survives a C# reload? — AetherCore development notes">
+<meta property="og:description" content="What AetherCore keeps, and what it loses, when it replaces C# gameplay code without restarting the editor.">
+<meta property="og:url" content="https://alexmollard.github.io/AetherCore/articles/csharp-iteration.html">
+<meta property="og:image" content="https://alexmollard.github.io/AetherCore/assets/share.jpg?v=7fcbe553">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ember and Ash, two anime characters, on a Japanese shopping street at sunset">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css?v=59599261">
 
 <script src="../js/navigation.js" defer></script>
 </head>
 <body class="article-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="article-layout">
 <article class="article-content">
 <header class="article-hero">
