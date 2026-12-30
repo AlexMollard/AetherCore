@@ -37,7 +37,7 @@ parent = 0
 [entities.ui_rect]
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
-offset_min = [-304.0, -183.0]
+offset_min = [-286.0, -183.0]
 offset_max = [-35.0, -163.0]
 [entities.ui_text]
 text = "T R A V E L L E R ' S   J O U R N A L"
@@ -52,7 +52,7 @@ parent = 0
 [entities.ui_rect]
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
-offset_min = [-304.0, -155.0]
+offset_min = [-286.0, -155.0]
 offset_max = [-35.0, -120.0]
 [entities.ui_text]
 text = 'Field journal'
@@ -66,7 +66,7 @@ parent = 0
 [entities.ui_rect]
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
-offset_min = [-304.0, -110.0]
+offset_min = [-286.0, -110.0]
 offset_max = [-35.0, -88.0]
 [entities.ui_text]
 text = 'Places recorded'
@@ -80,8 +80,8 @@ parent = 0
 [entities.ui_rect]
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
-offset_min = [-304.0, -65.0]
-offset_max = [-35.0, 85.0]
+offset_min = [-286.0, -65.0]
+offset_max = [-35.0, 140.0]
 [entities.ui_text]
 text = 'Field notes'
 font = 'Roboto'
@@ -125,7 +125,7 @@ anchor_max = [0.5, 0.5]
 offset_min = [36.0, 137.0]
 offset_max = [310.0, 160.0]
 [entities.ui_text]
-text = 'Five places. One forgotten route.'
+text = 'Trails and field notes'
 font = 'Roboto'
 pixel_size = 13.0
 h_align = 'center'
@@ -133,81 +133,15 @@ v_align = 'middle'
 color = [0.40, 0.28, 0.15, 1.0]
 
 [[entities]]
-name = 'Journal slider label'
-parent = 0
-[entities.ui_rect]
-anchor_min = [0.5, 0.5]
-anchor_max = [0.5, 0.5]
-offset_min = [-304.0, 104.0]
-offset_max = [-140.0, 126.0]
-[entities.ui_text]
-text = 'SLIDER'
-font = 'Roboto'
-pixel_size = 11.0
-v_align = 'middle'
-color = [0.43, 0.29, 0.15, 1.0]
-
-[[entities]]
-name = 'Journal slider'
-parent = 0
-[entities.ui_rect]
-anchor_min = [0.5, 0.5]
-anchor_max = [0.5, 0.5]
-offset_min = [-304.0, 136.0]
-offset_max = [-142.0, 150.0]
-[entities.ui_slider]
-min = 0.0
-max = 1.0
-step = 0.05
-value = 0.55
-track_color = [0.30, 0.22, 0.13, 1.0]
-fill_color = [0.69, 0.38, 0.13, 1.0]
-handle_color = [0.99, 0.81, 0.43, 1.0]
-handle_radius = 9.0
-corner_radius = 7.0
-
-[[entities]]
-name = 'Journal switch label'
-parent = 0
-[entities.ui_rect]
-anchor_min = [0.5, 0.5]
-anchor_max = [0.5, 0.5]
-offset_min = [-102.0, 104.0]
-offset_max = [-42.0, 126.0]
-[entities.ui_text]
-text = 'TOGGLE'
-font = 'Roboto'
-pixel_size = 11.0
-h_align = 'center'
-v_align = 'middle'
-color = [0.43, 0.29, 0.15, 1.0]
-
-[[entities]]
-name = 'Journal switch'
-parent = 0
-[entities.ui_rect]
-anchor_min = [0.5, 0.5]
-anchor_max = [0.5, 0.5]
-offset_min = [-102.0, 132.0]
-offset_max = [-42.0, 156.0]
-[entities.ui_toggle]
-on = false
-track_color = [0.40, 0.35, 0.25, 1.0]
-on_color = [0.34, 0.46, 0.20, 1.0]
-knob_color = [0.98, 0.86, 0.60, 1.0]
-knob_radius = 10.0
-corner_radius = 12.0
-
-[[entities]]
 name = 'Journal footer'
 parent = 0
 [entities.ui_rect]
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
-offset_min = [-304.0, 160.0]
+offset_min = [-286.0, 160.0]
 offset_max = [-35.0, 181.0]
 [entities.ui_text]
-text = 'Esc  Close     Tab / arrows  Adjust'
+text = 'Esc  Close'
 font = 'Roboto'
 pixel_size = 12.0
 v_align = 'middle'
@@ -220,7 +154,7 @@ parent = 0
 anchor_min = [0.5, 0.5]
 anchor_max = [0.5, 0.5]
 offset_min = [36.0, 160.0]
-offset_max = [310.0, 181.0]
+offset_max = [284.0, 181.0]
 [entities.ui_text]
 text = '01 / 05'
 font = 'Roboto'

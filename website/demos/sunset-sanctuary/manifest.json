@@ -3,7 +3,7 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "fd00cbb296e1945dbc4ebc1051a8d7be7f0fa3dd",
+  "engineRevision": "e98dfcc24eb7959fb58d7561275c2c4232881341",
   "project": {
     "id": "FoxShowcase",
     "name": "Sunset Sanctuary",
@@ -44,12 +44,12 @@
     {
       "path": "AetherGame.js",
       "sizeBytes": 214714,
-      "sha256": "c4384d255aac64e49060916bf87c8ac9ed24daf56d088bc3159e462b017d1d35"
+      "sha256": "d242f6b0da7468589b6643e22c637b03820c5c615dcd2dafc85f17896a5caf44"
     },
     {
       "path": "AetherGame.wasm",
-      "sizeBytes": 5578217,
-      "sha256": "e830171a4a6d296aad4d3454f18c881bf33fcead359a5ed17921deeb18f48307"
+      "sizeBytes": 5578472,
+      "sha256": "aa478bc6512a3d78b4c11a14ace77d4759b1593553dd49f72f249d3ecda778dc"
     },
     {
       "path": "audio-worklet.js",
@@ -68,8 +68,8 @@
     },
     {
       "path": "game.pak",
-      "sizeBytes": 37846777,
-      "sha256": "86cb2ff48b2a9f6f7520ff25705ba8eebde672ac794d63e853253599d0f965b0"
+      "sizeBytes": 37846296,
+      "sha256": "b50802d5676731f9abed8796afae5666bd19dd934cb4b5b433f47e18e0d97aae"
     },
     {
       "path": "index.html",
@@ -165,9 +165,9 @@
   },
   "gameplayInputs": {
     "Cargo.toml": "9db80c76dc6c1e19a4bacfe382f58132358723feb37295dd369ad15a92c4d0d9",
-    "src/interactions.rs": "e16926cefe56570232bc51ae00005a39c687abad19ba022c835b824f2e748e6a",
-    "src/lib.rs": "318f3c9d542d44c8aa1d635003f4d75598b33cb6d488771d96e032ab057a45f7",
-    "src/player.rs": "d1b2c4d79045550178eed482dfe405c32b0a3193e3e08694dcfeb2265dfbc7b5",
-    "src/wildlife.rs": "61b451352007d6ba044d33190f31f8f2948e0770fdb123bf70a314e5f040bc92"
+    "src/interactions.rs": "d5e411b2b09df33833db29aeb78a1d49bf4bfb0e126fed77c2a031bdac768a55",
+    "src/lib.rs": "cabca98879ebf88451274c37626c15e552e278283b435107989412c9e1458c7b",
+    "src/player.rs": "1646e9d0a99b423eb04fca7b41fb56ebbc54a8aa662bd4dfc1f25dfda68fa760",
+    "src/wildlife.rs": "364b40adf29b97a43a6d2227b9fb815d699818813bcf3a2d91aeb6a3144e11b8"
   }
 }

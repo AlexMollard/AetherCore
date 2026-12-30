@@ -12,7 +12,7 @@ const SITES: [(&str, f32, f32, &str); 5] = [
     ("Woodland shrine", 46.0, -25.0, "The eastern glade shelters the wolves. Wind moves the foliage above the narrow forest trail. Follow the foothill path north to the warm mineral outcrops."),
     ("Coastal lookout", -47.0, 25.0, "The old watchpost faces the sunset across the sea. Sand replaces the meadow near the wet shoreline. The lookout and sanctuary belong to the same forgotten route."),
 ];
-const JOURNAL_CHILDREN: &[&str] = &["Journal page", "Journal footer", "Journal switch", "Journal switch label", "Journal slider", "Journal slider label", "Journal map caption", "Journal map", "Journal atlas heading", "Journal body", "Journal progress", "Journal title", "Journal chapter", "Journal background", "Journal backdrop"];
+const JOURNAL_CHILDREN: &[&str] = &["Journal page", "Journal footer", "Journal map caption", "Journal map", "Journal atlas heading", "Journal body", "Journal progress", "Journal title", "Journal chapter", "Journal background", "Journal backdrop"];
 const STAMP_LABELS: [&str; 5] = ["I", "II", "III", "IV", "V"];
 fn v(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
 
@@ -79,7 +79,7 @@ impl RuinExperiment {
         self.update_progress(ctx)?;
         ctx.set_ui_text(self.status, "[ Esc ]  Return to the valley")?;
         ctx.set_ui_text(self.location, "Field journal")?;
-        ctx.set_ui_text(self.guide, "Journal open   Tab / arrows adjust   Esc return")?;
+        ctx.set_ui_text(self.guide, "Journal open   Esc return")?;
         CONTROLS_BLOCKED.store(true, Ordering::Relaxed);
         Ok(())
     }
