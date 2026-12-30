@@ -232,6 +232,37 @@ namespace aether::assetpipeline
 		std::vector<PakFileData> extraFiles;
 	};
 
+	// Replaces data with a zstd frame when that is smaller. Readers reject frames past kPakMaxCompressionRatio,
+	// so near-constant assets are padded up to the limit with a skippable frame instead of being stored raw.
+	inline bool CompressForPak(ZSTD_CCtx* cctx, std::vector<std::byte>& data, int compressionLevel)
+	{
+		const std::size_t rawSize = data.size();
+		std::vector<std::byte> compressed(ZSTD_compressBound(rawSize));
+		const std::size_t frameSize = ZSTD_compressCCtx(cctx, compressed.data(), compressed.size(), data.data(), rawSize, compressionLevel);
+		if (ZSTD_isError(frameSize) != 0u || frameSize >= rawSize)
+		{
+			return false;
+		}
+		compressed.resize(frameSize);
+		if (!IsPakCompressedSizeAllowed(rawSize, frameSize))
+		{
+			const std::size_t minimum = rawSize / kPakMaxCompressionRatio + 1;
+			if (frameSize >= minimum || rawSize > kPakMaxDecompressedBytes)
+			{
+				return false;
+			}
+			const std::uint32_t skippable[2] = {ZSTD_MAGIC_SKIPPABLE_START, static_cast<std::uint32_t>(minimum - frameSize)};
+			compressed.resize(frameSize + sizeof(skippable) + skippable[1]);
+			std::memcpy(compressed.data() + frameSize, skippable, sizeof(skippable));
+			if (compressed.size() >= rawSize)
+			{
+				return false;
+			}
+		}
+		data = std::move(compressed);
+		return true;
+	}
+
 	inline PakFileResult ProcessFile(const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false)
 	{
 		PakFileResult result;
@@ -280,13 +311,8 @@ namespace aether::assetpipeline
 				extra.rawSize = static_cast<uint64_t>(extra.data.size());
 				if (compressionLevel > 0 && extra.rawSize >= kMinCompressSize)
 				{
-					const std::size_t bound = ZSTD_compressBound(extra.rawSize);
-					std::vector<std::byte> compressed(bound);
-					const std::size_t compressedSize = ZSTD_compressCCtx(cctx.get(), compressed.data(), bound, extra.data.data(), extra.rawSize, compressionLevel);
-					if ((ZSTD_isError(compressedSize) == 0u) && compressedSize < extra.rawSize)
+					if (CompressForPak(cctx.get(), extra.data, compressionLevel))
 					{
-						compressed.resize(compressedSize);
-						extra.data = std::move(compressed);
 						extra.flags |= PAK_FLAG_ZSTD;
 					}
 				}
@@ -332,6 +358,9 @@ namespace aether::assetpipeline
 			}
 		}
 
+		// Web textures cook to raw pixels, so the source image extension says nothing about them.
+		const bool skipCompression = IsAlreadyCompressed(diskPath) && !(webTarget && procResult.outExt == ".texture");
+
 		for (auto& extra: procResult.extraFiles)
 		{
 			if (extra.data.empty())
@@ -342,15 +371,10 @@ namespace aether::assetpipeline
 			extra.contentHash = XXH3_64bits(extra.data.data(), extra.data.size());
 			extra.rawSize = static_cast<uint64_t>(extra.data.size());
 
-			if (compressionLevel > 0 && extra.rawSize >= kMinCompressSize && !IsAlreadyCompressed(diskPath))
+			if (compressionLevel > 0 && extra.rawSize >= kMinCompressSize && !skipCompression)
 			{
-				const std::size_t bound = ZSTD_compressBound(extra.rawSize);
-				std::vector<std::byte> compressed(bound);
-				const std::size_t compressedSize = ZSTD_compressCCtx(cctx.get(), compressed.data(), bound, extra.data.data(), extra.rawSize, compressionLevel);
-				if ((ZSTD_isError(compressedSize) == 0u) && compressedSize < extra.rawSize && IsPakCompressedSizeAllowed(extra.rawSize, compressedSize))
+				if (CompressForPak(cctx.get(), extra.data, compressionLevel))
 				{
-					compressed.resize(compressedSize);
-					extra.data = std::move(compressed);
 					extra.flags |= PAK_FLAG_ZSTD;
 				}
 			}
@@ -363,21 +387,9 @@ namespace aether::assetpipeline
 		const std::size_t processedSize = rawData.size();
 		result.rawSize = static_cast<uint64_t>(processedSize);
 
-		if (compressionLevel > 0 && processedSize >= kMinCompressSize && !IsAlreadyCompressed(diskPath))
+		if (compressionLevel > 0 && processedSize >= kMinCompressSize && !skipCompression && CompressForPak(cctx.get(), rawData, compressionLevel))
 		{
-			const std::size_t bound = ZSTD_compressBound(processedSize);
-			std::vector<std::byte> compressed(bound);
-
-			const std::size_t compressedSize = ZSTD_compressCCtx(cctx.get(), compressed.data(), bound, rawData.data(), processedSize, compressionLevel);
-
-			if ((ZSTD_isError(compressedSize) == 0u) && compressedSize < processedSize && IsPakCompressedSizeAllowed(processedSize, compressedSize))
-			{
-				compressed.resize(compressedSize);
-				result.data = std::move(compressed);
-				result.flags = PAK_FLAG_ZSTD;
-				result.ok = true;
-				return result;
-			}
+			result.flags = PAK_FLAG_ZSTD;
 		}
 
 		result.data = std::move(rawData);

@@ -207,14 +207,14 @@ if(AETHER_WEB_PROJECT)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/shaders/cook_project_materials.py"
                 --project "${AETHER_WEB_STAGED_PROJECT}" ${_material_compiler_args}
                 --slangc "${AETHER_WEB_SLANGC}" --report "${CMAKE_BINARY_DIR}/web/material-cook.json"
-            COMMAND "${AETHER_WEB_ASSETPACKER}" --project --target "${AETHER_WEB_PROFILE}" "${AETHER_WEB_STAGED_PROJECT}" "${CMAKE_BINARY_DIR}/web/game.pak"
+            COMMAND "${AETHER_WEB_ASSETPACKER}" --project --compress-level 19 --target "${AETHER_WEB_PROFILE}" "${AETHER_WEB_STAGED_PROJECT}" "${CMAKE_BINARY_DIR}/web/game.pak"
             DEPENDS "${AETHER_WEB_ASSETPACKER}" "${CMAKE_SOURCE_DIR}/tools/web-runtime/cook_fonts.py" ${_game_sources}
                 "${CMAKE_SOURCE_DIR}/tools/shaders/cook_project_materials.py" "${CMAKE_SOURCE_DIR}/tools/shaders/web_materials.py"
             VERBATIM)
     else()
         add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/web/game.pak"
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/web-runtime/cook_fonts.py" "${AETHER_WEB_ASSETPACKER}" "${AETHER_WEB_STAGED_PROJECT}"
-            COMMAND "${AETHER_WEB_ASSETPACKER}" --project --target "${AETHER_WEB_PROFILE}" "${AETHER_WEB_STAGED_PROJECT}" "${CMAKE_BINARY_DIR}/web/game.pak"
+            COMMAND "${AETHER_WEB_ASSETPACKER}" --project --compress-level 19 --target "${AETHER_WEB_PROFILE}" "${AETHER_WEB_STAGED_PROJECT}" "${CMAKE_BINARY_DIR}/web/game.pak"
             DEPENDS "${AETHER_WEB_ASSETPACKER}" "${CMAKE_SOURCE_DIR}/tools/web-runtime/cook_fonts.py" ${_game_sources}
             VERBATIM)
     endif()
@@ -226,7 +226,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/web/game.pak"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/shaders/cook_project_materials.py"
         --project "${CMAKE_BINARY_DIR}/reference-project" --compiler "${AETHER_WEB_MATERIAL_COMPILER}" --slangc "${AETHER_WEB_SLANGC}"
         --report "${CMAKE_BINARY_DIR}/web/material-cook.json"
-    COMMAND "${AETHER_WEB_ASSETPACKER}" --project --target "${AETHER_WEB_PROFILE}" "${CMAKE_BINARY_DIR}/reference-project"
+    COMMAND "${AETHER_WEB_ASSETPACKER}" --project --compress-level 19 --target "${AETHER_WEB_PROFILE}" "${CMAKE_BINARY_DIR}/reference-project"
         "${CMAKE_BINARY_DIR}/web/game.pak"
     COMMAND "${AETHER_WEB_ASSETPACKER}" "${CMAKE_SOURCE_DIR}/projects/AgentPipelineRust/assets"
         "${CMAKE_BINARY_DIR}/test-fixtures/desktop-reference.pak"

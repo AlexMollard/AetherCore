@@ -64,8 +64,10 @@ TEST_CASE("Web package validates target UTF8 compression versions and hashes")
 TEST_CASE("Large reserved browser assets use the caller budget instead of the fallback cap")
 {
 	bool encoded = false;
+	bool constant = false;
 	SUBCASE("Raw asset") {}
 	SUBCASE("Compressed asset") { encoded = true; }
+	SUBCASE("Asset compressed past the ratio limit") { encoded = constant = true; }
 	const auto directory = std::filesystem::temp_directory_path() / ("aether-large-web-pak-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::filesystem::create_directories(directory / "source");
 	const auto expected = aether::io::MemoryPak::kMaxAssetBytes + 1;
@@ -76,9 +78,12 @@ TEST_CASE("Large reserved browser assets use the caller budget instead of the fa
 		for (std::size_t written = 0; written < expected;)
 		{
 			const auto size = std::min(block.size(), expected - written);
-			if (encoded)
+			if (!constant)
 			{
-				for (std::size_t index = 0; index < block.size() / 2; ++index) { random = random * 1664525u + 1013904223u; block[index] = static_cast<char>(random >> 24); }
+				for (char& value: block) { random = random * 1664525u + 1013904223u; value = static_cast<char>(random >> 24); }
+			}
+			if (encoded && !constant)
+			{
 				std::copy_n(block.begin(), block.size() / 2, block.begin() + block.size() / 2);
 			}
 			file.write(block.data(), static_cast<std::streamsize>(size));
@@ -98,7 +103,24 @@ TEST_CASE("Large reserved browser assets use the caller budget instead of the fa
 	CHECK(requested == expected);
 	auto admitted = package->Read("large.mesh", [&](std::size_t size) { return size == expected; });
 	REQUIRE(admitted);CHECK(admitted->size() == expected);
-	if (!encoded) { CHECK(admitted->front() == std::byte{'m'}); CHECK(admitted->back() == std::byte{'m'}); }
+	if (constant) { CHECK(admitted->front() == std::byte{'m'}); CHECK(admitted->back() == std::byte{'m'}); }
+	std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("Web textures are compressed whatever image format they came from")
+{
+	const auto directory = std::filesystem::temp_directory_path() / ("aether-web-texture-pak-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	std::filesystem::create_directories(directory / "source");
+	std::filesystem::copy_file(std::filesystem::path(AETHER_TESTS_SOURCE_DIR) / "../resources/textures/prototype/grid_dark.png", directory / "source/image.png");
+	REQUIRE(aether::assetpipeline::PackDirectory(directory / "source", directory / "game.pak", {.compressionLevel = 3, .target = "webgpu-3d-v1"}).ok);
+	std::ifstream input(directory / "game.pak", std::ios::binary);
+	std::vector<char> raw(std::istreambuf_iterator<char>(input), {});input.close();
+	std::vector<std::byte> bytes(raw.size());std::memcpy(bytes.data(), raw.data(), raw.size());
+	PakEntry entry; std::memcpy(&entry, bytes.data() + sizeof(PakHeader) + sizeof(PakEntry), sizeof(entry));
+	CHECK((entry.flags & PAK_FLAG_ZSTD) != 0);
+	auto package = aether::io::MemoryPak::Open(bytes, "webgpu-3d-v1");REQUIRE(package);
+	const auto texture = package->Read("image.texture");REQUIRE(texture);
+	WebTextureHeader header;CHECK(ReadWebTextureHeader(*texture, header));
 	std::filesystem::remove_all(directory);
 }
 
