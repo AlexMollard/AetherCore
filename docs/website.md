@@ -94,7 +94,7 @@ SunsetSanctuary's self-contained package is tracked in `website/demos/sunset-san
 
 The package includes the completed grass, direct third-person camera and illustrated journal work. Manual Pages run `40637287836` deployed the authored-graphics fix. The actual HTTPS player was then exercised on hardware WebGPU (NVIDIA, non-fallback): Play, keyboard movement, journal open/close, Stop and Restart all worked with no browser runtime errors or engine diagnostics. Hosted `project.js` exposed the authored `exposureKey: 0.06` and `gtaoStrength: 0.65`. Evidence images are `logs/website/current-captures/browser/hosted-journal.png` and `hosted-movement.png`. Replacement packages still require local export and nested-path/iframe checks followed by target-host verification.
 
-Keep gameplay behind an explicit visitor action and use the player's Play gesture for keyboard focus and audio. Do not ship the development-gallery server. The staged game is approximately 28 MB; measure the complete site again after changing media or packages rather than treating this as a future release budget.
+Keep gameplay behind an explicit visitor action and use the player's Play gesture for keyboard focus and audio. Do not ship the development-gallery server. The staged game is approximately 46 MB; measure the complete site again after changing media or packages rather than treating this as a future release budget.
 
 Run the existing production-export verifier against the replacement:
 

@@ -3,7 +3,7 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "956915dd26730db43f0c0cb7017e5e1419bd3543",
+  "engineRevision": "fd00cbb296e1945dbc4ebc1051a8d7be7f0fa3dd",
   "project": {
     "id": "FoxShowcase",
     "name": "Sunset Sanctuary",
@@ -48,8 +48,8 @@
     },
     {
       "path": "AetherGame.wasm",
-      "sizeBytes": 5577828,
-      "sha256": "0dccfa38df41e95a63ee9c59ca4ad9c5857249ce20ae1cd69db655d6297de016"
+      "sizeBytes": 5578217,
+      "sha256": "e830171a4a6d296aad4d3454f18c881bf33fcead359a5ed17921deeb18f48307"
     },
     {
       "path": "audio-worklet.js",
@@ -68,8 +68,8 @@
     },
     {
       "path": "game.pak",
-      "sizeBytes": 29229019,
-      "sha256": "0431f70154915a02c627a3bd10d983a6602aa2565a79656f20210343c0b007c8"
+      "sizeBytes": 37846777,
+      "sha256": "86cb2ff48b2a9f6f7520ff25705ba8eebde672ac794d63e853253599d0f965b0"
     },
     {
       "path": "index.html",
@@ -132,29 +132,27 @@
       "assets/models/Fox/Fox.mesh",
       "assets/models/Human/Human.mesh",
       "assets/models/material-card.mesh",
-      "assets/models/sanctuary-arch-collision.mesh",
+      "assets/models/meadow/undergrowth.mesh",
       "assets/models/sanctuary-beach.mesh",
-      "assets/models/sanctuary-bridge-collision.mesh",
-      "assets/models/sanctuary-collision-0.mesh",
-      "assets/models/sanctuary-collision-1.mesh",
-      "assets/models/sanctuary-collision-2.mesh",
-      "assets/models/sanctuary-collision-3.mesh",
       "assets/models/sanctuary-courtyard.mesh",
       "assets/models/sanctuary-crystal.mesh",
       "assets/models/sanctuary-grass-exclusions.mesh",
+      "assets/models/sanctuary-ground-collision.mesh",
       "assets/models/sanctuary-hanging-relic.mesh",
-      "assets/models/sanctuary-pond-bank.mesh",
       "assets/models/sanctuary-pond.mesh",
-      "assets/models/sanctuary-scree.mesh",
+      "assets/models/sanctuary-ruin-collision.mesh",
+      "assets/models/sanctuary-shrine-collision.mesh",
       "assets/models/sanctuary-terrain.mesh",
       "assets/models/sanctuary-trails.mesh",
       "assets/models/sanctuary-vertex-rune.mesh",
-      "assets/models/sanctuary/arch.mesh",
-      "assets/models/sanctuary/bridge.mesh",
-      "assets/models/sanctuary/column.mesh",
-      "assets/models/sanctuary/moss.mesh",
-      "assets/models/sanctuary/mushroom.mesh",
-      "assets/models/sanctuary/rock.mesh",
+      "assets/models/sanctuary-waysides-collision.mesh",
+      "assets/models/sanctuary/boulder-a.mesh",
+      "assets/models/sanctuary/boulder-b.mesh",
+      "assets/models/sanctuary/mountain.mesh",
+      "assets/models/sanctuary/ruin-column.mesh",
+      "assets/models/sanctuary/ruins.mesh",
+      "assets/models/sanctuary/shrine.mesh",
+      "assets/models/sanctuary/waysides.mesh",
       "assets/models/trees/broadleaf-a.mesh",
       "assets/models/trees/broadleaf-b.mesh",
       "assets/models/trees/pine.mesh",
@@ -167,9 +165,9 @@
   },
   "gameplayInputs": {
     "Cargo.toml": "9db80c76dc6c1e19a4bacfe382f58132358723feb37295dd369ad15a92c4d0d9",
-    "src/interactions.rs": "cb4e749f9c0dead6b7ccc3d3370d338e26b1089e59ec5e6e61e81459f38c73b8",
+    "src/interactions.rs": "e16926cefe56570232bc51ae00005a39c687abad19ba022c835b824f2e748e6a",
     "src/lib.rs": "318f3c9d542d44c8aa1d635003f4d75598b33cb6d488771d96e032ab057a45f7",
-    "src/player.rs": "10526a5bd33a335dd93abd7b33b34d1cba76aee554b830ed48966563493f203e",
-    "src/wildlife.rs": "5810b62db9c61a2f60b64ee979ea6629ef3f571922fa5fbb52b26be12f4bac87"
+    "src/player.rs": "d1b2c4d79045550178eed482dfe405c32b0a3193e3e08694dcfeb2265dfbc7b5",
+    "src/wildlife.rs": "61b451352007d6ba044d33190f31f8f2948e0770fdb123bf70a314e5f040bc92"
   }
 }
