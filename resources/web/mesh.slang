@@ -512,7 +512,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		float cloudShadow = receives ? CloudSunVisibility(input.world, L, frame.shadingParams.y, frame.shadingParams.z, frame.time.x) : 1;
 		sunVisibility = receives && frame.counts.y != 0 ? min(min(sunVisibility, contact), cloudShadow) : 1;
 		const bool toon = (mesh.metadata.w & 65536u) != 0u;
-		float3 toonColor = float3(0);
+		float3 toonColor = float3(0), toonLamps = float3(0);
 		if (toon)
 		{
 			// shortcut: the face role has no fringe shadow and no single shade anchor per character.
@@ -552,9 +552,10 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 				attenuation *= ShadowVisibility(layer, input.world, Nlocal, direction, input.position.xy);
 			}
 			const float3 localLight = light.colorIntensity.rgb * light.colorIntensity.w * attenuation;
-			if (toon) { toonColor += Brdf(Ngeom, V, direction, surface.rgb, 0, 1, 0) * localLight; }
+			if (toon) { toonLamps += Brdf(Ngeom, V, direction, float3(1), 0, 1, 0) * localLight; }
 			else { lit += Brdf(Nlocal, V, direction, surface.rgb, metallic, roughness, 0.28) * localLight; }
 		}
+		if (toon) { toonColor += surface.rgb * AnimeLampLight(toonLamps, AnimeSun(), AnimeAmbient(Ngeom, L)); }
 		float nv = max(saturate(dot(N, V)), 1e-4);
 		float3 F0 = lerp(float3(0.04), surface.rgb, metallic);
 		float3 F = F_Schlick(saturate(dot(V, SafeNormal(V + L, N))), F0);

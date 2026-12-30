@@ -36,6 +36,16 @@ float AnimeLitBand(GpuAnimeMaterial anime, float nDotL, float selfVisibility)
 
 // sun and ambient are irradiance over pi, so albedo * light is outgoing radiance, exactly as the
 // PBR shader computes it: a toon character and the street it stands on share one exposure.
+// Lamps fall off with the square of distance, so skin beside one would burn to white. Light up to
+// `knee` is untouched and more only creeps towards twice that.
+float3 AnimeLampLight(float3 light, float3 sun, float3 ambient)
+{
+    const float3 weights = float3(0.2126, 0.7152, 0.0722);
+    const float knee = max(1.0, 3.0 * dot(sun + ambient, weights));
+    const float level = dot(light, weights);
+    return level <= knee ? light : light * (knee * (2.0 - knee / level) / level);
+}
+
 float3 AnimeDiffuse(GpuAnimeMaterial anime, float3 albedo, float lit, float environmentVisibility, float3 sun, float3 ambient)
 {
     const float3 openSun = sun * environmentVisibility;
