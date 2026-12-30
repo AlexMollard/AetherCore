@@ -18,11 +18,12 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
 | `project-*.webp` | One per project card: the running game, native renderer |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
-| `editor-look`, `-material-graph`, `-anime-material`, `-animation`, `-scripting`, `-assets`, `-render-graph`, `-play` | AnimeNPR in the editor |
-| `editor-2d`, `editor-pixel-art` | INKBOUND in the editor |
-| `editor-physics`, `editor-agents` | Sandbox in the editor |
+| `editor-material-graph`, `-anime-material`, `-animation` | AnimeNPR in the editor |
+| `editor-2d`, `editor-pixel-art`, `editor-scripting` | INKBOUND in the editor |
+| `editor-physics`, `editor-agents`, `editor-assets`, `editor-render-graph` | Sandbox in the editor |
+| `editor-play` | Ember Run playing in the editor |
 | `editor-ui` | Hollowtide playing in the editor |
-| `editor-scene`, `editor-particles`, `editor-audio` | Sunset Sanctuary in the editor. The chime entity and the fire preset were added for the shots and not saved |
+| `editor-look`, `editor-scene`, `editor-particles`, `editor-audio` | Sunset Sanctuary in the editor. For the shots its HUD was deleted and a chime entity and fire preset were added, none of it saved |
 
 Editor pictures are the **whole editor window at 2560 × 1440, never cropped or composited**. To retake one, start the project through the control endpoint, apply the layout that suits the subject (for example `Rendering / Look-dev`, `2D / Sprites` or `UI / HUD`), and close the Project, Build and Console panels, which show local folder paths. Open the Inspector sections you need before Play, since they are locked while it runs. Take the shot with `viewport.screenshot`, run one editor at a time so the frame rate in the status bar is honest, and close with Discard. Save as WebP at quality 84.
 
@@ -30,7 +31,7 @@ The README's `docs/images/showcase.webp` tiles `sunset-sanctuary.webp` over four
 
 ### Anime captures
 
-The four `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
+The `anime-*.webp` images and the README's `docs/images/anime-street.webp`, which tiles the same shots, come from the playable scene in `projects/AnimeNPR`. Open it in the native editor with the viewport on Native resolution at 2560 × 1440, set `graphics.renderScale=2` for the session, press Play, then 1 to 4 for each composed shot (0 returns to play). `anime-street`, `anime-street-above` and `anime-closeup` move the `Camera` entity with `scene.transform` after shot 1, 1 and 2. Capture `PostProcess.FinalColor` and downsample once to 2560 × 1440 with Lanczos. The images are not retouched.
 
 ### Hero capture
 

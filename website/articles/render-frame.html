@@ -24,7 +24,7 @@
 </section>
 <section id="walkthrough">
 <h2>One frame, four steps</h2>
-<ol class="process-steps"><li><b>Update.</b> The game thread runs scripts, physics and animation.</li><li><b>Extract.</b> It picks a free slot, fills that slot’s draw queues and copies cameras, lights and settings into the packet.</li><li><b>Hand over.</b> The packet moves into a queue that holds only a few frames. If the queue is full, the game waits.</li><li><b>Draw.</b> The render thread builds the lighting, runs the render graph and submits to the GPU.</li></ol><figure class="article-capture"><a href="../assets/editor-render-graph.webp"><img src="../assets/editor-render-graph.webp" width="2560" height="1440" loading="lazy" alt="Ember on the street beside a chart of GPU cost per pass"></a><figcaption>The Render Graph panel lists what each pass of the frame cost.</figcaption></figure>
+<ol class="process-steps"><li><b>Update.</b> The game thread runs scripts, physics and animation.</li><li><b>Extract.</b> It picks a free slot, fills that slot’s draw queues and copies cameras, lights and settings into the packet.</li><li><b>Hand over.</b> The packet moves into a queue that holds only a few frames. If the queue is full, the game waits.</li><li><b>Draw.</b> The render thread builds the lighting, runs the render graph and submits to the GPU.</li></ol><figure class="article-capture"><a href="../assets/editor-render-graph.webp?v=14b8d5f2"><img src="../assets/editor-render-graph.webp?v=14b8d5f2" width="2560" height="1440" loading="lazy" alt="Sandbox’s arena beside a chart of GPU cost per pass"></a><figcaption>The Render Graph panel lists what each pass of the frame cost.</figcaption></figure>
 </section>
 <section id="payload">
 <h2>What is in the packet</h2>
