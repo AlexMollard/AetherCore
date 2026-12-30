@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="How AetherCore rebuilds and reloads C# gameplay, and where state and platform limits matter.">
+<meta name="description" content="What AetherCore keeps, and what it loses, when it replaces C# gameplay code without restarting the editor.">
 <title>What survives a C# reload? — AetherCore development notes</title>
 <link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
 
@@ -14,58 +14,38 @@
 <main id="main" class="article-layout">
 <article class="article-content">
 <header class="article-hero">
-<a class="read-link" href="../#notes">← All development notes</a>
-<div class="article-meta"><span>Engineering</span><span>C# scripting</span></div>
+<a class="read-link" href="../notes.html">← All development notes</a>
 <h1>What survives a C# reload?</h1>
-<p class="article-intro">A collectible C# assembly makes replacing gameplay code possible without restarting the editor. It does not make a running object graph automatically transferable to the next assembly.</p>
+<p class="article-intro">Press F5 and the editor rebuilds your C# and swaps it in without a restart. The objects from the old code cannot simply carry on in the new one, so it helps to know what comes back.</p>
 </header>
-<section id="boundary">
-<h2>A boundary with one shared type identity</h2>
-<p>Project scripts live in <code>AetherGame</code> and derive from the public <code>AetherCore</code> SDK’s <code>EntityScript</code>. The native host boots <code>AetherCore.Interop</code>, which exposes unmanaged entry points for loading scripts and managing instances. Native code holds handles; the managed registry creates and binds objects to entity IDs. Game authors use the SDK rather than the host’s ABI as their everyday interface.</p>
-<p>The game assembly is loaded in a collectible <code>AssemblyLoadContext</code>. Its resolver loads game dependencies from the project’s dependency manifest, but returns the host’s already-loaded SDK assembly for <code>AetherCore</code>. That shared identity matters: a second SDK copy would make an apparently identical <code>EntityScript</code> a different runtime type, undermining discovery and casting. See the <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs#L25-L53">load context and resolver</a>.</p>
+<section id="state">
+<h2>The short answer</h2>
+<div class="table-wrap"><table><thead><tr><th>Comes back</th><th>Starts again</th></tr></thead><tbody><tr><td>Entities, components and the scene</td><td>Private fields and caches</td></tr><tr><td><b>Public script fields</b> saved with the entity</td><td>References to other script objects</td></tr><tr><td>Which script is on which entity</td><td>Anything you worked out in <code>OnAttach</code></td></tr><tr><td>Which tool windows were open</td><td>Static variables</td></tr></tbody></table></div><p>Public fields survive because the <b>engine</b> holds them, not the script. When a new instance is created, its saved fields are copied in and then it is attached. So treat <code>OnAttach</code> as something that can run again at any time.</p><figure class="article-capture"><a href="../assets/editor-scripting.webp"><img src="../assets/editor-scripting.webp" width="2560" height="1440" loading="lazy" alt="Ember and Ash walking beside the StreetWalker script’s fields"></a><figcaption>Ember’s StreetWalker script. The fields on the right are the part that survives.</figcaption></figure>
 </section>
 <section id="lifecycle">
-<h2>Build first, replace second</h2>
-<p>The editor’s reload path rebuilds the project before invalidating existing instances. A compile failure is reported and returns before teardown, so the previous loaded scripts are not discarded merely because the new source did not compile. After a successful build, the system destroys the old instances, clears their handles and requests a fresh assembly load. This is assembly replacement, not an edit to existing objects.</p>
-<ol class="process-steps">
-<li><strong>Rebuild:</strong> Compile project scripts; stop on a build error.</li>
-<li><strong>Invalidate:</strong> Destroy old script instances and clear native handles.</li>
-<li><strong>Replace:</strong> Clear managed roots, request unload, then load the new assembly.</li>
-<li><strong>Recreate:</strong> Apply cached script properties to new instances before attachment.</li>
-</ol>
-<p>This is the editor reload path, not a promise that arbitrary live state migrates.</p>
-<p>On desktop, the registry reads the DLL and optional PDB into streams instead of loading the game DLL directly from its path. Windows can then overwrite the file on the next build. The tradeoff is explicit lifetime management: registry tables and the live-instance table are cleared before <code>Unload()</code> is requested. Unloading depends on references being released, not an instantaneous guarantee. The <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/layers/ScriptedSceneLayer.cpp#L79-L105">reload ordering</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs#L260-L315">registry implementation</a> show the two sides.</p>
+<h2>Build first, then replace</h2>
+<figure class="diagram"><div><svg viewBox="0 0 720 195" role="img" aria-label="Build, tear down, load, recreate, with an error exit after build and load"><rect class="" x="20" y="60" width="120" height="56" rx="3"/><text class="t" x="80.0" y="84.0">Build</text><text class="s" x="80.0" y="103.0">new code</text><rect class="" x="190" y="60" width="130" height="56" rx="3"/><text class="t" x="255.0" y="84.0">Tear down</text><text class="s" x="255.0" y="103.0">old scripts</text><rect class="" x="370" y="60" width="130" height="56" rx="3"/><text class="t" x="435.0" y="84.0">Load</text><text class="s" x="435.0" y="103.0">new assembly</text><rect class="hot" x="550" y="60" width="150" height="56" rx="3"/><text class="t" x="625.0" y="84.0">Recreate</text><text class="s" x="625.0" y="103.0">apply saved fields</text><path class="l " d="M140 88L188 88M179.9 84.1L188 88L179.9 91.9"/><path class="l " d="M320 88L368 88M359.9 84.1L368 88L359.9 91.9"/><path class="l " d="M500 88L548 88M539.9 84.1L548 88L539.9 91.9"/><path class="l " d="M80 116L80 158M83.9 149.9L80 158L76.1 149.9"/><text class="s" x="80" y="178" style="text-anchor:middle">Error: old scripts stay</text><path class="l " d="M435 116L435 158M438.9 149.9L435 158L431.1 149.9"/><text class="s" x="435" y="178" style="text-anchor:middle">Error: no scripts until fixed</text></svg></div><figcaption>The two places a reload can stop.</figcaption></figure><p>The order protects your work. A <b>compile error</b> stops before anything is touched, so the old scripts stay loaded. A <b>load error</b> comes after the old scripts have gone. There is no automatic way back from that one: fix the problem and build again.</p>
+<p>If one script type cannot be created, only that type is switched off. Its fields are kept for the next try.</p>
+</section>
+<section id="boundary">
+<h2>Unloading code</h2>
+<p>Your scripts load into a <b>collectible</b> <code>AssemblyLoadContext</code>, which .NET can throw away as a unit. It only goes once nothing refers to it, so the engine clears its tables of types and instances first.</p>
+<p>Two details took some care. The DLL is read into memory, not opened from disk, because Windows would otherwise <b>lock the file</b> and block the next build. And the shared <code>AetherCore</code> SDK must be the copy that is already loaded:</p><div class="article-callout"><p>Load the SDK twice and there are two <code>EntityScript</code> types with the same name. Your script inherits from one, the engine looks for the other, and it finds no scripts at all.</p></div>
 </section>
 <section id="play">
-<h2>The important Play-mode qualification</h2>
-<p>The current editor path accepts reload requests outside Play. A request made while Play is running is cleared with a “Stop first” diagnostic, rather than queued for later. This keeps a reload from firing as a surprise when the simulation stops.</p>
-<div class="article-callout"><p>The implementation explains the constraint: recreating scripts loses instance-local caches, such as a camera child resolved once during attachment. A running simulation can appear intact while a new script instance no longer has the references it depended on.</p></div>
-<p>The guard avoids a disruptive transition mid-Play; it does not solve general state migration. Read the <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/layers/ScriptedSceneLayer.cpp#L367-L390">Play guard and its rationale</a>.</p>
-</section>
-<section id="state">
-<h2>What comes back—and what does not</h2>
-<figure class="article-capture">
-<img src="../assets/article-csharp.webp" width="2100" height="1181" loading="lazy" alt="An INKBOUND cavern with NpcWraith selected and its DialogueTrigger and Npc script properties">
-<figcaption>INKBOUND’s NpcWraith exposes its dialogue identifier, interaction rules and movement settings through C# script properties. This is the authoring surface, not a reload in progress.</figcaption>
-</figure>
-<p>Script entries remain in the world when handles are invalidated. When an instance is created again, the system copies the entry’s cached properties into it and calls attach. The documented inspector fields are serialized with the entity; these stored values are the supported bridge across instance replacement, not a snapshot of every managed object. The system also has an explicit operation to copy live property values into the cache, but invalidation itself does not perform that copy. Do not assume every runtime field change is captured by reload.</p>
-<p>Private caches, object references and other transient instance state are not carried over as an object graph. Constructors and attachment run on new instances, so initialization must tolerate recreation. The registry separately remembers editor tool-window visibility by title using strings in the stable boot assembly; that narrow exception is not general script-state persistence. Read <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/systems/ScriptComponentSystem.cpp#L80-L110">property synchronization</a>, <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/systems/ScriptComponentSystem.cpp#L218-L269">instance recreation</a>, and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs#L273-L285">registry teardown</a>.</p>
-</section>
-<section id="failure">
-<h2>Failure is not one transaction</h2>
-<p>Compile failure occurs before invalidation, but an assembly load failure occurs after teardown has started. The managed loader reports exceptions and returns a negative result; the native subsystem resets its gameplay host without the API on failure. It increments the reload generation on both success and failure, allowing consumers of cached reflection data to discard stale tables. There is no basis here to promise automatic rollback to the prior assembly after a failed load.</p>
-<p>If a script type cannot be instantiated, the system retains its fields and disables that failed type until reload. These distinctions make diagnostics and recovery part of the workflow: repair the source or load problem and rebuild, rather than assuming a failed replacement was invisible. See <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs#L233-L257">managed load errors</a>, <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/scripting/CSharpScriptingSubsystem.cpp#L108-L140">host reset and generation</a>, and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/systems/ScriptComponentSystem.cpp#L229-L242">instance failure handling</a>.</p>
+<h2>Why not during Play?</h2>
+<p>A reload during Play is refused with a <b>“Stop first”</b> message. It did work once, in a sense: the game kept running, but every script had lost what it looked up at the start, such as the camera it was following. A game that looks fine and is quietly broken is worse than a refusal.</p>
+<p>The request is dropped, not saved for later, so a reload never appears by surprise when you press Stop.</p>
 </section>
 <section id="other-targets">
-<h2>Same gameplay idea, different iteration paths</h2>
-<p>Rust gameplay uses rebuild and relaunch rather than the C# F5 path; a fresh process does not migrate arbitrary live state. Browser C# is a separate deployment configuration: prebuilt gameplay runs under the Mono WebAssembly interpreter alongside the native engine, sharing its C ABI. Desktop hostfxr and collectible assembly unloading are absent there; browser changes require rebuilding and republishing.</p>
-<p>The browser bridge is a scoped SDK subset, not desktop parity. For example, external native imports, networking and editor tools are rejected in preflight. Keeping these paths distinct avoids presenting an editor convenience as a universal language or platform guarantee. See <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/rust-gameplay.md#L21-L24">Rust iteration</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/csharp-web.md#L3-L21">C# browser support</a>.</p>
+<h2>Rust and the browser</h2>
+<p><b>Rust</b> scripts are rebuilt and the game is relaunched. <b>Browser C#</b> is built ahead of time and interpreted, so a change means publishing again. Neither can swap code in place, and the F5 path is for desktop C# only.</p>
 </section>
 <div class="article-next"><a href="editor-mcp.html">Next: How agents control the editor →</a></div>
 </article>
 <aside class="article-sidebar">
-<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#boundary">Managed boundary</a><a href="#lifecycle">Reload lifecycle</a><a href="#play">Play-mode guard</a><a href="#state">State and recreation</a><a href="#failure">Failure behavior</a><a href="#other-targets">Other targets</a></nav>
-<div class="article-source-links"><h2>Source material</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs">Managed script registry ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/layers/ScriptedSceneLayer.cpp">Scene reload path ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/systems/ScriptComponentSystem.cpp">Script instance system ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/csharp-web.md">C# browser scope ↗</a></div>
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#state">What survives</a><a href="#lifecycle">Reload steps</a><a href="#boundary">Unloading</a><a href="#play">During Play</a><a href="#other-targets">Other targets</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/managed/AetherCore.Interop/ScriptRegistry.cs">Script registry ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/layers/ScriptedSceneLayer.cpp">Reload path ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/app/systems/ScriptComponentSystem.cpp">Script instances ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/csharp-web.md">C# in the browser ↗</a></div>
 </aside>
 </main>
 <footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>

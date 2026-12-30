@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="A game world changes constantly. AetherCore’s rendering architecture draws a boundary between that changing world and the frame sent to the renderer.">
+<meta name="description" content="How AetherCore hands a finished frame from the game thread to the render thread without sharing the live world.">
 <title>How a frame gets to the screen — AetherCore development notes</title>
 <link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
 
@@ -12,63 +12,44 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
 <main id="main" class="article-layout">
-  <article class="article-content">
-    <header class="article-hero">
-      <a class="read-link" href="../#notes">← All development notes</a>
-      <div class="article-meta"><span>Engineering</span><span>Rendering</span></div>
-      <h1>How a frame gets to the screen</h1>
-      <p class="article-intro">A frame is not the world. It is a handoff: the producer extracts the renderable consequences of a changing scene, and the render thread consumes that frame without traversing the live ECS.</p>
-    </header>
-    <section id="boundary">
-      <h2>A boundary around mutable state</h2>
-      <p>Gameplay updates entities, components and scene settings on the producer thread. Rendering can overlap subsequent work, so letting it traverse that same mutable registry would make a draw depend on concurrent changes. AetherCore instead calls <code>PrepareFrame</code> on the producer and passes a <code>RenderFramePacket</code> to <code>ExecuteRenderFrame</code>. The latter takes a const packet, not a world argument; its render-side consumers use extracted data and prepared slot queues rather than querying the live ECS.</p>
-      <p>This is an extract-and-consume design, not a retained render proxy kept in sync by a stream of changes. It makes the handoff explicit, at the cost of building snapshots and draw lists for each frame. The <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/render-frame-extraction.md#L5-L29">architecture note</a> describes that tradeoff and separately identifies structural world changes as a different synchronization problem.</p>
-    </section>
-    <section id="walkthrough">
-      <h2>One frame, four stages</h2>
-      <p>Consider a frame containing a mesh, a camera and a point light. After simulation and the client update, the producer selects a draw slot, flushes the world’s mesh draws into its queue, prepares shadow and render-target queues, and copies the camera matrices and light list into the packet. The packet carries both the frame number and the slot that identifies the corresponding prepared queues.</p>
-      <figure class="article-capture">
-        <img src="../assets/article-render.webp" width="2048" height="1152" loading="lazy" alt="Ember and Ash crossing a sunset street in the editor, beside the sky and fog settings">
-        <figcaption>A character scene in the native editor: skinned characters, sunlight, shadows and haze meet in the final frame. The still illustrates the output, not the lifetime of its underlying resources.</figcaption>
-      </figure>
-      <ol class="process-steps">
-        <li><strong>Update:</strong> The producer advances the game and selects a reusable draw slot.</li>
-        <li><strong>Extract:</strong> World data becomes packet fields and slot-specific draw queues.</li>
-        <li><strong>Transfer:</strong> The packet moves through the render thread’s bounded channel.</li>
-        <li><strong>Consume:</strong> The render thread builds lighting, executes the graph and submits the frame.</li>
-      </ol>
-      <p>The packet and its matching per-slot queues form the frame handoff; GPU completion is a separate concern.</p>
-      <p>On the other side, <code>ExecuteRenderFrame</code> starts the frame, gives the 2D and debug renderers packet data, and calls <code>EndFrame</code>. That function checks the slot against the frame index, builds shadow and lighting data, executes the render graph and submits. See <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/AetherCore.cpp#L1142-L1212">extraction</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/AetherCore.cpp#L1377-L1417">consumption</a>.</p>
-    </section>
-    <section id="payload">
-      <h2>What actually crosses the boundary</h2>
-      <p>The packet owns its dynamic arrays: point and spot lights, debug vertices and physics-debug instances, alongside 2D, 3D and custom-pass frame data. Camera transforms, render and UI extents, scene settings and frame identity travel as values. Script-submitted custom passes are moved into the packet; light lists are copied. Physics shapes are extracted on the producer, so the debug pass need not walk colliders in the world.</p>
-      <p>Not every draw is embedded in that object. <code>WorldRenderer::Flush</code> fills the selected <code>RenderQueue</code>, while shadow and render-target services prepare their own queues for the same slot. A draw command includes a model matrix and material index, but also references to a mesh and pipeline. The packet also carries material and effect buffer device addresses. These are references to resources, not copies of the resources themselves: the handoff still depends on those resources remaining valid for their consumers. See the <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderFramePacket.hpp#L53-L84">packet definition</a> and <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderQueue.hpp#L38-L73">draw command</a>.</p>
-    </section>
-    <section id="slots">
-      <h2>A slot is a lifetime agreement</h2>
-      <p>The producer waits for an earlier frame to complete before selecting and clearing a slot; the configured frames-in-flight limit is clamped to the available slot count. The slot cycles by frame index modulo the maximum, and <code>EndFrame</code> asserts that the packet’s index and slot agree. This bounds run-ahead and prevents the producer from overwriting a queue while the render thread still needs its prior contents.</p>
-      <p>The packet is moved into a channel sized to the swapchain’s maximum frames in flight. After reading it, the render thread executes the frame, recycles overlay data and publishes the completed frame index. A reload can instead discard the packet’s pending queues; a render exception discards pending queues and closes the channel. These paths matter because a frame’s side queues have a lifetime beyond the packet’s scalar fields. <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderThread.cpp#L16-L59">Channel and completion</a> · <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderThread.cpp#L137-L183">consumer and discard paths</a>.</p>
-    </section>
-    <section id="gpu">
-      <h2>CPU completion is not GPU completion</h2>
-      <p>A subtle distinction appears in scene UI. Resolving canvases walks the ECS, so <code>UiRenderer::BuildFrame</code> runs on the producer, before packet submission. But it also fills GPU-visible memory. The producer’s throttle waits for render-thread frame completion, not for the GPU to finish reading that memory. UI therefore rotates multiple command buffers per slot to avoid rebuilding into memory still in use.</p>
-      <p>Most other per-slot GPU writes happen on the render thread after <code>BeginFrame</code> waits on the slot’s swapchain fence. Moving all UI work to the render thread would simplify where the upload happens, but would put its ECS traversal back across the ownership boundary. The chosen split retains that boundary and requires its own buffer-lifetime scheme. <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/AetherCore.cpp#L578-L600">Read the implementation commentary</a>.</p>
-    </section>
-    <section id="limits">
-      <h2>What the packet does not solve</h2>
-      <h3>What the handoff buys</h3>
-      <p>A particular frame’s camera, lights, debug data and prepared draws have an explicit owner and handoff. The renderer does not ask a changing world what to draw.</p>
-      <h3>What it still costs</h3>
-      <p>Extracting data and maintaining several in-flight slots takes work. Resource replacement, viewport changes and GPU completion still need coordinated lifetimes.</p>
-<p>A snapshot is not a general-purpose world lock or a deep copy of GPU assets. The frame loop drains and enters an exclusive operation before recreating swapchain resources or retiring affected UI viewports. A retained proxy could update deltas instead, but would introduce its own synchronization and lifetime machinery.</p>
-    </section>
-    <div class="article-next"><a href="csharp-iteration.html">Next: C# iteration →</a></div>
-  </article>
-  <aside class="article-sidebar">
-    <nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#boundary">The boundary</a><a href="#walkthrough">One frame</a><a href="#payload">The payload</a><a href="#slots">Slot lifetimes</a><a href="#gpu">CPU and GPU completion</a><a href="#limits">Limits</a></nav>
-    <div class="article-source-links"><h2>Sources</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/render-frame-extraction.md#L5-L43">Extraction architecture ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/AetherCore.cpp#L1142-L1374">Frame preparation ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderThread.cpp#L113-L183">Render thread ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderQueue.hpp#L38-L73">Draw commands ↗</a></div>
-  </aside>
+<article class="article-content">
+<header class="article-hero">
+<a class="read-link" href="../notes.html">← All development notes</a>
+<h1>How a frame gets to the screen</h1>
+<p class="article-intro">The render thread is still drawing the last frame while the game is changing the next one. If both touch the same objects, you get crashes that appear once a week. AetherCore avoids that with one rule: the render thread never reads the game world.</p>
+</header>
+<section id="boundary">
+<h2>One rule</h2>
+<p>At the end of its update, the game thread calls <code>PrepareFrame</code>. That copies out everything the frame needs into a <b><code>RenderFramePacket</code></b>. The render thread receives the packet as <code>const</code> and draws from it. If drawing needs something new, it gets a new field in the packet, never a peek into the world.</p><figure class="diagram"><div><svg viewBox="0 0 720 215" role="img" aria-label="Three frames in flight, each passing from game thread to render thread to GPU"><text class="t" x="20" y="62" style="text-anchor:start">Game thread</text><text class="t" x="20" y="122" style="text-anchor:start">Render thread</text><text class="t" x="20" y="182" style="text-anchor:start">GPU</text><rect class="" x="130" y="40" width="135" height="36" rx="3"/><text class="t" x="197.5" y="63.0">Frame 1</text><rect class="" x="207" y="100" width="135" height="36" rx="3"/><text class="t" x="274.5" y="123.0">Frame 1</text><rect class="" x="284" y="160" width="135" height="36" rx="3"/><text class="t" x="351.5" y="183.0">Frame 1</text><rect class="hot" x="275" y="40" width="135" height="36" rx="3"/><text class="t" x="342.5" y="63.0">Frame 2</text><rect class="hot" x="352" y="100" width="135" height="36" rx="3"/><text class="t" x="419.5" y="123.0">Frame 2</text><rect class="hot" x="429" y="160" width="135" height="36" rx="3"/><text class="t" x="496.5" y="183.0">Frame 2</text><rect class="" x="420" y="40" width="135" height="36" rx="3"/><text class="t" x="487.5" y="63.0">Frame 3</text><rect class="" x="497" y="100" width="135" height="36" rx="3"/><text class="t" x="564.5" y="123.0">Frame 3</text><rect class="" x="574" y="160" width="135" height="36" rx="3"/><text class="t" x="641.5" y="183.0">Frame 3</text><path class="l hot" d="M380 76L380 98M383.9 89.9L380 98L376.1 89.9"/><path class="l hot" d="M457 136L457 158M460.9 149.9L457 158L453.1 149.9"/></svg></div><figcaption>Three frames overlap. The highlighted one crosses each boundary once.</figcaption></figure><p>The price is a copy every frame. The usual alternative keeps a second world in sync for the renderer. That copies less, but every kind of change then needs its own message. <a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/render-frame-extraction.md">The architecture note</a> compares the two.</p>
+</section>
+<section id="walkthrough">
+<h2>One frame, four steps</h2>
+<ol class="process-steps"><li><b>Update.</b> The game thread runs scripts, physics and animation.</li><li><b>Extract.</b> It picks a free slot, fills that slot’s draw queues and copies cameras, lights and settings into the packet.</li><li><b>Hand over.</b> The packet moves into a queue that holds only a few frames. If the queue is full, the game waits.</li><li><b>Draw.</b> The render thread builds the lighting, runs the render graph and submits to the GPU.</li></ol><figure class="article-capture"><a href="../assets/editor-render-graph.webp"><img src="../assets/editor-render-graph.webp" width="2560" height="1440" loading="lazy" alt="Ember on the street beside a chart of GPU cost per pass"></a><figcaption>The Render Graph panel lists what each pass of the frame cost.</figcaption></figure>
+</section>
+<section id="payload">
+<h2>What is in the packet</h2>
+<div class="table-wrap"><table><thead><tr><th>Copied into the packet</th><th>Only referred to</th></tr></thead><tbody><tr><td>Camera matrices, screen sizes, scene settings</td><td>Meshes and textures</td></tr><tr><td>Point and spot lights</td><td>Pipelines</td></tr><tr><td>Debug lines and physics shapes</td><td>Material and effect buffers</td></tr><tr><td>2D, 3D and custom-pass data</td><td></td></tr></tbody></table></div><p>The right-hand column matters. A draw holds a model matrix and a <b>reference</b> to its mesh. The packet does not copy the mesh, so something else has to keep it alive until the GPU is done.</p>
+</section>
+<section id="slots">
+<h2>A slot is a promise</h2>
+<p>Draw queues are too large to allocate every frame, so there is a small fixed set, used in turn. Before the game thread reuses a slot, it waits for the frame that last used it. <code>EndFrame</code> <b>asserts</b> that the packet and slot numbers agree, so a mix-up stops at once and does not draw the wrong frame.</p>
+<p>Slots also have to be returned when things go wrong. A script reload or a rendering error throws away the waiting packets, and their queues are cleared with them.</p>
+</section>
+<section id="gpu">
+<h2>Finished is not finished</h2>
+<p>When the render thread finishes a frame, the <b>GPU may not have started it</b>. Most code can ignore the difference, because the render thread waits on a fence before it writes to a slot’s memory.</p>
+<p>Game UI cannot. Finding the canvases means walking the world, so UI is built on the game thread. But it writes straight into memory that the GPU reads.</p><div class="article-callout"><p>Waiting for the render thread was not enough here: the GPU could still be reading. UI now rotates through several buffers for each slot.</p></div>
+</section>
+<section id="limits">
+<h2>What the packet does not solve</h2>
+<p>A packet is <b>not a lock</b>. Resizing the window or replacing a texture still needs both threads to stop. The engine drains every waiting frame, makes the change alone and carries on. That is safe, but you can feel it as a hitch, so the engine does it as rarely as it can.</p>
+</section>
+<div class="article-next"><a href="csharp-iteration.html">Next: What survives a C# reload? →</a></div>
+</article>
+<aside class="article-sidebar">
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#boundary">The rule</a><a href="#walkthrough">One frame</a><a href="#payload">The packet</a><a href="#slots">Slots</a><a href="#gpu">CPU and GPU</a><a href="#limits">Limits</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/render-frame-extraction.md">Extraction architecture ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderFramePacket.hpp">Packet ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/rendering/RenderThread.cpp">Render thread ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/engine/AetherCore.cpp">Frame loop ↗</a></div>
+</aside>
 </main>
 <footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>
 </body>

@@ -6,11 +6,11 @@ The landing page flows from the hero and direct Play action into a grid of eight
 
 The hero uses a factual engine description, not an advertising slogan or repeated brand labels. It uses a foreground gradient into the page background on desktop and mobile. Keep that vertical fade above the horizontal text-contrast shade so the bottom edge reaches the exact background colour.
 
-Headers follow the landing-page order: Projects, Features, Anime, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
+Headers follow the landing-page order: Projects, Features, Anime, Development, then direct Play, Docs and Get started links. The feature explorer uses desktop category tabs and a native mobile selector. Each panel has one large capture, six short lines with key terms in `<b>`, supporting pictures or real code, and a one-line limit. Panels share a CSS grid cell: the tallest content determines the space, so switching categories does not move later sections, and no fixed pixel height or nested scrolling is needed. Inactive panels are inert and hidden from accessibility APIs; without JavaScript every category remains readable in document order.
 
 ### Engine captures
 
-The website hero is a native capture of the playable AnimeNPR street (`website/assets/website-hero.webp`); AetherCore branding is `website/assets/aethercore-app-icon.png`. Every feature category, project card, homepage note, archive entry and article has its own real capture, not a crop of another. Captions say what is visible and nothing more.
+The website hero is a native capture of the playable AnimeNPR street (`website/assets/website-hero.webp`); AetherCore branding is `website/assets/aethercore-app-icon.png`. Every feature category leads with its own real capture, and supporting pictures and notes may reuse one. Captions say what is visible and nothing more.
 
 | Asset in `website/assets/` | Source |
 | --- | --- |
@@ -18,13 +18,13 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `sunset-sanctuary.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
 | `project-*.webp` | One per project card: the running game, native renderer |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
-| `engine-tools`, `engine-inspector`, `engine-frame`, `feature-animation`, `note-render`, `archive-render`, `article-render` | AnimeNPR playing in the editor |
-| `editor-2d`, `note-csharp`, `note-tools`, `archive-tools`, `article-csharp` | INKBOUND in the editor |
-| `feature-physics`, `archive-csharp` | Sandbox in the editor |
-| `engine-assets`, `article-tools` | Oathmere in the editor. Oathmere lives in its own repository, so its card has no source link |
-| `feature-audio.webp` | Sunset Sanctuary in the editor. The chime entity was added for the shot and not saved |
+| `editor-look`, `-material-graph`, `-anime-material`, `-animation`, `-scripting`, `-assets`, `-render-graph`, `-play` | AnimeNPR in the editor |
+| `editor-2d`, `editor-pixel-art` | INKBOUND in the editor |
+| `editor-physics`, `editor-agents` | Sandbox in the editor |
+| `editor-ui` | Hollowtide playing in the editor |
+| `editor-scene`, `editor-particles`, `editor-audio` | Sunset Sanctuary in the editor. The chime entity and the fire preset were added for the shots and not saved |
 
-To retake an editor capture, start the project through the control endpoint, apply the `3D / Scene` or `2D / Sprites` layout, and close the Project, Build and Console panels, which show local folder paths. Take the shot with `viewport.screenshot`, run one editor at a time so the frame rate in the status bar is honest, and close with Discard. Crop to the viewport and the panel that matters. A capture stalls the editor for several seconds, so take only one per multiplayer match: guests drop after that.
+Editor pictures are the **whole editor window at 2560 × 1440, never cropped or composited**. To retake one, start the project through the control endpoint, apply the layout that suits the subject (for example `Rendering / Look-dev`, `2D / Sprites` or `UI / HUD`), and close the Project, Build and Console panels, which show local folder paths. Open the Inspector sections you need before Play, since they are locked while it runs. Take the shot with `viewport.screenshot`, run one editor at a time so the frame rate in the status bar is honest, and close with Discard. Save as WebP at quality 84.
 
 The README's `docs/images/showcase.webp` tiles `sunset-sanctuary.webp` over four project captures with rounded corners on a transparent background. Rebuild it when those change, and update its content-version query in `README.md`.
 
@@ -40,7 +40,9 @@ Update both hero image URLs’ content-version query when replacing the image, t
 
 ### Adding development notes
 
-Add the article under `website/articles/` and its image/title/description entry to `website/notes.html`. The archive uses an ordinary wrapping editorial grid; entries do not depend on JavaScript. Keep only the latest three entries on the homepage. Use separate captures for the homepage teaser, archive entry and article body. Preserve the article’s source links and implementation detail; the homepage is a preview, not a second copy of the article.
+Add the article under `website/articles/` and its image/title/description entry to `website/notes.html`. The archive uses an ordinary wrapping editorial grid; entries do not depend on JavaScript. Keep only the latest three entries on the homepage. Add its slug to the list in `tools/website/smoke.cjs`, and point the previous last note’s Next link at it.
+
+Lead each section with the plain answer, put key terms and numbers in `<b>`, and prefer a `figure.diagram` (inline SVG), a table or a capture to another paragraph. Link source files without line numbers, which go stale.
 
 ## Local preview
 

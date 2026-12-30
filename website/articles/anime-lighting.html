@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="How AetherCore shades cel-shaded characters and a physically based street with one sun, one exposure and the same shadows.">
+<title>Lighting anime characters in a PBR street — AetherCore development notes</title>
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
+
+<script src="../js/navigation.js" defer></script>
+</head>
+<body class="article-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<main id="main" class="article-layout">
+<article class="article-content">
+<header class="article-hero">
+<a class="read-link" href="../notes.html">← All development notes</a>
+<h1>Lighting anime characters in a PBR street</h1>
+<p class="article-intro">Ember and Ash are cel shaded, and the street they walk through is ordinary PBR. If the two disagree about how bright the sun is, the characters look pasted on. This note covers what keeps them in the same picture.</p>
+</header>
+<section id="light">
+<h2>The same light first</h2>
+<p>A toon shader often picks its own brightness, which holds up only until the exposure changes. Here the toon path starts from the <b>same numbers as PBR</b>: the sun and the ambient light arrive as irradiance divided by π. A white shirt and a white wall facing the sun come out equally bright, at any time of day and any exposure.</p>
+<p>Only the next step differs. PBR scales light by the angle to the sun. The toon path asks one question instead: <b>is this point lit, or not?</b></p><figure class="diagram"><div><svg viewBox="0 0 720 115" role="img" aria-label="Light goes through a lit amount to choose a colour"><rect class="" x="20" y="30" width="200" height="60" rx="3"/><text class="t" x="120.0" y="56.0">Sun and sky</text><text class="s" x="120.0" y="75.0">irradiance / π</text><rect class="hot" x="270" y="30" width="180" height="60" rx="3"/><text class="t" x="360.0" y="56.0">Lit amount</text><text class="s" x="360.0" y="75.0">smoothstep, not N·L</text><rect class="" x="500" y="30" width="200" height="60" rx="3"/><text class="t" x="600.0" y="56.0">Colour</text><text class="s" x="600.0" y="75.0">base or shade tint</text><path class="l " d="M220 60L268 60M259.9 56.1L268 60L259.9 63.9"/><path class="l " d="M450 60L498 60M489.9 56.1L498 60L489.9 63.9"/></svg></div><figcaption>The toon path changes only the middle step.</figcaption></figure>
+</section>
+<section id="ramp">
+<h2>Two tones and a narrow edge</h2>
+<p>The answer comes from a <code>smoothstep</code> around a threshold set on the material. The blend is narrow, so it reads as a drawn edge without crawling when the character moves.</p><figure class="diagram"><div><svg viewBox="0 0 720 180" role="img" aria-label="Shade receives 0.42 of the sun, lit receives all of it"><rect x="30" y="40" width="330" height="60" style="fill:#5d4c63;stroke:none"/><rect x="360" y="40" width="330" height="60" style="fill:#e8c9ae;stroke:none"/><rect x="345" y="40" width="30" height="60" style="fill:#a88a88;stroke:none"/><text class="t" x="195" y="76" style="text-anchor:middle">Shade: 0.42 of the sun</text><text class="t" x="532" y="76" style="fill:#201c18">Lit: all of the sun</text><path class="l hot" d="M360 150L360 108M356.1 116.1L360 108L363.9 116.1"/><text class="s" x="360" y="170" style="text-anchor:middle">narrow blend around the material’s threshold</text><text class="s" x="30" y="28" style="text-anchor:start">facing away from the sun</text><text class="s" x="690" y="28" style="text-anchor:end">facing it</text></svg></div><figcaption>Colours are illustrative. The threshold and softness are sliders on each material.</figcaption></figure><p>Shade still receives <b>0.42</b> of the sun, tinted by the material’s shade colour. Black shadows would match neither the anime look nor the street, where light bounces off the road.</p>
+</section>
+<section id="roles">
+<h2>Five roles</h2>
+<p>One ramp cannot serve skin, hair and eyes. Each anime material has a <b>role</b>, and the shader treats each one differently.</p><div class="table-wrap"><table><thead><tr><th>Role</th><th>What changes</th></tr></thead><tbody><tr><td>Cloth</td><td>The plain two-tone ramp, with an optional highlight</td></tr><tr><td>Skin</td><td>A warm tint along the edge of the shade</td></tr><tr><td>Face</td><td>Sunlight is flattened towards the horizon, so the nose and brow do not cut shapes across it</td></tr><tr><td>Hair</td><td>A bright band that follows the strands, plus a thin shadow onto the forehead</td></tr><tr><td>Eyes</td><td>Flat, <b>0.8</b> lit at all times, so they read from a distance</td></tr></tbody></table></div><figure class="article-capture"><a href="../assets/editor-anime-material.webp"><img src="../assets/editor-anime-material.webp" width="2560" height="1440" loading="lazy" alt="Ember and Ash walking beside the anime material settings"></a><figcaption>The material for Ember’s jacket, edited while the scene plays.</figcaption></figure>
+</section>
+<section id="shadows">
+<h2>Shadows that land well</h2>
+<p>The street’s shadow map is the right source, but sampled per pixel it draws jagged lines over a face. The face reads the shadow <b>once, at a single point</b>, so it moves into the shade as a whole. Every other part samples <b>0.45 m</b> towards the sun, which stops sleeves and collars from speckling themselves.</p>
+<p>The fringe shadow does not use the shadow map at all. The shader steps <b>3 cm</b> towards the light and checks the depth buffer: if hair is there, the skin behind it is shaded.</p>
+</section>
+<section id="lines">
+<h2>Ink outlines</h2>
+<p>Outlines are the model’s back faces, pushed outwards and drawn in a dark colour. They follow <b>smoothed normals</b>, so hard edges do not split the line open.</p>
+<p>Width is set in pixels of a 1080-line image, so a line looks the same at any resolution. It is also capped at <b>4 mm</b> in the world. Without the cap, distant characters turn into thick black shapes.</p><figure class="article-capture"><a href="../assets/anime-crossing.webp"><img src="../assets/anime-crossing.webp" width="2560" height="1440" loading="lazy" alt="Ember and Ash on a crossing at sunset"></a><figcaption>Characters and street in one frame, from the native renderer.</figcaption></figure>
+</section>
+<section id="limits">
+<h2>What it does not do</h2>
+<p>Spring bones, which move hair and coat hems, run on <b>desktop only</b> for now. Toon materials take the sun as their key light, so a scene lit entirely by lamps gives a flatter result.</p>
+</section>
+<div class="article-next"><a href="grass-rings.html">Next: Drawing a million blades of grass →</a></div>
+</article>
+<aside class="article-sidebar">
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#light">One light budget</a><a href="#ramp">Two tones</a><a href="#roles">Roles</a><a href="#shadows">Shadows</a><a href="#lines">Outlines</a><a href="#limits">Limits</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/shaders/anime_mesh.slang">Toon shader ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/shaders/include/AnimeShading.slangh">Shading helpers ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/src/shaders/anime_outline.slang">Outlines ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md#anime-characters">Character guide ↗</a></div>
+</aside>
+</main>
+<footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>
+</body>
+</html>

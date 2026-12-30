@@ -31,15 +31,17 @@ fs.mkdirSync(outputDir, { recursive: true });
         assert.equal(await page.locator(`#${id}`).getAttribute('aria-hidden'), 'false');
         assert.equal(await page.locator('.feature-panel:not([inert])').count(), 1);
         assert(Math.abs(await notesTop() - beforeSwitch) < 1, 'Feature switching moves following content');
-        await page.locator(`#${id} img`).scrollIntoViewIfNeeded();
-        await page.locator(`#${id} img`).evaluate(img => img.decode());
+        for (const image of await page.locator(`#${id} img`).all()) {
+          await image.scrollIntoViewIfNeeded();
+          await image.evaluate(img => img.decode());
+        }
       }
       if (width > 760) {
         await page.locator('#feature-graphics-tab').press('End');
         assert.equal(await page.locator('#feature-publishing-tab').getAttribute('aria-selected'), 'true');
         await page.locator('#feature-publishing-tab').press('Home');
       }
-      const imageButton = page.locator('.feature-panel.is-active .image-button');
+      const imageButton = page.locator('.feature-panel.is-active .image-button').first();
       const source = await imageButton.getAttribute('data-image');
       await imageButton.click();
       assert.equal(await page.locator('#expanded-image').getAttribute('src'), source);
@@ -80,7 +82,7 @@ fs.mkdirSync(outputDir, { recursive: true });
     assert.equal(await noScript.locator('.article-content section').first().isVisible(), true);
     await noScript.close();
     console.log('PASS reduced motion and no-JavaScript feature/article access');
-    for (const slug of ['render-frame', 'csharp-iteration', 'editor-mcp']) {
+    for (const slug of ['anime-lighting', 'grass-rings', 'browser-port', 'render-frame', 'csharp-iteration', 'editor-mcp']) {
       for (const width of [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = [];

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="What stays the same, what changes and how AetherCore checks a game before publishing it to the web.">
+<title>Taking a desktop game to the browser — AetherCore development notes</title>
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css">
+
+<script src="../js/navigation.js" defer></script>
+</head>
+<body class="article-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../#anime">Anime</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<main id="main" class="article-layout">
+<article class="article-content">
+<header class="article-hero">
+<a class="read-link" href="../notes.html">← All development notes</a>
+<h1>Taking a desktop game to the browser</h1>
+<p class="article-intro">Sunset Sanctuary is a desktop game that also runs from a static web page. The gameplay code is the same. Threads, files, sound and saving all had to work differently.</p>
+</header>
+<section id="same">
+<h2>What stays the same</h2>
+<p>The desktop renderer never looks at the game world. Each frame it receives <a href="render-frame.html">a packet</a> with everything it needs to draw. That split was made for threads, but it is also <b>the seam the browser build uses</b>: the same packet goes to a WebGPU renderer.</p><figure class="diagram"><div><svg viewBox="0 0 720 225" role="img" aria-label="The game feeds the engine, which makes a packet for Vulkan or WebGPU"><rect class="" x="20" y="90" width="130" height="60" rx="3"/><text class="t" x="85.0" y="116.0">Your game</text><text class="s" x="85.0" y="135.0">C# or Rust</text><rect class="" x="195" y="90" width="140" height="60" rx="3"/><text class="t" x="265.0" y="116.0">Engine</text><text class="s" x="265.0" y="135.0">60 Hz step</text><rect class="hot" x="380" y="90" width="130" height="60" rx="3"/><text class="t" x="445.0" y="116.0">Packet</text><text class="s" x="445.0" y="135.0">one frame</text><rect class="" x="560" y="30" width="140" height="60" rx="3"/><text class="t" x="630.0" y="56.0">Vulkan</text><text class="s" x="630.0" y="75.0">desktop</text><rect class="" x="560" y="150" width="140" height="60" rx="3"/><text class="t" x="630.0" y="176.0">WebGPU</text><text class="s" x="630.0" y="195.0">browser</text><path class="l " d="M150 120L193 120M184.9 116.1L193 120L184.9 123.9"/><path class="l " d="M335 120L378 120M369.9 116.1L378 120L369.9 123.9"/><path class="l " d="M510 110L558 66M549.4 68.6L558 66L554.7 74.4"/><path class="l " d="M510 130L558 174M554.7 165.6L558 174L549.4 171.4"/></svg></div><figcaption>Everything left of the packet is shared.</figcaption></figure>
+</section>
+<section id="changes">
+<h2>What changes</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Desktop</th><th>Browser</th></tr></thead><tbody><tr><td>Threads</td><td>Game and render threads overlap</td><td><b>One thread.</b> Input, UI, simulation, then drawing</td></tr><tr><td>C#</td><td>.NET 10, compiled as it runs</td><td>Trimmed and <b>interpreted</b> in WebAssembly</td></tr><tr><td>Rust</td><td>Native library</td><td>Compiled into the same WebAssembly file</td></tr><tr><td>Files</td><td>Loose files or packages</td><td>Packages only, <b>checked before use</b></td></tr><tr><td>Saves</td><td>A file</td><td><b>IndexedDB</b>, and a save waits until it is written</td></tr><tr><td>Multiplayer</td><td>Direct connections</td><td>WebSocket to <b>a gateway you host</b></td></tr></tbody></table></div><p>The simulation still steps at a fixed <b>60 Hz</b>. A slow device draws fewer frames, but a jump covers the same distance.</p>
+</section>
+<section id="sound">
+<h2>Sound waits for a click</h2>
+<p>Browsers block audio until the visitor interacts with the page. So the exported page opens on a <b>Play button</b>, and pressing it starts the sound as well as the game. After that, the desktop mixer runs unchanged, with WAV, MP3 and FLAC. Ogg is not enabled in the browser build yet.</p><figure class="article-capture"><a href="../assets/engine-publish.webp"><img src="../assets/engine-publish.webp" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary’s start screen with its controls and a Play button"></a><figcaption>The start screen. Nothing of the game downloads until you open this page.</figcaption></figure>
+</section>
+<section id="publish">
+<h2>Publishing is a test</h2>
+<p>A build that works from its project folder can still be broken: it may be reading a file that never made it into the package. So the publisher treats the finished ZIP as if a stranger had downloaded it.</p><figure class="diagram"><div><svg viewBox="0 0 720 115" role="img" aria-label="Build, zip, unpack elsewhere, run in Chrome, then swap"><rect class="" x="20" y="30" width="120" height="60" rx="3"/><text class="t" x="80.0" y="56.0">Build</text><text class="s" x="80.0" y="75.0">staging folder</text><rect class="" x="160" y="30" width="120" height="60" rx="3"/><text class="t" x="220.0" y="65.0">Zip</text><rect class="" x="300" y="30" width="120" height="60" rx="3"/><text class="t" x="360.0" y="56.0">Unpack</text><text class="s" x="360.0" y="75.0">somewhere else</text><rect class="hot" x="440" y="30" width="120" height="60" rx="3"/><text class="t" x="500.0" y="56.0">Run</text><text class="s" x="500.0" y="75.0">real Chrome</text><rect class="" x="580" y="30" width="120" height="60" rx="3"/><text class="t" x="640.0" y="56.0">Swap</text><text class="s" x="640.0" y="75.0">replace old</text><path class="l " d="M140 60L158 60M149.9 56.1L158 60L149.9 63.9"/><path class="l " d="M280 60L298 60M289.9 56.1L298 60L289.9 63.9"/><path class="l " d="M420 60L438 60M429.9 56.1L438 60L429.9 63.9"/><path class="l " d="M560 60L578 60M569.9 56.1L578 60L569.9 63.9"/></svg></div><figcaption>A failure at any step leaves the previous export in place.</figcaption></figure><ol class="process-steps"><li><b>Unpack</b> the ZIP in a different folder and check every file’s size and SHA-256.</li><li><b>Serve</b> it from a nested address, because that is how most static hosts work.</li><li><b>Run</b> it in Chrome on a real GPU: it has to start, draw frames and accept a click on Play.</li><li><b>Repeat</b> inside an iframe, and once with WebGPU missing, where it must explain the problem.</li><li><b>Swap</b> it in for the last export.</li></ol>
+</section>
+<section id="limits">
+<h2>What does not come along</h2>
+<p>Not every native effect has a browser version, and shaders written directly in Slang need a node-graph or supported equivalent. Interpreted C# is slower than desktop C#, so heavy per-frame scripts show it first. The page needs a browser <b>with WebGPU</b>.</p>
+<p>When something is unsupported, the publish <b>stops and names it</b>. A missing effect should be a message on your screen, not a surprise for a player.</p>
+</section>
+<div class="article-next"><a href="render-frame.html">Next: How a frame gets to the screen →</a></div>
+</article>
+<aside class="article-sidebar">
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#same">Shared parts</a><a href="#changes">Differences</a><a href="#sound">Sound</a><a href="#publish">Publishing</a><a href="#limits">Limits</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/web-export.md">Web export guide ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/csharp-web.md">C# in the browser ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/webgpu-lifecycle.md">WebGPU lifecycle ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/architecture/browser-assets-and-platform.md">Assets and platform ↗</a></div>
+</aside>
+</main>
+<footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>
+</body>
+</html>

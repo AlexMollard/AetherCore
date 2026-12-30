@@ -242,7 +242,8 @@ so near the camera the rings add up to exactly one blade per `spacing` cell and
 each ring further out halves the linear density. Tiles hold 32 x 32 cells as an
 8-byte record per blade (position, ground height, blade height, dryness) in one
 pooled 8 MiB GPU buffer of 1,024 tiles; the vertex shader builds the blades. A
-ring shrinks its blades away over its last quarter instead of dithering, blades
+blade shrinks away at its own hashed distance in the outer half of its ring, so
+density falls with the square of distance and no ring edge shows. Blades
 widen with camera distance from `lod_distances.x` up to `far_width` times
 `blade_width`, and far blades lose their root-to-tip gradient. When the pool is
 full the farthest tiles are dropped first and the log says so once.
