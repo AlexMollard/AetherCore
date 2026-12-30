@@ -205,7 +205,7 @@
       "tool": "undo"
     },
     {
-      "description": "Move the edit-mode viewport camera: 'position' ([x, y] keeps z, [x, y, z] sets it), 'height' sets the orthographic view height, and 'frame' centres on an entity. Call it with no arguments to read the camera without moving it - it returns the current position and orthographic height either way. 'height' only lands in a 2D scene; a 3D edit camera is perspective and keeps the value it had. Edit mode only - the play camera belongs to the game.",
+      "description": "Move the edit-mode viewport camera: 'position' ([x, y] keeps z, [x, y, z] sets it), 'height' sets the orthographic view height, 'frame' centres on an entity, and 'lookAt' ([x, y, z], 3D only) turns the camera to face a world point. Call it with no arguments to read the camera without moving it - it returns the current position and orthographic height either way. 'height' only lands in a 2D scene; a 3D edit camera is perspective and keeps the value it had. Edit mode only - the play camera belongs to the game.",
       "mutates": true,
       "name": "editor.camera",
       "paramsSchema": {
@@ -216,6 +216,15 @@
           },
           "height": {
             "type": "number"
+          },
+          "lookAt": {
+            "description": "world point to face (perspective camera only)",
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
           },
           "position": {
             "items": {
@@ -339,7 +348,7 @@
       "tool": "play"
     },
     {
-      "description": "Play a timed input sequence for auto-testing (frame-accurate, on the game clock: times are simulated seconds, so a pause or slow frames stretch it in wall time). Provide 'text' (inline) or 'file' (path to a .seq file). Each line is '<time_seconds> <op> [keys...]' where op is hold (keys stay down until a later release/clear), press/tap (a real key edge every time: down now, auto-released ~0.1s later - use this for repeated presses in one sequence), release/up (release keys; 'release all' clears everything), or clear; keys use the same names as send_input. '#' starts a comment. Keys auto-release when the sequence ends. Pass {stop:true} to abort a running sequence. Returns {events, duration}.",
+      "description": "Play a timed input sequence for auto-testing (frame-accurate, on the game clock: times are simulated seconds, so a pause or slow frames stretch it in wall time). Provide 'text' (inline) or 'file' (path to a .seq file). Each line is '<time_seconds> <op> [keys...]' where op is hold (keys stay down until a later release/clear), press/tap (a real key edge every time: down now, auto-released ~0.1s later - use this for repeated presses in one sequence), release/up (release keys; 'release all' clears everything), clear (keys and a sequence-set stick), or stick <x> <y> (gamepad 0's left stick, raw -1..1 like send_input's pad_axis left_x/left_y, held until the next stick line) - an analog direction on the same frame-accurate clock; keys use the same names as send_input. '#' starts a comment. Held keys stay down after the last event: end with 'clear'. Pass {stop:true} to abort a running sequence (keys and stick released). Returns {events, duration}.",
       "mutates": true,
       "name": "engine.play_input_sequence",
       "paramsSchema": {
@@ -912,11 +921,20 @@
       "tool": "pixel_set_color"
     },
     {
-      "description": "Publish the open project to a standalone package (Builds/<platform>/<product>). Runs asynchronously; poll publish_status for progress and the result. Uses the running editor's build configuration.",
+      "description": "Publish the open project to a standalone package (Builds/<platform>/<product>). Runs asynchronously; poll publish_status for progress and the result. Desktop uses the editor build configuration; Web builds Release with the project's selected profile preflight and browser verification.",
       "mutates": true,
       "name": "project.publish",
       "paramsSchema": {
-        "properties": null,
+        "properties": {
+          "target": {
+            "default": "desktop",
+            "enum": [
+              "desktop",
+              "web"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "tool": "publish_project"
@@ -965,7 +983,10 @@
       "description": "Live streaming regions, requests, asset residency and budgets. Render allocator and driver baseline is available separately through render.memory.",
       "mutates": false,
       "name": "streaming.status",
-      "paramsSchema": { "properties": {}, "type": "object" },
+      "paramsSchema": {
+        "properties": {},
+        "type": "object"
+      },
       "tool": "streaming_status"
     },
     {
@@ -974,14 +995,34 @@
       "name": "streaming.source",
       "paramsSchema": {
         "properties": {
-          "id": { "type": "string" },
-          "remove": { "type": "boolean" },
-          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-          "loadRadius": { "type": "number" },
-          "prefetchRadius": { "type": "number" },
-          "priority": { "type": "integer" }
+          "id": {
+            "type": "string"
+          },
+          "loadRadius": {
+            "type": "number"
+          },
+          "position": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "prefetchRadius": {
+            "type": "number"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "remove": {
+            "type": "boolean"
+          }
         },
-        "required": ["id"], "type": "object"
+        "required": [
+          "id"
+        ],
+        "type": "object"
       },
       "tool": "streaming_source"
     },
@@ -990,8 +1031,21 @@
       "mutates": true,
       "name": "streaming.request",
       "paramsSchema": {
-        "properties": { "region": { "type": "string" }, "activate": { "type": "boolean" }, "priority": { "type": "integer" } },
-        "required": ["region"], "type": "object"
+        "properties": {
+          "activate": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "region": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "region"
+        ],
+        "type": "object"
       },
       "tool": "streaming_request"
     },
@@ -999,14 +1053,34 @@
       "description": "Cancel a streaming request.",
       "mutates": true,
       "name": "streaming.cancel",
-      "paramsSchema": { "properties": { "id": { "type": "integer" } }, "required": ["id"], "type": "object" },
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "tool": "streaming_cancel"
     },
     {
       "description": "Release a streaming request claim.",
       "mutates": true,
       "name": "streaming.release",
-      "paramsSchema": { "properties": { "id": { "type": "integer" } }, "required": ["id"], "type": "object" },
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "tool": "streaming_release"
     },
     {
@@ -1570,7 +1644,7 @@
       "tool": "remove_components"
     },
     {
-      "description": "Detach a C# script from an entity by type name.",
+      "description": "Detach a gameplay script from an entity by type name.",
       "mutates": true,
       "name": "scene.remove_script",
       "paramsSchema": {
@@ -2378,7 +2452,7 @@
       "tool": "asset_select"
     },
     {
-      "description": "List the C# script type names add_script accepts, as loaded from the project's built assembly. Empty while no assembly is loaded (a project that has not been built yet), which is also when add_script stops checking the name.",
+      "description": "List the gameplay script type names add_script accepts, as loaded from the project's gameplay module. Empty while no module is loaded (a project that has not been built yet), which is also when add_script stops checking the name.",
       "mutates": false,
       "name": "scene.script_types",
       "paramsSchema": {
@@ -2484,6 +2558,70 @@
         "type": "object"
       },
       "tool": "gameplay_status"
+    },
+    {
+      "description": "Save an entity (with its children) as a prefab file under the project's prefabs folder - the Hierarchy's 'Save as Prefab'. 'name' is the prefab's save name (what add_prefab_instance takes); an existing prefab of that name is overwritten. The entity itself stays as it is: place linked copies with add_prefab_instance.",
+      "mutates": true,
+      "name": "scene.save_prefab",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "tool": "save_prefab"
+    },
+    {
+      "description": "Read or edit the scene's sun and ambient lighting (what scene.save writes to the [environment] block). Every field is optional; pass any of sunColor, sunIntensity, ambient, objectAmbient, objectLight0Color, objectLight1Color as [r,g,b] (sunIntensity a number) to change them live. Returns the current values. Save the scene to keep them.",
+      "mutates": true,
+      "name": "scene.environment",
+      "paramsSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "tool": "scene_environment"
+    },
+    {
+      "description": "The one-time Twinsanity migration (docs/twinsanity-editor.md, 'Level convert'): run the project's TwinsanityConvert command in an emptied world and write the tw_* prefabs, one scene per hub area (HubBeach, HubA, HubB, ...) and the world scene 'Beach' that includes them. mode 'write' refuses to replace an existing tw_* prefab or scene unless it is listed in 'overwrite' ('*' = all); mode 'report' writes nothing but project://.aether/convert/drift-<scene>.md, listing what the current extract would change. Refused during Play or with unsaved edits; the editor ends on the scene that was open, reloaded from disk.",
+      "mutates": true,
+      "name": "twinsanity.convert",
+      "paramsSchema": {
+        "properties": {
+          "areas": {
+            "description": "Scene names to convert or report (e.g. HubBeach, Beach); empty = all.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "'write' (default) or 'report'.",
+            "enum": [
+              "write",
+              "report"
+            ],
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "Existing prefab/scene names a write may replace; '*' = all.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "tool": "twinsanity_convert"
     }
   ]
 }
