@@ -571,6 +571,11 @@ namespace aether
 		return m_storage->GetBindlessSampledSlot(idx);
 	}
 
+	void RenderGraph::KeepTransientContents(const std::optional<std::uint32_t> transientIdx)
+	{
+		m_storage->KeepImageContents(transientIdx.value_or(RenderGraphStorage::kNoKeptImage));
+	}
+
 	bool RenderGraph::IsPoolableTransient(const uint32_t resourceId) const
 	{
 		if (IsTransientBufferId(resourceId))

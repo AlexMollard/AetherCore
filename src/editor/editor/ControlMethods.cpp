@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <future>
 #include <limits>
 #include <mutex>
@@ -2536,7 +2537,13 @@ namespace aether::editor
 			        {
 				        return json{{"error", "no texture named '" + name + "' (call list_textures)"}};
 			        }
-			        void* image = gpu::ResourceRegistry::ResolveTextureImage(it->handle);
+			        // Never sampled means it rests in a layout the capture does not expect, and the
+			        // multisampled targets, which cannot be copied, are all in this group.
+			        const auto has = [](const gpu::DebugTextureInfo& t, gpu::ImageUsage usage) { return (t.usage & usage) != gpu::ImageUsage::None; };
+			        if (!has(*it, gpu::ImageUsage::Sampled))
+			        {
+				        return json{{"error", "'" + name + "' is never sampled (multisampled or attachment-only), so it cannot be captured"}};
+			        }
 			        std::string path = p.value("path", std::string{});
 			        if (path.empty())
 			        {
@@ -2550,8 +2557,50 @@ namespace aether::editor
 				        }
 				        path = io::PlatformPaths::PathToUtf8(io::PlatformPaths::GetUserConfigDir() / "screenshots" / ("tex_" + safe + ".png"));
 			        }
-			        std::future<std::string> fut = shot->RequestImage(image, it->extent, it->format, it->aspect, gpu::ImageLayout::ShaderReadOnly, path);
-			        ctx.later = ReplyWhenCaptured(std::move(fut), path, "capture failed (format may be unsupported - 8-bit color only)");
+			        const auto capture = [shot, path](const gpu::DebugTextureInfo& t)
+			        {
+				        void* image = gpu::ResourceRegistry::ResolveTextureImage(t.handle);
+				        return ReplyWhenCaptured(shot->RequestImage(image, t.extent, t.format, t.aspect, gpu::ImageLayout::ShaderReadOnly, path), path, "capture failed (format may be unsupported - 8-bit color only)");
+			        };
+
+			        // An aliased target shares its memory with passes that run after it, so by the
+			        // end of the frame it holds their data. Ask the graph for a copyable one with
+			        // memory of its own, and capture that once it exists.
+			        const std::string target = LogicalTexName(it->debugName);
+			        const std::optional<std::uint32_t> transient = ParseHeapTransient(target);
+			        auto* rendering = ctx.services.TryGet<RenderingSubsystem>();
+			        if (!transient || rendering == nullptr)
+			        {
+				        ctx.later = capture(*it);
+				        return {};
+			        }
+			        RenderGraph* graph = &rendering->GetRenderGraph();
+			        graph->KeepTransientContents(transient);
+			        ctx.later = [graph, capture, has, kept = std::format("RenderGraph.Transient.Pooled[{}]", *transient), deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8),
+			                            pending = std::function<std::optional<json>()>{}]() mutable -> std::optional<json>
+			        {
+				        if (!pending)
+				        {
+					        const auto live = gpu::ResourceRegistry::ListDebugTextures();
+					        const auto found = std::ranges::find_if(live, [&](const gpu::DebugTextureInfo& t) { return LogicalTexName(t.debugName) == kept && has(t, gpu::ImageUsage::TransferSrc); });
+					        if (found != live.end())
+					        {
+						        pending = capture(*found);
+					        }
+					        else if (std::chrono::steady_clock::now() >= deadline)
+					        {
+						        graph->KeepTransientContents(std::nullopt);
+						        return json{{"error", "capture failed: the render graph never gave the target its own memory"}};
+					        }
+					        return std::nullopt;
+				        }
+				        std::optional<json> reply = pending();
+				        if (reply)
+				        {
+					        graph->KeepTransientContents(std::nullopt);
+				        }
+				        return reply;
+			        };
 			        return {};
 		        }});
 

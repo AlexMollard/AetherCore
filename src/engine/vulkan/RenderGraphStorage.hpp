@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -181,6 +182,16 @@ namespace aether
 		// Lays every transient the graph can back out of one pooled allocation, overlapping
 		// the ones whose lifetimes do not. The lifetime spans are indexed by transient slot.
 		void PrepareTransientAllocations(const FrameTarget& target, std::span<const TransientLifetime> imageLifetimes, std::span<const TransientLifetime> bufferLifetimes);
+
+		// Stops one image from sharing memory and makes it copyable, so a capture taken after
+		// the frame still finds what its pass wrote. kNoKeptImage hands the memory back. Callable from any thread;
+		// takes effect at the next PrepareTransientAllocations.
+		static constexpr std::uint32_t kNoKeptImage = 0xFFFFFFFFu;
+
+		void KeepImageContents(std::uint32_t idx)
+		{
+			m_keptImage.store(idx, std::memory_order_relaxed);
+		}
 
 		// Recomputes every level-class FrameStats field from live state. Must run after the
 		// transients for the frame have been materialised.
@@ -424,6 +435,7 @@ namespace aether
 		// Identifies the plan the live residents were laid out by. A plan is only re-applied
 		// when the graph changes shape, because applying one destroys every resident.
 		std::uint64_t m_heapPlanSignature = 0;
+		std::atomic<std::uint32_t> m_keptImage{kNoKeptImage};
 		std::uint64_t m_heapPlanStandaloneSize = 0;
 		bool m_reportedMemoryTypeConflict = false;
 		bool m_reportedHeapAllocFailure = false;

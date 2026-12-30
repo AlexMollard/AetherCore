@@ -285,6 +285,10 @@ namespace aether
 
 		[[nodiscard]] std::uint32_t GetBindlessSampledSlot(RGImage image) const;
 
+		// Gives one transient (the n in "RenderGraph.Transient.Aliased[n]") memory of its own
+		// until released, so its contents outlive the frame and a debug capture can copy them.
+		void KeepTransientContents(std::optional<std::uint32_t> transientIdx);
+
 		[[nodiscard]] PassBuilder AddPass(std::string name, std::source_location loc = std::source_location::current());
 
 		[[nodiscard]] PassBuilder AddComputePass(std::string name, std::source_location loc = std::source_location::current());

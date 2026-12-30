@@ -1,5 +1,6 @@
 #pragma once
 
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -7,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -29,6 +32,26 @@ namespace aether::editor
 		// return value, polls this once per frame, and replies when it yields a result.
 		std::function<std::optional<nlohmann::json>()> later;
 	};
+
+	// The n in "RenderGraph.Transient.Aliased[n]" or "...Pooled[n]"; nothing for any other texture.
+	[[nodiscard]] inline std::optional<std::uint32_t> ParseHeapTransient(std::string_view name)
+	{
+		constexpr std::string_view kAliased = "RenderGraph.Transient.Aliased[";
+		constexpr std::string_view kPooled = "RenderGraph.Transient.Pooled[";
+		const std::string_view prefix = name.starts_with(kAliased) ? kAliased : kPooled;
+		if (!name.starts_with(prefix) || !name.ends_with(']'))
+		{
+			return std::nullopt;
+		}
+		const std::string_view digits = name.substr(prefix.size(), name.size() - prefix.size() - 1);
+		std::uint32_t index = 0;
+		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+		if (error != std::errc{} || end != digits.data() + digits.size())
+		{
+			return std::nullopt;
+		}
+		return index;
+	}
 
 	// The render thread writes a capture from a frame the main thread has not produced yet,
 	// so a handler that waited for it here would stop the frame it is waiting for.

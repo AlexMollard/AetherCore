@@ -1007,6 +1007,20 @@ namespace aether
 		// Memory requirements are queried for every slot, not only the ones about to be
 		// created: they are what the heap plan and the byte-level stats are computed from,
 		// and a slot that was materialised eagerly would otherwise report as costing nothing.
+		const std::uint32_t kept = m_keptImage.load(std::memory_order_relaxed);
+		if (kept < m_transientImages.size())
+		{
+			auto& entry = m_transientImages[kept];
+			if ((entry.usage & gpu::ImageUsage::TransferSrc) == gpu::ImageUsage::None)
+			{
+				// A capture copies out of it, which few targets are created for. Clearing the
+				// signature is what gets it created again.
+				entry.usage = entry.usage | gpu::ImageUsage::TransferSrc;
+				entry.memReqSize = 0;
+				m_heapPlanSignature = 0;
+			}
+		}
+
 		for (auto& entry: m_transientImages)
 		{
 			if (entry.memReqSize != 0)
@@ -1115,7 +1129,7 @@ namespace aether
 			        .alignment = entry.memReqAlignment,
 			        .firstPass = lifetime.firstPass,
 			        .lastPass = lifetime.lastPass,
-			        .aliasable = lifetime.discardsOnFirstUse,
+			        .aliasable = lifetime.discardsOnFirstUse && i != kept,
 			});
 			sources.push_back(HeapRequestSource{.index = i, .isBuffer = false});
 			memoryTypeBits &= entry.memReqTypeBits;

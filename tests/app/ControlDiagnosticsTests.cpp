@@ -119,6 +119,17 @@ TEST_CASE("JsonMatchesDeclaredType accepts what a handler can read and refuses w
 	CHECK(JsonMatchesDeclaredType(json(7), ""));
 }
 
+TEST_CASE("Only targets on the render graph's heap are captured from memory of their own")
+{
+	using aether::editor::ParseHeapTransient;
+	CHECK(ParseHeapTransient("RenderGraph.Transient.Aliased[15]") == 15u);
+	CHECK(ParseHeapTransient("RenderGraph.Transient.Pooled[7]") == 7u);
+	CHECK_FALSE(ParseHeapTransient("RenderGraph.Transient.Buffer.Aliased[15]"));
+	CHECK_FALSE(ParseHeapTransient("RenderGraph.Transient.Aliased[]"));
+	CHECK_FALSE(ParseHeapTransient("RenderGraph.Transient.Aliased[1x]"));
+	CHECK_FALSE(ParseHeapTransient("PostProcess.FinalColor"));
+}
+
 TEST_CASE("A capture reply is held until the picture is saved")
 {
 	std::promise<std::string> saved;
