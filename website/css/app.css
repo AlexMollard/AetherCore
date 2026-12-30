@@ -77,6 +77,8 @@ h3{font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.6px}
 .project-links a:not(.button){text-decoration:underline;text-decoration-color:#66584a;text-underline-offset:4px}
 .project-wide{grid-column:span 3}
 .project-wide h3{font-size:24px}
+.project.project-full{grid-column:1/-1}
+@media (min-width:761px){.project-full{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:center}.project-full .project-text{margin-top:0}}
 .feature-explorer{border-block:1px solid var(--border);padding-block:32px}
 .feature-explorer.is-enhanced{display:grid;grid-template-columns:210px minmax(0,1fr);gap:44px}
 .feature-controls{position:sticky;top:115px;align-self:start}

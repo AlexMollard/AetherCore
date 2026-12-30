@@ -2,7 +2,7 @@
 
 The public-facing site lives in `website/`. Edit that copy rather than the earlier temporary preview. It is plain HTML, CSS and JavaScript, with no build step or server-side runtime. Development articles live in `website/articles/`.
 
-The landing page flows from the hero and direct Play action into one image-led feature explorer, a grid of eight projects (why each exists and what it shows off), Get started (requirements, licence, build commands and a first script), a compact three-entry development-note preview, and a compact resource footer. Features come before projects so a visitor meets the engine first. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
+The landing page flows from the hero and direct Play action into one image-led feature explorer, a grid of nine projects (why each exists and what it shows off), Get started (requirements, licence, build commands and a first script), a compact three-entry development-note preview, and a compact resource footer. Features come before projects so a visitor meets the engine first. The former workspace/showcase promotion blocks, oversized closing pitch and duplicate “Follow the systems” explorer are removed.
 
 The hero uses a factual engine description, not an advertising slogan or repeated brand labels. It uses a foreground gradient into the page background on desktop and mobile. Keep that vertical fade above the horizontal text-contrast shade so the bottom edge reaches the exact background colour.
 
@@ -18,6 +18,7 @@ The website hero is a native capture of the playable AnimeNPR street (`website/a
 | `sunset-sanctuary.webp`, `sunset-meadow.webp`, `sunset-trail.webp`, `feature-ui.webp`, `engine-publish.webp` | The published Sunset Sanctuary page: play, journal and the start screen |
 | `share.jpg` | `website-hero.webp` cropped to 1200 × 630, for link previews. Every page names it in its `og:image` tag |
 | `project-*.webp` | One per project card: the running game, native renderer |
+| `twinsanity-*.webp` | The Twinsanity hub, native renderer. `twinsanity-normals` is Crash before and after smoothing |
 | `feature-networking.webp` | A guest's view of a live Whisper match between separate processes |
 | `editor-material-graph`, `-anime-material`, `-animation` | AnimeNPR in the editor |
 | `editor-2d`, `editor-pixel-art`, `editor-scripting` | INKBOUND in the editor |

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="How the first hub of a 2004 PS2 game is read from its disc and rebuilt as an AetherCore level.">
+<title>Rebuilding a PS2 level from its disc — AetherCore development notes</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AetherCore">
+<meta property="og:title" content="Rebuilding a PS2 level from its disc — AetherCore development notes">
+<meta property="og:description" content="How the first hub of a 2004 PS2 game is read from its disc and rebuilt as an AetherCore level.">
+<meta property="og:url" content="https://alexmollard.github.io/AetherCore/articles/ps2-disc.html">
+<meta property="og:image" content="https://alexmollard.github.io/AetherCore/assets/share.jpg?v=7fcbe553">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ember and Ash, two anime characters, on a Japanese shopping street at sunset">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css?v=674585c3">
+
+<script src="../js/navigation.js" defer></script>
+</head>
+<body class="article-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead"><a class="brand" href="../"><img src="../assets/aethercore-app-icon.png" width="34" height="34" alt="">AetherCore</a><button id="menu" aria-controls="navigation" aria-expanded="false">Menu</button><nav id="navigation" aria-label="Main navigation"><a href="../#projects">Projects</a><a href="../#features">Features</a><a href="../notes.html">Development</a><a href="../demos/sunset-sanctuary/">Play ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Docs ↗</a><a class="nav-cta" href="https://github.com/AlexMollard/AetherCore#quick-start">Get started</a></nav></header>
+<main id="main" class="article-layout">
+<article class="article-content">
+<header class="article-hero">
+<a class="read-link" href="../notes.html">← All development notes</a>
+<h1>Rebuilding a PS2 level from its disc</h1>
+<p class="article-intro">The Twinsanity project is an unofficial fan recreation of the first hub in Crash Twinsanity, a 2004 PS2 game. The level comes straight from an original disc. The rendering and the gameplay code are new.</p>
+</header>
+<figure class="article-capture"><a href="../assets/project-twinsanity.webp"><img src="../assets/project-twinsanity.webp" width="1920" height="1080" loading="lazy" alt="Crash and Aku Aku beside a tidal pool, with a waterfall pouring from a skull-shaped cliff"></a><figcaption>Crash where the level begins, running in the engine.</figcaption></figure><section id="disc">
+<h2>What comes off the disc</h2>
+<p>A tool called <b>tw-extract</b> opens the disc image directly. It checks that the game is the version it knows, then writes models, textures, animations and sound as <b>ordinary files</b>. The whole disc holds about <b>3,200 models</b> and takes about a minute.</p><figure class="diagram"><div><svg viewBox="0 0 720 150" role="img" aria-label="The disc goes through tw-extract into plain files, then the engine bakes them"><rect class="hot" x="10" y="40" width="130" height="60" rx="3"/><text class="t" x="75.0" y="66.0">PS2 disc</text><text class="s" x="75.0" y="86.0">untouched image</text><path class="l hot" d="M145 70H185M177 66L185 70L177 74"/><rect class="" x="190" y="40" width="130" height="60" rx="3"/><text class="t" x="255.0" y="66.0">tw-extract</text><text class="s" x="255.0" y="86.0">C#, offline</text><path class="l hot" d="M325 70H365M357 66L365 70L357 74"/><rect class="" x="370" y="40" width="150" height="60" rx="3"/><text class="t" x="445.0" y="66.0">glTF, PNG, WAV</text><text class="s" x="445.0" y="86.0">ordinary files</text><path class="l hot" d="M525 70H565M557 66L565 70L557 74"/><rect class="" x="570" y="40" width="140" height="60" rx="3"/><text class="t" x="640.0" y="66.0">AetherCore</text><text class="s" x="640.0" y="86.0">meshes and prefabs</text></svg></div><figcaption>The conversion runs once. After it, the editor scenes are the version that gets edited.</figcaption></figure><p>Each texture is named after a <b>hash of its contents</b>, so one that appears in ten areas is stored once. Animations are sampled at the game’s <b>25 frames a second</b>.</p>
+</section>
+<section id="ps2">
+<h2>Undoing PS2 habits</h2>
+<p>The files are easy to unpack and easy to get wrong. The PS2 stores several things differently from a modern GPU, and each one looks like a separate bug.</p><div class="table-wrap"><table><thead><tr><th>On the disc</th><th>If you miss it</th><th>What the tool does</th></tr></thead><tbody><tr><td>X points the other way</td><td>The level is a mirror image</td><td>Negates X and reverses each triangle</td></tr><tr><td>Fully opaque is <b>128</b>, not 255</td><td>Everything is half see-through</td><td>Doubles alpha</td></tr><tr><td>Full brightness is also <b>128</b></td><td>The baked lighting is far too dark</td><td>Rescales, then converts to linear light</td></tr><tr><td>Triangles can face either way</td><td>Crates are lit from the inside</td><td>Turns each one to match its normals</td></tr></tbody></table></div>
+</section>
+<section id="faces">
+<h2>Smoothing the characters</h2>
+<p>Characters have <b>no normals</b> on the disc. A normal says which way a surface faces, and lighting needs one at every point, so the tool works them out from the triangles.</p><p>The first version did that for each triangle strip alone. The disc repeats a point for every strip that touches it, so neighbouring strips never agreed. Of <b>1,395</b> shared points on Crash, <b>1,307</b> had conflicting normals.</p><figure class="diagram"><div><svg viewBox="0 0 720 200" role="img" aria-label="Left: two faces meet at a point and each keeps its own normal. Right: they share one averaged normal"><path class="l" d="M30 150L160 100L290 150"/><path class="l" d="M157 99L133 38M163 99L187 38"/><circle cx="160" cy="100" r="5"/><text class="t" x="160" y="182">Two strips, two normals</text><path class="l" d="M430 150L560 100L690 150"/><path class="l hot" d="M560 100V34M556 42L560 34L564 42"/><circle cx="560" cy="100" r="5"/><text class="t" x="560" y="182">One point, one normal</text></svg></div><figcaption>The same corner seen from the side. On the left, light jumps from one face to the next.</figcaption></figure><p>Faces are now gathered <b>by position</b> across the whole model. Faces that meet at less than <b>60°</b> are blended. Sharper folds, like the edge of an ear, stay sharp.</p><figure class="article-capture"><a href="../assets/twinsanity-normals.webp"><img src="../assets/twinsanity-normals.webp" width="1912" height="1000" loading="lazy" alt="Crash’s head and chest twice: with hard facets on the left and smooth shading on the right"></a><figcaption>Before on the left, after on the right. The triangles and textures are the same.</figcaption></figure>
+</section>
+<section id="level">
+<h2>One level from nine areas</h2>
+<p>The original loads the hub in pieces as you walk. Here each area is its own scene, and a parent scene <b>includes all nine</b>. That makes one open level of about <b>4,300 objects</b>, and an area can still be edited alone.</p><figure class="article-capture"><a href="../assets/twinsanity-hub.webp"><img src="../assets/twinsanity-hub.webp" width="1920" height="1080" loading="lazy" alt="The hub from above, with a lagoon, beach, wooden ramp and dense jungle"></a><figcaption>The start beach and the jungle behind it, from above.</figcaption></figure><figure class="article-capture"><a href="../assets/twinsanity-tribe.webp"><img src="../assets/twinsanity-tribe.webp" width="1920" height="1080" loading="lazy" alt="Four tribesmen with spears on a beach beside a carved totem and a wooden dock"></a><figcaption>The tribe’s beach, in another of the nine areas.</figcaption></figure><figure class="article-capture"><a href="../assets/twinsanity-farm.webp"><img src="../assets/twinsanity-farm.webp" width="1920" height="1080" loading="lazy" alt="A red barn, a flock of chickens and fruit trees behind a wooden fence above the sea"></a><figcaption>The farm, with its flock of chickens.</figcaption></figure><p>The original lighting is <b>baked into the vertices</b> and still sets the mood. The engine adds sun shadows, ambient occlusion and water that reflects the shore. The sharper textures come from <b>CRASHARKI’s fan-made HD pack</b>, matched to the disc’s textures by comparing small thumbnails.</p>
+</section>
+<section id="play">
+<h2>Writing the game again</h2>
+<p>The disc’s game code is not used. Crash, his camera, the crates and the creatures are about <b>14,800 lines of C#</b>. Timings, such as how long one move blends into another, are read from the disc or measured from the original game.</p><figure class="article-capture"><a href="../assets/twinsanity-cannon.webp"><img src="../assets/twinsanity-cannon.webp" width="1920" height="1080" loading="lazy" alt="Crash beside a large cannon, with an on-screen hint about its red button"></a><figcaption>One of the hub’s cannons, with its hint on screen.</figcaption></figure><figure class="article-capture"><a href="../assets/twinsanity-path.webp"><img src="../assets/twinsanity-path.webp" width="1920" height="1080" loading="lazy" alt="Crash on a forest path in front of a snapping plant and a round gap in the rock"></a><figcaption>The forest path, with a snapping plant behind Crash.</figcaption></figure>
+</section>
+<section id="limits">
+<h2>What is left</h2>
+<p>This is one hub, not the whole game. The smoothing has been applied to the hub’s characters. The rest of the disc still needs another pass.</p><p>Crash Twinsanity belongs to its publisher, and this project is not connected to them. <b>No game files are in the repository</b>. To run it you need your own copy of the disc, and the <a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Twinsanity">project’s readme</a> has the steps.</p>
+</section>
+<div class="article-next"><a href="anime-lighting.html">Next: Lighting anime characters in a PBR street →</a></div>
+</article>
+<aside class="article-sidebar">
+<nav class="article-toc" aria-label="On this page"><h2>On this page</h2><a href="#disc">The disc</a><a href="#ps2">PS2 habits</a><a href="#faces">Smoothing</a><a href="#level">The level</a><a href="#play">The game code</a><a href="#limits">What is left</a></nav>
+<div class="article-source-links"><h2>Source</h2><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/tw-extract/Convert.cs">Conversion ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/tools/tw-extract/HdPack.cs">Texture matching ↗</a><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Twinsanity/scripts">Gameplay scripts ↗</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/twinsanity-editor.md">Setup guide ↗</a></div>
+</aside>
+</main>
+<footer class="site-footer"><div class="footer-bottom"><a href="../notes.html">← All development notes</a><a href="../#features">Engine features</a><a href="../demos/sunset-sanctuary/">Play Sunset Sanctuary ↗</a></div></footer>
+</body>
+</html>

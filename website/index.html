@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/aethercore-app-icon.png">
 
-  <link rel="stylesheet" href="css/app.css?v=59599261">
+  <link rel="stylesheet" href="css/app.css?v=674585c3">
   <script src="js/navigation.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
@@ -32,7 +32,7 @@
   <section class="game-hero" aria-labelledby="hero-title">
     <img class="hero-scene" src="assets/website-hero.webp?v=2e3c4d4b" width="2560" height="1440" fetchpriority="high" alt="Ember and Ash, two toon-shaded characters, walking up a Japanese shopping street with the sun setting behind them, in AetherCore’s native renderer">
     <div class="hero-shade"></div>
-    <div class="hero-content"><h1 id="hero-title">A game engine<br>for desktop and web.</h1><p>Build 2D and 3D games in C# or Rust,<br> with one editor from first scene to finished build.</p><div class="hero-actions"><a class="button primary" href="demos/sunset-sanctuary/" aria-describedby="play-requirements">Play Sunset Sanctuary <span>↗</span></a><a class="button secondary" href="#features">See what it can do <span>↓</span></a></div><span class="hero-status" id="play-requirements">The demo is about 46 MB and needs a desktop browser with WebGPU.</span></div>
+    <div class="hero-content"><h1 id="hero-title">A game engine<br>for desktop and web.</h1><p>Build 2D and 3D games in C# or Rust,<br> with one editor from first scene to finished build.</p><div class="hero-actions"><a class="button primary" href="demos/sunset-sanctuary/" aria-describedby="play-requirements">Play Sunset Sanctuary <span>↗</span></a><a class="button secondary" href="#start">Get started</a></div><span class="hero-status" id="play-requirements">The demo is about 46 MB and needs a desktop browser with WebGPU.</span></div>
   </section>
 
   <section class="feature-section section-pad" id="features" aria-labelledby="features-title">
@@ -355,6 +355,15 @@ aether-ctl <b>viewport.screenshot</b></code></pre><figcaption>The same commands 
           <p class="project-links"><a class="button primary" href="demos/sunset-sanctuary/">Play in browser</a><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/SunsetSanctuary" aria-label="Sunset Sanctuary source code">Source code</a></p>
         </div>
       </article>
+      <article class="project project-wide project-full" id="project-twinsanity">
+        <button class="image-button" data-image="assets/project-twinsanity.webp" data-caption="Where the Twinsanity hub begins, running in the native renderer" aria-label="Expand Twinsanity capture"><img src="assets/project-twinsanity.webp" width="1920" height="1080" loading="lazy" alt="Crash Bandicoot and Aku Aku beside a tidal pool, with a waterfall pouring from a skull-shaped cliff behind them"></button>
+        <div class="project-text">
+          <h3>Twinsanity</h3><span class="project-tech">3D, C#</span>
+          <p>An unofficial fan recreation of the first hub from Crash Twinsanity, a 2004 PS2 game. The original models and baked lighting are read from the disc, then drawn with the engine's own shadows, ambient occlusion and reflective water. The sharper textures are from CRASHARKI's fan-made HD pack.</p>
+          <p>The hub is one level of about 4,300 objects, so it also tests large scenes. No game files are in the repository. You need your own copy of the disc to run it.</p>
+          <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/tree/HEAD/projects/Twinsanity" aria-label="Twinsanity source code">Source code and setup</a><a href="articles/ps2-disc.html">How the level was rebuilt</a></p>
+        </div>
+      </article>
       <article class="project" id="project-oathmere">
         <button class="image-button" data-image="assets/project-oathmere.webp" data-caption="Oathmere, an online village role-playing game" aria-label="Expand Oathmere capture"><img src="assets/project-oathmere.webp" width="1920" height="1080" loading="lazy" alt="A traveller and a village guide beside a market stall at dusk, among lamplit cottages, with a quest tracker, minimap, chat and backpack"></button>
         <div class="project-text">
@@ -443,9 +452,9 @@ cd build/default
   <section class="notes-section section-pad" id="notes" aria-labelledby="notes-title">
     <div class="section-top"><h2 id="notes-title">Development notes</h2><a class="read-link" href="notes.html">All development notes ↗</a></div>
     <div class="notes-list">
+      <a class="note-row" href="articles/ps2-disc.html"><img class="note-image" src="assets/twinsanity-hub.webp" width="1920" height="1080" loading="lazy" alt="A PS2 beach and jungle level from above, running in AetherCore"><div class="note-content"><h3>Rebuilding a PS2 level from its disc</h3><p>The level is read straight from the original disc. This covers what the PS2 stores strangely, and how the characters stopped looking faceted.</p><span class="read-link">Read the note</span></div></a>
       <a class="note-row" href="articles/anime-lighting.html"><img class="note-image" src="assets/anime-portrait.webp" width="2560" height="1440" loading="lazy" alt="Close portrait of Ember on the street at dusk"><div class="note-content"><h3>Lighting anime characters in a PBR street</h3><p>Ember and Ash are cel shaded. The street behind them is not. Both use the same sun, and that took a few rules.</p><span class="read-link">Read the note</span></div></a>
       <a class="note-row" href="articles/grass-rings.html"><img class="note-image" src="assets/sunset-meadow.webp?v=b1c1b277" width="1920" height="1080" loading="lazy" alt="Lupins and daisies in Sunset Sanctuary’s dense grass"><div class="note-content"><h3>Drawing a million blades of grass</h3><p>The grass was built in rings around the camera, and you could see every ring. Here is how it works and how the edges went away.</p><span class="read-link">Read the note</span></div></a>
-      <a class="note-row" href="articles/browser-port.html"><img class="note-image" src="assets/engine-publish.webp?v=d5985718" width="1920" height="1080" loading="lazy" alt="Sunset Sanctuary’s start screen in a browser"><div class="note-content"><h3>Taking a desktop game to the browser</h3><p>Sunset Sanctuary runs from a static web page, with no install. This is what had to change, and what did not.</p><span class="read-link">Read the note</span></div></a>
     </div>
   </section>
 </main>

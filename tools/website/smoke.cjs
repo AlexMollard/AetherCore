@@ -83,7 +83,7 @@ fs.mkdirSync(outputDir, { recursive: true });
     assert.equal(await noScript.locator('.article-content section').first().isVisible(), true);
     await noScript.close();
     console.log('PASS reduced motion and no-JavaScript feature/article access');
-    for (const slug of ['anime-lighting', 'grass-rings', 'browser-port', 'render-frame', 'csharp-iteration', 'editor-mcp']) {
+    for (const slug of ['ps2-disc', 'anime-lighting', 'grass-rings', 'browser-port', 'render-frame', 'csharp-iteration', 'editor-mcp']) {
       for (const width of [1440, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = [];
