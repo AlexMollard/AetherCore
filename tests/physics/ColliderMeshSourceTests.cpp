@@ -34,7 +34,7 @@ TEST_CASE("BuildColliderMeshGeometry gathers every primitive's vertices, concate
 	asset.primitives.push_back(MakePrimitive({{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}}, {0, 1, 2}));
 	asset.primitives.push_back(MakePrimitive({{2.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {2.0f, 1.0f, 0.0f}}, {0, 1, 2}));
 
-	const auto geo = BuildColliderMeshGeometry(asset);
+	const auto geo = BuildColliderMeshGeometry(asset, kMaxHullSourceVertices);
 	REQUIRE(geo.has_value());
 	CHECK(geo->positions.size() == 6);
 	// Second primitive's own local indices (0,1,2) must be offset by the first
@@ -55,7 +55,7 @@ TEST_CASE("BuildColliderMeshGeometry skips a triangle naming an out-of-range loc
 	// past geo.positions.
 	asset.primitives.push_back(MakePrimitive({{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}}, {0, 1, 5}));
 
-	const auto geo = BuildColliderMeshGeometry(asset);
+	const auto geo = BuildColliderMeshGeometry(asset, kMaxHullSourceVertices);
 	REQUIRE(geo.has_value());
 	CHECK(geo->positions.size() == 3);
 	CHECK(geo->indices.empty());
@@ -64,30 +64,20 @@ TEST_CASE("BuildColliderMeshGeometry skips a triangle naming an out-of-range loc
 TEST_CASE("BuildColliderMeshGeometry refuses an asset with no vertices at all")
 {
 	assets::GltfAsset asset; // no primitives
-	CHECK_FALSE(BuildColliderMeshGeometry(asset).has_value());
+	CHECK_FALSE(BuildColliderMeshGeometry(asset, kMaxHullSourceVertices).has_value());
 
 	assets::GltfAsset withEmptyPrimitive;
 	withEmptyPrimitive.primitives.push_back(assets::GltfPrimitive{});
-	CHECK_FALSE(BuildColliderMeshGeometry(withEmptyPrimitive).has_value());
+	CHECK_FALSE(BuildColliderMeshGeometry(withEmptyPrimitive, kMaxHullSourceVertices).has_value());
 }
 
-TEST_CASE("BuildColliderMeshGeometry refuses a mesh over the collider vertex cap")
+TEST_CASE("BuildColliderMeshGeometry takes exactly the vertices it is allowed, and no more")
 {
-	// A legitimate but oversized source mesh (not a corrupt one) must still be
-	// refused - kMaxColliderMeshVertices exists to bound the COST of feeding a large
-	// point set into hull/mesh construction, independent of whether the data is valid.
 	assets::GltfAsset asset;
 	assets::GltfPrimitive prim;
-	prim.vertices.resize(kMaxColliderMeshVertices + 1);
+	prim.vertices.resize(kMaxHullSourceVertices + 1);
 	asset.primitives.push_back(std::move(prim));
 
-	CHECK_FALSE(BuildColliderMeshGeometry(asset).has_value());
-
-	// Exactly at the cap must still succeed - this is an off-by-one boundary, the
-	// kind of thing a "> vs >=" typo would silently get wrong in either direction.
-	assets::GltfAsset atCap;
-	assets::GltfPrimitive primAtCap;
-	primAtCap.vertices.resize(kMaxColliderMeshVertices);
-	atCap.primitives.push_back(std::move(primAtCap));
-	CHECK(BuildColliderMeshGeometry(atCap).has_value());
+	CHECK_FALSE(BuildColliderMeshGeometry(asset, kMaxHullSourceVertices).has_value());
+	CHECK(BuildColliderMeshGeometry(asset, kMaxHullSourceVertices + 1).has_value());
 }

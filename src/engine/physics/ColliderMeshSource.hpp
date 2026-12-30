@@ -12,17 +12,11 @@ namespace aether::assets
 
 namespace aether
 {
-	// A hostile or absurdly large mesh must not stall physics body creation or make a
-	// hull/mesh shape unreasonably expensive to build. This is independent of Jolt's own
-	// hard 256-point ceiling on a HULL'S RESULT (JPH::ConvexHullShape::cMaxPointsInHull) -
-	// Jolt happily reduces thousands of INPUT points down to a 256-vertex hull (interior
-	// points are discarded during construction), so that ceiling alone does not bound the
-	// cost of feeding it an unreasonably large source mesh. This is a defensive cap on the
-	// INPUT, in the same spirit as GltfAsset.cpp's own kMaxMeshVertices ceiling (which is
-	// far larger - that one guards a corrupt header from claiming an absurd allocation;
-	// this one guards a legitimate but oversized source mesh from making every collider
-	// load slow).
-	constexpr std::size_t kMaxColliderMeshVertices = 4096;
+	// Bounds the points fed to a convex hull, whose build cost climbs steeply with them.
+	// Jolt's own 256-point ceiling limits the finished hull, not its input. Triangle
+	// meshes build a tree instead and take whole landscapes, so they have no cap beyond
+	// the asset loader's.
+	constexpr std::size_t kMaxHullSourceVertices = 4096;
 
 	// Every vertex position across every primitive, concatenated, plus every triangle as
 	// flat index triples into that concatenated list (already bounds-validated against
@@ -37,8 +31,8 @@ namespace aether
 	// mesh asset. Pure and synchronous - no file I/O here; the caller loads `asset`
 	// (assets::GltfAsset::LoadFromVfsPath for a real collider, or a hand-built GltfAsset in
 	// a test, exactly like RagdollBuilder::SpawnRagdoll takes its skeleton). Returns
-	// nullopt if the asset has no vertices at all, or if the total vertex count exceeds
-	// kMaxColliderMeshVertices - the caller decides what to log; this function stays
+	// nullopt if the asset has no vertices at all, or more than maxVertices of them - the
+	// caller decides what to log; this function stays
 	// silent so it is equally usable from a test.
-	[[nodiscard]] std::optional<ColliderMeshGeometry> BuildColliderMeshGeometry(const assets::GltfAsset& asset);
+	[[nodiscard]] std::optional<ColliderMeshGeometry> BuildColliderMeshGeometry(const assets::GltfAsset& asset, std::size_t maxVertices);
 } // namespace aether

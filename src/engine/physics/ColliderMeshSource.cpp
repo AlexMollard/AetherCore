@@ -4,14 +4,14 @@
 
 namespace aether
 {
-	std::optional<ColliderMeshGeometry> BuildColliderMeshGeometry(const assets::GltfAsset& asset)
+	std::optional<ColliderMeshGeometry> BuildColliderMeshGeometry(const assets::GltfAsset& asset, std::size_t maxVertices)
 	{
 		std::size_t totalVertices = 0;
 		for (const assets::GltfPrimitive& prim: asset.primitives)
 		{
 			totalVertices += prim.vertices.size();
 		}
-		if (totalVertices == 0 || totalVertices > kMaxColliderMeshVertices)
+		if (totalVertices == 0 || totalVertices > maxVertices)
 		{
 			return std::nullopt;
 		}

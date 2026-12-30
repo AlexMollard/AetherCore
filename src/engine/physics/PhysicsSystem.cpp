@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -1039,7 +1040,7 @@ namespace aether
 	// Jolt types, so they are unit-testable against a hand-built GltfAsset without
 	// loading a real file - this function only adds the file load and Jolt-type
 	// conversion around that.
-	std::optional<MeshSourceGeometry> LoadMeshSourceGeometry(std::string_view path)
+	std::optional<MeshSourceGeometry> LoadMeshSourceGeometry(std::string_view path, std::size_t maxVertices)
 	{
 		const auto asset = assets::GltfAsset::LoadFromVfsPath(path);
 		if (!asset.has_value())
@@ -1047,10 +1048,10 @@ namespace aether
 			AE_WARN(LogCategory::Engine, "PhysicsSystem: collider mesh_source '{}' failed to load: {}", path, asset.error());
 			return std::nullopt;
 		}
-		const std::optional<ColliderMeshGeometry> geo = BuildColliderMeshGeometry(*asset);
+		const std::optional<ColliderMeshGeometry> geo = BuildColliderMeshGeometry(*asset, maxVertices);
 		if (!geo.has_value())
 		{
-			AE_WARN(LogCategory::Engine, "PhysicsSystem: collider mesh_source '{}' has no vertices, or exceeds the {}-vertex collider limit - use a simpler mesh or a primitive shape", path, kMaxColliderMeshVertices);
+			AE_WARN(LogCategory::Engine, "PhysicsSystem: collider mesh_source '{}' has no vertices, or more than a convex hull takes ({}) - use a simpler mesh or the mesh shape", path, kMaxHullSourceVertices);
 			return std::nullopt;
 		}
 
@@ -1128,7 +1129,7 @@ namespace aether
 				break;
 			case PhysicsShapeType::ConvexHull:
 			{
-				const std::optional<MeshSourceGeometry> geo = LoadMeshSourceGeometry(c.meshSource);
+				const std::optional<MeshSourceGeometry> geo = LoadMeshSourceGeometry(c.meshSource, kMaxHullSourceVertices);
 				if (!geo.has_value())
 				{
 					cache.emplace(key, std::pair{JPH::ShapeRefC{}, stamp});
@@ -1139,7 +1140,7 @@ namespace aether
 			}
 			case PhysicsShapeType::Mesh:
 			{
-				const std::optional<MeshSourceGeometry> geo = LoadMeshSourceGeometry(c.meshSource);
+				const std::optional<MeshSourceGeometry> geo = LoadMeshSourceGeometry(c.meshSource, std::numeric_limits<std::size_t>::max());
 				if (!geo.has_value())
 				{
 					cache.emplace(key, std::pair{JPH::ShapeRefC{}, stamp});
