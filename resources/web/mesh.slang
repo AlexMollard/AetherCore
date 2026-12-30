@@ -115,12 +115,11 @@ VertexOutput FinishVertex(MeshData mesh, uint instance, float4 world, float3 col
 	output.tangent = float4(mesh.world0.xyz * localTangent.x + mesh.world1.xyz * localTangent.y + mesh.world2.xyz * localTangent.z, localTangent.w * ((mesh.metadata.w & 0x80000000) != 0 ? -1 : 1));
 	return output;
 }
-[shader("vertex")]
-VertexOutput vertexMain(float3 position : POSITION, float3 color : COLOR0, float2 uv : TEXCOORD0, uint4 joints : BLENDINDICES, float4 weights : BLENDWEIGHT, float3 normal : NORMAL, float4 tangent : TANGENT, float2 uv2 : TEXCOORD7, float colorAlpha : TEXCOORD8, uint instance : SV_InstanceID)
+void SkinVertex(MeshData mesh, float3 position, uint4 joints, float4 weights, float3 normal, float3 tangent, out float4 local, out float3 localNormal, out float3 localTangent)
 {
-	MeshData mesh = meshes[instance];
-	float4 local = float4(position, 1);
-	float3 localNormal = normal, localTangent = tangent.xyz;
+	local = float4(position, 1);
+	localNormal = normal;
+	localTangent = tangent;
 	if (mesh.metadata.z != 0)
 	{
 		local = float4(0);
@@ -136,8 +135,32 @@ VertexOutput vertexMain(float3 position : POSITION, float3 color : COLOR0, float
 			}
 		}
 	}
+}
+[shader("vertex")]
+VertexOutput vertexMain(float3 position : POSITION, float3 color : COLOR0, float2 uv : TEXCOORD0, uint4 joints : BLENDINDICES, float4 weights : BLENDWEIGHT, float3 normal : NORMAL, float4 tangent : TANGENT, float2 uv2 : TEXCOORD7, float colorAlpha : TEXCOORD8, uint instance : SV_InstanceID)
+{
+	MeshData mesh = meshes[instance];
+	float4 local;
+	float3 localNormal, localTangent;
+	SkinVertex(mesh, position, joints, weights, normal, tangent.xyz, local, localNormal, localTangent);
 	float4 world = mesh.world0 * local.x + mesh.world1 * local.y + mesh.world2 * local.z + mesh.world3 * local.w;
 	world.xyz += SharedFoliageWindOffset(saturate(frame.shadingParams.w), mesh.metadata.w, frame.time.x, world.xyz, uv2.x);
+	return FinishVertex(mesh, instance, world, color, colorAlpha, uv, uv2, localNormal, float4(localTangent, tangent.w));
+}
+// Ink line: the mesh's back faces pushed out along smoothed normals, as in DefaultVertex.slangh.
+[shader("vertex")]
+VertexOutput outlineVertexMain(float3 position : POSITION, float3 color : COLOR0, float2 uv : TEXCOORD0, uint4 joints : BLENDINDICES, float4 weights : BLENDWEIGHT, float3 normal : NORMAL, float4 tangent : TANGENT, float2 uv2 : TEXCOORD7, float colorAlpha : TEXCOORD8, uint instance : SV_InstanceID)
+{
+	MeshData mesh = meshes[instance];
+	float4 local;
+	float3 localNormal, localTangent;
+	SkinVertex(mesh, position, joints, weights, uv2.x >= 2 ? DecodeOctNormal(uv2 - 2) : normal, tangent.xyz, local, localNormal, localTangent);
+	float4 world = mesh.world0 * local.x + mesh.world1 * local.y + mesh.world2 * local.z + mesh.world3 * local.w;
+	const float metresPerPixel = 2 * dot(frame.clip3, world) / (1080 * length(frame.clip1.xyz));
+	const float width = min(mesh.anime.outline.w * metresPerPixel, 0.004);
+	const float3 outward = mesh.normal0.xyz * localNormal.x + mesh.normal1.xyz * localNormal.y + mesh.normal2.xyz * localNormal.z;
+	world.xyz += outward * (width / max(length(outward), 1e-6));
+	world.xyz += normalize(world.xyz - frame.camera.xyz) * width;
 	return FinishVertex(mesh, instance, world, color, colorAlpha, uv, uv2, localNormal, float4(localTangent, tangent.w));
 }
 // Ring tiles have no vertex buffer: vertex 5b + c is corner c of blade b in the tile at pool slot metadata.y.
@@ -330,6 +353,79 @@ struct AuxiliaryOutput
 #ifdef AE_WEB_CUSTOM_MATERIAL
 #include "aether-web-material.slangh"
 #endif
+float SunShadowVisibility(float3 world, float3 N, float3 L, float2 pixel)
+{
+	float depth = dot(frame.viewDepth, float4(world, 1));
+	uint layer = depth <= frame.cascadeSplits.x ? 0 : (depth <= frame.cascadeSplits.y ? 1 : 2);
+	float visibility = ShadowVisibility(layer, world, N, L, pixel);
+	if (layer < 2)
+	{
+		float splitFar = frame.cascadeSplits[layer], splitNear = layer == 0 ? 0 : frame.cascadeSplits[layer - 1];
+		float t = smoothstep(splitFar - max((splitFar - splitNear) * 0.15, 2), splitFar, depth);
+		if (t > 0) { visibility = lerp(visibility, ShadowVisibility(layer + 1, world, N, L, pixel), t); }
+	}
+	visibility = lerp(visibility, 1, smoothstep(frame.cascadeSplits.z * 0.85, frame.cascadeSplits.z, depth));
+	return visibility;
+}
+// Eye-space depth of the opaque scene where a point lands on screen; false off screen.
+bool SceneEyeDepth(float3 world, out float eyeDepth)
+{
+	eyeDepth = 0;
+	const float4 clip = ProjectWorld(world);
+	const float2 ndc = clip.xy / max(clip.w, 1e-6);
+	if (clip.w <= 0 || any(abs(ndc) >= 1)) { return false; }
+	uint width, height;
+	sceneDepth.GetDimensions(width, height);
+	const float depth = sceneDepth.Load(int3(int2((ndc * 0.5 + 0.5) * float2(width, height)), 0)).r;
+	eyeDepth = dot(frame.viewDepth, float4(UnprojectWorld(float3(ndc, depth)), 1));
+	return true;
+}
+// Silhouette light: lit where the scene falls away just past the surface's edge.
+float AnimeRimAmount(float3 world, float3 normal, float width)
+{
+	const float3 right = normalize(frame.clip0.xyz), up = normalize(frame.clip1.xyz);
+	const float2 edge = float2(dot(right, normal), dot(up, normal));
+	float depth;
+	if (!SceneEyeDepth(world + (right * edge.x + up * edge.y) * (width / max(length(edge), 1e-4)), depth)) { return 0; }
+	return smoothstep(0.04, 0.12, depth - dot(frame.viewDepth, float4(world, 1)));
+}
+float3 AnimeSun() { return frame.sunColor.rgb * (frame.sunDirectionIntensity.w / kPI); }
+float3 AnimeAmbient(float3 N, float3 L)
+{
+	const float3 probe = normalize(lerp(N, float3(0, 1, 0), 0.65));
+	return frame.ambient.rgb + SkyGradient(probe, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, frame.horizon.rgb, frame.zenith.rgb, frame.ground.rgb, frame.skyParams, frame.shadingParams.y, 1);
+}
+// Whether the scene, not the character, blocks the sun.
+float AnimeOpenSky(float3 world, float3 L, float2 pixel)
+{
+	return frame.counts.y != 0 ? SunShadowVisibility(world + L * 0.45, L, L, pixel) : 1;
+}
+// Highlights and silhouette light, matching anime_mesh.slang.
+float3 AnimeAccents(MeshData mesh, float3 world, float3 albedo, float3 paintedGlint, float3 N, float3 Ngeom, float3 V, float3 L, float lit, float3 direct, float3 ambient)
+{
+	const GpuAnimeMaterial anime = mesh.anime;
+	float3 color = float3(0);
+	if (any(anime.highlight.rgb > 0))
+	{
+		const float size = saturate(anime.highlight.w);
+		float glint = smoothstep(0.45, 0.6, pow(saturate(dot(N, SafeNormal(V + L, N))), lerp(220.0, 14.0, size))) * lit;
+		if (anime.role == kAnimeRoleHair)
+		{
+			const float3 up = float3(0, 1, 0);
+			const float3 strand = normalize(up - N * dot(up, N) + float3(1e-4, 0, 0));
+			const float halfWidth = 0.02 + size * 0.14 + (dot(albedo, float3(0.333)) - 0.5) * 0.06;
+			glint = (1 - smoothstep(halfWidth, halfWidth + 0.05, abs(dot(strand, normalize(V + L * 0.35 + up * 0.55)) - 0.42))) * smoothstep(0.25, 0.75, dot(N, V)) * (0.3 + 0.7 * lit);
+			if ((uint(mesh.factors.w) & 16) != 0) { glint = paintedGlint.r * smoothstep(0.1, 0.7, dot(N, V)) * (0.3 + 0.7 * lit); }
+		}
+		color += anime.highlight.rgb * (direct + ambient * 0.35) * glint;
+	}
+	if (any(anime.rim.rgb > 0))
+	{
+		const float rim = AnimeRimAmount(world, Ngeom, anime.rim.w) * smoothstep(0.35, 0.75, 1 - saturate(dot(N, V)));
+		color += lerp(albedo, float3(1), 0.35) * anime.rim.rgb * (direct * smoothstep(-0.35, 0.45, dot(N, L)) + ambient * 0.25) * rim;
+	}
+	return color;
+}
 [shader("fragment")]
 float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 {
@@ -348,7 +444,8 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		surface.rgb *= lerp(float3(1), cloudShade, saturate(mesh.factors.x) * saturate(frame.shadingParams.w));
 	}
 	if ((mesh.metadata.w & 1024) != 0) { surface.a *= LightShaftCoverage(input); }
-	float3 emission = mesh.emissiveRoughness.xyz * emissive.SampleGrad(materialSampler, input.uv, uvDx * exp2(frame.time.z), uvDy * exp2(frame.time.z)).xyz;
+	const float3 paintedGlint = emissive.SampleGrad(materialSampler, input.uv, uvDx * exp2(frame.time.z), uvDy * exp2(frame.time.z)).xyz;
+	float3 emission = mesh.emissiveRoughness.xyz * paintedGlint;
 	MaterialLookDerivatives lookDerivatives;
 	lookDerivatives.worldDx = ddx(input.world); lookDerivatives.worldDy = ddy(input.world);
 	lookDerivatives.uvDx = uvDx; lookDerivatives.uvDy = uvDy;
@@ -403,16 +500,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		bool receives = (mesh.metadata.w & 16) == 0;
 		if (receives && frame.counts.y != 0)
 		{
-			float depth = dot(frame.viewDepth, float4(input.world, 1));
-			uint layer = depth <= frame.cascadeSplits.x ? 0 : (depth <= frame.cascadeSplits.y ? 1 : 2);
-			float visibility = ShadowVisibility(layer, input.world, Ngeom, L, input.position.xy);
-			if (layer < 2)
-			{
-				float splitFar = frame.cascadeSplits[layer], splitNear = layer == 0 ? 0 : frame.cascadeSplits[layer - 1];
-				float t = smoothstep(splitFar - max((splitFar - splitNear) * 0.15, 2), splitFar, depth);
-				if (t > 0) { visibility = lerp(visibility, ShadowVisibility(layer + 1, input.world, Ngeom, L, input.position.xy), t); }
-			}
-			visibility = lerp(visibility, 1, smoothstep(frame.cascadeSplits.z * 0.85, frame.cascadeSplits.z, depth));
+			float visibility = SunShadowVisibility(input.world, Ngeom, L, input.position.xy);
 			sunVisibility = visibility;
 			// Native retains an 8 percent diffuse floor, while blocked specular vanishes.
 			float3 sun = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
@@ -427,15 +515,15 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		float3 toonColor = float3(0);
 		if (toon)
 		{
-			// shortcut: the web build shares the native bands, colours, local lights and fog, without
-			// outlines, fringe shadows or depth-based rims. Port them when a web game needs them.
-			const bool eyes = mesh.anime.role == kAnimeRoleEyes;
-			const float self = mesh.anime.role == kAnimeRoleFace ? 1.0 : sunVisibility;
-			const float toonLit = eyes ? 0.8 : AnimeLitBand(mesh.anime, dot(N, L), self);
-			const float3 toonSun = frame.sunColor.rgb * (frame.sunDirectionIntensity.w / 3.14159265);
-			const float3 toonProbe = normalize(lerp(N, float3(0, 1, 0), 0.65));
-			const float3 toonAmbient = frame.ambient.rgb + SkyGradient(toonProbe, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, frame.horizon.rgb, frame.zenith.rgb, frame.ground.rgb, frame.skyParams, frame.shadingParams.y, 1);
-			toonColor = AnimeDiffuse(mesh.anime, surface.rgb, toonLit, 1.0, toonSun, toonAmbient);
+			// shortcut: the face role has no fringe shadow and no single shade anchor per character.
+			// Port them when a web game bakes that role.
+			const bool eyes = mesh.anime.role == kAnimeRoleEyes, face = mesh.anime.role == kAnimeRoleFace;
+			const float3 toonSun = AnimeSun(), toonAmbient = AnimeAmbient(Ngeom, L);
+			const float openSky = receives ? AnimeOpenSky(input.world, L, input.position.xy) : 1;
+			const float3 toonLight = face ? normalize(float3(L.x, L.y * 0.35, L.z) + float3(0, 1e-4, 0)) : L;
+			const float toonLit = eyes ? 0.8 : AnimeLitBand(mesh.anime, dot(face ? Ngeom : N, toonLight), face ? 1 : smoothstep(0.3, 0.7, sunVisibility));
+			toonColor = AnimeDiffuse(mesh.anime, surface.rgb, toonLit, openSky, toonSun, toonAmbient);
+			if (!eyes) { toonColor += AnimeAccents(mesh, input.world, surface.rgb, paintedGlint, N, Ngeom, V, L, toonLit, toonSun * openSky, toonAmbient); }
 		}
 		float3 sunRadiance = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
 		lit = (Brdf(N, V, L, surface.rgb, metallic, roughness, 1, foliage) * sunVisibility
@@ -602,6 +690,21 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 	return float4(EncodeSrgb(surface.rgb + emission), surface.a);
 }
 
+[shader("fragment")]
+float4 outlineMain(VertexOutput input) : SV_Target
+{
+	MeshData mesh = meshes[input.instance];
+	const float4 base = input.color * albedo.Sample(materialSampler, input.uv);
+	if ((mesh.metadata.w & 4) != 0 && base.a < mesh.factors.z) { discard; }
+	if (DistanceFadeDiscard(mesh.distanceFade.xy, input.world, frame.visibilityCamera.xyz, input.position.xy)) { discard; }
+	const float3 L = SafeNormal(frame.sunDirectionIntensity.xyz, float3(0, 1, 0));
+	const float3 light = AnimeAmbient(float3(0, 1, 0), L) + AnimeSun() * (kAnimeShadeSun * max(AnimeOpenSky(input.world, L, input.position.xy), kAnimeBounce));
+	float3 color = base.rgb * mesh.anime.outline.rgb * light;
+	const float fogAmount = frame.skyParams.z > 0 ? 0 : HeightFogAmount(frame.camera.xyz, input.world, frame.fogParams.x, frame.fogParams.y, frame.fogParams.w);
+	color = lerp(color, HeightFogColor(normalize(input.world - frame.camera.xyz), L, frame.sunColor.rgb, frame.sunDirectionIntensity.w,
+		frame.horizon.rgb, frame.zenith.rgb, frame.ground.rgb, frame.fogParams.z, frame.skyParams, frame.shadingParams.y), fogAmount);
+	return float4(color * (1 - SharedDarknessVolumeAmount(frame.volumeCounts.z, frame.darkness, frame.camera.xyz, input.world)), 1);
+}
 [shader("fragment")]
 AuxiliaryOutput auxiliaryMain(VertexOutput input, bool front : SV_IsFrontFace)
 {

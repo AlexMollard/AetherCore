@@ -196,10 +196,9 @@ namespace aether::webgpu
 		m_shadow_fallback.reset();
 		if (m_tile_cull_pipeline) { wgpuComputePipelineRelease(m_tile_cull_pipeline); m_tile_cull_pipeline = nullptr; }
 		if (m_tile_cull_layout) { wgpuBindGroupLayoutRelease(m_tile_cull_layout); m_tile_cull_layout = nullptr; }
-		if (m_auxiliary_pipeline)
+		for (auto* pipelines: {&m_auxiliary_pipelines, &m_outline_pipelines})
 		{
-			wgpuRenderPipelineRelease(m_auxiliary_pipeline);
-			m_auxiliary_pipeline = nullptr;
+			for (auto& pipeline: *pipelines) { if (pipeline) { wgpuRenderPipelineRelease(pipeline); pipeline = nullptr; } }
 		}
 		if (m_shadow_pipeline)
 		{
@@ -458,6 +457,18 @@ namespace aether::webgpu
 				}
 			}
 		}
+		// Ink is opaque and writes depth, so overlapping limbs keep their lines.
+		descriptor.vertex.entryPoint = {"outlineVertexMain", 17};
+		fragment.entryPoint = {"outlineMain", 11};
+		color.blend = nullptr;
+		depth.depthWriteEnabled = WGPUOptionalBool_True;
+		descriptor.primitive.cullMode = WGPUCullMode_Front;
+		for (unsigned winding = 0; winding < m_outline_pipelines.size(); ++winding)
+		{
+			descriptor.primitive.frontFace = winding == 2 ? WGPUFrontFace_CW : WGPUFrontFace_CCW;
+			m_outline_pipelines[winding] = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+		}
+		descriptor.vertex.entryPoint = {"vertexMain", 10};
 		fragment.entryPoint = {"shadowMain", 10};
 		color.format = WGPUTextureFormat_R32Float;
 		color.blend = nullptr;
@@ -483,8 +494,14 @@ namespace aether::webgpu
 		fragment.targetCount = auxiliaryTargets.size();
 		fragment.targets = auxiliaryTargets.data();
 		depth.depthCompare = WGPUCompareFunction_LessEqual;
-		m_auxiliary_pipeline = wgpuDeviceCreateRenderPipeline(device, &descriptor);
 		m_grass_auxiliary_pipeline = grassVariant();
+		// Cull like the colour pass: a face that only wrote depth would leave a hole showing the sky.
+		for (unsigned winding = 0; winding < m_auxiliary_pipelines.size(); ++winding)
+		{
+			descriptor.primitive.cullMode = winding == 0 ? WGPUCullMode_None : WGPUCullMode_Back;
+			descriptor.primitive.frontFace = winding == 2 ? WGPUFrontFace_CW : WGPUFrontFace_CCW;
+			m_auxiliary_pipelines[winding] = wgpuDeviceCreateRenderPipeline(device, &descriptor);
+		}
 		wgpuPipelineLayoutRelease(shadowLayout);
 		wgpuPipelineLayoutRelease(pipelineLayout);
 		WGPUSamplerDescriptor sampler = WGPU_SAMPLER_DESCRIPTOR_INIT;
@@ -515,7 +532,7 @@ namespace aether::webgpu
 		m_grass_fallback = Buffer(device, queue, WGPUBufferUsage_Storage, nullptr, 16);
 		wgpuQueueRelease(queue);
 		wgpuShaderModuleRelease(shader);
-		return m_white && m_sampler && m_shadow_pipeline && m_auxiliary_pipeline && m_grass_fallback && m_grass_shadow_pipeline && m_grass_auxiliary_pipeline
+		return m_white && m_sampler && m_shadow_pipeline && std::ranges::find(m_auxiliary_pipelines, nullptr) == m_auxiliary_pipelines.end() && std::ranges::find(m_outline_pipelines, nullptr) == m_outline_pipelines.end() && m_grass_fallback && m_grass_shadow_pipeline && m_grass_auxiliary_pipeline
 		       && std::all_of(m_pipelines.begin(), m_pipelines.end(), [](auto pipeline) { return pipeline != nullptr; })
 		       && std::all_of(m_grass_pipelines.begin(), m_grass_pipelines.end(), [](auto pipeline) { return pipeline != nullptr; });
 	}
@@ -1473,7 +1490,6 @@ namespace aether::webgpu
 		descriptor.colorAttachments = attachments.data();
 		descriptor.depthStencilAttachment = &depth;
 		const auto pass = wgpuCommandEncoderBeginRenderPass(encoder, &descriptor);
-		wgpuRenderPassEncoderSetPipeline(pass, m_auxiliary_pipeline);
 		wgpuRenderPassEncoderSetBindGroup(pass, 0, frame->auxiliaryBindings, 0, nullptr);
 		for (unsigned i = 0; i < packet.render3D.meshes.size(); ++i)
 		{
@@ -1481,7 +1497,7 @@ namespace aether::webgpu
 			if (instance.material.alphaBlend || !frame->prepared->cameraVisible[i]) { continue; }
 			const unsigned winding = instance.material.doubleSided ? 0 : ((instances[i].metadata.w & gpu::kMeshMirrored) ? 2 : 1);
 			wgpuRenderPassEncoderSetPipeline(pass, instance.grassTile != UINT32_MAX ? m_grass_auxiliary_pipeline
-			                                       : instance.customShaderSlot != ~0u ? m_custom_auxiliary[instance.customShaderSlot][winding] : m_auxiliary_pipeline);
+			                                       : instance.customShaderSlot != ~0u ? m_custom_auxiliary[instance.customShaderSlot][winding] : m_auxiliary_pipelines[winding]);
 			wgpuRenderPassEncoderSetBindGroup(pass, 1, frame->materials[i], 0, nullptr);
 			Draw(pass, instance, i);
 		}
@@ -1649,13 +1665,16 @@ namespace aether::webgpu
 			for (unsigned i = 0; i < instances.size(); ++i)
 			{
 				if ((instances[i].metadata.w & (32 | 64 | 512 | 4)) == (32 | 64 | 4)) { edges.push_back(i + instances.size()); }
+				const auto& material = packet.render3D.meshes[i].material;
+				if (material.anime.has_value() && material.anime->outlineWidth > 0.0f && !material.alphaBlend) { edges.push_back(i + 2 * instances.size()); }
 			}
 			drawOrder.insert(opaqueEnd, edges.begin(), edges.end());
 		}
 		for (const auto drawIndex: drawOrder)
 		{
 			const auto index = drawIndex % instances.size();
-			const bool edge = drawIndex >= instances.size();
+			const bool outline = drawIndex >= 2 * instances.size();
+			const bool edge = !outline && drawIndex >= instances.size();
 			if (!frame->prepared->cameraVisible[index]) { continue; }
 			const auto& instance = packet.render3D.meshes[index];
 			const auto flags = instances[index].metadata.w;
@@ -1663,11 +1682,12 @@ namespace aether::webgpu
 			const unsigned winding = instance.material.doubleSided ? 0 : ((flags & gpu::kMeshMirrored) ? 2 : 1);
 			const auto& pipelines = instance.customShaderSlot != ~0u ? m_custom_pipelines[instance.customShaderSlot] : m_pipelines;
 			// Prepare admits tiles only as opaque, double-sided, unmasked grass, so they never take an edge or blend draw
-			wgpuRenderPassEncoderSetPipeline(pass, instance.grassTile != UINT32_MAX ? m_grass_pipelines[hdr ? 1 : 0] : pipelines[(hdr ? 9 : 0) + blend * 3 + winding]);
+			wgpuRenderPassEncoderSetPipeline(pass, instance.grassTile != UINT32_MAX ? m_grass_pipelines[hdr ? 1 : 0]
+			                                       : outline ? m_outline_pipelines[winding] : pipelines[(hdr ? 9 : 0) + blend * 3 + winding]);
 			wgpuRenderPassEncoderSetBindGroup(pass, 0, frame->bindings, 0, nullptr);
 			wgpuRenderPassEncoderSetBindGroup(pass, 2, frame->inputBindings, 0, nullptr);
 			wgpuRenderPassEncoderSetBindGroup(pass, 1, frame->materials[index], 0, nullptr);
-			Draw(pass, instance, drawIndex);
+			Draw(pass, instance, outline ? index : drawIndex);
 		}
 		wgpuRenderPassEncoderEnd(pass);
 		wgpuRenderPassEncoderRelease(pass);

@@ -56,10 +56,11 @@ int main() {
             output = Path(directory) / 'mesh.wgsl'
             result = subprocess.run([slang, str(ROOT / 'resources/web/mesh.slang'), '-target', 'wgsl',
                                      '-entry', 'vertexMain', '-entry', 'fragmentMain', '-entry', 'shadowMain',
-                                     '-entry', 'auxiliaryMain', '-o', str(output)], capture_output=True, text=True)
+                                     '-entry', 'auxiliaryMain', '-entry', 'grassVertexMain',
+                                     '-entry', 'outlineVertexMain', '-entry', 'outlineMain', '-o', str(output)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             wgsl = output.read_text()
-            for entry in ('vertexMain', 'fragmentMain', 'shadowMain', 'auxiliaryMain'):
+            for entry in ('vertexMain', 'fragmentMain', 'shadowMain', 'auxiliaryMain', 'outlineVertexMain', 'outlineMain'):
                 self.assertIn('fn ' + entry, wgsl)
 
 

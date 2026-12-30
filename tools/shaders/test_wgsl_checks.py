@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wgsl_checks import find_negated_vector_sums, validate_negated_vector_sums
+from wgsl_checks import find_negated_vector_sums, mark_position_invariant, validate_negated_vector_sums
 
 
 class NegatedVectorSums(unittest.TestCase):
@@ -30,6 +30,14 @@ class NegatedVectorSums(unittest.TestCase):
     def test_reports_line_of_each_finding(self):
         wgsl = 'fn a() {}\nvar x = vec2<f32>(0) - p + q;\nvar y = vec2<f32>(0) - p;\nvar z = vec2<f32>(0) - p - q;\n'
         self.assertEqual([line for line, _ in find_negated_vector_sums(wgsl)], [2, 4])
+
+
+class InvariantPosition(unittest.TestCase):
+    def test_marks_vertex_outputs_once_and_leaves_fragment_inputs(self):
+        wgsl = 'struct V\n{\n    @builtin(position) p : vec4<f32>,\n};\nfn f(@builtin(position) q : vec4<f32>) {}\n'
+        marked = mark_position_invariant(wgsl)
+        self.assertEqual(marked, wgsl.replace('    @builtin', '    @invariant @builtin'))
+        self.assertEqual(mark_position_invariant(marked), marked)
 
 
 if __name__ == '__main__':

@@ -150,7 +150,8 @@ namespace aether::webgpu
 		WGPURenderPipeline m_shadow_pipeline = nullptr;
 		WGPUComputePipeline m_tile_cull_pipeline = nullptr;
 		WGPUBindGroupLayout m_tile_cull_layout = nullptr;
-		WGPURenderPipeline m_auxiliary_pipeline = nullptr;
+		std::array<WGPURenderPipeline, 3> m_auxiliary_pipelines{};
+		std::array<WGPURenderPipeline, 3> m_outline_pipelines{};
 		WGPUBindGroupLayout m_input_layout = nullptr;
 		WGPUBindGroupLayout m_frame_layout = nullptr, m_material_layout = nullptr;
 		WGPUBindGroupLayout m_shadow_frame_layout = nullptr;
