@@ -423,18 +423,19 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 			? SharedContactShadow(input.world, Ngeom, L, float4x4(frame.clip0, frame.clip1, frame.clip2, frame.clip3), float4x4(frame.invClip0, frame.invClip1, frame.invClip2, frame.invClip3), sceneDepth, input.position.xy) : 1;
 		float cloudShadow = receives ? CloudSunVisibility(input.world, L, frame.shadingParams.y, frame.shadingParams.z, frame.time.x) : 1;
 		sunVisibility = receives && frame.counts.y != 0 ? min(min(sunVisibility, contact), cloudShadow) : 1;
-		if ((mesh.metadata.w & 65536u) != 0u)
+		const bool toon = (mesh.metadata.w & 65536u) != 0u;
+		float3 toonColor = float3(0);
+		if (toon)
 		{
-			// shortcut: the web build shares the native bands and colours, without outlines, fringe
-			// shadows, depth-based rims, local lights or fog. Port them when an anime project ships there.
+			// shortcut: the web build shares the native bands, colours, local lights and fog, without
+			// outlines, fringe shadows or depth-based rims. Port them when a web game needs them.
 			const bool eyes = mesh.anime.role == kAnimeRoleEyes;
 			const float self = mesh.anime.role == kAnimeRoleFace ? 1.0 : sunVisibility;
 			const float toonLit = eyes ? 0.8 : AnimeLitBand(mesh.anime, dot(N, L), self);
 			const float3 toonSun = frame.sunColor.rgb * (frame.sunDirectionIntensity.w / 3.14159265);
 			const float3 toonProbe = normalize(lerp(N, float3(0, 1, 0), 0.65));
 			const float3 toonAmbient = frame.ambient.rgb + SkyGradient(toonProbe, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, frame.horizon.rgb, frame.zenith.rgb, frame.ground.rgb, frame.skyParams, frame.shadingParams.y, 1);
-			const float3 toon = AnimeDiffuse(mesh.anime, surface.rgb, toonLit, 1.0, toonSun, toonAmbient);
-			return float4(max(toon + emission, float3(0)), surface.a);
+			toonColor = AnimeDiffuse(mesh.anime, surface.rgb, toonLit, 1.0, toonSun, toonAmbient);
 		}
 		float3 sunRadiance = frame.sunColor.rgb * frame.sunDirectionIntensity.w;
 		lit = (Brdf(N, V, L, surface.rgb, metallic, roughness, 1, foliage) * sunVisibility
@@ -462,7 +463,9 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 				uint layer = uint(light.coneShadow.z) + (light.directionType.w == 0 ? PointFace(-delta) : 0);
 				attenuation *= ShadowVisibility(layer, input.world, Nlocal, direction, input.position.xy);
 			}
-			lit += Brdf(Nlocal, V, direction, surface.rgb, metallic, roughness, 0.28) * light.colorIntensity.rgb * light.colorIntensity.w * attenuation;
+			const float3 localLight = light.colorIntensity.rgb * light.colorIntensity.w * attenuation;
+			if (toon) { toonColor += Brdf(Ngeom, V, direction, surface.rgb, 0, 1, 0) * localLight; }
+			else { lit += Brdf(Nlocal, V, direction, surface.rgb, metallic, roughness, 0.28) * localLight; }
 		}
 		float nv = max(saturate(dot(N, V)), 1e-4);
 		float3 F0 = lerp(float3(0.04), surface.rgb, metallic);
@@ -482,7 +485,11 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		look.objectLight1Color = frame.objectLight1Color;
 		look.skyHorizonColor = frame.horizon;
 		look.skyZenithColor = frame.zenith;
-		if ((mesh.metadata.w & 1024) != 0)
+		if (toon)
+		{
+			finalColor = max(toonColor + emission, float3(0));
+		}
+		else if ((mesh.metadata.w & 1024) != 0)
 		{
 			finalColor = surface.rgb + emission;
 		}
@@ -570,7 +577,7 @@ float4 fragmentMain(VertexOutput input, bool front : SV_IsFrontFace) : SV_Target
 		if ((mesh.metadata.w & 32768) != 0)
 			finalColor += SharedGrassBacklight(surface.rgb, V, L, frame.sunColor.rgb, frame.sunDirectionIntensity.w, sunVisibility, mesh.grassParams.w);
 		float fogAmount = frame.skyParams.z > 0 ? 0 : HeightFogAmount(frame.camera.xyz, input.world, frame.fogParams.x, frame.fogParams.y, frame.fogParams.w);
-		if (frame.skyParams.z <= 0 && (mesh.metadata.w & (512 | 1024 | 256)) == 0)
+		if (frame.skyParams.z <= 0 && (mesh.metadata.w & (512 | 1024 | 256 | 65536)) == 0)
 		{
 			float aerial = 0.22 * saturate(frame.shadingParams.w) * smoothstep(50, 450, length(input.world - frame.camera.xyz));
 			finalColor = lerp(finalColor, float3(0.36, 0.47, 0.92), max(aerial - fogAmount, 0));
