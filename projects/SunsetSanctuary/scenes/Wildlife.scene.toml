@@ -5,7 +5,7 @@ features = ['meshes_3d', 'lighting_3d']
 
 [[entities]]
 name = 'Meadow deer walking'
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 [[entities.scripts]]
 type = 'WildlifeWalker'
 [entities.scripts.properties.center_x]
@@ -31,7 +31,7 @@ v = 1.35
 name = 'Meadow deer walking part 0'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -52,7 +52,7 @@ time = 0.0
 name = 'Meadow deer walking part 1'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -73,7 +73,7 @@ time = 0.0
 name = 'Meadow deer walking part 2'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -94,7 +94,7 @@ time = 0.0
 name = 'Meadow deer walking part 3'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -115,7 +115,7 @@ time = 0.0
 name = 'Meadow deer walking part 4'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -136,7 +136,7 @@ time = 0.0
 name = 'Meadow deer walking part 5'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -157,7 +157,7 @@ time = 0.0
 name = 'Meadow deer walking part 6'
 parent = 0
 mesh_renderer = true
-position = [-22.0, 0.04084239, 16.0]
+position = [-22.000, 1.437, 16.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -176,13 +176,13 @@ time = 0.0
 
 [[entities]]
 name = 'Meadow deer resting'
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 
 [[entities]]
 name = 'Meadow deer resting part 0'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -203,7 +203,7 @@ time = 0.0
 name = 'Meadow deer resting part 1'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -224,7 +224,7 @@ time = 0.0
 name = 'Meadow deer resting part 2'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -245,7 +245,7 @@ time = 0.0
 name = 'Meadow deer resting part 3'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -266,7 +266,7 @@ time = 0.0
 name = 'Meadow deer resting part 4'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -287,7 +287,7 @@ time = 0.0
 name = 'Meadow deer resting part 5'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -308,7 +308,7 @@ time = 0.0
 name = 'Meadow deer resting part 6'
 parent = 8
 mesh_renderer = true
-position = [-27.0, 0.01082039, 30.0]
+position = [-27.000, 0.414, 30.000]
 scale = [0.38, 0.38, 0.38]
 [entities.mesh]
 kind = 'model'
@@ -327,7 +327,7 @@ time = 0.0
 
 [[entities]]
 name = 'Woodland wolf walking'
-position = [52.0, 0.02863393, 5.0]
+position = [52.000, 0.5031, 5.000]
 [[entities.scripts]]
 type = 'WildlifeWalker'
 [entities.scripts.properties.center_x]
@@ -356,7 +356,7 @@ v = 1
 name = 'Woodland wolf walking part 0'
 parent = 16
 mesh_renderer = true
-position = [52.0, 0.02863393, 5.0]
+position = [52.000, 0.5031, 5.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -377,7 +377,7 @@ time = 0.0
 name = 'Woodland wolf walking part 1'
 parent = 16
 mesh_renderer = true
-position = [52.0, 0.02863393, 5.0]
+position = [52.000, 0.5031, 5.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -398,7 +398,7 @@ time = 0.0
 name = 'Woodland wolf walking part 2'
 parent = 16
 mesh_renderer = true
-position = [52.0, 0.02863393, 5.0]
+position = [52.000, 0.5031, 5.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -419,7 +419,7 @@ time = 0.0
 name = 'Woodland wolf walking part 3'
 parent = 16
 mesh_renderer = true
-position = [52.0, 0.02863393, 5.0]
+position = [52.000, 0.5031, 5.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -438,13 +438,13 @@ time = 0.0
 
 [[entities]]
 name = 'Woodland wolf resting'
-position = [51.0, 0.01366642, -10.0]
+position = [51.000, 0.7443, -10.000]
 
 [[entities]]
 name = 'Woodland wolf resting part 0'
 parent = 21
 mesh_renderer = true
-position = [51.0, 0.01366642, -10.0]
+position = [51.000, 0.7443, -10.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -465,7 +465,7 @@ time = 0.0
 name = 'Woodland wolf resting part 1'
 parent = 21
 mesh_renderer = true
-position = [51.0, 0.01366642, -10.0]
+position = [51.000, 0.7443, -10.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -486,7 +486,7 @@ time = 0.0
 name = 'Woodland wolf resting part 2'
 parent = 21
 mesh_renderer = true
-position = [51.0, 0.01366642, -10.0]
+position = [51.000, 0.7443, -10.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -507,7 +507,7 @@ time = 0.0
 name = 'Woodland wolf resting part 3'
 parent = 21
 mesh_renderer = true
-position = [51.0, 0.01366642, -10.0]
+position = [51.000, 0.7443, -10.000]
 scale = [0.36, 0.36, 0.36]
 [entities.mesh]
 kind = 'model'
@@ -526,7 +526,7 @@ time = 0.0
 
 [[entities]]
 name = 'Fox'
-position = [-2.0, 0.06103365, 24.0]
+position = [-2.000, 0.9257, 24.000]
 [[entities.scripts]]
 type = 'WildlifeWalker'
 [entities.scripts.properties.center_x]
@@ -552,7 +552,7 @@ v = 2
 name = 'Fox part 0'
 parent = 26
 mesh_renderer = true
-position = [-2.0, 0.06103365, 24.0]
+position = [-2.000, 0.9257, 24.000]
 scale = [0.008, 0.008, 0.008]
 [entities.mesh]
 kind = 'model'

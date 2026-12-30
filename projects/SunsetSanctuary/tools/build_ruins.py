@@ -381,9 +381,11 @@ def write_collision(path, boxes):
     p, tris = [], []
     faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
     for centre, size in boxes:
-        q = (CORNERS - 0.5) * size + centre
+        # Without a size, `centre` holds the eight corners of a sloping block.
+        q = np.asarray(centre) if size is None else (CORNERS - 0.5) * size + centre
+        centre = q.mean(0)
         for a, b, c, d in faces:
-            assert np.cross(q[b] - q[a], q[c] - q[a]) @ (q[a] + q[c] - 2 * np.array(centre)) > 0, "collision face points inwards"
+            assert np.cross(q[b] - q[a], q[c] - q[a]) @ (q[a] + q[c] - 2 * centre) > 0, "collision face points inwards"
             tris += [len(p) * 8 + k for k in (a, b, c, a, c, d)]
         p.append(q)
     p, tris = np.concatenate(p).astype("<f4"), np.array(tris, "<u4")

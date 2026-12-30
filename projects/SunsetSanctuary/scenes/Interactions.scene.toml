@@ -25,7 +25,7 @@ friction = 0.8
 [[entities]]
 name = 'Ruin resting stone'
 mesh_renderer = true
-position = [-5.0, 0.52, -16.0]
+position = [-5.000, 0.52, -16.000]
 scale = [0.9, 0.9, 0.9]
 [entities.mesh]
 kind = 'primitive'
@@ -48,7 +48,7 @@ restitution = 0.15
 [[entities]]
 name = 'Ruin hanging relic'
 mesh_renderer = true
-position = [-2.8, 1.0, -16.0]
+position = [-2.800, 1.000, -16.000]
 [entities.mesh]
 kind = 'model'
 path = 'project://assets/models/sanctuary-hanging-relic.gltf'
@@ -72,7 +72,7 @@ axis = [1.0, 0.0, 0.0]
 
 [[entities]]
 name = 'Relic frame west pier'
-position = [-3.7, 1.1, -16.0]
+position = [-3.700, 1.100, -16.000]
 [entities.physics]
 shape = 'box'
 motion = 'static'
@@ -80,7 +80,7 @@ half_extents = [0.14, 1.1, 0.18]
 
 [[entities]]
 name = 'Relic frame east pier'
-position = [-1.9, 1.1, -16.0]
+position = [-1.900, 1.100, -16.000]
 [entities.physics]
 shape = 'box'
 motion = 'static'
@@ -191,7 +191,7 @@ color = [0.97, 0.93, 0.82, 1.0]
 
 [[entities]]
 name = 'Relic frame axle'
-position = [-2.8, 2.2, -16.0]
+position = [-2.800, 2.200, -16.000]
 [entities.physics]
 shape = 'box'
 motion = 'static'

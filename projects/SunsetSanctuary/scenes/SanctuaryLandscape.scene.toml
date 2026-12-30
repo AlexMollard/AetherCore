@@ -6,7 +6,7 @@ features = ["meshes_3d", "lighting_3d"]
 [[entities]]
 name = "Eastern woodland tree 001 part 1"
 mesh_renderer = true
-position = [31.8611, -0.1928, -6.2605]
+position = [31.861, 1.0926, -6.261]
 euler = [0.0, 291.53, 0.0]
 scale = [6.009, 6.783, 5.915]
 [entities.mesh]
@@ -20,7 +20,7 @@ base_color = [0.901, 0.668, 0.583, 1.0]
 [[entities]]
 name = "Eastern woodland tree 001 part 2"
 mesh_renderer = true
-position = [31.8611, -0.1928, -6.2605]
+position = [31.861, 1.0926, -6.261]
 euler = [0.0, 291.53, 0.0]
 scale = [6.009, 6.783, 5.915]
 [entities.mesh]
@@ -33,7 +33,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 002 part 1"
 mesh_renderer = true
-position = [15.3239, -0.0300, -19.3706]
+position = [15.324, 0.7404, -19.371]
 euler = [0.0, 196.01, 0.0]
 scale = [6.044, 8.264, 6.327]
 [entities.mesh]
@@ -47,7 +47,7 @@ base_color = [0.734, 0.656, 0.568, 1.0]
 [[entities]]
 name = "Edge grove tree 002 part 2"
 mesh_renderer = true
-position = [15.3239, -0.0300, -19.3706]
+position = [15.324, 0.7404, -19.371]
 euler = [0.0, 196.01, 0.0]
 scale = [6.044, 8.264, 6.327]
 [entities.mesh]
@@ -60,7 +60,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 003 part 1"
 mesh_renderer = true
-position = [32.0888, 0.0640, -21.228]
+position = [32.089, 0.7567, -21.228]
 euler = [0.0, 221.3, 0.0]
 scale = [5.416, 6.586, 5.425]
 [entities.mesh]
@@ -74,7 +74,7 @@ base_color = [0.798, 0.696, 0.687, 1.0]
 [[entities]]
 name = "Eastern woodland tree 003 part 2"
 mesh_renderer = true
-position = [32.0888, 0.0640, -21.228]
+position = [32.089, 0.7567, -21.228]
 euler = [0.0, 221.3, 0.0]
 scale = [5.416, 6.586, 5.425]
 [entities.mesh]
@@ -87,7 +87,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 004 part 1"
 mesh_renderer = true
-position = [39.3194, -0.0740, -14.5651]
+position = [39.319, 0.7505, -14.565]
 euler = [0.0, 357.04, 0.0]
 scale = [4.864, 6.495, 4.725]
 [entities.mesh]
@@ -101,7 +101,7 @@ base_color = [0.823, 0.632, 0.539, 1.0]
 [[entities]]
 name = "Eastern woodland tree 004 part 2"
 mesh_renderer = true
-position = [39.3194, -0.0740, -14.5651]
+position = [39.319, 0.7505, -14.565]
 euler = [0.0, 357.04, 0.0]
 scale = [4.864, 6.495, 4.725]
 [entities.mesh]
@@ -114,7 +114,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 005 part 1"
 mesh_renderer = true
-position = [37.0852, 0.1633, -23.4733]
+position = [37.085, 0.6461, -23.473]
 euler = [0.0, 329.19, 0.0]
 scale = [5.506, 6.795, 5.584]
 [entities.mesh]
@@ -128,7 +128,7 @@ base_color = [0.901, 0.632, 0.539, 1.0]
 [[entities]]
 name = "Eastern woodland tree 005 part 2"
 mesh_renderer = true
-position = [37.0852, 0.1633, -23.4733]
+position = [37.085, 0.6461, -23.473]
 euler = [0.0, 329.19, 0.0]
 scale = [5.506, 6.795, 5.584]
 [entities.mesh]
@@ -141,7 +141,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 006 part 1"
 mesh_renderer = true
-position = [29.9719, 0.0677, -25.5377]
+position = [29.972, 0.7180, -25.538]
 euler = [0.0, 133.59, 0.0]
 scale = [5.544, 5.955, 5.544]
 [entities.mesh]
@@ -155,7 +155,7 @@ base_color = [0.722, 0.648, 0.651, 1.0]
 [[entities]]
 name = "Eastern woodland tree 006 part 2"
 mesh_renderer = true
-position = [29.9719, 0.0677, -25.5377]
+position = [29.972, 0.7180, -25.538]
 euler = [0.0, 133.59, 0.0]
 scale = [5.544, 5.955, 5.544]
 [entities.mesh]
@@ -168,7 +168,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 007 part 1"
 mesh_renderer = true
-position = [20.2473, -0.0753, -22.9077]
+position = [20.247, 0.5333, -22.908]
 euler = [0.0, 301.47, 0.0]
 scale = [5.714, 7.435, 5.827]
 [entities.mesh]
@@ -182,7 +182,7 @@ base_color = [0.670, 0.616, 0.626, 1.0]
 [[entities]]
 name = "Eastern woodland tree 007 part 2"
 mesh_renderer = true
-position = [20.2473, -0.0753, -22.9077]
+position = [20.247, 0.5333, -22.908]
 euler = [0.0, 301.47, 0.0]
 scale = [5.714, 7.435, 5.827]
 [entities.mesh]
@@ -195,7 +195,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 008 part 1"
 mesh_renderer = true
-position = [30.8245, -0.0130, -16.9736]
+position = [30.825, 0.8393, -16.974]
 euler = [0.0, 317.88, 0.0]
 scale = [4.667, 5.228, 4.808]
 [entities.mesh]
@@ -209,7 +209,7 @@ base_color = [1.015, 0.680, 0.598, 1.0]
 [[entities]]
 name = "Eastern woodland tree 008 part 2"
 mesh_renderer = true
-position = [30.8245, -0.0130, -16.9736]
+position = [30.825, 0.8393, -16.974]
 euler = [0.0, 317.88, 0.0]
 scale = [4.667, 5.228, 4.808]
 [entities.mesh]
@@ -222,7 +222,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 009 part 1"
 mesh_renderer = true
-position = [37.8837, 0.0346, -18.4495]
+position = [37.884, 0.7019, -18.450]
 euler = [0.0, 292.69, 0.0]
 scale = [7.715, 9.522, 7.529]
 [entities.mesh]
@@ -236,7 +236,7 @@ base_color = [0.924, 0.620, 0.524, 1.0]
 [[entities]]
 name = "Eastern woodland tree 009 part 2"
 mesh_renderer = true
-position = [37.8837, 0.0346, -18.4495]
+position = [37.884, 0.7019, -18.450]
 euler = [0.0, 292.69, 0.0]
 scale = [7.715, 9.522, 7.529]
 [entities.mesh]
@@ -249,7 +249,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 010 part 1"
 mesh_renderer = true
-position = [38.2944, 0.2562, -29.2336]
+position = [38.294, 0.6946, -29.234]
 euler = [0.0, 58.83, 0.0]
 scale = [4.54, 5.247, 4.671]
 [entities.mesh]
@@ -263,7 +263,7 @@ base_color = [0.760, 0.672, 0.668, 1.0]
 [[entities]]
 name = "Eastern woodland tree 010 part 2"
 mesh_renderer = true
-position = [38.2944, 0.2562, -29.2336]
+position = [38.294, 0.6946, -29.234]
 euler = [0.0, 58.83, 0.0]
 scale = [4.54, 5.247, 4.671]
 [entities.mesh]
@@ -276,7 +276,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 011 part 1"
 mesh_renderer = true
-position = [33.9362, -0.1124, -12.6114]
+position = [33.936, 0.9314, -12.611]
 euler = [0.0, 251.28, 0.0]
 scale = [5.861, 7.023, 5.845]
 [entities.mesh]
@@ -290,7 +290,7 @@ base_color = [0.734, 0.650, 0.562, 1.0]
 [[entities]]
 name = "Eastern woodland tree 011 part 2"
 mesh_renderer = true
-position = [33.9362, -0.1124, -12.6114]
+position = [33.936, 0.9314, -12.611]
 euler = [0.0, 251.28, 0.0]
 scale = [5.861, 7.023, 5.845]
 [entities.mesh]
@@ -303,7 +303,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 012 part 1"
 mesh_renderer = true
-position = [30.8674, -0.1202, -10.2345]
+position = [30.867, 0.9997, -10.235]
 euler = [0.0, 320.61, 0.0]
 scale = [5.186, 6.822, 5.153]
 [entities.mesh]
@@ -317,7 +317,7 @@ base_color = [0.658, 0.608, 0.619, 1.0]
 [[entities]]
 name = "Eastern woodland tree 012 part 2"
 mesh_renderer = true
-position = [30.8674, -0.1202, -10.2345]
+position = [30.867, 0.9997, -10.235]
 euler = [0.0, 320.61, 0.0]
 scale = [5.186, 6.822, 5.153]
 [entities.mesh]
@@ -330,7 +330,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 013 part 1"
 mesh_renderer = true
-position = [66.1891, -0.1106, -17.967]
+position = [66.189, 2.1750, -17.967]
 euler = [0.0, 147.65, 0.0]
 scale = [7.116, 7.608, 7.392]
 [entities.mesh]
@@ -344,7 +344,7 @@ base_color = [0.709, 0.640, 0.644, 1.0]
 [[entities]]
 name = "Eastern woodland tree 013 part 2"
 mesh_renderer = true
-position = [66.1891, -0.1106, -17.967]
+position = [66.189, 2.1750, -17.967]
 euler = [0.0, 147.65, 0.0]
 scale = [7.116, 7.608, 7.392]
 [entities.mesh]
@@ -357,7 +357,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 014 part 1"
 mesh_renderer = true
-position = [62.6717, -0.0277, -15.2394]
+position = [62.672, 1.0876, -15.239]
 euler = [0.0, 17.34, 0.0]
 scale = [5.355, 6.248, 5.308]
 [entities.mesh]
@@ -371,7 +371,7 @@ base_color = [0.924, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 014 part 2"
 mesh_renderer = true
-position = [62.6717, -0.0277, -15.2394]
+position = [62.672, 1.0876, -15.239]
 euler = [0.0, 17.34, 0.0]
 scale = [5.355, 6.248, 5.308]
 [entities.mesh]
@@ -384,7 +384,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 015 part 1"
 mesh_renderer = true
-position = [58.3563, -0.0581, -16.6215]
+position = [58.356, 0.7970, -16.622]
 euler = [0.0, 232.27, 0.0]
 scale = [6.946, 8.381, 6.604]
 [entities.mesh]
@@ -398,7 +398,7 @@ base_color = [0.924, 0.638, 0.546, 1.0]
 [[entities]]
 name = "Eastern woodland tree 015 part 2"
 mesh_renderer = true
-position = [58.3563, -0.0581, -16.6215]
+position = [58.356, 0.7970, -16.622]
 euler = [0.0, 232.27, 0.0]
 scale = [6.946, 8.381, 6.604]
 [entities.mesh]
@@ -411,7 +411,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 016 part 1"
 mesh_renderer = true
-position = [64.8281, -0.2615, -24.2652]
+position = [64.828, 1.2924, -24.265]
 euler = [0.0, 20.16, 0.0]
 scale = [6.177, 7.614, 5.903]
 [entities.mesh]
@@ -425,7 +425,7 @@ base_color = [0.924, 0.686, 0.606, 1.0]
 [[entities]]
 name = "Eastern woodland tree 016 part 2"
 mesh_renderer = true
-position = [64.8281, -0.2615, -24.2652]
+position = [64.828, 1.2924, -24.265]
 euler = [0.0, 20.16, 0.0]
 scale = [6.177, 7.614, 5.903]
 [entities.mesh]
@@ -438,7 +438,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 017 part 1"
 mesh_renderer = true
-position = [62.1164, -0.1771, -20.9079]
+position = [62.116, 0.8845, -20.908]
 euler = [0.0, 249.07, 0.0]
 scale = [6.376, 8.022, 6.345]
 [entities.mesh]
@@ -452,7 +452,7 @@ base_color = [0.811, 0.704, 0.694, 1.0]
 [[entities]]
 name = "Eastern woodland tree 017 part 2"
 mesh_renderer = true
-position = [62.1164, -0.1771, -20.9079]
+position = [62.116, 0.8845, -20.908]
 euler = [0.0, 249.07, 0.0]
 scale = [6.376, 8.022, 6.345]
 [entities.mesh]
@@ -465,7 +465,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 018 part 1"
 mesh_renderer = true
-position = [58.5086, -0.1586, -22.0353]
+position = [58.509, 0.6744, -22.035]
 euler = [0.0, 283.33, 0.0]
 scale = [6.128, 8.65, 5.873]
 [entities.mesh]
@@ -479,7 +479,7 @@ base_color = [0.722, 0.648, 0.651, 1.0]
 [[entities]]
 name = "Eastern woodland tree 018 part 2"
 mesh_renderer = true
-position = [58.5086, -0.1586, -22.0353]
+position = [58.509, 0.6744, -22.035]
 euler = [0.0, 283.33, 0.0]
 scale = [6.128, 8.65, 5.873]
 [entities.mesh]
@@ -492,7 +492,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 019 part 1"
 mesh_renderer = true
-position = [41.8891, -0.0058, -17.0278]
+position = [41.889, 0.5839, -17.028]
 euler = [0.0, 180.99, 0.0]
 scale = [6.631, 7.113, 6.718]
 [entities.mesh]
@@ -506,7 +506,7 @@ base_color = [0.785, 0.688, 0.681, 1.0]
 [[entities]]
 name = "Eastern woodland tree 019 part 2"
 mesh_renderer = true
-position = [41.8891, -0.0058, -17.0278]
+position = [41.889, 0.5839, -17.028]
 euler = [0.0, 180.99, 0.0]
 scale = [6.631, 7.113, 6.718]
 [entities.mesh]
@@ -519,7 +519,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 020 part 1"
 mesh_renderer = true
-position = [58.1127, 0.0377, -11.4389]
+position = [58.113, 0.7095, -11.439]
 euler = [0.0, 86.36, 0.0]
 scale = [7.242, 8.743, 7.324]
 [entities.mesh]
@@ -533,7 +533,7 @@ base_color = [0.836, 0.720, 0.706, 1.0]
 [[entities]]
 name = "Eastern woodland tree 020 part 2"
 mesh_renderer = true
-position = [58.1127, 0.0377, -11.4389]
+position = [58.113, 0.7095, -11.439]
 euler = [0.0, 86.36, 0.0]
 scale = [7.242, 8.743, 7.324]
 [entities.mesh]
@@ -546,7 +546,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 021 part 1"
 mesh_renderer = true
-position = [53.5751, -0.0319, -15.197]
+position = [53.575, 0.4572, -15.197]
 euler = [0.0, 209.23, 0.0]
 scale = [6.071, 7.789, 5.798]
 [entities.mesh]
@@ -560,7 +560,7 @@ base_color = [0.734, 0.656, 0.657, 1.0]
 [[entities]]
 name = "Eastern woodland tree 021 part 2"
 mesh_renderer = true
-position = [53.5751, -0.0319, -15.197]
+position = [53.575, 0.4572, -15.197]
 euler = [0.0, 209.23, 0.0]
 scale = [6.071, 7.789, 5.798]
 [entities.mesh]
@@ -573,7 +573,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 022 part 1"
 mesh_renderer = true
-position = [66.3471, 0.0650, -11.938]
+position = [66.347, 1.8921, -11.938]
 euler = [0.0, 164.43, 0.0]
 scale = [7.355, 8.815, 7.309]
 [entities.mesh]
@@ -587,7 +587,7 @@ base_color = [0.811, 0.704, 0.694, 1.0]
 [[entities]]
 name = "Eastern woodland tree 022 part 2"
 mesh_renderer = true
-position = [66.3471, 0.0650, -11.938]
+position = [66.347, 1.8921, -11.938]
 euler = [0.0, 164.43, 0.0]
 scale = [7.355, 8.815, 7.309]
 [entities.mesh]
@@ -600,7 +600,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 023 part 1"
 mesh_renderer = true
-position = [52.0155, -0.0332, 33.3465]
+position = [52.016, 1.7269, 33.346]
 euler = [0.0, 112.95, 0.0]
 scale = [6.098, 6.822, 6.307]
 [entities.mesh]
@@ -614,7 +614,7 @@ base_color = [0.947, 0.626, 0.531, 1.0]
 [[entities]]
 name = "Eastern woodland tree 023 part 2"
 mesh_renderer = true
-position = [52.0155, -0.0332, 33.3465]
+position = [52.016, 1.7269, 33.346]
 euler = [0.0, 112.95, 0.0]
 scale = [6.098, 6.822, 6.307]
 [entities.mesh]
@@ -627,7 +627,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 024 part 1"
 mesh_renderer = true
-position = [23.7077, -0.0671, 24.2314]
+position = [23.708, 0.9416, 24.231]
 euler = [0.0, 60.77, 0.0]
 scale = [6.031, 6.941, 5.737]
 [entities.mesh]
@@ -641,7 +641,7 @@ base_color = [0.670, 0.616, 0.626, 1.0]
 [[entities]]
 name = "Eastern woodland tree 024 part 2"
 mesh_renderer = true
-position = [23.7077, -0.0671, 24.2314]
+position = [23.708, 0.9416, 24.231]
 euler = [0.0, 60.77, 0.0]
 scale = [6.031, 6.941, 5.737]
 [entities.mesh]
@@ -654,7 +654,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 025 part 1"
 mesh_renderer = true
-position = [33.753, 0.0560, 19.9064]
+position = [33.753, 1.2823, 19.906]
 euler = [0.0, 88.58, 0.0]
 scale = [6.114, 8.574, 5.847]
 [entities.mesh]
@@ -668,7 +668,7 @@ base_color = [0.801, 0.674, 0.591, 1.0]
 [[entities]]
 name = "Eastern woodland tree 025 part 2"
 mesh_renderer = true
-position = [33.753, 0.0560, 19.9064]
+position = [33.753, 1.2823, 19.906]
 euler = [0.0, 88.58, 0.0]
 scale = [6.114, 8.574, 5.847]
 [entities.mesh]
@@ -681,7 +681,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 026 part 1"
 mesh_renderer = true
-position = [24.542, -0.0973, 36.0252]
+position = [24.542, 0.4427, 36.025]
 euler = [0.0, 206.11, 0.0]
 scale = [6.748, 8.112, 6.71]
 [entities.mesh]
@@ -695,7 +695,7 @@ base_color = [0.773, 0.680, 0.675, 1.0]
 [[entities]]
 name = "Eastern woodland tree 026 part 2"
 mesh_renderer = true
-position = [24.542, -0.0973, 36.0252]
+position = [24.542, 0.4427, 36.025]
 euler = [0.0, 206.11, 0.0]
 scale = [6.748, 8.112, 6.71]
 [entities.mesh]
@@ -708,7 +708,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 027 part 1"
 mesh_renderer = true
-position = [21.2809, -0.0897, 43.7623]
+position = [21.281, 0.6721, 43.762]
 euler = [0.0, 182.08, 0.0]
 scale = [5.292, 5.933, 5.434]
 [entities.mesh]
@@ -722,7 +722,7 @@ base_color = [0.670, 0.616, 0.626, 1.0]
 [[entities]]
 name = "Eastern woodland tree 027 part 2"
 mesh_renderer = true
-position = [21.2809, -0.0897, 43.7623]
+position = [21.281, 0.6721, 43.762]
 euler = [0.0, 182.08, 0.0]
 scale = [5.292, 5.933, 5.434]
 [entities.mesh]
@@ -735,7 +735,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 028 part 1"
 mesh_renderer = true
-position = [14.7177, -0.0629, 21.3713]
+position = [14.718, 1.3167, 21.371]
 euler = [0.0, 81.15, 0.0]
 scale = [7.714, 8.487, 7.392]
 [entities.mesh]
@@ -749,7 +749,7 @@ base_color = [0.901, 0.650, 0.562, 1.0]
 [[entities]]
 name = "Edge grove tree 028 part 2"
 mesh_renderer = true
-position = [14.7177, -0.0629, 21.3713]
+position = [14.718, 1.3167, 21.371]
 euler = [0.0, 81.15, 0.0]
 scale = [7.714, 8.487, 7.392]
 [entities.mesh]
@@ -762,7 +762,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 029 part 1"
 mesh_renderer = true
-position = [30.7495, 0.1129, 33.0533]
+position = [30.750, 0.7184, 33.053]
 euler = [0.0, 154.44, 0.0]
 scale = [4.714, 6.626, 4.9]
 [entities.mesh]
@@ -776,7 +776,7 @@ base_color = [0.836, 0.720, 0.706, 1.0]
 [[entities]]
 name = "Eastern woodland tree 029 part 2"
 mesh_renderer = true
-position = [30.7495, 0.1129, 33.0533]
+position = [30.750, 0.7184, 33.053]
 euler = [0.0, 154.44, 0.0]
 scale = [4.714, 6.626, 4.9]
 [entities.mesh]
@@ -789,7 +789,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 030 part 1"
 mesh_renderer = true
-position = [24.4002, -0.0867, 28.0284]
+position = [24.400, 0.9042, 28.028]
 euler = [0.0, 241.31, 0.0]
 scale = [4.617, 6.14, 4.751]
 [entities.mesh]
@@ -803,7 +803,7 @@ base_color = [0.760, 0.672, 0.668, 1.0]
 [[entities]]
 name = "Eastern woodland tree 030 part 2"
 mesh_renderer = true
-position = [24.4002, -0.0867, 28.0284]
+position = [24.400, 0.9042, 28.028]
 euler = [0.0, 241.31, 0.0]
 scale = [4.617, 6.14, 4.751]
 [entities.mesh]
@@ -816,7 +816,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 031 part 1"
 mesh_renderer = true
-position = [49.0689, 0.0479, 24.6173]
+position = [49.069, 1.3816, 24.617]
 euler = [0.0, 338.44, 0.0]
 scale = [6.737, 8.125, 7.05]
 [entities.mesh]
@@ -830,7 +830,7 @@ base_color = [0.696, 0.632, 0.638, 1.0]
 [[entities]]
 name = "Eastern woodland tree 031 part 2"
 mesh_renderer = true
-position = [49.0689, 0.0479, 24.6173]
+position = [49.069, 1.3816, 24.617]
 euler = [0.0, 338.44, 0.0]
 scale = [6.737, 8.125, 7.05]
 [entities.mesh]
@@ -843,7 +843,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 032 part 1"
 mesh_renderer = true
-position = [27.8285, -0.0101, 42.3719]
+position = [27.828, 0.6873, 42.372]
 euler = [0.0, 60.1, 0.0]
 scale = [7.508, 8.235, 7.84]
 [entities.mesh]
@@ -857,7 +857,7 @@ base_color = [0.773, 0.680, 0.675, 1.0]
 [[entities]]
 name = "Eastern woodland tree 032 part 2"
 mesh_renderer = true
-position = [27.8285, -0.0101, 42.3719]
+position = [27.828, 0.6873, 42.372]
 euler = [0.0, 60.1, 0.0]
 scale = [7.508, 8.235, 7.84]
 [entities.mesh]
@@ -870,7 +870,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 033 part 1"
 mesh_renderer = true
-position = [52.7227, -0.0551, 37.2525]
+position = [52.723, 1.6810, 37.252]
 euler = [0.0, 44.91, 0.0]
 scale = [6.35, 8.206, 6.358]
 [entities.mesh]
@@ -884,7 +884,7 @@ base_color = [0.801, 0.650, 0.562, 1.0]
 [[entities]]
 name = "Eastern woodland tree 033 part 2"
 mesh_renderer = true
-position = [52.7227, -0.0551, 37.2525]
+position = [52.723, 1.6810, 37.252]
 euler = [0.0, 44.91, 0.0]
 scale = [6.35, 8.206, 6.358]
 [entities.mesh]
@@ -897,7 +897,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 034 part 1"
 mesh_renderer = true
-position = [43.7645, 0.1661, 37.9359]
+position = [43.764, 1.9758, 37.936]
 euler = [0.0, 239.84, 0.0]
 scale = [5.338, 6.433, 5.214]
 [entities.mesh]
@@ -911,7 +911,7 @@ base_color = [0.924, 0.620, 0.524, 1.0]
 [[entities]]
 name = "Eastern woodland tree 034 part 2"
 mesh_renderer = true
-position = [43.7645, 0.1661, 37.9359]
+position = [43.764, 1.9758, 37.936]
 euler = [0.0, 239.84, 0.0]
 scale = [5.338, 6.433, 5.214]
 [entities.mesh]
@@ -924,7 +924,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 035 part 1"
 mesh_renderer = true
-position = [42.5972, -0.0124, 46.0735]
+position = [42.597, 2.0179, 46.074]
 euler = [0.0, 203.09, 0.0]
 scale = [5.62, 7.711, 5.675]
 [entities.mesh]
@@ -938,7 +938,7 @@ base_color = [1.039, 0.704, 0.627, 1.0]
 [[entities]]
 name = "Eastern woodland tree 035 part 2"
 mesh_renderer = true
-position = [42.5972, -0.0124, 46.0735]
+position = [42.597, 2.0179, 46.074]
 euler = [0.0, 203.09, 0.0]
 scale = [5.62, 7.711, 5.675]
 [entities.mesh]
@@ -951,7 +951,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 036 part 1"
 mesh_renderer = true
-position = [47.9643, -0.0134, 45.5189]
+position = [47.964, 2.1015, 45.519]
 euler = [0.0, 49.7, 0.0]
 scale = [7.121, 9.952, 7.147]
 [entities.mesh]
@@ -965,7 +965,7 @@ base_color = [1.039, 0.638, 0.546, 1.0]
 [[entities]]
 name = "Eastern woodland tree 036 part 2"
 mesh_renderer = true
-position = [47.9643, -0.0134, 45.5189]
+position = [47.964, 2.1015, 45.519]
 euler = [0.0, 49.7, 0.0]
 scale = [7.121, 9.952, 7.147]
 [entities.mesh]
@@ -978,7 +978,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 037 part 1"
 mesh_renderer = true
-position = [48.2055, 0.0999, 29.417]
+position = [48.206, 1.7271, 29.417]
 euler = [0.0, 316.05, 0.0]
 scale = [4.579, 6.07, 4.483]
 [entities.mesh]
@@ -992,7 +992,7 @@ base_color = [0.836, 0.720, 0.706, 1.0]
 [[entities]]
 name = "Eastern woodland tree 037 part 2"
 mesh_renderer = true
-position = [48.2055, 0.0999, 29.417]
+position = [48.206, 1.7271, 29.417]
 euler = [0.0, 316.05, 0.0]
 scale = [4.579, 6.07, 4.483]
 [entities.mesh]
@@ -1005,7 +1005,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 038 part 1"
 mesh_renderer = true
-position = [57.1758, -0.1162, 42.0349]
+position = [57.176, 2.0231, 42.035]
 euler = [0.0, 1.94, 0.0]
 scale = [4.653, 6.526, 4.49]
 [entities.mesh]
@@ -1019,7 +1019,7 @@ base_color = [1.015, 0.614, 0.516, 1.0]
 [[entities]]
 name = "Eastern woodland tree 038 part 2"
 mesh_renderer = true
-position = [57.1758, -0.1162, 42.0349]
+position = [57.176, 2.0231, 42.035]
 euler = [0.0, 1.94, 0.0]
 scale = [4.653, 6.526, 4.49]
 [entities.mesh]
@@ -1032,7 +1032,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 039 part 1"
 mesh_renderer = true
-position = [58.398, -0.2262, 27.9543]
+position = [58.398, 1.8646, 27.954]
 euler = [0.0, 125.61, 0.0]
 scale = [6.162, 7.962, 6.393]
 [entities.mesh]
@@ -1046,7 +1046,7 @@ base_color = [1.039, 0.668, 0.583, 1.0]
 [[entities]]
 name = "Eastern woodland tree 039 part 2"
 mesh_renderer = true
-position = [58.398, -0.2262, 27.9543]
+position = [58.398, 1.8646, 27.954]
 euler = [0.0, 125.61, 0.0]
 scale = [6.162, 7.962, 6.393]
 [entities.mesh]
@@ -1059,7 +1059,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 040 part 1"
 mesh_renderer = true
-position = [39.2863, 0.1187, 41.4028]
+position = [39.286, 1.6029, 41.403]
 euler = [0.0, 339.83, 0.0]
 scale = [7.007, 9.773, 6.702]
 [entities.mesh]
@@ -1073,7 +1073,7 @@ base_color = [0.709, 0.640, 0.644, 1.0]
 [[entities]]
 name = "Eastern woodland tree 040 part 2"
 mesh_renderer = true
-position = [39.2863, 0.1187, 41.4028]
+position = [39.286, 1.6029, 41.403]
 euler = [0.0, 339.83, 0.0]
 scale = [7.007, 9.773, 6.702]
 [entities.mesh]
@@ -1086,7 +1086,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 041 part 1"
 mesh_renderer = true
-position = [43.2656, 0.2147, 34.3798]
+position = [43.266, 1.9094, 34.380]
 euler = [0.0, 0.01, 0.0]
 scale = [6.0, 6.916, 5.737]
 [entities.mesh]
@@ -1100,7 +1100,7 @@ base_color = [0.670, 0.616, 0.626, 1.0]
 [[entities]]
 name = "Eastern woodland tree 041 part 2"
 mesh_renderer = true
-position = [43.2656, 0.2147, 34.3798]
+position = [43.266, 1.9094, 34.380]
 euler = [0.0, 0.01, 0.0]
 scale = [6.0, 6.916, 5.737]
 [entities.mesh]
@@ -1113,7 +1113,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 042 part 1"
 mesh_renderer = true
-position = [64.7893, -0.1952, 41.6145]
+position = [64.789, 2.7376, 41.614]
 euler = [0.0, 53.1, 0.0]
 scale = [5.917, 7.112, 6.076]
 [entities.mesh]
@@ -1127,7 +1127,7 @@ base_color = [0.798, 0.696, 0.687, 1.0]
 [[entities]]
 name = "Eastern woodland tree 042 part 2"
 mesh_renderer = true
-position = [64.7893, -0.1952, 41.6145]
+position = [64.789, 2.7376, 41.614]
 euler = [0.0, 53.1, 0.0]
 scale = [5.917, 7.112, 6.076]
 [entities.mesh]
@@ -1140,7 +1140,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 043 part 1"
 mesh_renderer = true
-position = [56.7578, -0.1385, 23.2277]
+position = [56.758, 1.5240, 23.228]
 euler = [0.0, 196.58, 0.0]
 scale = [4.822, 5.093, 4.737]
 [entities.mesh]
@@ -1154,7 +1154,7 @@ base_color = [0.757, 0.644, 0.554, 1.0]
 [[entities]]
 name = "Eastern woodland tree 043 part 2"
 mesh_renderer = true
-position = [56.7578, -0.1385, 23.2277]
+position = [56.758, 1.5240, 23.228]
 euler = [0.0, 196.58, 0.0]
 scale = [4.822, 5.093, 4.737]
 [entities.mesh]
@@ -1167,7 +1167,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 044 part 1"
 mesh_renderer = true
-position = [43.51, 0.2215, 30.0909]
+position = [43.510, 1.8193, 30.091]
 euler = [0.0, 55.15, 0.0]
 scale = [6.065, 8.475, 5.835]
 [entities.mesh]
@@ -1181,7 +1181,7 @@ base_color = [0.709, 0.640, 0.644, 1.0]
 [[entities]]
 name = "Eastern woodland tree 044 part 2"
 mesh_renderer = true
-position = [43.51, 0.2215, 30.0909]
+position = [43.510, 1.8193, 30.091]
 euler = [0.0, 55.15, 0.0]
 scale = [6.065, 8.475, 5.835]
 [entities.mesh]
@@ -1194,7 +1194,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 045 part 1"
 mesh_renderer = true
-position = [37.0985, 0.2241, 27.245]
+position = [37.099, 1.0789, 27.245]
 euler = [0.0, 171.29, 0.0]
 scale = [7.28, 10.072, 6.951]
 [entities.mesh]
@@ -1208,7 +1208,7 @@ base_color = [0.734, 0.656, 0.657, 1.0]
 [[entities]]
 name = "Eastern woodland tree 045 part 2"
 mesh_renderer = true
-position = [37.0985, 0.2241, 27.245]
+position = [37.099, 1.0789, 27.245]
 euler = [0.0, 171.29, 0.0]
 scale = [7.28, 10.072, 6.951]
 [entities.mesh]
@@ -1221,7 +1221,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 046 part 1"
 mesh_renderer = true
-position = [58.8955, -0.2278, 35.8098]
+position = [58.895, 2.1075, 35.810]
 euler = [0.0, 186.08, 0.0]
 scale = [4.815, 5.156, 4.929]
 [entities.mesh]
@@ -1235,7 +1235,7 @@ base_color = [0.734, 0.626, 0.531, 1.0]
 [[entities]]
 name = "Eastern woodland tree 046 part 2"
 mesh_renderer = true
-position = [58.8955, -0.2278, 35.8098]
+position = [58.895, 2.1075, 35.810]
 euler = [0.0, 186.08, 0.0]
 scale = [4.815, 5.156, 4.929]
 [entities.mesh]
@@ -1248,7 +1248,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 047 part 1"
 mesh_renderer = true
-position = [59.9263, -0.2729, 32.0721]
+position = [59.926, 2.1466, 32.072]
 euler = [0.0, 225.15, 0.0]
 scale = [5.361, 6.228, 5.279]
 [entities.mesh]
@@ -1262,7 +1262,7 @@ base_color = [0.760, 0.672, 0.668, 1.0]
 [[entities]]
 name = "Eastern woodland tree 047 part 2"
 mesh_renderer = true
-position = [59.9263, -0.2729, 32.0721]
+position = [59.926, 2.1466, 32.072]
 euler = [0.0, 225.15, 0.0]
 scale = [5.361, 6.228, 5.279]
 [entities.mesh]
@@ -1275,7 +1275,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 048 part 1"
 mesh_renderer = true
-position = [39.261, 0.2581, 33.4493]
+position = [39.261, 1.4292, 33.449]
 euler = [0.0, 99.19, 0.0]
 scale = [7.704, 10.873, 7.847]
 [entities.mesh]
@@ -1289,7 +1289,7 @@ base_color = [0.993, 0.644, 0.554, 1.0]
 [[entities]]
 name = "Eastern woodland tree 048 part 2"
 mesh_renderer = true
-position = [39.261, 0.2581, 33.4493]
+position = [39.261, 1.4292, 33.449]
 euler = [0.0, 99.19, 0.0]
 scale = [7.704, 10.873, 7.847]
 [entities.mesh]
@@ -1302,7 +1302,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 049 part 1"
 mesh_renderer = true
-position = [69.8873, -0.1527, 42.6178]
+position = [69.887, 7.2785, 42.618]
 euler = [0.0, 11.55, 0.0]
 scale = [6.673, 7.98, 6.777]
 [entities.mesh]
@@ -1316,7 +1316,7 @@ base_color = [0.734, 0.638, 0.546, 1.0]
 [[entities]]
 name = "Eastern woodland tree 049 part 2"
 mesh_renderer = true
-position = [69.8873, -0.1527, 42.6178]
+position = [69.887, 7.2785, 42.618]
 euler = [0.0, 11.55, 0.0]
 scale = [6.673, 7.98, 6.777]
 [entities.mesh]
@@ -1329,7 +1329,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 050 part 1"
 mesh_renderer = true
-position = [62.4951, -0.0009, 48.5122]
+position = [62.495, 2.0805, 48.512]
 euler = [0.0, 44.54, 0.0]
 scale = [4.888, 5.998, 5.114]
 [entities.mesh]
@@ -1343,7 +1343,7 @@ base_color = [0.683, 0.624, 0.632, 1.0]
 [[entities]]
 name = "Eastern woodland tree 050 part 2"
 mesh_renderer = true
-position = [62.4951, -0.0009, 48.5122]
+position = [62.495, 2.0805, 48.512]
 euler = [0.0, 44.54, 0.0]
 scale = [4.888, 5.998, 5.114]
 [entities.mesh]
@@ -1356,7 +1356,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 051 part 1"
 mesh_renderer = true
-position = [61.2147, 0.0856, 52.2631]
+position = [61.215, 2.0876, 52.263]
 euler = [0.0, 293.66, 0.0]
 scale = [7.362, 9.308, 7.2]
 [entities.mesh]
@@ -1370,7 +1370,7 @@ base_color = [0.709, 0.640, 0.644, 1.0]
 [[entities]]
 name = "Eastern woodland tree 051 part 2"
 mesh_renderer = true
-position = [61.2147, 0.0856, 52.2631]
+position = [61.215, 2.0876, 52.263]
 euler = [0.0, 293.66, 0.0]
 scale = [7.362, 9.308, 7.2]
 [entities.mesh]
@@ -1383,7 +1383,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 052 part 1"
 mesh_renderer = true
-position = [65.3675, -0.0740, 45.9652]
+position = [65.368, 2.3676, 45.965]
 euler = [0.0, 126.12, 0.0]
 scale = [4.668, 5.813, 4.858]
 [entities.mesh]
@@ -1397,7 +1397,7 @@ base_color = [0.836, 0.720, 0.706, 1.0]
 [[entities]]
 name = "Eastern woodland tree 052 part 2"
 mesh_renderer = true
-position = [65.3675, -0.0740, 45.9652]
+position = [65.368, 2.3676, 45.965]
 euler = [0.0, 126.12, 0.0]
 scale = [4.668, 5.813, 4.858]
 [entities.mesh]
@@ -1410,7 +1410,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 053 part 1"
 mesh_renderer = true
-position = [60.9038, -0.1200, 43.8517]
+position = [60.904, 2.1597, 43.852]
 euler = [0.0, 181.11, 0.0]
 scale = [4.55, 5.795, 4.679]
 [entities.mesh]
@@ -1424,7 +1424,7 @@ base_color = [0.632, 0.592, 0.608, 1.0]
 [[entities]]
 name = "Eastern woodland tree 053 part 2"
 mesh_renderer = true
-position = [60.9038, -0.1200, 43.8517]
+position = [60.904, 2.1597, 43.852]
 euler = [0.0, 181.11, 0.0]
 scale = [4.55, 5.795, 4.679]
 [entities.mesh]
@@ -1437,7 +1437,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 054 part 1"
 mesh_renderer = true
-position = [70.7678, 0.0051, 49.0335]
+position = [70.768, 8.0115, 49.033]
 euler = [0.0, 309.0, 0.0]
 scale = [6.728, 7.904, 6.427]
 [entities.mesh]
@@ -1451,7 +1451,7 @@ base_color = [0.778, 0.680, 0.598, 1.0]
 [[entities]]
 name = "Eastern woodland tree 054 part 2"
 mesh_renderer = true
-position = [70.7678, 0.0051, 49.0335]
+position = [70.768, 8.0115, 49.033]
 euler = [0.0, 309.0, 0.0]
 scale = [6.728, 7.904, 6.427]
 [entities.mesh]
@@ -1464,7 +1464,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 055 part 1"
 mesh_renderer = true
-position = [65.5874, -0.2780, 37.5783]
+position = [65.587, 3.7417, 37.578]
 euler = [0.0, 55.88, 0.0]
 scale = [4.699, 6.073, 4.473]
 [entities.mesh]
@@ -1478,7 +1478,7 @@ base_color = [0.722, 0.648, 0.651, 1.0]
 [[entities]]
 name = "Eastern woodland tree 055 part 2"
 mesh_renderer = true
-position = [65.5874, -0.2780, 37.5783]
+position = [65.587, 3.7417, 37.578]
 euler = [0.0, 55.88, 0.0]
 scale = [4.699, 6.073, 4.473]
 [entities.mesh]
@@ -1491,7 +1491,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 056 part 1"
 mesh_renderer = true
-position = [72.8987, -0.1763, 38.715]
+position = [72.899, 11.2970, 38.715]
 euler = [0.0, 203.13, 0.0]
 scale = [4.969, 5.932, 4.75]
 [entities.mesh]
@@ -1505,7 +1505,7 @@ base_color = [1.015, 0.632, 0.539, 1.0]
 [[entities]]
 name = "Eastern woodland tree 056 part 2"
 mesh_renderer = true
-position = [72.8987, -0.1763, 38.715]
+position = [72.899, 11.2970, 38.715]
 euler = [0.0, 203.13, 0.0]
 scale = [4.969, 5.932, 4.75]
 [entities.mesh]
@@ -1518,7 +1518,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 057 part 1"
 mesh_renderer = true
-position = [46.3787, 0.0817, 40.4719]
+position = [46.379, 1.9916, 40.472]
 euler = [0.0, 94.06, 0.0]
 scale = [4.957, 5.803, 5.099]
 [entities.mesh]
@@ -1532,7 +1532,7 @@ base_color = [0.683, 0.624, 0.632, 1.0]
 [[entities]]
 name = "Eastern woodland tree 057 part 2"
 mesh_renderer = true
-position = [46.3787, 0.0817, 40.4719]
+position = [46.379, 1.9916, 40.472]
 euler = [0.0, 94.06, 0.0]
 scale = [4.957, 5.803, 5.099]
 [entities.mesh]
@@ -1545,7 +1545,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 058 part 1"
 mesh_renderer = true
-position = [73.7987, 0.0924, 57.1266]
+position = [73.799, 8.8954, 57.127]
 euler = [0.0, 89.07, 0.0]
 scale = [7.278, 9.232, 7.52]
 [entities.mesh]
@@ -1559,7 +1559,7 @@ base_color = [0.785, 0.688, 0.681, 1.0]
 [[entities]]
 name = "Eastern woodland tree 058 part 2"
 mesh_renderer = true
-position = [73.7987, 0.0924, 57.1266]
+position = [73.799, 8.8954, 57.127]
 euler = [0.0, 89.07, 0.0]
 scale = [7.278, 9.232, 7.52]
 [entities.mesh]
@@ -1572,7 +1572,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 059 part 1"
 mesh_renderer = true
-position = [55.7492, -0.1625, 31.5406]
+position = [55.749, 1.8557, 31.541]
 euler = [0.0, 299.95, 0.0]
 scale = [6.43, 6.944, 6.622]
 [entities.mesh]
@@ -1586,7 +1586,7 @@ base_color = [0.760, 0.672, 0.668, 1.0]
 [[entities]]
 name = "Eastern woodland tree 059 part 2"
 mesh_renderer = true
-position = [55.7492, -0.1625, 31.5406]
+position = [55.749, 1.8557, 31.541]
 euler = [0.0, 299.95, 0.0]
 scale = [6.43, 6.944, 6.622]
 [entities.mesh]
@@ -1599,7 +1599,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 060 part 1"
 mesh_renderer = true
-position = [60.7061, -0.2092, 39.6622]
+position = [60.706, 2.2181, 39.662]
 euler = [0.0, 271.5, 0.0]
 scale = [5.769, 7.548, 5.814]
 [entities.mesh]
@@ -1613,7 +1613,7 @@ base_color = [0.811, 0.704, 0.694, 1.0]
 [[entities]]
 name = "Eastern woodland tree 060 part 2"
 mesh_renderer = true
-position = [60.7061, -0.2092, 39.6622]
+position = [60.706, 2.2181, 39.662]
 euler = [0.0, 271.5, 0.0]
 scale = [5.769, 7.548, 5.814]
 [entities.mesh]
@@ -1626,7 +1626,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 061 part 1"
 mesh_renderer = true
-position = [52.2092, -0.0366, 50.2624]
+position = [52.209, 2.2961, 50.262]
 euler = [0.0, 308.67, 0.0]
 scale = [5.257, 6.12, 5.352]
 [entities.mesh]
@@ -1640,7 +1640,7 @@ base_color = [0.696, 0.632, 0.638, 1.0]
 [[entities]]
 name = "Eastern woodland tree 061 part 2"
 mesh_renderer = true
-position = [52.2092, -0.0366, 50.2624]
+position = [52.209, 2.2961, 50.262]
 euler = [0.0, 308.67, 0.0]
 scale = [5.257, 6.12, 5.352]
 [entities.mesh]
@@ -1653,7 +1653,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 062 part 1"
 mesh_renderer = true
-position = [51.0585, -0.0134, 40.3334]
+position = [51.059, 1.7329, 40.333]
 euler = [0.0, 124.74, 0.0]
 scale = [7.018, 8.715, 7.159]
 [entities.mesh]
@@ -1667,7 +1667,7 @@ base_color = [0.801, 0.698, 0.620, 1.0]
 [[entities]]
 name = "Eastern woodland tree 062 part 2"
 mesh_renderer = true
-position = [51.0585, -0.0134, 40.3334]
+position = [51.059, 1.7329, 40.333]
 euler = [0.0, 124.74, 0.0]
 scale = [7.018, 8.715, 7.159]
 [entities.mesh]
@@ -1680,7 +1680,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 063 part 1"
 mesh_renderer = true
-position = [20.2975, 0.1261, 57.2013]
+position = [20.297, 1.1813, 57.201]
 euler = [0.0, 331.79, 0.0]
 scale = [4.622, 6.004, 4.647]
 [entities.mesh]
@@ -1694,7 +1694,7 @@ base_color = [0.748, 0.664, 0.662, 1.0]
 [[entities]]
 name = "Eastern woodland tree 063 part 2"
 mesh_renderer = true
-position = [20.2975, 0.1261, 57.2013]
+position = [20.297, 1.1813, 57.201]
 euler = [0.0, 331.79, 0.0]
 scale = [4.622, 6.004, 4.647]
 [entities.mesh]
@@ -1707,7 +1707,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 064 part 1"
 mesh_renderer = true
-position = [49.1906, -0.1400, 58.1685]
+position = [49.191, 2.6433, 58.169]
 euler = [0.0, 273.38, 0.0]
 scale = [5.439, 6.927, 5.522]
 [entities.mesh]
@@ -1721,7 +1721,7 @@ base_color = [0.993, 0.632, 0.539, 1.0]
 [[entities]]
 name = "Eastern woodland tree 064 part 2"
 mesh_renderer = true
-position = [49.1906, -0.1400, 58.1685]
+position = [49.191, 2.6433, 58.169]
 euler = [0.0, 273.38, 0.0]
 scale = [5.439, 6.927, 5.522]
 [entities.mesh]
@@ -1734,7 +1734,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 065 part 1"
 mesh_renderer = true
-position = [38.9225, -0.0251, 46.5931]
+position = [38.922, 1.6644, 46.593]
 euler = [0.0, 85.14, 0.0]
 scale = [5.286, 5.886, 5.162]
 [entities.mesh]
@@ -1748,7 +1748,7 @@ base_color = [0.823, 0.712, 0.700, 1.0]
 [[entities]]
 name = "Eastern woodland tree 065 part 2"
 mesh_renderer = true
-position = [38.9225, -0.0251, 46.5931]
+position = [38.922, 1.6644, 46.593]
 euler = [0.0, 85.14, 0.0]
 scale = [5.286, 5.886, 5.162]
 [entities.mesh]
@@ -1761,7 +1761,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 066 part 1"
 mesh_renderer = true
-position = [57.3327, 0.0786, 55.0489]
+position = [57.333, 2.3197, 55.049]
 euler = [0.0, 332.1, 0.0]
 scale = [5.06, 5.378, 4.99]
 [entities.mesh]
@@ -1775,7 +1775,7 @@ base_color = [0.785, 0.688, 0.681, 1.0]
 [[entities]]
 name = "Eastern woodland tree 066 part 2"
 mesh_renderer = true
-position = [57.3327, 0.0786, 55.0489]
+position = [57.333, 2.3197, 55.049]
 euler = [0.0, 332.1, 0.0]
 scale = [5.06, 5.378, 4.99]
 [entities.mesh]
@@ -1788,7 +1788,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 067 part 1"
 mesh_renderer = true
-position = [26.0916, -0.0331, 51.4654]
+position = [26.092, 1.0918, 51.465]
 euler = [0.0, 303.14, 0.0]
 scale = [6.635, 7.717, 6.389]
 [entities.mesh]
@@ -1802,7 +1802,7 @@ base_color = [0.823, 0.686, 0.606, 1.0]
 [[entities]]
 name = "Eastern woodland tree 067 part 2"
 mesh_renderer = true
-position = [26.0916, -0.0331, 51.4654]
+position = [26.092, 1.0918, 51.465]
 euler = [0.0, 303.14, 0.0]
 scale = [6.635, 7.717, 6.389]
 [entities.mesh]
@@ -1815,7 +1815,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 068 part 1"
 mesh_renderer = true
-position = [37.1562, -0.3215, 63.6431]
+position = [37.156, 2.2556, 63.643]
 euler = [0.0, 160.17, 0.0]
 scale = [7.287, 10.302, 6.972]
 [entities.mesh]
@@ -1829,7 +1829,7 @@ base_color = [0.757, 0.638, 0.546, 1.0]
 [[entities]]
 name = "Eastern woodland tree 068 part 2"
 mesh_renderer = true
-position = [37.1562, -0.3215, 63.6431]
+position = [37.156, 2.2556, 63.643]
 euler = [0.0, 160.17, 0.0]
 scale = [7.287, 10.302, 6.972]
 [entities.mesh]
@@ -1842,7 +1842,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 069 part 1"
 mesh_renderer = true
-position = [59.158, 0.1316, 69.5842]
+position = [59.158, 5.3697, 69.584]
 euler = [0.0, 292.29, 0.0]
 scale = [4.743, 5.927, 4.972]
 [entities.mesh]
@@ -1856,7 +1856,7 @@ base_color = [0.683, 0.624, 0.632, 1.0]
 [[entities]]
 name = "Eastern woodland tree 069 part 2"
 mesh_renderer = true
-position = [59.158, 0.1316, 69.5842]
+position = [59.158, 5.3697, 69.584]
 euler = [0.0, 292.29, 0.0]
 scale = [4.743, 5.927, 4.972]
 [entities.mesh]
@@ -1869,7 +1869,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 070 part 1"
 mesh_renderer = true
-position = [29.0974, -0.1463, 62.5749]
+position = [29.097, 1.8976, 62.575]
 euler = [0.0, 113.97, 0.0]
 scale = [6.145, 8.187, 6.143]
 [entities.mesh]
@@ -1883,7 +1883,7 @@ base_color = [0.924, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 070 part 2"
 mesh_renderer = true
-position = [29.0974, -0.1463, 62.5749]
+position = [29.097, 1.8976, 62.575]
 euler = [0.0, 113.97, 0.0]
 scale = [6.145, 8.187, 6.143]
 [entities.mesh]
@@ -1896,7 +1896,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 071 part 1"
 mesh_renderer = true
-position = [24.8487, -0.0033, 68.9633]
+position = [24.849, 13.3883, 68.963]
 euler = [0.0, 55.59, 0.0]
 scale = [5.038, 5.385, 4.9]
 [entities.mesh]
@@ -1910,7 +1910,7 @@ base_color = [0.748, 0.664, 0.662, 1.0]
 [[entities]]
 name = "Eastern woodland tree 071 part 2"
 mesh_renderer = true
-position = [24.8487, -0.0033, 68.9633]
+position = [24.849, 13.3883, 68.963]
 euler = [0.0, 55.59, 0.0]
 scale = [5.038, 5.385, 4.9]
 [entities.mesh]
@@ -1923,7 +1923,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 072 part 1"
 mesh_renderer = true
-position = [42.5218, -0.2761, 67.9688]
+position = [42.522, 2.8800, 67.969]
 euler = [0.0, 304.98, 0.0]
 scale = [4.981, 5.379, 5.213]
 [entities.mesh]
@@ -1937,7 +1937,7 @@ base_color = [0.658, 0.608, 0.619, 1.0]
 [[entities]]
 name = "Eastern woodland tree 072 part 2"
 mesh_renderer = true
-position = [42.5218, -0.2761, 67.9688]
+position = [42.522, 2.8800, 67.969]
 euler = [0.0, 304.98, 0.0]
 scale = [4.981, 5.379, 5.213]
 [entities.mesh]
@@ -1950,7 +1950,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 073 part 1"
 mesh_renderer = true
-position = [28.2873, -0.0302, 46.8601]
+position = [28.287, 0.9383, 46.860]
 euler = [0.0, 250.24, 0.0]
 scale = [6.205, 7.878, 6.183]
 [entities.mesh]
@@ -1964,7 +1964,7 @@ base_color = [1.039, 0.704, 0.627, 1.0]
 [[entities]]
 name = "Eastern woodland tree 073 part 2"
 mesh_renderer = true
-position = [28.2873, -0.0302, 46.8601]
+position = [28.287, 0.9383, 46.860]
 euler = [0.0, 250.24, 0.0]
 scale = [6.205, 7.878, 6.183]
 [entities.mesh]
@@ -1977,7 +1977,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 074 part 1"
 mesh_renderer = true
-position = [61.2821, 0.2098, 59.7864]
+position = [61.282, 2.0343, 59.786]
 euler = [0.0, 329.57, 0.0]
 scale = [6.618, 9.263, 6.453]
 [entities.mesh]
@@ -1991,7 +1991,7 @@ base_color = [0.683, 0.624, 0.632, 1.0]
 [[entities]]
 name = "Eastern woodland tree 074 part 2"
 mesh_renderer = true
-position = [61.2821, 0.2098, 59.7864]
+position = [61.282, 2.0343, 59.786]
 euler = [0.0, 329.57, 0.0]
 scale = [6.618, 9.263, 6.453]
 [entities.mesh]
@@ -2004,7 +2004,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 075 part 1"
 mesh_renderer = true
-position = [53.1454, -0.0189, 62.9336]
+position = [53.145, 2.5497, 62.934]
 euler = [0.0, 83.04, 0.0]
 scale = [6.766, 8.112, 6.731]
 [entities.mesh]
@@ -2018,7 +2018,7 @@ base_color = [0.645, 0.600, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 075 part 2"
 mesh_renderer = true
-position = [53.1454, -0.0189, 62.9336]
+position = [53.145, 2.5497, 62.934]
 euler = [0.0, 83.04, 0.0]
 scale = [6.766, 8.112, 6.731]
 [entities.mesh]
@@ -2031,7 +2031,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 076 part 1"
 mesh_renderer = true
-position = [65.0355, 0.2517, 60.1063]
+position = [65.035, 1.8181, 60.106]
 euler = [0.0, 119.17, 0.0]
 scale = [6.532, 7.9, 6.591]
 [entities.mesh]
@@ -2045,7 +2045,7 @@ base_color = [0.845, 0.620, 0.524, 1.0]
 [[entities]]
 name = "Eastern woodland tree 076 part 2"
 mesh_renderer = true
-position = [65.0355, 0.2517, 60.1063]
+position = [65.035, 1.8181, 60.106]
 euler = [0.0, 119.17, 0.0]
 scale = [6.532, 7.9, 6.591]
 [entities.mesh]
@@ -2058,7 +2058,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 077 part 1"
 mesh_renderer = true
-position = [63.3, 0.2317, 66.4873]
+position = [63.300, 2.0116, 66.487]
 euler = [0.0, 316.07, 0.0]
 scale = [6.487, 7.498, 6.677]
 [entities.mesh]
@@ -2072,7 +2072,7 @@ base_color = [0.709, 0.640, 0.644, 1.0]
 [[entities]]
 name = "Eastern woodland tree 077 part 2"
 mesh_renderer = true
-position = [63.3, 0.2317, 66.4873]
+position = [63.300, 2.0116, 66.487]
 euler = [0.0, 316.07, 0.0]
 scale = [6.487, 7.498, 6.677]
 [entities.mesh]
@@ -2085,7 +2085,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 078 part 1"
 mesh_renderer = true
-position = [69.3734, 0.1091, 53.0924]
+position = [69.373, 4.0072, 53.092]
 euler = [0.0, 151.2, 0.0]
 scale = [6.695, 7.089, 6.554]
 [entities.mesh]
@@ -2099,7 +2099,7 @@ base_color = [0.696, 0.632, 0.638, 1.0]
 [[entities]]
 name = "Eastern woodland tree 078 part 2"
 mesh_renderer = true
-position = [69.3734, 0.1091, 53.0924]
+position = [69.373, 4.0072, 53.092]
 euler = [0.0, 151.2, 0.0]
 scale = [6.695, 7.089, 6.554]
 [entities.mesh]
@@ -2112,7 +2112,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 079 part 1"
 mesh_renderer = true
-position = [66.3641, 0.1799, 70.2678]
+position = [66.364, 6.4624, 70.268]
 euler = [0.0, 44.21, 0.0]
 scale = [5.341, 5.824, 5.277]
 [entities.mesh]
@@ -2126,7 +2126,7 @@ base_color = [0.645, 0.600, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 079 part 2"
 mesh_renderer = true
-position = [66.3641, 0.1799, 70.2678]
+position = [66.364, 6.4624, 70.268]
 euler = [0.0, 44.21, 0.0]
 scale = [5.341, 5.824, 5.277]
 [entities.mesh]
@@ -2139,7 +2139,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 080 part 1"
 mesh_renderer = true
-position = [58.9893, 0.1719, 64.0291]
+position = [58.989, 2.1299, 64.029]
 euler = [0.0, 298.05, 0.0]
 scale = [5.287, 5.557, 5.056]
 [entities.mesh]
@@ -2153,7 +2153,7 @@ base_color = [0.947, 0.620, 0.524, 1.0]
 [[entities]]
 name = "Eastern woodland tree 080 part 2"
 mesh_renderer = true
-position = [58.9893, 0.1719, 64.0291]
+position = [58.989, 2.1299, 64.029]
 euler = [0.0, 298.05, 0.0]
 scale = [5.287, 5.557, 5.056]
 [entities.mesh]
@@ -2166,7 +2166,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 081 part 1"
 mesh_renderer = true
-position = [55.3863, 0.0442, 68.7523]
+position = [55.386, 3.5875, 68.752]
 euler = [0.0, 69.15, 0.0]
 scale = [7.417, 10.532, 7.472]
 [entities.mesh]
@@ -2180,7 +2180,7 @@ base_color = [0.645, 0.600, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 081 part 2"
 mesh_renderer = true
-position = [55.3863, 0.0442, 68.7523]
+position = [55.386, 3.5875, 68.752]
 euler = [0.0, 69.15, 0.0]
 scale = [7.417, 10.532, 7.472]
 [entities.mesh]
@@ -2193,7 +2193,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 082 part 1"
 mesh_renderer = true
-position = [67.7063, 0.2435, 65.5106]
+position = [67.706, 3.0848, 65.511]
 euler = [0.0, 171.29, 0.0]
 scale = [5.099, 6.697, 5.089]
 [entities.mesh]
@@ -2207,7 +2207,7 @@ base_color = [0.823, 0.712, 0.700, 1.0]
 [[entities]]
 name = "Eastern woodland tree 082 part 2"
 mesh_renderer = true
-position = [67.7063, 0.2435, 65.5106]
+position = [67.706, 3.0848, 65.511]
 euler = [0.0, 171.29, 0.0]
 scale = [5.099, 6.697, 5.089]
 [entities.mesh]
@@ -2220,7 +2220,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 083 part 1"
 mesh_renderer = true
-position = [54.8398, 0.0330, 57.5264]
+position = [54.840, 2.5136, 57.526]
 euler = [0.0, 38.75, 0.0]
 scale = [5.221, 6.732, 5.135]
 [entities.mesh]
@@ -2234,7 +2234,7 @@ base_color = [0.924, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Eastern woodland tree 083 part 2"
 mesh_renderer = true
-position = [54.8398, 0.0330, 57.5264]
+position = [54.840, 2.5136, 57.526]
 euler = [0.0, 38.75, 0.0]
 scale = [5.221, 6.732, 5.135]
 [entities.mesh]
@@ -2247,7 +2247,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 084 part 1"
 mesh_renderer = true
-position = [72.5928, 0.1426, 66.3838]
+position = [72.593, 9.2996, 66.384]
 euler = [0.0, 274.66, 0.0]
 scale = [5.139, 6.26, 5.111]
 [entities.mesh]
@@ -2261,7 +2261,7 @@ base_color = [0.734, 0.656, 0.657, 1.0]
 [[entities]]
 name = "Eastern woodland tree 084 part 2"
 mesh_renderer = true
-position = [72.5928, 0.1426, 66.3838]
+position = [72.593, 9.2996, 66.384]
 euler = [0.0, 274.66, 0.0]
 scale = [5.139, 6.26, 5.111]
 [entities.mesh]
@@ -2274,7 +2274,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Eastern woodland tree 085 part 1"
 mesh_renderer = true
-position = [29.9598, -0.1386, 69.9909]
+position = [29.960, 14.2957, 69.991]
 euler = [0.0, 79.46, 0.0]
 scale = [5.651, 6.778, 5.755]
 [entities.mesh]
@@ -2288,7 +2288,7 @@ base_color = [0.757, 0.674, 0.591, 1.0]
 [[entities]]
 name = "Eastern woodland tree 085 part 2"
 mesh_renderer = true
-position = [29.9598, -0.1386, 69.9909]
+position = [29.960, 14.2957, 69.991]
 euler = [0.0, 79.46, 0.0]
 scale = [5.651, 6.778, 5.755]
 [entities.mesh]
@@ -2301,7 +2301,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 086 part 1"
 mesh_renderer = true
-position = [11.5169, -0.0406, 47.3164]
+position = [11.517, 0.7806, 47.316]
 euler = [0.0, 50.62, 0.0]
 scale = [7.662, 10.118, 7.7]
 [entities.mesh]
@@ -2315,7 +2315,7 @@ base_color = [0.901, 0.698, 0.620, 1.0]
 [[entities]]
 name = "Edge grove tree 086 part 2"
 mesh_renderer = true
-position = [11.5169, -0.0406, 47.3164]
+position = [11.517, 0.7806, 47.316]
 euler = [0.0, 50.62, 0.0]
 scale = [7.662, 10.118, 7.7]
 [entities.mesh]
@@ -2328,7 +2328,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 087 part 1"
 mesh_renderer = true
-position = [0.4516, -0.0317, 54.5536]
+position = [0.4516, 1.5086, 54.554]
 euler = [0.0, 336.45, 0.0]
 scale = [7.321, 7.87, 7.221]
 [entities.mesh]
@@ -2342,7 +2342,7 @@ base_color = [0.993, 0.704, 0.627, 1.0]
 [[entities]]
 name = "Edge grove tree 087 part 2"
 mesh_renderer = true
-position = [0.4516, -0.0317, 54.5536]
+position = [0.4516, 1.5086, 54.554]
 euler = [0.0, 336.45, 0.0]
 scale = [7.321, 7.87, 7.221]
 [entities.mesh]
@@ -2355,7 +2355,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 088 part 1"
 mesh_renderer = true
-position = [7.3786, 0.1504, 68.6801]
+position = [7.379, 9.2467, 68.680]
 euler = [0.0, 328.81, 0.0]
 scale = [7.743, 9.255, 7.439]
 [entities.mesh]
@@ -2369,7 +2369,7 @@ base_color = [0.757, 0.632, 0.539, 1.0]
 [[entities]]
 name = "Edge grove tree 088 part 2"
 mesh_renderer = true
-position = [7.3786, 0.1504, 68.6801]
+position = [7.379, 9.2467, 68.680]
 euler = [0.0, 328.81, 0.0]
 scale = [7.743, 9.255, 7.439]
 [entities.mesh]
@@ -2382,7 +2382,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 089 part 1"
 mesh_renderer = true
-position = [-11.1366, -0.2797, 68.6237]
+position = [-11.137, 6.9508, 68.624]
 euler = [0.0, 263.27, 0.0]
 scale = [6.87, 8.117, 6.989]
 [entities.mesh]
@@ -2396,7 +2396,7 @@ base_color = [0.757, 0.614, 0.516, 1.0]
 [[entities]]
 name = "Edge grove tree 089 part 2"
 mesh_renderer = true
-position = [-11.1366, -0.2797, 68.6237]
+position = [-11.137, 6.9508, 68.624]
 euler = [0.0, 263.27, 0.0]
 scale = [6.87, 8.117, 6.989]
 [entities.mesh]
@@ -2409,7 +2409,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 090 part 1"
 mesh_renderer = true
-position = [3.4969, -0.0929, 42.3954]
+position = [3.497, 0.4906, 42.395]
 euler = [0.0, 20.75, 0.0]
 scale = [5.178, 6.702, 5.381]
 [entities.mesh]
@@ -2423,7 +2423,7 @@ base_color = [0.924, 0.674, 0.591, 1.0]
 [[entities]]
 name = "Edge grove tree 090 part 2"
 mesh_renderer = true
-position = [3.4969, -0.0929, 42.3954]
+position = [3.497, 0.4906, 42.395]
 euler = [0.0, 20.75, 0.0]
 scale = [5.178, 6.702, 5.381]
 [entities.mesh]
@@ -2436,7 +2436,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 091 part 1"
 mesh_renderer = true
-position = [-4.792, -0.1026, 51.177]
+position = [-4.792, 1.1780, 51.177]
 euler = [0.0, 81.54, 0.0]
 scale = [5.493, 6.241, 5.499]
 [entities.mesh]
@@ -2450,7 +2450,7 @@ base_color = [0.734, 0.656, 0.568, 1.0]
 [[entities]]
 name = "Edge grove tree 091 part 2"
 mesh_renderer = true
-position = [-4.792, -0.1026, 51.177]
+position = [-4.792, 1.1780, 51.177]
 euler = [0.0, 81.54, 0.0]
 scale = [5.493, 6.241, 5.499]
 [entities.mesh]
@@ -2463,7 +2463,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 092 part 1"
 mesh_renderer = true
-position = [-17.4943, -0.2458, 56.7321]
+position = [-17.494, 1.7919, 56.732]
 euler = [0.0, 9.77, 0.0]
 scale = [4.592, 6.2, 4.415]
 [entities.mesh]
@@ -2477,7 +2477,7 @@ base_color = [0.993, 0.608, 0.510, 1.0]
 [[entities]]
 name = "Edge grove tree 092 part 2"
 mesh_renderer = true
-position = [-17.4943, -0.2458, 56.7321]
+position = [-17.494, 1.7919, 56.732]
 euler = [0.0, 9.77, 0.0]
 scale = [4.592, 6.2, 4.415]
 [entities.mesh]
@@ -2490,7 +2490,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 093 part 1"
 mesh_renderer = true
-position = [-32.1685, 0.0757, 53.4793]
+position = [-32.169, 1.2855, 53.479]
 euler = [0.0, 344.08, 0.0]
 scale = [7.222, 8.841, 7.452]
 [entities.mesh]
@@ -2504,7 +2504,7 @@ base_color = [0.734, 0.668, 0.583, 1.0]
 [[entities]]
 name = "Edge grove tree 093 part 2"
 mesh_renderer = true
-position = [-32.1685, 0.0757, 53.4793]
+position = [-32.169, 1.2855, 53.479]
 euler = [0.0, 344.08, 0.0]
 scale = [7.222, 8.841, 7.452]
 [entities.mesh]
@@ -2517,7 +2517,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 094 part 1"
 mesh_renderer = true
-position = [-28.7352, 0.0226, 54.89]
+position = [-28.735, 1.6096, 54.890]
 euler = [0.0, 25.22, 0.0]
 scale = [6.569, 7.497, 6.389]
 [entities.mesh]
@@ -2531,7 +2531,7 @@ base_color = [0.778, 0.668, 0.583, 1.0]
 [[entities]]
 name = "Edge grove tree 094 part 2"
 mesh_renderer = true
-position = [-28.7352, 0.0226, 54.89]
+position = [-28.735, 1.6096, 54.890]
 euler = [0.0, 25.22, 0.0]
 scale = [6.569, 7.497, 6.389]
 [entities.mesh]
@@ -2544,7 +2544,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 095 part 1"
 mesh_renderer = true
-position = [-36.7767, 0.1967, 56.6883]
+position = [-36.777, 1.9847, 56.688]
 euler = [0.0, 309.63, 0.0]
 scale = [4.511, 5.708, 4.41]
 [entities.mesh]
@@ -2558,7 +2558,7 @@ base_color = [0.924, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Edge grove tree 095 part 2"
 mesh_renderer = true
-position = [-36.7767, 0.1967, 56.6883]
+position = [-36.777, 1.9847, 56.688]
 euler = [0.0, 309.63, 0.0]
 scale = [4.511, 5.708, 4.41]
 [entities.mesh]
@@ -2571,7 +2571,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 096 part 1"
 mesh_renderer = true
-position = [-24.6474, -0.0500, 50.0785]
+position = [-24.647, 0.3609, 50.078]
 euler = [0.0, 48.38, 0.0]
 scale = [6.279, 7.356, 6.079]
 [entities.mesh]
@@ -2585,7 +2585,7 @@ base_color = [0.993, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Edge grove tree 096 part 2"
 mesh_renderer = true
-position = [-24.6474, -0.0500, 50.0785]
+position = [-24.647, 0.3609, 50.078]
 euler = [0.0, 48.38, 0.0]
 scale = [6.279, 7.356, 6.079]
 [entities.mesh]
@@ -2598,7 +2598,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 097 part 1"
 mesh_renderer = true
-position = [-23.2653, -0.1288, 57.3787]
+position = [-23.265, 1.9468, 57.379]
 euler = [0.0, 237.4, 0.0]
 scale = [6.454, 7.802, 6.585]
 [entities.mesh]
@@ -2612,7 +2612,7 @@ base_color = [0.970, 0.662, 0.576, 1.0]
 [[entities]]
 name = "Edge grove tree 097 part 2"
 mesh_renderer = true
-position = [-23.2653, -0.1288, 57.3787]
+position = [-23.265, 1.9468, 57.379]
 euler = [0.0, 237.4, 0.0]
 scale = [6.454, 7.802, 6.585]
 [entities.mesh]
@@ -2625,7 +2625,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 098 part 1"
 mesh_renderer = true
-position = [-40.3816, -0.0454, -16.1779]
+position = [-40.382, 1.7979, -16.178]
 euler = [0.0, 206.34, 0.0]
 scale = [5.522, 7.776, 5.315]
 [entities.mesh]
@@ -2639,7 +2639,7 @@ base_color = [0.823, 0.656, 0.568, 1.0]
 [[entities]]
 name = "Edge grove tree 098 part 2"
 mesh_renderer = true
-position = [-40.3816, -0.0454, -16.1779]
+position = [-40.382, 1.7979, -16.178]
 euler = [0.0, 206.34, 0.0]
 scale = [5.522, 7.776, 5.315]
 [entities.mesh]
@@ -2652,7 +2652,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 099 part 1"
 mesh_renderer = true
-position = [-25.5765, -0.0353, -12.1538]
+position = [-25.576, 1.7398, -12.154]
 euler = [0.0, 146.63, 0.0]
 scale = [6.622, 7.613, 6.33]
 [entities.mesh]
@@ -2666,7 +2666,7 @@ base_color = [0.924, 0.686, 0.606, 1.0]
 [[entities]]
 name = "Edge grove tree 099 part 2"
 mesh_renderer = true
-position = [-25.5765, -0.0353, -12.1538]
+position = [-25.576, 1.7398, -12.154]
 euler = [0.0, 146.63, 0.0]
 scale = [6.622, 7.613, 6.33]
 [entities.mesh]
@@ -2679,7 +2679,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 100 part 1"
 mesh_renderer = true
-position = [-35.2283, 0.0064, -13.8963]
+position = [-35.228, 2.0150, -13.896]
 euler = [0.0, 28.47, 0.0]
 scale = [6.443, 7.624, 6.588]
 [entities.mesh]
@@ -2693,7 +2693,7 @@ base_color = [0.970, 0.692, 0.613, 1.0]
 [[entities]]
 name = "Edge grove tree 100 part 2"
 mesh_renderer = true
-position = [-35.2283, 0.0064, -13.8963]
+position = [-35.228, 2.0150, -13.896]
 euler = [0.0, 28.47, 0.0]
 scale = [6.443, 7.624, 6.588]
 [entities.mesh]
@@ -2706,7 +2706,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 101 part 1"
 mesh_renderer = true
-position = [-41.6681, 0.1685, -9.6241]
+position = [-41.668, 2.0308, -9.624]
 euler = [0.0, 151.63, 0.0]
 scale = [5.323, 6.337, 5.181]
 [entities.mesh]
@@ -2720,7 +2720,7 @@ base_color = [0.823, 0.704, 0.627, 1.0]
 [[entities]]
 name = "Edge grove tree 101 part 2"
 mesh_renderer = true
-position = [-41.6681, 0.1685, -9.6241]
+position = [-41.668, 2.0308, -9.624]
 euler = [0.0, 151.63, 0.0]
 scale = [5.323, 6.337, 5.181]
 [entities.mesh]
@@ -2733,7 +2733,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 102 part 1"
 mesh_renderer = true
-position = [-30.832, -0.0709, -17.9189]
+position = [-30.832, 1.9315, -17.919]
 euler = [0.0, 242.24, 0.0]
 scale = [6.3, 7.913, 6.258]
 [entities.mesh]
@@ -2747,7 +2747,7 @@ base_color = [0.947, 0.626, 0.531, 1.0]
 [[entities]]
 name = "Edge grove tree 102 part 2"
 mesh_renderer = true
-position = [-30.832, -0.0709, -17.9189]
+position = [-30.832, 1.9315, -17.919]
 euler = [0.0, 242.24, 0.0]
 scale = [6.3, 7.913, 6.258]
 [entities.mesh]
@@ -2760,7 +2760,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 103 part 1"
 mesh_renderer = true
-position = [-35.2481, 0.1368, -8.3868]
+position = [-35.248, 2.0977, -8.387]
 euler = [0.0, 87.8, 0.0]
 scale = [6.317, 8.479, 6.227]
 [entities.mesh]
@@ -2774,7 +2774,7 @@ base_color = [0.970, 0.674, 0.591, 1.0]
 [[entities]]
 name = "Edge grove tree 103 part 2"
 mesh_renderer = true
-position = [-35.2481, 0.1368, -8.3868]
+position = [-35.248, 2.0977, -8.387]
 euler = [0.0, 87.8, 0.0]
 scale = [6.317, 8.479, 6.227]
 [entities.mesh]
@@ -2787,7 +2787,7 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Edge grove tree 104 part 1"
 mesh_renderer = true
-position = [-35.7299, -0.0860, -17.4414]
+position = [-35.730, 2.0480, -17.441]
 euler = [0.0, 14.1, 0.0]
 scale = [4.884, 5.857, 4.979]
 [entities.mesh]
@@ -2801,7 +2801,7 @@ base_color = [0.924, 0.626, 0.531, 1.0]
 [[entities]]
 name = "Edge grove tree 104 part 2"
 mesh_renderer = true
-position = [-35.7299, -0.0860, -17.4414]
+position = [-35.730, 2.0480, -17.441]
 euler = [0.0, 14.1, 0.0]
 scale = [4.884, 5.857, 4.979]
 [entities.mesh]
@@ -2814,487 +2814,439 @@ asset = 'project://assets/materials/tree-bark.material.toml'
 [[entities]]
 name = "Landscape rock 01 part 1"
 mesh_renderer = true
-position = [-53.0, -0.213, 16.0]
+position = [-53.000, 0.2999, 16.000]
 euler = [0.0, 0.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [1.831, 1.831, 1.831]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 01 part 2"
 mesh_renderer = true
-position = [-53.0, -0.213, 16.0]
+position = [-53.000, 0.2999, 16.000]
 euler = [0.0, 0.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [1.831, 1.831, 1.831]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 02 part 1"
 mesh_renderer = true
-position = [-56.0, -0.392, 34.0]
+position = [-56.000, 0.0858, 34.000]
 euler = [0.0, 113.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [2.137, 2.137, 2.137]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 02 part 2"
 mesh_renderer = true
-position = [-56.0, -0.392, 34.0]
+position = [-56.000, 0.0858, 34.000]
 euler = [0.0, 113.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [2.137, 2.137, 2.137]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 03 part 1"
 mesh_renderer = true
-position = [-58.0, -0.608, -20.0]
+position = [-58.000, -0.6004, -20.000]
 euler = [0.0, 226.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [1.882, 1.882, 1.882]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 03 part 2"
 mesh_renderer = true
-position = [-58.0, -0.608, -20.0]
+position = [-58.000, -0.6004, -20.000]
 euler = [0.0, 226.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [1.882, 1.882, 1.882]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 04 part 1"
 mesh_renderer = true
-position = [-39.0, 0.034, 55.0]
+position = [-39.000, 1.508, 55.000]
 euler = [0.0, 339.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [1.954, 1.954, 1.954]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 04 part 2"
 mesh_renderer = true
-position = [-39.0, 0.034, 55.0]
+position = [-39.000, 1.508, 55.000]
 euler = [0.0, 339.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [1.954, 1.954, 1.954]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 05 part 1"
 mesh_renderer = true
-position = [16.0, 3.497, -49.0]
+position = [11.500, 3.117, -44.500]
 euler = [0.0, 92.0, 0.0]
-scale = [6.0, 6.0, 6.0]
+scale = [3.200, 3.200, 3.200]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 05 part 2"
 mesh_renderer = true
-position = [16.0, 3.497, -49.0]
+position = [11.500, 3.117, -44.500]
 euler = [0.0, 92.0, 0.0]
-scale = [6.0, 6.0, 6.0]
+scale = [3.200, 3.200, 3.200]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 06 part 1"
 mesh_renderer = true
-position = [34.0, 12.469, -58.0]
+position = [37.500, 10.122, -52.500]
 euler = [0.0, 205.0, 0.0]
-scale = [7.0, 7.0, 7.0]
+scale = [4.600, 4.600, 4.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 06 part 2"
 mesh_renderer = true
-position = [34.0, 12.469, -58.0]
+position = [37.500, 10.122, -52.500]
 euler = [0.0, 205.0, 0.0]
-scale = [7.0, 7.0, 7.0]
+scale = [4.600, 4.600, 4.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 07 part 1"
 mesh_renderer = true
-position = [45.0, 18.62, -65.0]
+position = [45.000, 22.313, -62.000]
 euler = [0.0, 318.0, 0.0]
-scale = [10.0, 10.0, 10.0]
+scale = [5.500, 5.500, 5.500]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 07 part 2"
 mesh_renderer = true
-position = [45.0, 18.62, -65.0]
+position = [45.000, 22.313, -62.000]
 euler = [0.0, 318.0, 0.0]
-scale = [10.0, 10.0, 10.0]
+scale = [5.500, 5.500, 5.500]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 08 part 1"
 mesh_renderer = true
-position = [58.0, 5.808, -72.0]
+position = [58.000, 8.801, -60.000]
 euler = [0.0, 71.0, 0.0]
-scale = [12.0, 12.0, 12.0]
+scale = [5.000, 5.000, 5.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 08 part 2"
 mesh_renderer = true
-position = [58.0, 5.808, -72.0]
+position = [58.000, 8.801, -60.000]
 euler = [0.0, 71.0, 0.0]
-scale = [12.0, 12.0, 12.0]
+scale = [5.000, 5.000, 5.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 09 part 1"
 mesh_renderer = true
-position = [17.0, 23.414, -72.0]
+position = [12.000, 14.511, -57.000]
 euler = [0.0, 184.0, 0.0]
-scale = [10.0, 10.0, 10.0]
+scale = [4.600, 4.600, 4.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 09 part 2"
 mesh_renderer = true
-position = [17.0, 23.414, -72.0]
+position = [12.000, 14.511, -57.000]
 euler = [0.0, 184.0, 0.0]
-scale = [10.0, 10.0, 10.0]
+scale = [4.600, 4.600, 4.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 10 part 1"
 mesh_renderer = true
-position = [-10.0, 23.868, -70.0]
+position = [-10.000, 16.494, -58.000]
 euler = [0.0, 297.0, 0.0]
-scale = [11.0, 11.0, 11.0]
+scale = [5.500, 5.500, 5.500]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 10 part 2"
 mesh_renderer = true
-position = [-10.0, 23.868, -70.0]
+position = [-10.000, 16.494, -58.000]
 euler = [0.0, 297.0, 0.0]
-scale = [11.0, 11.0, 11.0]
+scale = [5.500, 5.500, 5.500]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 11 part 1"
 mesh_renderer = true
-position = [-30.0, 17.153, -63.0]
+position = [-30.000, 14.173, -57.000]
 euler = [0.0, 50.0, 0.0]
-scale = [9.0, 9.0, 9.0]
+scale = [5.000, 5.000, 5.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 11 part 2"
 mesh_renderer = true
-position = [-30.0, 17.153, -63.0]
+position = [-30.000, 14.173, -57.000]
 euler = [0.0, 50.0, 0.0]
-scale = [9.0, 9.0, 9.0]
+scale = [5.000, 5.000, 5.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 12 part 1"
 mesh_renderer = true
-position = [41.0, 0.109, -37.0]
+position = [40.200, 1.190, -36.600]
 euler = [0.0, 163.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.000, 2.000, 2.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 12 part 2"
 mesh_renderer = true
-position = [41.0, 0.109, -37.0]
+position = [40.200, 1.190, -36.600]
 euler = [0.0, 163.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.000, 2.000, 2.000]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 13 part 1"
 mesh_renderer = true
-position = [47.0, -0.041, -38.0]
+position = [54.500, 1.286, -36.000]
 euler = [0.0, 276.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.600, 2.600, 2.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 13 part 2"
 mesh_renderer = true
-position = [47.0, -0.041, -38.0]
+position = [54.500, 1.286, -36.000]
 euler = [0.0, 276.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.600, 2.600, 2.600]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 14 part 1"
 mesh_renderer = true
-position = [44.0, 0.126, -41.0]
+position = [39.000, 4.000, -44.500]
 euler = [0.0, 29.0, 0.0]
-scale = [6.0, 6.0, 6.0]
+scale = [2.800, 2.800, 2.800]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 14 part 2"
 mesh_renderer = true
-position = [44.0, 0.126, -41.0]
+position = [39.000, 4.000, -44.500]
 euler = [0.0, 29.0, 0.0]
-scale = [6.0, 6.0, 6.0]
+scale = [2.800, 2.800, 2.800]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-b.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 15 part 1"
 mesh_renderer = true
-position = [60.0, 0.3133542041795623, 2.0]
+position = [60.000, 0.456, 2.000]
 euler = [0.0, 142.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [2.665, 2.665, 2.665]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 15 part 2"
 mesh_renderer = true
-position = [60.0, 0.3133542041795623, 2.0]
+position = [60.000, 0.456, 2.000]
 euler = [0.0, 142.0, 0.0]
-scale = [4.0, 4.0, 4.0]
+scale = [2.665, 2.665, 2.665]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Landscape rock 16 part 1"
 mesh_renderer = true
-position = [70.0, -0.434, 35.0]
+position = [70.000, 8.942, 35.000]
 euler = [0.0, 255.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.222, 2.222, 2.222]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 0
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 1
 [entities.material]
-base_color = [0.35, 0.34, 0.29, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/ruin-stone.material.toml'
 
 [[entities]]
 name = "Landscape rock 16 part 2"
 mesh_renderer = true
-position = [70.0, -0.434, 35.0]
+position = [70.000, 8.942, 35.000]
 euler = [0.0, 255.0, 0.0]
-scale = [5.0, 5.0, 5.0]
+scale = [2.222, 2.222, 2.222]
 [entities.mesh]
 kind = "model"
-path = "project://assets/models/sanctuary/rock.glb"
-index = 1
+path = "project://assets/models/sanctuary/boulder-a.glb"
+index = 0
 [entities.material]
-base_color = [0.22, 0.32, 0.23, 1.0]
-metallic = 0.0
-roughness = 0.9
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Coastal lookout fragment 1 part 1"
 mesh_renderer = true
-position = [-47, 0.3722727272727273, 21]
+position = [-47.000, 1.295, 21.000]
 scale = [1.0, 1.0, 1.0]
 euler = [0.0, 15, 0.0]
 [entities.mesh]
@@ -3307,7 +3259,7 @@ asset = 'project://assets/materials/ruin-stone.material.toml'
 [[entities]]
 name = "Coastal lookout fragment 1 part 2"
 mesh_renderer = true
-position = [-47, 0.3722727272727273, 21]
+position = [-47.000, 1.295, 21.000]
 scale = [1.0, 1.0, 1.0]
 euler = [0.0, 15, 0.0]
 [entities.mesh]
@@ -3321,7 +3273,7 @@ base_color = [0.62, 0.78, 0.5, 1.0]
 [[entities]]
 name = "Coastal lookout fragment 2 part 1"
 mesh_renderer = true
-position = [-45, 0.44499999999999995, 29]
+position = [-45.000, 1.295, 29.000]
 scale = [1.0, 1.0, 1.0]
 euler = [0.0, -20, 0.0]
 [entities.mesh]
@@ -3334,7 +3286,7 @@ asset = 'project://assets/materials/ruin-stone.material.toml'
 [[entities]]
 name = "Coastal lookout fragment 2 part 2"
 mesh_renderer = true
-position = [-45, 0.44499999999999995, 29]
+position = [-45.000, 1.295, 29.000]
 scale = [1.0, 1.0, 1.0]
 euler = [0.0, -20, 0.0]
 [entities.mesh]
@@ -3346,24 +3298,31 @@ asset = 'project://assets/materials/tree-leaves.material.toml'
 base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
-name = "Exposed mountain scree"
+name = 'Mountain'
 mesh_renderer = true
 [entities.mesh]
-kind = "model"
-path = "project://assets/models/sanctuary-scree.gltf"
+kind = 'model'
+path = 'project://assets/models/sanctuary/mountain.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/ruin-stone.material.toml'
+base_color = [1.45, 1.5, 1.6, 1.0]
+
+[[entities]]
+name = 'Mountain shrubs'
+mesh_renderer = true
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/sanctuary/mountain.glb'
 index = 0
 [entities.material]
-base_color = [0.9, 0.86, 0.76, 1.0]
-albedo = "project://assets/textures/sanctuary-scree.png"
-normal = "project://assets/textures/sanctuary-scree-normal.png"
-metallic = 0.0
-roughness = 0.92
-receive_shadows = true
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.62, 0.78, 0.5, 1.0]
 
 [[entities]]
 name = "Trailhead journal marker part 1"
 mesh_renderer = true
-position = [1.0, 0.0644457439097478, 30.0]
+position = [1.000, 0.896, 30.000]
 scale = [0.62, 0.62, 0.62]
 [entities.mesh]
 kind = "model"
@@ -3375,7 +3334,7 @@ asset = 'project://assets/materials/ruin-stone.material.toml'
 [[entities]]
 name = "Trailhead journal marker part 2"
 mesh_renderer = true
-position = [1.0, 0.0644457439097478, 30.0]
+position = [1.000, 0.896, 30.000]
 scale = [0.62, 0.62, 0.62]
 [entities.mesh]
 kind = "model"
@@ -3384,3 +3343,707 @@ index = 0
 [entities.material]
 asset = 'project://assets/materials/tree-leaves.material.toml'
 base_color = [0.62, 0.78, 0.5, 1.0]
+
+# Pines on the mountain's ledges, placed by tools/build_valley.py.
+
+[[entities]]
+name = 'Mountain pine 01 part 1'
+mesh_renderer = true
+position = [-26.345, 7.2776, -49.312]
+euler = [0.0, 172.8, 0.0]
+scale = [5.160, 6.000, 5.160]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7485, 0.6697, 0.6598, 1.000]
+
+[[entities]]
+name = 'Mountain pine 01 part 2'
+mesh_renderer = true
+position = [-26.345, 7.2776, -49.312]
+euler = [0.0, 172.8, 0.0]
+scale = [5.160, 6.000, 5.160]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 02 part 1'
+mesh_renderer = true
+position = [-27.135, 22.5903, -61.031]
+euler = [0.0, 325.5, 0.0]
+scale = [5.222, 6.072, 5.222]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7514, 0.6723, 0.6624, 1.000]
+
+[[entities]]
+name = 'Mountain pine 02 part 2'
+mesh_renderer = true
+position = [-27.135, 22.5903, -61.031]
+euler = [0.0, 325.5, 0.0]
+scale = [5.222, 6.072, 5.222]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 03 part 1'
+mesh_renderer = true
+position = [-27.843, 3.8796, -44.888]
+euler = [0.0, 154.4, 0.0]
+scale = [4.879, 5.673, 4.879]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7209, 0.645, 0.6355, 1.000]
+
+[[entities]]
+name = 'Mountain pine 03 part 2'
+mesh_renderer = true
+position = [-27.843, 3.8796, -44.888]
+euler = [0.0, 154.4, 0.0]
+scale = [4.879, 5.673, 4.879]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 04 part 1'
+mesh_renderer = true
+position = [60.246, 3.4815, -45.467]
+euler = [0.0, 341.8, 0.0]
+scale = [4.929, 5.731, 4.929]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6926, 0.6197, 0.6106, 1.000]
+
+[[entities]]
+name = 'Mountain pine 04 part 2'
+mesh_renderer = true
+position = [60.246, 3.4815, -45.467]
+euler = [0.0, 341.8, 0.0]
+scale = [4.929, 5.731, 4.929]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 05 part 1'
+mesh_renderer = true
+position = [-1.005, 8.3641, -47.358]
+euler = [0.0, 232.7, 0.0]
+scale = [3.698, 4.300, 3.698]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6844, 0.6124, 0.6034, 1.000]
+
+[[entities]]
+name = 'Mountain pine 05 part 2'
+mesh_renderer = true
+position = [-1.005, 8.3641, -47.358]
+euler = [0.0, 232.7, 0.0]
+scale = [3.698, 4.300, 3.698]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 06 part 1'
+mesh_renderer = true
+position = [-4.345, 16.3028, -55.457]
+euler = [0.0, 219.0, 0.0]
+scale = [4.343, 5.050, 4.343]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7469, 0.6682, 0.6584, 1.000]
+
+[[entities]]
+name = 'Mountain pine 06 part 2'
+mesh_renderer = true
+position = [-4.345, 16.3028, -55.457]
+euler = [0.0, 219.0, 0.0]
+scale = [4.343, 5.050, 4.343]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 07 part 1'
+mesh_renderer = true
+position = [55.411, 3.0885, -44.621]
+euler = [0.0, 334.0, 0.0]
+scale = [5.511, 6.408, 5.511]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6539, 0.5851, 0.5765, 1.000]
+
+[[entities]]
+name = 'Mountain pine 07 part 2'
+mesh_renderer = true
+position = [55.411, 3.0885, -44.621]
+euler = [0.0, 334.0, 0.0]
+scale = [5.511, 6.408, 5.511]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 08 part 1'
+mesh_renderer = true
+position = [-18.684, 4.3748, -44.155]
+euler = [0.0, 73.2, 0.0]
+scale = [4.008, 4.661, 4.008]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7715, 0.6903, 0.6801, 1.000]
+
+[[entities]]
+name = 'Mountain pine 08 part 2'
+mesh_renderer = true
+position = [-18.684, 4.3748, -44.155]
+euler = [0.0, 73.2, 0.0]
+scale = [4.008, 4.661, 4.008]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 09 part 1'
+mesh_renderer = true
+position = [-33.196, 11.1439, -53.297]
+euler = [0.0, 221.8, 0.0]
+scale = [3.748, 4.358, 3.748]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7358, 0.6584, 0.6487, 1.000]
+
+[[entities]]
+name = 'Mountain pine 09 part 2'
+mesh_renderer = true
+position = [-33.196, 11.1439, -53.297]
+euler = [0.0, 221.8, 0.0]
+scale = [3.748, 4.358, 3.748]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 10 part 1'
+mesh_renderer = true
+position = [53.361, 15.5593, -63.807]
+euler = [0.0, 272.2, 0.0]
+scale = [4.828, 5.614, 4.828]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7263, 0.6499, 0.6403, 1.000]
+
+[[entities]]
+name = 'Mountain pine 10 part 2'
+mesh_renderer = true
+position = [53.361, 15.5593, -63.807]
+euler = [0.0, 272.2, 0.0]
+scale = [4.828, 5.614, 4.828]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 11 part 1'
+mesh_renderer = true
+position = [59.908, 2.1164, -40.661]
+euler = [0.0, 65.3, 0.0]
+scale = [4.540, 5.280, 4.540]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6564, 0.5873, 0.5786, 1.000]
+
+[[entities]]
+name = 'Mountain pine 11 part 2'
+mesh_renderer = true
+position = [59.908, 2.1164, -40.661]
+euler = [0.0, 65.3, 0.0]
+scale = [4.540, 5.280, 4.540]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 12 part 1'
+mesh_renderer = true
+position = [-7.030, 3.4036, -41.017]
+euler = [0.0, 65.2, 0.0]
+scale = [5.413, 6.295, 5.413]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7295, 0.6527, 0.6431, 1.000]
+
+[[entities]]
+name = 'Mountain pine 12 part 2'
+mesh_renderer = true
+position = [-7.030, 3.4036, -41.017]
+euler = [0.0, 65.2, 0.0]
+scale = [5.413, 6.295, 5.413]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 13 part 1'
+mesh_renderer = true
+position = [48.635, 3.5736, -44.465]
+euler = [0.0, 64.8, 0.0]
+scale = [3.778, 4.393, 3.778]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6696, 0.5991, 0.5903, 1.000]
+
+[[entities]]
+name = 'Mountain pine 13 part 2'
+mesh_renderer = true
+position = [48.635, 3.5736, -44.465]
+euler = [0.0, 64.8, 0.0]
+scale = [3.778, 4.393, 3.778]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 14 part 1'
+mesh_renderer = true
+position = [60.167, 12.0405, -64.924]
+euler = [0.0, 56.4, 0.0]
+scale = [4.989, 5.801, 4.989]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.727, 0.6505, 0.6409, 1.000]
+
+[[entities]]
+name = 'Mountain pine 14 part 2'
+mesh_renderer = true
+position = [60.167, 12.0405, -64.924]
+euler = [0.0, 56.4, 0.0]
+scale = [4.989, 5.801, 4.989]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 15 part 1'
+mesh_renderer = true
+position = [-13.935, 7.9697, -47.975]
+euler = [0.0, 152.5, 0.0]
+scale = [4.808, 5.591, 4.808]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7686, 0.6877, 0.6776, 1.000]
+
+[[entities]]
+name = 'Mountain pine 15 part 2'
+mesh_renderer = true
+position = [-13.935, 7.9697, -47.975]
+euler = [0.0, 152.5, 0.0]
+scale = [4.808, 5.591, 4.808]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 16 part 1'
+mesh_renderer = true
+position = [43.943, 2.5918, -40.874]
+euler = [0.0, 359.6, 0.0]
+scale = [4.113, 4.782, 4.113]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6943, 0.6212, 0.6121, 1.000]
+
+[[entities]]
+name = 'Mountain pine 16 part 2'
+mesh_renderer = true
+position = [43.943, 2.5918, -40.874]
+euler = [0.0, 359.6, 0.0]
+scale = [4.113, 4.782, 4.113]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 17 part 1'
+mesh_renderer = true
+position = [3.495, 4.8630, -45.067]
+euler = [0.0, 133.8, 0.0]
+scale = [4.404, 5.120, 4.404]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7705, 0.6894, 0.6793, 1.000]
+
+[[entities]]
+name = 'Mountain pine 17 part 2'
+mesh_renderer = true
+position = [3.495, 4.8630, -45.067]
+euler = [0.0, 133.8, 0.0]
+scale = [4.404, 5.120, 4.404]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 18 part 1'
+mesh_renderer = true
+position = [0.3272, 2.7552, -40.584]
+euler = [0.0, 263.5, 0.0]
+scale = [5.338, 6.207, 5.338]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.781, 0.6988, 0.6885, 1.000]
+
+[[entities]]
+name = 'Mountain pine 18 part 2'
+mesh_renderer = true
+position = [0.3272, 2.7552, -40.584]
+euler = [0.0, 263.5, 0.0]
+scale = [5.338, 6.207, 5.338]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 19 part 1'
+mesh_renderer = true
+position = [51.365, 2.0308, -40.817]
+euler = [0.0, 65.8, 0.0]
+scale = [3.905, 4.541, 3.905]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.709, 0.6344, 0.6251, 1.000]
+
+[[entities]]
+name = 'Mountain pine 19 part 2'
+mesh_renderer = true
+position = [51.365, 2.0308, -40.817]
+euler = [0.0, 65.8, 0.0]
+scale = [3.905, 4.541, 3.905]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 20 part 1'
+mesh_renderer = true
+position = [54.601, 11.4665, -54.998]
+euler = [0.0, 248.0, 0.0]
+scale = [4.137, 4.810, 4.137]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.754, 0.6746, 0.6647, 1.000]
+
+[[entities]]
+name = 'Mountain pine 20 part 2'
+mesh_renderer = true
+position = [54.601, 11.4665, -54.998]
+euler = [0.0, 248.0, 0.0]
+scale = [4.137, 4.810, 4.137]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 21 part 1'
+mesh_renderer = true
+position = [43.957, 5.1098, -46.631]
+euler = [0.0, 277.1, 0.0]
+scale = [5.333, 6.201, 5.333]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6791, 0.6076, 0.5987, 1.000]
+
+[[entities]]
+name = 'Mountain pine 21 part 2'
+mesh_renderer = true
+position = [43.957, 5.1098, -46.631]
+euler = [0.0, 277.1, 0.0]
+scale = [5.333, 6.201, 5.333]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 22 part 1'
+mesh_renderer = true
+position = [-21.446, 3.1883, -40.318]
+euler = [0.0, 282.4, 0.0]
+scale = [4.080, 4.745, 4.080]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7958, 0.7121, 0.7016, 1.000]
+
+[[entities]]
+name = 'Mountain pine 22 part 2'
+mesh_renderer = true
+position = [-21.446, 3.1883, -40.318]
+euler = [0.0, 282.4, 0.0]
+scale = [4.080, 4.745, 4.080]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 23 part 1'
+mesh_renderer = true
+position = [43.816, 15.0747, -54.742]
+euler = [0.0, 205.4, 0.0]
+scale = [4.774, 5.551, 4.774]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6518, 0.5832, 0.5746, 1.000]
+
+[[entities]]
+name = 'Mountain pine 23 part 2'
+mesh_renderer = true
+position = [43.816, 15.0747, -54.742]
+euler = [0.0, 205.4, 0.0]
+scale = [4.774, 5.551, 4.774]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 24 part 1'
+mesh_renderer = true
+position = [7.707, 16.0510, -54.362]
+euler = [0.0, 69.5, 0.0]
+scale = [3.740, 4.348, 3.740]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.6676, 0.5973, 0.5886, 1.000]
+
+[[entities]]
+name = 'Mountain pine 24 part 2'
+mesh_renderer = true
+position = [7.707, 16.0510, -54.362]
+euler = [0.0, 69.5, 0.0]
+scale = [3.740, 4.348, 3.740]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 25 part 1'
+mesh_renderer = true
+position = [50.078, 7.6500, -49.487]
+euler = [0.0, 162.1, 0.0]
+scale = [3.618, 4.207, 3.618]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7427, 0.6645, 0.6547, 1.000]
+
+[[entities]]
+name = 'Mountain pine 25 part 2'
+mesh_renderer = true
+position = [50.078, 7.6500, -49.487]
+euler = [0.0, 162.1, 0.0]
+scale = [3.618, 4.207, 3.618]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'
+
+[[entities]]
+name = 'Mountain pine 26 part 1'
+mesh_renderer = true
+position = [-21.338, 11.4068, -52.232]
+euler = [0.0, 144.8, 0.0]
+scale = [5.146, 5.984, 5.146]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 0
+[entities.material]
+asset = 'project://assets/materials/tree-leaves.material.toml'
+base_color = [0.7376, 0.66, 0.6503, 1.000]
+
+[[entities]]
+name = 'Mountain pine 26 part 2'
+mesh_renderer = true
+position = [-21.338, 11.4068, -52.232]
+euler = [0.0, 144.8, 0.0]
+scale = [5.146, 5.984, 5.146]
+[entities.mesh]
+kind = 'model'
+path = 'project://assets/models/trees/pine.glb'
+index = 1
+[entities.material]
+asset = 'project://assets/materials/tree-bark.material.toml'

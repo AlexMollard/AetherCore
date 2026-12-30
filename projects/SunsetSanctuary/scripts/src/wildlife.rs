@@ -1,30 +1,5 @@
 use aethercore::{gameplay_script, ClipRef, Context, Result, Script, Vec3};
 
-// The landscape's analytic height function, shared with assets/models/sanctuary/terrain_height.py.
-fn terrain_height(x: f32, z: f32) -> f32 {
-    if x <= -64.0 { return -0.65; }
-    if x < -56.0 { return -0.65 + (x + 64.0) * (0.55 / 8.0); }
-    if x < -45.0 { return -0.1 + (x + 56.0) * (0.4 / 11.0); }
-    if x.abs() <= 20.0 && z.abs() <= 20.0 { return 0.0; }
-    let fade = ((x.abs().max(z.abs()) - 20.0) / 10.0).clamp(0.0, 1.0);
-    let rolling = fade * 0.30 * (x * 0.12).sin() * (z * 0.10).cos();
-    let rise = ((-z - 35.0) / 25.0).clamp(0.0, 1.0);
-    let rise = rise * rise * (3.0 - 2.0 * rise);
-    let mut peaks = 0.0;
-    if rise > 0.0 {
-        for (px, pz, wx, wz, amplitude) in [(-34.0, -75.0, 18.0, 22.0, 28.0), (0.0, -76.0, 21.0, 24.0, 31.0), (38.0, -73.0, 19.0, 22.0, 29.0)] {
-            peaks += amplitude * (-((x - px) / wx).powi(2) - ((z - pz) / wz).powi(2)).exp();
-        }
-    }
-    let inland = rolling + rise * (peaks + 1.5 + 1.4 * (x * 0.14 + z * 0.09).sin().abs());
-    let pond_radius_squared = ((x + 30.0).powi(2) + (z - 42.0).powi(2)) / 30.25;
-    let inland = inland - 0.7 * (1.0 - pond_radius_squared).max(0.0);
-    if x < -40.0 {
-        let blend = (x + 45.0) / 5.0;
-        0.3 * (1.0 - blend) + inland * blend
-    } else { inland }
-}
-
 const DEER: &[&str] = &["Meadow deer walking part 0", "Meadow deer walking part 1", "Meadow deer walking part 2", "Meadow deer walking part 3", "Meadow deer walking part 4", "Meadow deer walking part 5", "Meadow deer walking part 6"];
 const WOLF: &[&str] = &["Woodland wolf walking part 0", "Woodland wolf walking part 1", "Woodland wolf walking part 2", "Woodland wolf walking part 3"];
 const FOX: &[&str] = &["Fox part 0"];
@@ -78,21 +53,13 @@ impl Script for WildlifeWalker {
         let (sin, cos) = self.phase.sin_cos();
         let x = self.center_x + self.radius_x * cos;
         let z = self.center_z + self.radius_z * sin;
-        self.position = Vec3 { x, y: terrain_height(x, z) + 0.04, z };
+        // Look for the ground from just overhead, so a gentle slope is followed but a canopy is not.
+        let above = Vec3 { x, y: self.position.y + 1.5, z };
+        let ground = ctx.raycast_3d(above, Vec3 { x: 0.0, y: -1.0, z: 0.0 }, 6.0)?;
+        self.position = Vec3 { x, y: ground.map_or(self.position.y, |hit| above.y - hit.distance), z };
         // All three source skeletons face +Z: head lies ahead of the tail.
         let yaw = (-self.radius_x * sin).atan2(self.radius_z * cos).to_degrees();
         ctx.set_position(ctx.entity(), self.position)?;
         ctx.set_euler(ctx.entity(), Vec3 { x: 0.0, y: yaw, z: 0.0 })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::terrain_height;
-    #[test]
-    fn habitat_height_matches_landscape_samples() {
-        for (x, z, expected) in [(-22.0, 16.0, 0.00084239), (-27.0, 30.0, -0.02917961), (52.0, 5.0, -0.01136607), (51.0, -10.0, -0.02633358), (-2.0, 24.0, 0.02103365)] {
-            assert!((terrain_height(x, z) - expected).abs() < 0.00001);
-        }
     }
 }

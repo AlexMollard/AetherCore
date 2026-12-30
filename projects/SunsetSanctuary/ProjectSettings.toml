@@ -41,8 +41,6 @@ platformname = 'Windows'
 productname = 'Sunset Sanctuary'
 web.additional_assets = [
     'project://assets/credits.txt',
-    'project://assets/licenses/kenney-nature.txt',
-    'project://assets/models/sanctuary/Textures/colormap.png',
     'project://assets/licenses/quaternius-animals.txt',
     'project://assets/prefabs/RuinStone.prefab.toml',
     'project://assets/prefabs/FieldJournal.prefab.toml',

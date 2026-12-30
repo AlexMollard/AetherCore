@@ -246,9 +246,7 @@ def write_glb(path, parts):
     print(f"{path.name}: {triangles:,} triangles, {path.stat().st_size // 1024} KB")
 
 
-def ground():
-    """The lowest height of the terrain mesh under a trunk of the given radius."""
-    path = ASSETS / "models" / "sanctuary-terrain.gltf"
+def triangles(path):
     doc = json.loads(path.read_text(encoding="utf-8"))
     uri = doc["buffers"][0]["uri"]
     data = base64.b64decode(uri.split(",", 1)[1]) if uri.startswith("data:") else (path.parent / uri).read_bytes()
@@ -261,7 +259,12 @@ def ground():
         return np.ndarray((a["count"], width), kind, data, start, (step, kind.itemsize))
 
     mesh = doc["meshes"][0]["primitives"][0]
-    a, b, c = np.moveaxis(read(mesh["attributes"]["POSITION"], 3).astype(float)[read(mesh["indices"], 1).reshape(-1, 3)], 1, 0)
+    return read(mesh["attributes"]["POSITION"], 3).astype(float)[read(mesh["indices"], 1).reshape(-1, 3)]
+
+
+def ground():
+    """The lowest height of the ground under a trunk of the given radius."""
+    a, b, c = np.moveaxis(triangles(ASSETS / "models" / "sanctuary-ground-collision.gltf"), 1, 0)
     e, f = b - a, c - a
     area = e[:, 0] * f[:, 2] - e[:, 2] * f[:, 0]
     area = np.where(np.abs(area) < 1e-9, np.inf, area)

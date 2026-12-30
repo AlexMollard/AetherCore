@@ -3,7 +3,7 @@ use aethercore::{gameplay_script, ClipRef, Context, Entity, Event, PhysicsEventK
 
 // The interaction script sets this while a panel is open.
 pub(crate) static CONTROLS_BLOCKED: AtomicBool = AtomicBool::new(false);
-const SPAWN: Vec3 = Vec3 { x: 3.0, y: 0.5, z: 34.0 };
+const SPAWN: Vec3 = Vec3 { x: 3.0, y: 1.4, z: 34.0 };
 fn v(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
 fn angle_delta(from: f32, to: f32) -> f32 { (to - from + 180.0).rem_euclid(360.0) - 180.0 }
 

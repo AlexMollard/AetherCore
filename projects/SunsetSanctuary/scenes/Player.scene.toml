@@ -5,7 +5,7 @@ features = ['meshes_3d', 'lighting_3d', 'physics_3d']
 
 [[entities]]
 name = 'Explorer'
-position = [3.0, 0.5, 34.0]
+position = [3.000, 1.502, 34.000]
 [entities.character_controller]
 radius = 0.3
 half_height = 0.6
@@ -24,12 +24,12 @@ type = 'ExplorerController'
 [[entities]]
 name = 'Explorer visual'
 parent = 0
-position = [3.0, 0.5, 34.0]
+position = [3.000, 1.502, 34.000]
 
 [[entities]]
 name = 'Explorer body'
 parent = 1
-position = [3.0, 0.5, 34.0]
+position = [3.000, 1.502, 34.000]
 scale = [0.01, 0.01, 0.01]
 mesh_renderer = true
 [entities.mesh]
@@ -50,7 +50,7 @@ time = 0.0
 [[entities]]
 name = 'Explorer joints'
 parent = 1
-position = [3.0, 0.5, 34.0]
+position = [3.000, 1.502, 34.000]
 scale = [0.01, 0.01, 0.01]
 mesh_renderer = true
 [entities.mesh]
@@ -70,7 +70,7 @@ time = 0.0
 
 [[entities]]
 name = 'Third person camera'
-position = [3.0, 3.144, 38.83]
+position = [3.000, 3.981, 38.830]
 euler = [-15.0, 0.0, 0.0]
 [entities.camera]
 main = true
