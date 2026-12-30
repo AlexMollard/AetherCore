@@ -588,31 +588,73 @@ namespace TwExtract
 			}
 		}
 
+		// Faces meeting at less than this share one smooth normal; sharper folds stay hard.
+		const float CreaseCos = 0.5f;
+
 		// Vertices without authored normals (skins, some props) get area-weighted face normals.
-		public static void FillNormals(Prim p)
+		// The disc repeats a point for every strip and texture seam, so faces are gathered by
+		// position over the whole mesh: per vertex, no two strips ever smoothed into each other
+		// and every character came out faceted.
+		public static void FillNormals(ICollection<Prim> prims)
 		{
-			var acc = new Vector3[p.VertexCount];
-			for (int i = 0; i + 2 < p.Idx.Count; i += 3)
+			var faces = new Dictionary<(int, int, int), List<Vector3>>();
+			(int, int, int) Key(Prim p, int v)
 			{
-				int a = (int)p.Idx[i], b = (int)p.Idx[i + 1], c = (int)p.Idx[i + 2];
-				var n = Vector3.Cross(At(p.Pos, b) - At(p.Pos, a), At(p.Pos, c) - At(p.Pos, a));
-				acc[a] += n; acc[b] += n; acc[c] += n;
+				var q = At(p.Pos, v) * 10000f;
+				return ((int)Math.Round(q.X), (int)Math.Round(q.Y), (int)Math.Round(q.Z));
 			}
-			bool hadNormals = p.Nrm.Count == p.Pos.Count;
-			for (int v = 0; v < p.VertexCount; v++)
+			var own = new Dictionary<Prim, Vector3[]>();
+			foreach (var p in prims)
 			{
-				if (hadNormals && At(p.Nrm, v).LengthSquared() > 0.5f)
+				var acc = own[p] = new Vector3[p.VertexCount];
+				for (int i = 0; i + 2 < p.Idx.Count; i += 3)
 				{
-					continue;
+					int a = (int)p.Idx[i], b = (int)p.Idx[i + 1], c = (int)p.Idx[i + 2];
+					var n = Vector3.Cross(At(p.Pos, b) - At(p.Pos, a), At(p.Pos, c) - At(p.Pos, a));
+					foreach (int v in new[] { a, b, c })
+					{
+						acc[v] += n;
+						if (!faces.TryGetValue(Key(p, v), out var list))
+						{
+							faces[Key(p, v)] = list = new List<Vector3>();
+						}
+						list.Add(n);
+					}
 				}
-				var n = acc[v].LengthSquared() > 1e-20f ? Vector3.Normalize(acc[v]) : Vector3.UnitY;
-				if (!hadNormals)
+			}
+			foreach (var p in prims)
+			{
+				bool hadNormals = p.Nrm.Count == p.Pos.Count;
+				for (int v = 0; v < p.VertexCount; v++)
 				{
-					p.Nrm.Add(n.X); p.Nrm.Add(n.Y); p.Nrm.Add(n.Z);
-				}
-				else
-				{
-					p.Nrm[v * 3] = n.X; p.Nrm[v * 3 + 1] = n.Y; p.Nrm[v * 3 + 2] = n.Z;
+					if (hadNormals && At(p.Nrm, v).LengthSquared() > 0.5f)
+					{
+						continue;
+					}
+					var n = Vector3.UnitY;
+					if (own[p][v].LengthSquared() > 1e-20f)
+					{
+						var self = Vector3.Normalize(own[p][v]);
+						var sum = Vector3.Zero;
+						foreach (var face in faces[Key(p, v)])
+						{
+							// A strip's winding is arbitrary on the disc, so a neighbour may face the other way.
+							float along = Vector3.Dot(face, self);
+							if (Math.Abs(along) >= CreaseCos * face.Length())
+							{
+								sum += along < 0f ? -face : face;
+							}
+						}
+						n = sum.LengthSquared() > 1e-20f ? Vector3.Normalize(sum) : self;
+					}
+					if (!hadNormals)
+					{
+						p.Nrm.Add(n.X); p.Nrm.Add(n.Y); p.Nrm.Add(n.Z);
+					}
+					else
+					{
+						p.Nrm[v * 3] = n.X; p.Nrm[v * 3 + 1] = n.Y; p.Nrm[v * 3 + 2] = n.Z;
+					}
 				}
 			}
 		}

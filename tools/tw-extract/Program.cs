@@ -335,10 +335,7 @@ namespace TwExtract
 
 		static int AddMesh(Export ex, string name, Dictionary<(uint mat, int layer), Prim> prims)
 		{
-			foreach (var p in prims.Values)
-			{
-				Meshes.FillNormals(p);
-			}
+			Meshes.FillNormals(prims.Values);
 			// Several game materials can resolve to one glTF material; merge them so each becomes one entity.
 			var merged = new Dictionary<int, Prim>();
 			foreach (var kv in prims.Where(kv => kv.Value.Idx.Count > 0))

@@ -42,6 +42,7 @@ AetherCore is a C++ engine with its own editor. It draws with Vulkan on desktop 
 |---|---|---|
 | [Anime Street](projects/AnimeNPR) | Toon-shaded characters in a realistically lit street | 3D, C# |
 | [Sunset Sanctuary](projects/SunsetSanctuary) | A valley to explore, on desktop and in the browser | 3D, Rust |
+| [Twinsanity](projects/Twinsanity) | An unofficial fan recreation of a PS2 level; needs your own disc | 3D, C# |
 | [Sandbox](projects/Sandbox) | A co-op playground for physics and networking | 3D, C# |
 | [Whisper](projects/Whisper) | A small multiplayer arena shooter | 2D, C# |
 | [INKBOUND](projects/INKBOUND) | A platformer where you draw the platforms | 2D, C# |

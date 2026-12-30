@@ -1,7 +1,7 @@
 # AetherCore project file.
 
 [app]
-startupscene = "Workbench"
+startupscene = "Beach"
 
 [editor]
 flavor = "twinsanity"
@@ -17,6 +17,7 @@ gradesaturation = 1.10
 gradetemperature = -0.08
 gtao = true
 miplodbias = -0.5
+renderscale = 1
 tonemap = "Linear"
 vsync = true
 
@@ -29,17 +30,6 @@ scripts = "scripts"
 [project]
 name = "Twinsanity"
 version = 1
-
-[publish]
-buildscripts = true
-cleanoutput = true
-openafter = true
-outputroot = "D:\\AetherCore\\projects\\Twinsanity\\Builds"
-platformname = "Windows"
-productname = "Twinsanity"
-synceditorpak = true
-usepackagetemplate = true
-verifyoutput = true
 
 [window]
 height = 1440

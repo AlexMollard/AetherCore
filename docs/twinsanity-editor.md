@@ -2,8 +2,8 @@
 
 Decisions and plan for the Crash Twinsanity (PAL, PS2) recreation project built on
 AetherCore. This document is the source of truth for the project's structure and
-sequencing; the machine-local agent skill `aethercore-editor-framework-split`
-carries the same decisions for agent sessions.
+sequencing. To set the project up and play it, start with
+[projects/Twinsanity/README.md](../projects/Twinsanity/README.md).
 
 ## Decisions (2026-09-24)
 
@@ -168,4 +168,4 @@ What it writes:
   failures; beach scenery, Crash, Aku Aku and a crab were checked in the editor.
 - Beach playable end to end: crates and creatures, cutscenes (director scenes and
   FMVs, with speech and a hold-to-skip prompt), audio, Aku Aku, cannon and sled,
-  converted prefab level, HD textures.
+  converted prefab level, HD textures. The project opens on `scenes/Beach`.
