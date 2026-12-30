@@ -1,12 +1,12 @@
-# Private desktop support and release policy
+# Desktop support and release policy
 
-Owner decision, 2026-10-31: keep AetherCore private; defer the engine distribution
-license. The first production platform targets are Windows and Linux desktop.
+The source repository is public. The engine distribution license is deferred, and
+release packages are not published. The first production platform targets are Windows and Linux desktop.
 This policy defines release gates, not a claim that every gate has passed.
 
 ## Support contract
 
-Each private release must name its exact engine commit, version, build tier,
+Each release must name its exact engine commit, version, build tier,
 compiler, operating system, GPU and driver versions, managed runtime and gameplay
 SDK versions. Only combinations with attached passing evidence are qualified.
 Windows and Linux need separate native builds, CTest runs, GPU/lifecycle runs and
@@ -45,13 +45,13 @@ a migration note stating affected formats/APIs, detection, backup, conversion an
 rollback steps. Never silently overwrite the only copy of an older project. Test
 upgrade with a copy of the previous supported project and retain the original.
 
-The latest qualified private release receives fixes. Older releases have no promised
+The latest qualified release receives fixes. Older releases have no promised
 backport window until the owner explicitly adopts one. A release manifest records
 the supported baseline and known issues; unfinished gates block a production label.
 
 ## Reports and trusted local control
 
-Report ordinary defects through the existing private repository issue tracker with
+Report ordinary defects through the repository issue tracker with
 the release manifest, reproduction and redacted logs. Security-sensitive reports go
 directly to the repository owner through an existing private channel; no public
 reporting address or response-time commitment has been established.
@@ -73,7 +73,7 @@ control is enabled. Disable it with `AETHER_CONTROL_PORT=off` when it is unneces
   game launch, including spaces/Unicode paths. Clean standard-user VM installation,
   upgrade and uninstall must preserve user projects and settings.
 - Artifact hashes, source/tool/runtime/dependency provenance, separate matching
-  symbols, dependency notices and explicit signature status. An unsigned private
+  symbols, dependency notices and explicit signature status. An unsigned
   artifact must identify itself as unsigned; no production signing claim without
   a verified signature and owner-managed credentials.
 

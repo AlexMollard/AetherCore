@@ -67,7 +67,7 @@ Requires the Vulkan loader and driver, Clang, Ninja, and GLFW's platform develop
 
 ## Releases
 
-A private Release package includes the editor, runtime, native dependencies, managed
+A Release package includes the editor, runtime, native dependencies, managed
 SDK/compiler and a bundled .NET runtime. Native C# gameplay compilation uses bundled
 Roslyn without a system .NET SDK. Rust, custom Slang authoring and Web export retain
 their [per-action prerequisites](production-qualification.md). Clean-machine execution
@@ -82,7 +82,7 @@ manual, deliberate button.
 Dispatch [`.github/workflows/release.yml`](../.github/workflows/release.yml) manually
 from the Actions tab with the intended ref selected. It builds `Release`, stages the
 payload, bundles a .NET runtime, verifies the result, and retains installer, portable
-ZIP, symbols and provenance as private workflow artifacts. It does not create or
+ZIP, symbols and provenance as workflow artifacts. It does not create or
 publish a GitHub Release, including when a tag is selected. Engine redistribution
 terms remain deferred; see [distribution policy](DISTRIBUTION.md).
 
@@ -116,7 +116,7 @@ the Rust toolchain, and browser Rust requires its WebAssembly target and the exp
 tools in [Web exports](web-export.md). These are separate actions: launching a complete
 desktop package does not prove that an external toolchain or browser export is installed.
 
-The current distribution is private. See [support and release policy](support-policy.md)
+Release packages are not published yet. See [support and release policy](support-policy.md)
 for target platforms, qualification gates and version/migration rules. A package should
 only be described as SDK-free after its isolated delivered-product test passes.
 

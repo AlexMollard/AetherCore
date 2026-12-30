@@ -75,7 +75,7 @@ if ($env:OS -eq 'Windows_NT') {
     Require-File 'nethost.dll' 'CoreCLR cannot be bootstrapped without it'
 }
 Require-File 'THIRD_PARTY_NOTICES.txt' 'private redistribution dependency notices'
-Require-File 'DISTRIBUTION.md' 'private distribution terms and qualification limits'
+Require-File 'DISTRIBUTION.md' 'distribution terms and qualification limits'
 
 # Engine content. engine.pak carries the compiled SPIR-V, so a truncated or placeholder
 # pak fails at pipeline creation rather than at load, well away from the cause.

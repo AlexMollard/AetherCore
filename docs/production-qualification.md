@@ -1,6 +1,6 @@
 # Production qualification record
 
-AetherCore remains a private prerelease. Windows and Linux desktop are the first
+AetherCore remains a prerelease. Windows and Linux desktop are the first
 release targets. Implemented guards and passing local checks do not establish
 Godot-level maturity, a supported Internet service, or universal GPU compatibility.
 
