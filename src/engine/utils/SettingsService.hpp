@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 
@@ -63,6 +64,10 @@ namespace aether
 
 		void ApplyField(std::string_view key);
 
+		// Changes one setting for this session only: Save() keeps writing the value it had before,
+		// until a later edit of the same key makes it permanent. False if the key or value is invalid.
+		[[nodiscard]] bool PreviewField(std::string_view key, std::string_view value);
+
 		void ApplyAll();
 
 		void MarkDirty()
@@ -85,6 +90,12 @@ namespace aether
 		EngineSettings m_shipped;
 		std::filesystem::path m_projectFile;
 		std::string m_lastSaveError;
+		struct Preview
+		{
+			std::string shown;
+			std::string saved;
+		};
+		std::map<std::string, Preview, std::less<>> m_previewed;
 		ServiceContainer& m_services;
 		bool m_dirty = false;
 	};

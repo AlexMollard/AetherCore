@@ -2868,7 +2868,8 @@ namespace aether::editor
 			        }
 			        const std::string key = p.value("key", std::string{});
 			        const std::string value = p.value("value", std::string{});
-			        if (!SetSettingValueFromString(settings->Values(), key, value))
+			        const bool save = p.value("save", false);
+			        if (!(save ? SetSettingValueFromString(settings->Values(), key, value) : settings->PreviewField(key, value)))
 			        {
 				        // The two causes were reported as one either/or, which states a
 				        // falsehood about whichever half is not to blame. Reading the
@@ -2882,10 +2883,9 @@ namespace aether::editor
 				        return json{{"error", "no setting named '" + key + "' (call settings.get with no 'key' to list every setting)"}};
 			        }
 			        if (key.starts_with("streaming.")) EngineSettingsIO::Sanitize(settings->Values());
-			        settings->ApplyField(key);
-			        settings->MarkDirty();
-			        if (p.value("save", false))
+			        if (save)
 			        {
+				        settings->ApplyField(key);
 				        settings->Save();
 			        }
 			        std::string readBack;

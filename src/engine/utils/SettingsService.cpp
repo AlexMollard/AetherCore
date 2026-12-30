@@ -341,8 +341,25 @@ namespace aether
 
 	void SettingsService::ApplyField(std::string_view key)
 	{
+		if (const auto previewed = m_previewed.find(key); previewed != m_previewed.end())
+		{
+			m_previewed.erase(previewed);
+		}
 		ApplyLive(key);
 		MarkDirty();
+	}
+
+	bool SettingsService::PreviewField(std::string_view key, std::string_view value)
+	{
+		std::string saved;
+		if (!GetSettingValueAsString(m_values, key, saved) || !SetSettingValueFromString(m_values, key, value))
+		{
+			return false;
+		}
+		Preview& preview = m_previewed.try_emplace(std::string(key), Preview{.saved = std::move(saved)}).first->second;
+		(void) GetSettingValueAsString(m_values, key, preview.shown);
+		ApplyLive(key);
+		return true;
 	}
 
 	void SettingsService::ApplyAll()
@@ -358,16 +375,26 @@ namespace aether
 		// travel with it and reach a published build, which reads shipped+project and ignores
 		// the per-user file entirely. Machine-local ones stay per user.
 		m_lastSaveError.clear();
+		EngineSettings values = m_values;
+		for (const auto& [key, preview]: m_previewed)
+		{
+			// Panels write values directly, so a value that moved on since the preview is a real edit.
+			std::string current;
+			if (GetSettingValueAsString(m_values, key, current) && current == preview.shown)
+			{
+				(void) SetSettingValueFromString(values, key, preview.saved);
+			}
+		}
 		if (!m_projectFile.empty())
 		{
-			if (!EngineSettingsIO::SaveProjectOverrides(m_values, m_shipped, m_projectFile, m_lastSaveError))
+			if (!EngineSettingsIO::SaveProjectOverrides(values, m_shipped, m_projectFile, m_lastSaveError))
 			{
 				// Still try the independent per-user file below. Keep this error and the
 				// dirty state so authored edits can be retried instead of silently lost.
 				AE_WARN(LogCategory::Engine, "Project settings not saved: {}", m_lastSaveError);
 			}
 		}
-		if (const auto result = EngineSettingsIO::SaveUserOverrides(m_values, m_base, userFile); !result)
+		if (const auto result = EngineSettingsIO::SaveUserOverrides(values, m_base, userFile); !result)
 		{
 			if (!m_lastSaveError.empty())
 			{

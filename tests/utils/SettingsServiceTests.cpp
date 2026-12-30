@@ -86,3 +86,37 @@ TEST_CASE("SettingsService retains dirty edits and errors until both settings fi
 	std::filesystem::remove(directory, error);
 	CHECK_FALSE(error);
 }
+
+TEST_CASE("A previewed setting applies now but is never saved")
+{
+	const auto userFile = std::filesystem::temp_directory_path() / ("aether-settings-preview-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".toml");
+	EngineSettings values;
+	values.graphics.sharpness = 0.25f;
+	EngineSettings base;
+	ServiceContainer services;
+	SettingsService service(values, base, base, services);
+	const auto saved = [&]
+	{
+		service.Save(userFile.string());
+		return io::file_util::ReadText(userFile).value_or("");
+	};
+
+	REQUIRE(service.PreviewField("graphics.renderScale", "2"));
+	REQUIRE(service.PreviewField("graphics.renderScale", "0.5"));
+	REQUIRE(service.PreviewField("graphics.sharpness", "0.75"));
+	CHECK_FALSE(service.PreviewField("graphics.nope", "1"));
+	CHECK(service.Get().graphics.renderScale == doctest::Approx(0.5f));
+	CHECK_FALSE(service.IsDirty());
+
+	std::string text = saved();
+	CHECK(text.find("renderScale") == std::string::npos);
+	CHECK(text.find("sharpness = 0.25") != std::string::npos);
+
+	// Editing the same setting by hand afterwards is a real change, with or without ApplyField.
+	service.Values().graphics.sharpness = 0.5f;
+	CHECK(saved().find("sharpness = 0.5") != std::string::npos);
+	service.Values().graphics.renderScale = 1.5f;
+	service.ApplyField("graphics.renderScale");
+	CHECK(saved().find("renderScale = 1.5") != std::string::npos);
+	std::filesystem::remove(userFile);
+}
