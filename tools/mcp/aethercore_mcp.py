@@ -37,8 +37,9 @@ import threading
 import signal
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'project'))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'project')]
 import gameplay_jobs
+import owned_editor
 from toolchain_environment import child_environment
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -96,14 +97,14 @@ KENNEY_CACHE_DIR = REPO / ".temp" / "kenney-cache"
 
 # ── Subprocess bridges ───────────────────────────────────────────────────────
 
-def _ctl(method: str, params: dict | None = None) -> dict:
+def _ctl(method: str, params: dict | None = None, *, ctl: str | None = None, port: int | str | None = None, timeout: float = 45) -> dict:
     """Invoke aether-ctl for one control-endpoint method; return a result dict
     ({"result": ...} on success, {"error": ...} on failure). Shared gameplay
     report failures retain both keys so MCP error content keeps the full report."""
-    ctl = _ctl_path()
+    ctl = ctl or _ctl_path()
     if not Path(ctl).exists():
         return _missing_binary("aether-ctl")
-    args = [ctl, "--port", str(PORT), method]
+    args = [ctl, "--port", str(port or PORT), method]
     input_json = None
     if params:
         # Avoid Windows' ~32 KiB command-line limit. Batch scene requests can
@@ -112,7 +113,7 @@ def _ctl(method: str, params: dict | None = None) -> dict:
         input_json = json.dumps(params)
     try:
         # Generous: engine.play rebuilds C# scripts before replying.
-        proc = subprocess.run(args, input=input_json, capture_output=True, text=True, encoding="utf-8", timeout=45)
+        proc = subprocess.run(args, input=input_json, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"aether-ctl failed to run: {exc}"}
     if proc.returncode != 0:
@@ -236,14 +237,37 @@ def _agent_editor(name: str, arguments: dict) -> dict:
         if arguments.get('discardChanges', False):
             params.append('-DiscardChanges')
         return _agent_editor_helper('Stop-AgentEditor.ps1', params, timeout + 5)
-    timeout = arguments.get('timeoutMs', 45000)
-    params_root = REPO / 'logs/agent-editor/requests'
-    params_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='call-', dir=params_root) as temporary:
-        params_path = Path(temporary) / 'params.json'
-        params_path.write_text(json.dumps(arguments.get('arguments', {}), ensure_ascii=False), encoding='utf-8')
-        return _agent_editor_helper('Invoke-AgentEditor.ps1', ['-Receipt', receipt, '-Method', arguments.get('method', ''),
-                                   '-ParamsPath', str(params_path), '-TimeoutMs', str(timeout)], timeout / 1000 + 15)
+    return _agent_editor_call(receipt, arguments.get('method', ''), arguments.get('arguments', {}), arguments.get('timeoutMs', 45000))
+
+
+def _agent_editor_call(receipt_path: str, method: str, params: dict, timeout_ms: int) -> dict:
+    """One call to the editor the receipt names, refused unless it is still that editor."""
+    envelope = {'ok': False, 'receiptPath': receipt_path, 'cleanupRequired': True,
+                'cleanupInstructions': 'Close this owned editor with agent_editor_close using its receiptPath when finished.'}
+    try:
+        if not isinstance(params, dict):
+            raise ValueError('Method arguments must be a JSON object.')
+        if type(timeout_ms) is not int or not 1 <= timeout_ms <= 120000:
+            raise ValueError('timeoutMs must be 1..120000.')
+        receipt = json.loads(Path(receipt_path).read_text(encoding='utf-8-sig'))
+        endpoint = {'ctl': receipt['controlClient'], 'port': receipt['port']}
+        with owned_editor.held_process(receipt) as check:
+            check()
+            info = _ctl('info', **endpoint, timeout=5)
+            if 'error' in info:
+                raise RuntimeError(info['error'])
+            owned_editor.check_identity(receipt, info['result'])
+            check()
+            answer = _ctl(method, params, **endpoint, timeout=timeout_ms / 1000)
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        message = f'The receipt has no {exc}.' if isinstance(exc, KeyError) else str(exc)
+        return {'result': envelope | {'message': message}, 'error': message}
+    if 'error' not in answer:
+        return {'result': envelope | {'ok': True, 'result': answer['result']}}
+    envelope['message'] = answer['error']
+    if 'result' in answer:
+        envelope['result'] = answer['result']
+    return {'result': envelope, 'error': answer['error']}
 
 
 AGENT_EDITOR_TOOLS = [
