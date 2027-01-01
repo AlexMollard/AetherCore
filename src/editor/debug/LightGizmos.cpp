@@ -133,7 +133,7 @@ namespace aether::editor
 
 			if (options.sunDirection)
 			{
-				if (const Camera* cam = cameras.TryGetMainCamera())
+				if (const Camera* cam = cameras.TryGetEditorCamera())
 				{
 					const glm::vec3 sunDir = glm::length(renderer.GetDirectionalLightDirection()) > 0.0001f ? glm::normalize(renderer.GetDirectionalLightDirection()) : glm::vec3{0.0f, -1.0f, 0.0f};
 					const glm::vec3 anchor = cam->GetPosition() + cam->GetForward() * 4.0f + glm::vec3{0.0f, 1.5f, 0.0f};

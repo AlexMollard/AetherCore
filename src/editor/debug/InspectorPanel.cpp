@@ -21,6 +21,7 @@
 #include "assets/AssetManager.hpp"
 #include "assets/AssetTypes.hpp"
 #include "debug/ComponentDrawers.hpp"
+#include "debug/EditorShortcuts.hpp"
 #include "debug/ReflectedComponentDrawer.hpp"
 #include "editor/UndoStack.hpp"
 #include "EditorDragDrop.hpp"
@@ -236,7 +237,7 @@ namespace aether::editor
 	{
 		AE_PROFILE_ZONE();
 
-		ImGui::Begin("Inspector", VisiblePtr());
+		BeginWindow();
 		World& world = context.Get<World>();
 		auto& selection = context.Get<SceneSelection>();
 
@@ -245,29 +246,19 @@ namespace aether::editor
 		// around the content browser no longer throws away the entity you were working on,
 		// which is the thing you are usually still editing.
 		const Entity entity = selection.Primary();
+		FlushSunEdit(context);
 
 		if (!IsAlive(world, entity))
 		{
-			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.4f));
-			const char* icon = ICON_FA_CIRCLE_INFO;
-			ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(icon).x) * 0.5f);
-			ImGui::TextDisabled("%s", icon);
-			const char* msg = "Select an entity to inspect it";
-			ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(msg).x) * 0.5f);
-			ImGui::TextDisabled("%s", msg);
+			DrawScene(context);
 			ImGui::End();
 			return;
 		}
 
+		const bool multi = selection.All().size() > 1;
+		bool deleteClicked = false;
 		char idText[64]{};
-		if (selection.All().size() > 1)
-		{
-			std::snprintf(idText, sizeof(idText), "#%u \xC2\xB7 %zu SELECTED", entity.id, selection.All().size());
-		}
-		else
-		{
-			std::snprintf(idText, sizeof(idText), "#%u", entity.id);
-		}
+		std::snprintf(idText, sizeof(idText), "#%u", entity.id);
 		const KindBadge badge = EntityKindBadge(world, entity);
 		{
 			bool active = !world.Has<DisabledComponent>(entity);
@@ -319,20 +310,28 @@ namespace aether::editor
 			ImGui::SameLine();
 
 			ImGui::PushFont(nullptr, 18.0f);
-			const float idW = ImGui::CalcTextSize(idText).x;
+			const char* const note = multi ? "Edits apply to all" : idText;
+			const float idW = ImGui::CalcTextSize(note).x;
+			const float menuW = ImGui::GetFrameHeight();
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextColored(badge.color, "%s", badge.icon);
 			ImGui::SameLine();
 			ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 			ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, iw::WithAlpha(colors::Orange, 0.08f));
 			ImGui::PushStyleColor(ImGuiCol_FrameBgActive, iw::WithAlpha(colors::Orange, 0.12f));
-			if (auto* nc = world.TryGet<NameComponent>(entity))
+			if (multi)
+			{
+				// The name field would rename only one of them.
+				const bool allLights = std::ranges::all_of(selection.All(), [&](const Entity target) { return world.Has<PointLightComponent>(target) || world.Has<SpotLightComponent>(target); });
+				ImGui::Text("%zu %s", selection.All().size(), allLights ? "lights" : "entities");
+			}
+			else if (auto* nc = world.TryGet<NameComponent>(entity))
 			{
 				// Edited through a std::string copy rather than a char[128]: a fixed buffer
 				// silently truncated any name over 127 chars the moment the field committed,
 				// and recorded that truncation as an undoable edit.
 				std::string name = nc->name;
-				ImGui::SetNextItemWidth(-(idW + ImGui::GetStyle().ItemSpacing.x));
+				ImGui::SetNextItemWidth(-(idW + menuW + ImGui::GetStyle().ItemSpacing.x * 2.0f));
 				if (ImGui::InputText("##name", &name))
 				{
 					// Record through the same coalescing buffer the reflected drawer uses, so a
@@ -355,10 +354,22 @@ namespace aether::editor
 			{
 				world.Emplace<NameComponent>(entity, NameComponent{.name = "Entity"});
 			}
-			ImGui::SameLine(ImGui::GetContentRegionMax().x - idW);
-			ImGui::TextDisabled("%s", idText);
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - idW - menuW - ImGui::GetStyle().ItemSpacing.x);
+			ImGui::TextDisabled("%s", note);
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - menuW);
+			if (chrome::GhostIconButton(ICON_FA_ELLIPSIS, "##entityMenu", ImVec2(menuW, menuW)))
+			{
+				ImGui::OpenPopup("EntityMenu");
+			}
+			// Right-aligned under the button: the Inspector usually sits at the window's edge.
+			ImGui::SetNextWindowPos(ImGui::GetItemRectMax(), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 			ImGui::PopStyleColor(3);
 			ImGui::PopFont();
+			if (ImGui::BeginPopup("EntityMenu"))
+			{
+				deleteClicked = ImGui::MenuItem(ICON_FA_TRASH "  Delete", shortcuts::kDelete.display);
+				ImGui::EndPopup();
+			}
 		}
 
 		// A transient entity is deliberately left out of the saved scene. That is the whole
@@ -373,25 +384,17 @@ namespace aether::editor
 			ImGui::Spacing();
 		}
 
-		const float trashW = ImGui::GetFrameHeight() + 8.0f;
-		const float toolWidth = ImGui::GetContentRegionAvail().x - trashW - ImGui::GetStyle().ItemSpacing.x;
-		if (iw::AccentButton(ICON_FA_PLUS "  Add Component", ImVec2(toolWidth, 0.0f)))
-		{
-			m_addFilter[0] = '\0';
-			m_addFocusPending = true;
-			ImGui::OpenPopup("AddComponent");
-		}
-		ImGui::SameLine();
-		ImGui::PushStyleColor(ImGuiCol_Text, iw::WithAlpha(colors::Red, 0.8f));
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, iw::WithAlpha(colors::Red, 0.28f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, iw::WithAlpha(colors::Red, 0.45f));
-		const bool deleteClicked = ImGui::Button("##deleteEntity", ImVec2(trashW, 0.0f));
-		ImGui::PopStyleColor(4);
-		chrome::CenterIconOnLastItem(ICON_FA_TRASH, iw::WithAlpha(colors::Red, 0.8f));
-		ImGui::SetItemTooltip("Delete entity (and children)");
 		if (deleteClicked)
 		{
+			// An entity whose ancestor is also selected goes with that ancestor.
+			std::vector<Entity> doomed;
+			for (const Entity target: selection.All())
+			{
+				if (IsAlive(world, target) && !HasSelectedAncestor(world, target, selection))
+				{
+					doomed.push_back(target);
+				}
+			}
 			// Captured like the hierarchy's delete paths: without a SubtreeLifetimeCommand the
 			// delete records nothing, Ctrl+Z reaches past it to an earlier command, and the
 			// subtree is gone for good.
@@ -399,9 +402,12 @@ namespace aether::editor
 			auto* undoStack = context.services.TryGet<UndoStack>();
 			if (undoStack != nullptr)
 			{
-				deleteCommand = SubtreeLifetimeCommand::Capture(world, context.services, {entity}, /*createdByThisEdit=*/false, "Delete");
+				deleteCommand = SubtreeLifetimeCommand::Capture(world, context.services, doomed, /*createdByThisEdit=*/false, "Delete");
 			}
-			ecs::DestroyHierarchy(world, entity);
+			for (const Entity target: doomed)
+			{
+				ecs::DestroyHierarchy(world, target);
+			}
 			if (deleteCommand != nullptr)
 			{
 				undoStack->Record(std::move(deleteCommand));
@@ -414,6 +420,8 @@ namespace aether::editor
 		chrome::AccentHairline(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, 0.25f);
 		ImGui::Dummy(ImVec2(0.0f, 5.0f));
 
+		// Scrolls rather than growing past the editor window, where it hung off the screen.
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetMainViewport()->Size.y * 0.5f));
 		if (ImGui::BeginPopup("AddComponent"))
 		{
 			if (m_addFocusPending)
@@ -440,8 +448,13 @@ namespace aether::editor
 			// the same AddComponentCommand the catalog-driven loop at the end of this popup
 			// does - otherwise the add silently persisted into the next save and Ctrl+Z
 			// reached past it to whatever command came before.
-			const auto recordAdd = [paletteUndo, entity](const char* componentName)
+			// One undo step for everything a click adds, to every selected entity.
+			UndoStack::ScopedGroup addGroup(paletteUndo, "Add Component");
+			std::vector<std::string> added;
+			const std::vector<Entity> targets = multi ? std::vector<Entity>(selection.All().begin(), selection.All().end()) : std::vector<Entity>{entity};
+			const auto recordAdd = [paletteUndo, entity, &added](const char* componentName)
 			{
+				added.emplace_back(componentName);
 				if (paletteUndo != nullptr)
 				{
 					paletteUndo->Record(std::make_unique<AddComponentCommand>(entity.id, componentName));
@@ -564,11 +577,18 @@ namespace aether::editor
 				{
 					// Scripts are not components: recorded by diffing the slot list, the
 					// same way the hierarchy's script drop is.
-					const std::vector<ScriptEntry> scriptsBefore = CaptureScripts(world, entity);
-					AddScriptToEntity(world, entity);
-					if (paletteUndo != nullptr)
+					for (const Entity target: targets)
 					{
-						RecordScriptEdits(*paletteUndo, world, entity, scriptsBefore);
+						if (!IsAlive(world, target))
+						{
+							continue;
+						}
+						const std::vector<ScriptEntry> scriptsBefore = CaptureScripts(world, target);
+						AddScriptToEntity(world, target);
+						if (paletteUndo != nullptr)
+						{
+							RecordScriptEdits(*paletteUndo, world, target, scriptsBefore);
+						}
 					}
 				}
 			}
@@ -643,7 +663,13 @@ namespace aether::editor
 				const std::string label = std::string(ICON_FA_PASTE "  Paste ") + std::string(copied);
 				if (PaletteEntry(label.c_str(), m_addFilter, false))
 				{
-					editor::PasteComponentInto(context.services, world, entity);
+					for (const Entity target: targets)
+					{
+						if (IsAlive(world, target))
+						{
+							editor::PasteComponentInto(context.services, world, target);
+						}
+					}
 				}
 			}
 
@@ -697,22 +723,9 @@ namespace aether::editor
 					}
 					if (PaletteEntry((entry.icon + "  " + entry.name).c_str(), m_addFilter, entry.has(world, entity)))
 					{
-						auto* addUndo = context.TryGet<UndoStack>();
-						// The implicit Transform is recorded separately so undoing the
-						// add does not strand a component the user never asked for.
-						if (!world.Has<TransformComponent>(entity))
-						{
-							world.Emplace<TransformComponent>(entity);
-							if (addUndo != nullptr)
-							{
-								addUndo->Record(std::make_unique<AddComponentCommand>(entity.id, "Transform"));
-							}
-						}
+						ensureTransformRecorded();
 						entry.add(world, entity, context.services);
-						if (addUndo != nullptr)
-						{
-							addUndo->Record(std::make_unique<AddComponentCommand>(entity.id, entry.name));
-						}
+						recordAdd(entry.name.c_str());
 					}
 				}
 			}
@@ -723,9 +736,30 @@ namespace aether::editor
 				world.GetRegistry().emplace<SceneTransientComponent>(World::ToEntt(entity));
 				recordAdd("Scene Transient");
 			}
+
+			// The rest of the selection gets what the inspected entity just got.
+			for (const std::string& name: added)
+			{
+				const editor::ComponentCatalogEntry* entry = editor::FindComponent(name);
+				if (entry == nullptr || entry->has == nullptr || entry->add == nullptr)
+				{
+					continue;
+				}
+				for (const Entity target: targets)
+				{
+					if (target == entity || !IsAlive(world, target) || entry->has(world, target) || !editor::ComponentVisibleInMenu(world, target, *entry))
+					{
+						continue;
+					}
+					entry->add(world, target, context.services);
+					if (paletteUndo != nullptr)
+					{
+						paletteUndo->Record(std::make_unique<AddComponentCommand>(target.id, name));
+					}
+				}
+			}
 			ImGui::EndPopup();
 		}
-		ImGui::Separator();
 
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 6.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
@@ -801,6 +835,21 @@ namespace aether::editor
 			RecordTagEdits(*fieldUndo, world, entity, tagsBefore);
 		}
 		ImGui::PopStyleVar(2);
+
+		// After the last component, where the new one will appear.
+		{
+			constexpr const char* kLabel = ICON_FA_PLUS "  Add Component";
+			const float width = std::min(ImGui::CalcTextSize(kLabel).x + 36.0f, ImGui::GetContentRegionAvail().x);
+			ImGui::Dummy(ImVec2(0.0f, 6.0f));
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
+			if (chrome::OutlineButton(kLabel, ImVec2(width, 0.0f)))
+			{
+				m_addFilter[0] = '\0';
+				m_addFocusPending = true;
+				ImGui::OpenPopup("AddComponent");
+			}
+			ImGui::Dummy(ImVec2(0.0f, 6.0f));
+		}
 
 		if (const ImGuiPayload* activePayload = ImGui::GetDragDropPayload(); activePayload != nullptr && (activePayload->IsDataType(dragdrop::kScriptPayload) || activePayload->IsDataType(dragdrop::kFilePayload)))
 		{

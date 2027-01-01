@@ -44,6 +44,10 @@ namespace aether::editor
 		ImVec4 color;
 	};
 
+	inline constexpr ImVec4 kMeshKindColor{0.42f, 0.55f, 0.71f, 1.0f};
+	inline constexpr ImVec4 kEffectKindColor{0.91f, 0.60f, 0.69f, 1.0f};
+	inline constexpr ImVec4 kSkyKindColor{0.56f, 0.72f, 0.85f, 1.0f};
+
 	KindBadge EntityKindBadge(const World& world, Entity entity);
 
 	void ApplyWorldTransform(app::LayerContext& context, World& world, Entity entity, const glm::mat4& localToWorld);

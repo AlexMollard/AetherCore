@@ -42,6 +42,7 @@
 #include "material/MaterialSystem.hpp"
 #include "material/TextureRegistry.hpp"
 #include "mesh/PrimitiveMeshes.hpp"
+#include "particles/ParticleComponents.hpp"
 #include "physics/PhysicsComponents.hpp"
 #include "physics/PhysicsSystem.hpp"
 #include "assets/SpriteAssetStore.hpp"
@@ -76,13 +77,7 @@ namespace aether::editor
 	using iw::PropText;
 	using iw::RemovableSection;
 	using iw::SectionHeader;
-	namespace
-	{
-		inline bool DrawVec3Row(const char* label, glm::vec3& value, float resetValue, float speed)
-		{
-			return iw::Vec3Row(label, value, resetValue, speed);
-		}
-	} // namespace
+
 	bool HasSelectedAncestor(const World& world, Entity e, const SceneSelection& selection)
 	{
 		const auto* h = world.TryGet<HierarchyComponent>(e);
@@ -152,11 +147,15 @@ namespace aether::editor
 		}
 		if (world.Has<SkinnedMeshComponent>(entity))
 		{
-			return {ICON_FA_PERSON_RUNNING, ToImVec4(colors::Info)};
+			return {ICON_FA_PERSON_WALKING, chrome::kAccentHi};
 		}
-		if (world.Has<EffectParamsComponent>(entity))
+		if (world.Has<EffectParamsComponent>(entity) || world.Has<ParticleEmitterComponent>(entity))
 		{
-			return {ICON_FA_WAND_MAGIC_SPARKLES, ToImVec4(colors::Mauve)};
+			return {ICON_FA_WAND_MAGIC_SPARKLES, kEffectKindColor};
+		}
+		if (world.Has<SkyComponent>(entity))
+		{
+			return {ICON_FA_CLOUD_SUN, kSkyKindColor};
 		}
 		if (world.Has<RigidBodyComponent>(entity))
 		{
@@ -168,7 +167,20 @@ namespace aether::editor
 		}
 		if (world.Has<MeshComponent>(entity))
 		{
-			return {ICON_FA_CUBE, chrome::kSuccess};
+			return {ICON_FA_CUBE, kMeshKindColor};
+		}
+		// An imported model is an empty parent with one child per part: show what it holds.
+		if (const auto* hierarchy = world.TryGet<HierarchyComponent>(entity); hierarchy != nullptr)
+		{
+			const auto holds = [&](const auto& matches) { return std::ranges::any_of(hierarchy->children, matches); };
+			if (holds([&](const Entity child) { return world.Has<SkinnedMeshComponent>(child); }))
+			{
+				return {ICON_FA_PERSON_WALKING, chrome::kAccentHi};
+			}
+			if (holds([&](const Entity child) { return world.Has<MeshComponent>(child); }))
+			{
+				return {ICON_FA_CUBES, kMeshKindColor};
+			}
 		}
 		return {ICON_FA_CIRCLE, ToImVec4(colors::Neutral)};
 	}
@@ -263,13 +275,43 @@ namespace aether::editor
 
 		glm::vec3 pos{}, euler{}, scale{};
 		DecomposeTRS(tc->localToWorld, pos, euler, scale);
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			// Rounding noise would read as "-0.000".
+			euler[axis] = std::abs(euler[axis]) < 0.0005f ? 0.0f : euler[axis];
+		}
 		const glm::vec3 pos0 = pos;
 		const glm::vec3 euler0 = euler;
 		const glm::vec3 scale0 = scale;
 
+		// Which axes the rest of the selection disagrees on.
+		const auto* selection = context.TryGet<SceneSelection>();
+		std::array<unsigned, 3> mixed{};
+		if (selection != nullptr && selection->All().size() > 1)
+		{
+			for (const Entity other: selection->All())
+			{
+				const auto* otc = other != entity && world.GetRegistry().valid(World::ToEntt(other)) ? world.TryGet<TransformComponent>(other) : nullptr;
+				if (otc == nullptr)
+				{
+					continue;
+				}
+				glm::vec3 values[3]{};
+				DecomposeTRS(otc->localToWorld, values[0], values[1], values[2]);
+				const glm::vec3 mine[3] = {pos0, euler0, scale0};
+				for (std::size_t row = 0; row < mixed.size(); ++row)
+				{
+					for (int axis = 0; axis < 3; ++axis)
+					{
+						mixed[row] |= std::abs(values[row][axis] - mine[row][axis]) > 0.0005f ? 1u << axis : 0u;
+					}
+				}
+			}
+		}
+
 		bool changed = false;
 		const bool sprite2D = world.Has<SpriteRendererComponent>(entity);
-		changed |= DrawVec3Row("Position", pos, 0.0f, 0.05f);
+		changed |= iw::Vec3Row("Position", pos, 0.0f, 0.05f, mixed[0]);
 		if (sprite2D)
 		{
 			const bool hadOutOfPlaneTransform = std::abs(euler.x) > 0.0001f || std::abs(euler.y) > 0.0001f || std::abs(scale.z - 1.0f) > 0.0001f;
@@ -282,8 +324,8 @@ namespace aether::editor
 		}
 		else
 		{
-			changed |= DrawVec3Row("Rotation", euler, 0.0f, 0.5f);
-			changed |= DrawVec3Row("Scale", scale, 1.0f, 0.02f);
+			changed |= iw::Vec3Row("Rotation", euler, 0.0f, 0.5f, mixed[1]);
+			changed |= iw::Vec3Row("Scale", scale, 1.0f, 0.02f, mixed[2]);
 		}
 		if (!changed)
 		{
@@ -293,7 +335,6 @@ namespace aether::editor
 		scale = glm::max(scale, glm::vec3(0.001f));
 		ApplyWorldTransform(context, world, entity, ComposeTransform(pos, euler, scale));
 
-		const auto* selection = context.TryGet<SceneSelection>();
 		if (selection != nullptr && selection->All().size() > 1)
 		{
 			const TransformDelta delta{pos - pos0, euler - euler0, scale - scale0};
@@ -379,22 +420,24 @@ namespace aether::editor
 
 	namespace iw
 	{
-	void DrawComponentContextMenu(const ComponentMenuTarget& target)
+	bool DrawComponentMenu(const char* popupId, const ComponentMenuTarget& target, const bool removable)
 	{
+		if (!ImGui::BeginPopup(popupId))
+		{
+			return false;
+		}
 		if (target.component == nullptr || target.services == nullptr || target.world == nullptr)
 		{
-			return;
-		}
-		if (!ImGui::BeginPopupContextItem())
-		{
-			return;
+			const bool removeOnly = removable && ImGui::MenuItem(ICON_FA_TRASH "  Remove");
+			ImGui::EndPopup();
+			return removeOnly;
 		}
 		auto& services = *static_cast<ServiceContainer*>(target.services);
 		auto& world = *static_cast<World*>(target.world);
 		const Entity entity{target.entityId};
 		const std::string component = target.component;
 
-		if (ImGui::Selectable("Copy"))
+		if (ImGui::MenuItem(ICON_FA_COPY "  Copy"))
 		{
 			nlohmann::json fields;
 			bool isReflected = false;
@@ -411,10 +454,10 @@ namespace aether::editor
 		// outside it means acting on that thing, not on the selection.
 		const auto* selection = services.TryGet<SceneSelection>();
 		const bool multi = selection != nullptr && selection->Contains(entity) && selection->All().size() > 1;
-		const std::string pasteLabel = multi ? std::format("Paste Values ({} entities)", selection->All().size()) : std::string("Paste Values");
+		const std::string pasteLabel = multi ? std::format(ICON_FA_PASTE "  Paste Values ({} entities)", selection->All().size()) : std::string(ICON_FA_PASTE "  Paste Values");
 
 		ImGui::BeginDisabled(!sameType);
-		if (ImGui::Selectable(pasteLabel.c_str()))
+		if (ImGui::MenuItem(pasteLabel.c_str()))
 		{
 			if (multi)
 			{
@@ -449,7 +492,7 @@ namespace aether::editor
 		const reflect::ComponentType* type = reflect::FindComponentType(component);
 		const bool resettable = type != nullptr && type->emplaceDefault;
 		ImGui::BeginDisabled(!resettable);
-		if (ImGui::Selectable("Reset to defaults"))
+		if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Reset to defaults"))
 		{
 			nlohmann::json before;
 			bool isReflected = false;
@@ -472,7 +515,14 @@ namespace aether::editor
 		{
 			ImGui::SetTooltip("%s has no reflected defaults to reset to", component.c_str());
 		}
+		bool remove = false;
+		if (removable)
+		{
+			ImGui::Separator();
+			remove = ImGui::MenuItem(ICON_FA_TRASH "  Remove");
+		}
 		ImGui::EndPopup();
+		return remove;
 	}
 	} // namespace iw
 
@@ -620,7 +670,7 @@ namespace aether::editor
 		if (auto* orbit = world.TryGet<OrbitCameraComponent>(entity))
 		{
 			ImGui::SeparatorText("Orbit");
-			DrawVec3Row("Target", orbit->target, 0.0f, 0.05f);
+			iw::Vec3Row("Target", orbit->target, 0.0f, 0.05f);
 			PropFloat("Yaw", &orbit->yaw, 0.5f, -3600.0f, 3600.0f, "%.1f\xc2\xb0");
 			PropFloat("Pitch", &orbit->pitch, 0.5f, -ecs::kOrbitPitchLimit, ecs::kOrbitPitchLimit, "%.1f\xc2\xb0");
 			orbit->pitch = std::clamp(orbit->pitch, -ecs::kOrbitPitchLimit, ecs::kOrbitPitchLimit);

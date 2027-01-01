@@ -311,6 +311,30 @@ TEST_CASE("Selection focus box ignores entities that cannot be framed")
 	CHECK_FALSE(aether::editor::ComputeSelectionFocusBox(world, nothing).has_value());
 }
 
+TEST_CASE("Selection focus box measures a parent by what is under it")
+{
+	World world;
+	const auto at = [&](float x)
+	{
+		const Entity entity = world.Create();
+		world.Emplace<TransformComponent>(entity, TransformComponent{.localToWorld = glm::translate(glm::mat4(1.0f), glm::vec3(x, 0.0f, 0.0f))});
+		return entity;
+	};
+	const Entity root = at(-100.0f);
+	const Entity child = at(0.0f);
+	const Entity grandchild = at(10.0f);
+	REQUIRE(ecs::SetParent(world, child, root));
+	REQUIRE(ecs::SetParent(world, grandchild, child));
+	// Wherever parenting leaves them, only the grandchild has nothing under it.
+	const glm::vec3 leaf = glm::vec3(world.Get<TransformComponent>(grandchild).localToWorld[3]);
+
+	const std::array<Entity, 1> one{root};
+	const auto box = aether::editor::ComputeSelectionFocusBox(world, one);
+	REQUIRE(box.has_value());
+	CHECK(box->center.x == doctest::Approx(leaf.x));
+	CHECK(box->size.x == doctest::Approx(1.0f));
+}
+
 TEST_CASE("Selection focus box measures a sprite by its quad, not its scale")
 {
 	World world;

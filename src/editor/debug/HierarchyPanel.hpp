@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -21,6 +22,7 @@ namespace aether
 namespace aether::editor
 {
 	class UndoStack;
+	class ViewportPanel;
 
 	class HierarchyPanel final : public DebugPanel
 	{
@@ -44,16 +46,39 @@ namespace aether::editor
 		void RequestSaveAsPopup();
 		void RequestOpenPopup();
 
+		// The commands on the selection, for the Edit menu. They run when this window next draws.
+		enum class Edit
+		{
+			Cut,
+			Copy,
+			Paste,
+			Duplicate,
+			Rename,
+			Group,
+			Delete,
+		};
+		void RequestEdit(Edit edit);
+
+		void SetViewport(ViewportPanel* viewport)
+		{
+			m_viewport = viewport;
+		}
+
+		// Replaces the scene without asking about unsaved work, which is the caller's to check.
+		static bool OpenScene(app::LayerContext& context, const std::string& name);
+
 	private:
 		struct FlatTreeEntry
 		{
 			Entity entity;
 			int depth;
-			std::uint64_t openMask;
-			// How many identically named siblings this row stands for. 1 is an ordinary row.
+			// How many numbered siblings this row stands for. 1 is an ordinary row; more makes
+			// it a group row whose members start at `groupStart` in m_groupMembers.
 			// A spawner that makes 40 "Orb" entities turns the hierarchy into 40 rows saying
 			// the same word, which buries everything you actually authored.
 			int runLength = 1;
+			std::size_t groupStart = 0;
+			bool groupOpen = false;
 		};
 
 		enum class DropZone : std::uint8_t
@@ -75,28 +100,28 @@ namespace aether::editor
 			DropZone zone;
 		};
 
-		// How many consecutive siblings starting at `start` share a name and are leaves, and
-		// whether that run is long enough to fold into one row. Shared by the root list and by
-		// every child list, so both collapse by the same rule.
-		[[nodiscard]] std::size_t IdenticalRunAt(World& world, const std::vector<Entity>& siblings, std::size_t start) const;
-		[[nodiscard]] bool ShouldCollapseRun(const std::vector<Entity>& siblings, std::size_t start, std::size_t run) const;
-
 		void DrawNode(app::LayerContext& context, World& world, SceneSelection& selection, Entity e, int depth, int flatTreeIndex, bool searching, std::string_view needle);
-		void FlattenNode(World& world, Entity e, int depth, std::uint64_t openMask);
-		void DrawRowBackdrop(const SceneSelection& selection, Entity e, int rowIndex);
+		void DrawGroupRow(app::LayerContext& context, World& world, SceneSelection& selection, int flatTreeIndex);
+		void FlattenNode(World& world, Entity e, int depth);
+		// Shared by the root list and by every child list, so both group by the same rule.
+		void FlattenSiblings(World& world, const std::vector<Entity>& siblings, int depth);
+		void DrawRowBackdrop(Entity e, int rowIndex, bool selected);
 		// `undo` may be null; the inline rename still applies, it just leaves no history.
-		void DrawRowContent(World& world, Entity e, bool searching, std::string_view needle, UndoStack* undo, bool continuePreviousItem = true, int runLength = 1);
+		void DrawRowContent(World& world, Entity e, bool searching, std::string_view needle, UndoStack* undo, bool continuePreviousItem = true);
 		void HandleRowClick(SceneSelection& selection, Entity e);
 		void HandleRowDragDrop(app::LayerContext& context, World& world, SceneSelection& selection, Entity e, float dropMinY, float dropMaxY, float visualMaxX);
 		// Returns true if the menu destroyed `e` (callers must not touch it after).
 		bool DrawRowContextMenu(app::LayerContext& context, World& world, SceneSelection& selection, Entity e);
+		bool DrawRowContextRows(app::LayerContext& context, World& world, SceneSelection& selection, Entity e);
+		// Where "Frame in Viewport" goes. Null in an app without that window.
+		ViewportPanel* m_viewport = nullptr;
 		void BeginRename(const World& world, Entity e);
-		// `undo` may be null (no editor undo stack); the toggles still apply.
-		void DrawRowUtilityToggles(World& world, Entity e, UndoStack* undo);
+		// Shows the first target's state and applies a click to all of them. Every toggle on
+		// the hovered row, the eye on selected ones, and otherwise only those away from their
+		// default. `undo` may be null (no editor undo stack); the toggles still apply.
+		void DrawRowUtilityToggles(World& world, std::span<const Entity> targets, UndoStack* undo, bool hovered, bool selected);
 		// Wrap the selection (or `fallback`) in a fresh empty parent, as one undo step.
 		void GroupSelectionUnderNewParent(app::LayerContext& context, World& world, SceneSelection& selection, Entity fallback);
-		void DrawBreadcrumbTrail(const World& world, SceneSelection& selection);
-		void DrawTreeGuideLines(ImDrawList* drawList, const FlatTreeEntry& entry, const ImVec2& rowMin, const ImVec2& rowMax) const;
 		void UpdateKeyboardFocusScopeFromMouse(const ImVec2& sceneListMin, const ImVec2& sceneListMax);
 		bool SceneListOwnsKeyboard() const noexcept;
 
@@ -113,7 +138,7 @@ namespace aether::editor
 	private:
 		void HandleKeyboardNavigation(SceneSelection& selection);
 		void HandleTypeToJump(const World& world, SceneSelection& selection);
-		void DrawOpenSceneModal(app::LayerContext& context, World& world, SceneSelection& selection);
+		void DrawOpenSceneModal(app::LayerContext& context);
 
 		// Open Scene dialog: metadata scanned once per open/refresh.
 		struct SceneListEntry
@@ -139,9 +164,10 @@ namespace aether::editor
 		// Existing file names, snapshotted when a save modal appears (overwrite warnings).
 		std::vector<std::string> m_saveExistingNames;
 		bool m_filterMesh = false;
-		bool m_filterSkinned = false;
 		bool m_filterPhysics = false;
 		bool m_filterEffect = false;
+		bool m_filterLight = false;
+		bool m_filterScript = false;
 
 		Entity m_renaming{};
 		char m_renameBuf[64] = {};
@@ -152,12 +178,15 @@ namespace aether::editor
 		std::vector<Entity> m_filteredRowsScratch;
 		std::vector<FlatTreeEntry> m_flatTree;
 		std::unordered_set<std::uint32_t> m_expandedNodes;
-		// Runs the user has opened up, keyed by the first entity in the run.
+		// Members of every group row in m_flatTree, back to back.
+		std::vector<Entity> m_groupMembers;
+		// Groups that are open, keyed by the first entity in the run.
 		std::unordered_set<std::uint32_t> m_expandedRuns;
-		// Selected ids, captured before the tree is flattened. A run holding the selection is
-		// never folded: nothing else expands ancestors on selection, so a spawned entity
-		// picked in the viewport would otherwise be invisible here with the user having
-		// hidden nothing.
+		// Set when the selection changes: a closed group holding only part of it opens, or a
+		// spawned entity picked in the viewport would be invisible here with the user having
+		// hidden nothing. Only on a change, so the arrow can still close the group again.
+		bool m_revealSelection = false;
+		// What to reveal, captured before the tree is flattened.
 		std::unordered_set<std::uint32_t> m_selectedForFlatten;
 		// Drag-hover spring-loading: hovering a collapsed row mid-drag opens it, so a subtree
 		// can be dropped into without breaking the drag to expand it first.
@@ -174,6 +203,9 @@ namespace aether::editor
 		bool m_pendingCopy = false;
 		bool m_pendingCut = false;
 		bool m_pendingPaste = false;
+		bool m_pendingDelete = false;
+		bool m_pendingGroup = false;
+		bool m_pendingRename = false;
 
 		std::unordered_set<std::uint32_t> m_knownIds;
 		std::unordered_set<std::uint32_t> m_knownIdsScratch;

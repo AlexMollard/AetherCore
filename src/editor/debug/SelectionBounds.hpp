@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -52,11 +53,20 @@ namespace aether::editor
 		glm::vec3 boxMin(0.0f);
 		glm::vec3 boxMax(0.0f);
 		bool any = false;
-		for (const Entity entity: entities)
+		// A model's root only holds its meshes together, so it is measured by what is under it.
+		std::vector<Entity> pending(entities.begin(), entities.end());
+		for (std::size_t i = 0; i < pending.size(); ++i)
 		{
+			const Entity entity = pending[i];
 			if (!entity.IsValid() || !world.GetRegistry().valid(World::ToEntt(entity)))
 			{
 				continue;
+			}
+			const auto* hierarchy = world.TryGet<HierarchyComponent>(entity);
+			const bool parent = hierarchy != nullptr && !hierarchy->children.empty();
+			if (parent)
+			{
+				pending.insert(pending.end(), hierarchy->children.begin(), hierarchy->children.end());
 			}
 			const auto* transform = world.TryGet<TransformComponent>(entity);
 			if (transform == nullptr)
@@ -78,6 +88,10 @@ namespace aether::editor
 				continue;
 			}
 
+			if (parent)
+			{
+				continue;
+			}
 			const glm::vec3 position = glm::vec3(transform->localToWorld[3]);
 			const glm::vec3 extent(glm::length(glm::vec3(transform->localToWorld[0])),
 			        glm::length(glm::vec3(transform->localToWorld[1])),

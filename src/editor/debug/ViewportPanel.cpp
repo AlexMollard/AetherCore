@@ -2,13 +2,15 @@
 #include "ui/CursorService.hpp"
 
 #include <algorithm>
-#include <cstdint>
-#include <cstdio>
-#include <limits>
-#include "utils/TomlConfig.hpp"
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <format>
+#include <limits>
+#include <memory>
+#include <string>
+#include "utils/TomlConfig.hpp"
 
 #include <glm/glm.hpp>
 #include <imgui.h>
@@ -26,29 +28,27 @@
 #include "EditorDragDrop.hpp"
 #include "Icons.hpp"
 #include "debug/EditorShortcuts.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include "SceneSelection.hpp"
 #include "debug/SelectionBounds.hpp"
 #include "debug/ScenePicker.hpp"
 #include "editor/UndoStack.hpp"
 #include "animation/SpriteAnimationSystem.hpp"
 #include "assets/AssetDatabase.hpp"
-#include "material/EffectParamBuffer.hpp"
-#include "mesh/PrimitiveMeshes.hpp"
-#include "scripting/SceneContext.hpp"
 #include "imgui/ImguiSubsystem.hpp"
 #include "layers/AppLayer.hpp"
 #include "passes/PostProcessStack.hpp"
+#include "physics/PhysicsDebugShared.hpp"
 #include "physics/PhysicsSystem.hpp"
-#include "assets/TileAssetStore.hpp"
-#include "debug/TilePaintingState.hpp"
-#include "physics2d/Physics2DComponents.hpp"
-#include "physics2d/Physics2DSystem.hpp"
 #include "platform/Input.hpp"
+#include "rendering/CameraPreviewService.hpp"
 #include "rendering/Renderer.hpp"
 #include "rendering/RenderingSubsystem.hpp"
 #include "scene/CameraComponents.hpp"
 #include "scene/CameraSystem.hpp"
 #include "scene/Components.hpp"
+#include "scene/Hierarchy.hpp"
+#include "scene/LightComponents.hpp"
 #include "scene/TransformUtils.hpp"
 #include "scene/World.hpp"
 #include "utils/Profiler.hpp"
@@ -57,12 +57,495 @@
 
 namespace aether::editor
 {
+	namespace ui = viewportui;
+
 	namespace
 	{
-		// Reflected catalog name of Collider2DComponent (see Physics2D.reflect.cpp),
-		// used to snapshot/restore the collider through the generic field path.
-		const std::string kCollider2DTypeName{"Collider 2D"};
+		constexpr float kEditorFov = 60.0f;
+		constexpr float kEditorNear = 0.1f;
+		constexpr float kEditorFar = 1000.0f;
+		// A flat view's camera stands this far back from what it is centred on.
+		constexpr float kFlatDistance = 500.0f;
+		constexpr float kPaneGap = 4.0f;
+		constexpr float kToolbarPad = 3.0f;
+
+		constexpr std::array<float, 6> kPlaySpeeds{0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f};
+		constexpr std::array<float, 7> kCameraSpeeds{1.0f, 2.0f, 4.0f, 8.0f, 15.0f, 30.0f, 60.0f};
+
+		// The first texture slots are the main picture and the camera thumbnail.
+		constexpr std::size_t kThumbnailSlot = 1;
+		constexpr std::size_t kFirstPaneSlot = 2;
+
+		[[nodiscard]] ImVec2 Im(glm::vec2 v)
+		{
+			return {v.x, v.y};
+		}
+
+		[[nodiscard]] glm::vec2 MousePos()
+		{
+			const ImVec2 pos = ImGui::GetIO().MousePos;
+			return {pos.x, pos.y};
+		}
+
+		[[nodiscard]] bool Playing(app::LayerContext& context)
+		{
+			const auto* playState = context.TryGet<app::PlayState>();
+			return playState != nullptr && playState->IsPlaying();
+		}
+
+		[[nodiscard]] bool IsAlive(const World& world, Entity entity)
+		{
+			return entity.IsValid() && world.GetRegistry().valid(World::ToEntt(entity));
+		}
+
+		[[nodiscard]] bool IsSceneCamera(const World& world, Entity entity)
+		{
+			const auto* camera = IsAlive(world, entity) ? world.TryGet<CameraComponent>(entity) : nullptr;
+			return camera != nullptr && camera->backingCamera != 0;
+		}
+
+		[[nodiscard]] std::string NameOf(const World& world, Entity entity)
+		{
+			const auto* name = IsAlive(world, entity) ? world.TryGet<NameComponent>(entity) : nullptr;
+			return name != nullptr && !name->name.empty() ? name->name : std::string("Camera");
+		}
+
+		[[nodiscard]] glm::vec2 YawPitchOf(glm::vec3 forward)
+		{
+			return {glm::degrees(std::atan2(-forward.x, -forward.z)), glm::degrees(std::asin(glm::clamp(forward.y, -1.0f, 1.0f)))};
+		}
+
+		// Where a scene camera has to stand to see what `camera` sees, keeping its own scale.
+		// In a 2D scene it only moves in the plane.
+		[[nodiscard]] glm::mat4 StandAt(const Camera& camera, const glm::mat4& current, bool scene2D)
+		{
+			glm::mat4 result = current;
+			if (!scene2D)
+			{
+				const glm::mat4 pose = glm::inverse(camera.GetViewMatrix());
+				const glm::vec3 scale = ExtractScale(current);
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					result[axis] = glm::vec4(glm::normalize(glm::vec3(pose[axis])) * scale[axis], 0.0f);
+				}
+			}
+			const glm::vec3 position = camera.GetPosition();
+			result[3] = glm::vec4(position.x, position.y, scene2D ? current[3].z : position.z, 1.0f);
+			return result;
+		}
+
+		// The camera's projection as ImGui and ImGuizmo want it, y up.
+		[[nodiscard]] glm::mat4 ScreenProjection(const Camera& camera, float aspect)
+		{
+			glm::mat4 projection = camera.GetProjectionMatrix(aspect);
+			projection[1][1] *= -1.0f;
+			return projection;
+		}
+
+		[[nodiscard]] bool ProjectPoint(const glm::mat4& viewProj, glm::vec2 imageMin, glm::vec2 imageSize, const glm::vec3& point, ImVec2& out)
+		{
+			const glm::vec4 clip = viewProj * glm::vec4(point, 1.0f);
+			if (clip.w <= 1e-4f)
+			{
+				return false;
+			}
+			const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+			out = ImVec2(imageMin.x + (ndc.x * 0.5f + 0.5f) * imageSize.x, imageMin.y + (0.5f - ndc.y * 0.5f) * imageSize.y);
+			return true;
+		}
+
+		[[nodiscard]] const char* ViewName(PaneView view)
+		{
+			switch (view)
+			{
+				case PaneView::Game:
+					return "Game camera";
+				case PaneView::Top:
+					return "Top";
+				case PaneView::Front:
+					return "Front";
+				case PaneView::Side:
+					return "Side";
+				default:
+					return "Editor camera";
+			}
+		}
+
+		[[nodiscard]] const char* ModeName(SceneViewMode mode)
+		{
+			switch (mode)
+			{
+				case SceneViewMode::Unlit:
+					return "Unlit";
+				case SceneViewMode::Wireframe:
+					return "Wireframe";
+				case SceneViewMode::Depth:
+					return "Depth";
+				case SceneViewMode::Normals:
+					return "Normals";
+				case SceneViewMode::AmbientOcclusion:
+					return "Ambient occlusion";
+				case SceneViewMode::Shadows:
+					return "Shadows";
+				default:
+					return "Lit";
+			}
+		}
+
+		[[nodiscard]] const char* GameSizeName(GameSize size)
+		{
+			switch (size)
+			{
+				case GameSize::Wide16x9:
+					return "16:9";
+				case GameSize::Tall4x3:
+					return "4:3";
+				case GameSize::Phone9x16:
+					return "9:16 phone";
+				case GameSize::Full1080:
+					return "1920 x 1080";
+				case GameSize::Hd720:
+					return "1280 x 720";
+				case GameSize::Custom:
+					return "Custom size";
+				default:
+					return "Fill pane";
+			}
+		}
 	} // namespace
+
+	// ── Panes and cameras ────────────────────────────────────────────────────
+
+	PaneView ViewportPanel::ViewOf(const Pane& pane, const World& world)
+	{
+		if (pane.view == PaneView::SceneCamera && !IsSceneCamera(world, pane.sceneCamera))
+		{
+			return PaneView::Editor;
+		}
+		// A 2D scene is flat already.
+		if (IsFlat(pane.view) && world.GetSceneKind() == SceneKind::Scene2D)
+		{
+			return PaneView::Editor;
+		}
+		return pane.view;
+	}
+
+	std::vector<std::size_t> ViewportPanel::VisiblePanes() const
+	{
+		if (m_fillPane != kNoPane)
+		{
+			return {static_cast<std::size_t>(m_fillPane)};
+		}
+		std::vector<std::size_t> panes(PaneCount(m_layout));
+		for (std::size_t i = 0; i < panes.size(); ++i)
+		{
+			panes[i] = i;
+		}
+		return panes;
+	}
+
+	bool ViewportPanel::IsToolCamera(CameraHandle camera) const
+	{
+		return camera.IsValid() && std::ranges::any_of(m_panes, [camera](const Pane& pane) { return pane.freeCamera.id == camera.id || pane.flatCamera.id == camera.id; });
+	}
+
+	CameraHandle ViewportPanel::GameCamera(app::LayerContext& context) const
+	{
+		const auto& cameras = context.Get<CameraManager>();
+		if (Playing(context))
+		{
+			if (const CameraHandle main = cameras.GetMainCamera(); main.IsValid() && !IsToolCamera(main))
+			{
+				return main;
+			}
+		}
+		if (const auto* cameraSystem = context.TryGet<CameraSystem>())
+		{
+			if (const CameraHandle backing = cameraSystem->GetMainCameraBacking(); cameras.TryGet(backing) != nullptr)
+			{
+				return backing;
+			}
+		}
+		const CameraHandle remembered{m_gameCameraId};
+		return cameras.TryGet(remembered) != nullptr ? remembered : CameraHandle{};
+	}
+
+	CameraHandle ViewportPanel::CameraOf(app::LayerContext& context, const Pane& pane) const
+	{
+		const World& world = context.Get<World>();
+		const PaneView view = ViewOf(pane, world);
+		if (view == PaneView::Game)
+		{
+			const CameraHandle game = GameCamera(context);
+			return game.IsValid() ? game : m_panes[0].freeCamera;
+		}
+		if (view == PaneView::SceneCamera)
+		{
+			return CameraHandle{world.TryGet<CameraComponent>(pane.sceneCamera)->backingCamera};
+		}
+		return IsFlat(view) ? pane.flatCamera : pane.freeCamera;
+	}
+
+	void ViewportPanel::PoseFlatCamera(app::LayerContext& context, Pane& pane)
+	{
+		if (Camera* camera = context.Get<CameraManager>().TryGet(pane.flatCamera))
+		{
+			const glm::vec2 look = FlatYawPitch(pane.view);
+			camera->SetYawPitch(look.x, look.y);
+			camera->SetPosition(pane.flatCenter - camera->GetForward() * kFlatDistance);
+			camera->SetOrthographic(pane.flatHeight, kEditorNear, kFlatDistance * 4.0f);
+		}
+	}
+
+	void ViewportPanel::SetFlatView(Pane& source, glm::vec3 center, float height)
+	{
+		source.flatCenter = center;
+		source.flatHeight = height;
+		if (m_linkFlatViews)
+		{
+			for (Pane& pane: m_panes)
+			{
+				pane.flatCenter = center;
+				pane.flatHeight = height;
+			}
+		}
+	}
+
+	void ViewportPanel::EnsurePaneCameras(app::LayerContext& context, bool scene2D)
+	{
+		auto& cameras = context.Get<CameraManager>();
+		const CameraProjection wanted = scene2D ? CameraProjection::Orthographic : CameraProjection::Perspective;
+		for (std::size_t i = 0; i < m_panes.size(); ++i)
+		{
+			Pane& pane = m_panes[i];
+			const bool created = cameras.TryGet(pane.freeCamera) == nullptr;
+			if (created)
+			{
+				CameraDesc desc;
+				desc.mode = CameraMode::Manual;
+				desc.projection = wanted;
+				pane.freeCamera = cameras.Create(desc);
+			}
+			Camera& camera = *cameras.TryGet(pane.freeCamera);
+			if (!created && camera.GetProjection() == wanted)
+			{
+				continue;
+			}
+			// New, or the scene turned from 2D to 3D or back under it.
+			if (scene2D)
+			{
+				camera.SetOrthographic(10.0f, kEditorNear, kEditorFar);
+			}
+			else
+			{
+				camera.SetPerspective(kEditorFov, kEditorNear, kEditorFar);
+			}
+
+			if (i != 0)
+			{
+				const Camera& first = *cameras.TryGet(m_panes[0].freeCamera);
+				camera.SetPosition(first.GetPosition());
+				camera.SetYawPitch(first.GetYaw(), first.GetPitch());
+				if (scene2D)
+				{
+					camera.SetOrthographic(first.GetOrthographicHeight(), kEditorNear, kEditorFar);
+				}
+			}
+			else if (created && m_hasPersistedCamera && !scene2D)
+			{
+				// A view carried over from the last session wins over the scene's own camera:
+				// reopening a project should land where you left off.
+				camera.SetPosition(m_persistedCamPosition);
+				camera.SetYawPitch(m_persistedCamYaw, m_persistedCamPitch);
+			}
+			else if (created || scene2D)
+			{
+				const Camera* from = cameras.TryGet(GameCamera(context));
+				if (scene2D)
+				{
+					// Square to the XY plane, whatever tilt or depth the game camera has: any
+					// of it would make sprites look skewed.
+					const glm::vec3 eye = from != nullptr ? from->GetPosition() : glm::vec3{0.0f};
+					camera.SetPosition({eye.x, eye.y, 10.0f});
+					camera.SetYawPitch(0.0f, 0.0f);
+					if (from != nullptr && from->GetProjection() == CameraProjection::Orthographic)
+					{
+						camera.SetOrthographic(from->GetOrthographicHeight(), kEditorNear, kEditorFar);
+					}
+				}
+				else if (from != nullptr)
+				{
+					const glm::mat4 pose = glm::inverse(from->GetViewMatrix());
+					const glm::vec2 look = YawPitchOf(-glm::normalize(glm::vec3(pose[2])));
+					camera.SetPosition(glm::vec3(pose[3]));
+					camera.SetYawPitch(look.x, look.y);
+				}
+			}
+		}
+
+		for (Pane& pane: m_panes)
+		{
+			if (!IsFlat(pane.view))
+			{
+				continue;
+			}
+			if (cameras.TryGet(pane.flatCamera) == nullptr)
+			{
+				const auto other = std::ranges::find_if(m_panes, [&](const Pane& candidate) { return &candidate != &pane && cameras.TryGet(candidate.flatCamera) != nullptr; });
+				CameraDesc desc;
+				desc.mode = CameraMode::Manual;
+				desc.projection = CameraProjection::Orthographic;
+				pane.flatCamera = cameras.Create(desc);
+				if (m_linkFlatViews && other != m_panes.end())
+				{
+					pane.flatCenter = other->flatCenter;
+					pane.flatHeight = other->flatHeight;
+				}
+				else
+				{
+					// Start on what the editor camera is looking at.
+					const Camera& first = *cameras.TryGet(m_panes[0].freeCamera);
+					pane.flatCenter = first.GetPosition() + first.GetForward() * first.GetFocusDistance();
+				}
+			}
+			PoseFlatCamera(context, pane);
+		}
+	}
+
+	void ViewportPanel::SetPaneView(Pane& pane, PaneView view, Entity sceneCamera)
+	{
+		if ((view == PaneView::Game) != (pane.view == PaneView::Game))
+		{
+			pane.show = view == PaneView::Game ? kGameShow : kEditorShow;
+			pane.mode = SceneViewMode::Lit;
+		}
+		pane.view = view;
+		pane.sceneCamera = sceneCamera;
+	}
+
+	void ViewportPanel::ArrangeForPlay()
+	{
+		m_fillBeforePlay = m_fillPane;
+		m_activeBeforePlay = m_activePane;
+		m_borrowedPane = kNoPane;
+
+		const std::size_t count = PaneCount(m_layout);
+		int game = kNoPane;
+		for (std::size_t i = 0; i < count && game == kNoPane; ++i)
+		{
+			game = m_panes[i].view == PaneView::Game ? static_cast<int>(i) : kNoPane;
+		}
+		if (game == kNoPane)
+		{
+			// Play has to show the game somewhere. That view comes back on Stop.
+			game = m_fillPane != kNoPane ? m_fillPane : 0;
+			m_borrowedPane = game;
+			m_borrowedState = m_panes[static_cast<std::size_t>(game)];
+			SetPaneView(m_panes[static_cast<std::size_t>(game)], PaneView::Game);
+		}
+		if (m_fillPane != kNoPane || m_fillOnPlay)
+		{
+			m_fillPane = game;
+		}
+		m_activePane = static_cast<std::size_t>(game);
+	}
+
+	void ViewportPanel::RestoreAfterPlay()
+	{
+		if (m_borrowedPane != kNoPane)
+		{
+			m_panes[static_cast<std::size_t>(m_borrowedPane)] = m_borrowedState;
+			m_borrowedPane = kNoPane;
+		}
+		m_fillPane = m_fillBeforePlay;
+		m_activePane = m_activeBeforePlay;
+	}
+
+	void ViewportPanel::ToggleFill(std::size_t pane)
+	{
+		m_fillPane = m_fillPane == kNoPane ? static_cast<int>(pane) : kNoPane;
+		m_activePane = pane;
+	}
+
+	void ViewportPanel::StartFlying(app::LayerContext& context, Pane& pane, Entity camera)
+	{
+		for (Pane& other: m_panes)
+		{
+			StopFlying(context, other);
+		}
+		World& world = context.Get<World>();
+		auto& cameras = context.Get<CameraManager>();
+		Camera* const free = cameras.TryGet(pane.freeCamera);
+		const auto* transform = world.TryGet<TransformComponent>(camera);
+		const Camera* const from = IsSceneCamera(world, camera) ? cameras.TryGet(CameraHandle{world.TryGet<CameraComponent>(camera)->backingCamera}) : nullptr;
+		if (free == nullptr || transform == nullptr || from == nullptr)
+		{
+			return;
+		}
+		m_flightStart = transform->localToWorld;
+		m_viewBeforeFlight = free->GetPosition();
+		m_lookBeforeFlight = {free->GetYaw(), free->GetPitch()};
+
+		SetPaneView(pane, PaneView::Editor, camera);
+		pane.flying = true;
+		const glm::vec3 eye = from->GetPosition();
+		if (world.GetSceneKind() == SceneKind::Scene2D)
+		{
+			free->SetPosition({eye.x, eye.y, free->GetPosition().z});
+			return;
+		}
+		const glm::vec2 look = YawPitchOf(from->GetForward());
+		free->SetPosition(eye);
+		free->SetYawPitch(look.x, look.y);
+		if (from->GetProjection() == CameraProjection::Perspective)
+		{
+			free->SetPerspective(from->GetFovDegrees(), from->GetNearPlane(), from->GetFarPlane());
+		}
+	}
+
+	void ViewportPanel::StopFlying(app::LayerContext& context, Pane& pane)
+	{
+		if (!pane.flying)
+		{
+			return;
+		}
+		pane.flying = false;
+		World& world = context.Get<World>();
+		const auto* transform = IsAlive(world, pane.sceneCamera) ? world.TryGet<TransformComponent>(pane.sceneCamera) : nullptr;
+		if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && transform != nullptr && transform->localToWorld != m_flightStart)
+		{
+			std::vector<TransformCommand::Item> items{{pane.sceneCamera.id, m_flightStart, transform->localToWorld}};
+			undo->Record(std::make_unique<TransformCommand>(std::move(items)));
+		}
+		if (Camera* camera = context.Get<CameraManager>().TryGet(pane.freeCamera))
+		{
+			camera->SetPosition(m_viewBeforeFlight);
+			camera->SetYawPitch(m_lookBeforeFlight.x, m_lookBeforeFlight.y);
+			if (camera->GetProjection() == CameraProjection::Perspective)
+			{
+				camera->SetPerspective(kEditorFov, kEditorNear, kEditorFar);
+			}
+		}
+	}
+
+	void ViewportPanel::MoveCameraToView(app::LayerContext& context, const Pane& pane, Entity camera)
+	{
+		World& world = context.Get<World>();
+		const Camera* const view = context.Get<CameraManager>().TryGet(CameraOf(context, pane));
+		const auto* transform = world.TryGet<TransformComponent>(camera);
+		if (view == nullptr || transform == nullptr)
+		{
+			return;
+		}
+		const glm::mat4 before = transform->localToWorld;
+		const glm::mat4 after = StandAt(*view, before, world.GetSceneKind() == SceneKind::Scene2D);
+		ApplyWorldTransform(context, world, camera, after);
+		if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !Playing(context))
+		{
+			std::vector<TransformCommand::Item> items{{camera.id, before, after}};
+			undo->Record(std::make_unique<TransformCommand>(std::move(items)));
+		}
+	}
 
 	void ViewportPanel::OnUpdate(app::LayerContext& context)
 	{
@@ -72,218 +555,112 @@ namespace aether::editor
 		{
 			return;
 		}
+		World& world = context.Get<World>();
+		const bool playing = playState->IsPlaying();
+		const bool scene2D = world.GetSceneKind() == SceneKind::Scene2D;
 
-		const bool editing = !playState->IsPlaying();
-		const CameraHandle main = cameras->GetMainCamera();
-		const bool scene2D = context.Get<World>().GetSceneKind() == SceneKind::Scene2D;
-
-		if (editing && m_editorCamActive && main.IsValid() && main.id != m_editorCamId)
+		for (Pane& pane: m_panes)
 		{
-			m_editorCamActive = false;
-		}
-
-		if (editing && !m_editorCamActive)
-		{
-			if (main.IsValid() && main.id != m_editorCamId)
+			if (pane.flying && (playing || !IsSceneCamera(world, pane.sceneCamera)))
 			{
-				m_gameCamId = main.id;
+				StopFlying(context, pane);
 			}
-			const bool justCreated = (m_editorCamId == 0);
-			if (justCreated)
+			if (pane.view == PaneView::SceneCamera && !IsSceneCamera(world, pane.sceneCamera))
 			{
-				CameraDesc desc;
-				desc.mode = scene2D ? CameraMode::Manual : CameraMode::Free;
-				desc.projection = scene2D ? CameraProjection::Orthographic : CameraProjection::Perspective;
-				desc.position = scene2D ? glm::vec3{0.0f, 0.0f, 10.0f} : desc.position;
-				desc.moveSpeed = 15.0f;
-				m_editorCamId = cameras->Create(desc).id;
-			}
-			if (Camera* editorCam = cameras->TryGet(CameraHandle{m_editorCamId}))
-			{
-				if (scene2D)
-				{
-					editorCam->SetMode(CameraMode::Manual);
-					editorCam->SetYawPitch(0.0f, 0.0f);
-					editorCam->SetOrthographic(10.0f, 0.1f, 1000.0f);
-				}
-				else
-				{
-					editorCam->SetMode(CameraMode::Free);
-					editorCam->SetPerspective(60.0f, 0.1f, 1000.0f);
-				}
-				if (justCreated && m_hasPersistedCamera && !scene2D)
-				{
-					// A view carried over from the last session wins over the scene's own
-					// camera: reopening a project should land where you left off. This runs
-					// here rather than anywhere earlier because this seed is the last thing
-					// to touch the editor camera on project open, so an earlier restore
-					// would simply be overwritten by the branch below.
-					editorCam->SetPosition(m_persistedCamPosition);
-					editorCam->SetYawPitch(m_persistedCamYaw, m_persistedCamPitch);
-				}
-				else if (justCreated)
-				{
-					CameraHandle seedFrom{};
-					if (auto* cameraSystem = context.TryGet<CameraSystem>())
-					{
-						seedFrom = cameraSystem->GetMainCameraBacking();
-					}
-					if (!seedFrom.IsValid())
-					{
-						seedFrom = CameraHandle{m_gameCamId};
-					}
-					if (const Camera* from = cameras->TryGet(seedFrom); from != nullptr && seedFrom.id != m_editorCamId)
-					{
-						const glm::mat4 inv = glm::inverse(from->GetViewMatrix());
-						const glm::vec3 eye = glm::vec3(inv[3]);
-						if (scene2D)
-						{
-							// A 2D scene must always open square to the XY plane. Carry the
-							// game camera's framing across, but never inherit a small 3D yaw,
-							// pitch, or Z offset that makes sprites appear perspective-skewed.
-							editorCam->SetPosition({eye.x, eye.y, 10.0f});
-							editorCam->SetYawPitch(0.0f, 0.0f);
-							if (from->GetProjection() == CameraProjection::Orthographic)
-							{
-								editorCam->SetOrthographic(from->GetOrthographicHeight(), 0.1f, 1000.0f);
-							}
-						}
-						else
-						{
-							const glm::vec3 fwd = glm::normalize(-glm::vec3(inv[2]));
-							const float pitch = glm::degrees(std::asin(glm::clamp(fwd.y, -1.0f, 1.0f)));
-							const float yaw = glm::degrees(std::atan2(-fwd.x, -fwd.z));
-							editorCam->SetPosition(eye);
-							editorCam->SetYawPitch(yaw, pitch);
-						}
-					}
-				}
-				cameras->SetMainCamera(CameraHandle{m_editorCamId});
-				m_editorCamActive = true;
-				m_editor2DMode = scene2D;
+				SetPaneView(pane, PaneView::Editor);
 			}
 		}
-		else if (!editing && m_editorCamActive)
+		if (playing != m_wasPlaying)
 		{
-			if (m_lookThroughEntityId != 0)
+			m_wasPlaying = playing;
+			if (playing)
 			{
-				RestoreEditorCameraAfterLookThrough(context);
-			}
-			CameraHandle entityMain{};
-			if (auto* cameraSystem = context.TryGet<CameraSystem>())
-			{
-				entityMain = cameraSystem->GetMainCameraBacking();
-			}
-			if (main.IsValid() && main.id != m_editorCamId)
-			{
-				m_gameCamId = main.id;
-			}
-			else if (entityMain.IsValid())
-			{
-				m_gameCamId = entityMain.id;
-				cameras->SetMainCamera(entityMain);
-			}
-			else if (m_gameCamId != 0 && cameras->TryGet(CameraHandle{m_gameCamId}) != nullptr)
-			{
-				cameras->SetMainCamera(CameraHandle{m_gameCamId});
-			}
-			m_editorCamActive = false;
-			m_lookThroughEntityId = 0;
-		}
-
-		// Live "look through" preview: while Editing, lock the editor camera to the
-		if (editing && m_editorCamActive && m_editorCamId != 0)
-		{
-			Camera* editorCam = cameras->TryGet(CameraHandle{m_editorCamId});
-			World& world = context.Get<World>();
-			// Re-seed on a scene-kind flip OR whenever the editor camera's projection
-			// has drifted out of sync with the scene kind (e.g. it somehow became a
-			// 3D perspective view in a 2D scene). The 2D grid and tile painting both
-			// require an orthographic editor camera, so this self-heals a stuck view.
-			const bool projectionMismatch = editorCam != nullptr && (scene2D ? editorCam->GetProjection() != CameraProjection::Orthographic : editorCam->GetProjection() != CameraProjection::Perspective);
-			if (editorCam != nullptr && m_lookThroughEntityId == 0 && (m_editor2DMode != scene2D || projectionMismatch))
-			{
-				m_editor2DMode = scene2D;
-				if (scene2D)
-				{
-					// Entering a 2D scene: frame it from the scene's main camera
-					// rather than carrying the 3D editor camera's wander, which
-					// typically hovers above the 2D content and opens on empty
-					// space.
-					glm::vec3 position{0.0f, 0.0f, 10.0f};
-					float orthoHeight = 10.0f;
-					CameraHandle seedFrom{};
-					if (auto* cameraSystem = context.TryGet<CameraSystem>())
-					{
-						seedFrom = cameraSystem->GetMainCameraBacking();
-					}
-					if (const Camera* from = cameras->TryGet(seedFrom); from != nullptr && seedFrom.id != m_editorCamId)
-					{
-						const glm::mat4 inv = glm::inverse(from->GetViewMatrix());
-						const glm::vec3 eye = glm::vec3(inv[3]);
-						position = {eye.x, eye.y, 10.0f};
-						if (from->GetProjection() == CameraProjection::Orthographic)
-						{
-							orthoHeight = from->GetOrthographicHeight();
-						}
-					}
-					editorCam->SetMode(CameraMode::Manual);
-					editorCam->SetPosition(position);
-					editorCam->SetYawPitch(0.0f, 0.0f);
-					editorCam->SetOrthographic(orthoHeight, 0.1f, 1000.0f);
-				}
-				else
-				{
-					editorCam->SetMode(CameraMode::Free);
-					editorCam->SetPerspective(60.0f, 0.1f, 1000.0f);
-				}
-			}
-			const Entity target{m_lookThroughEntityId};
-			const auto* targetCam = (m_lookThroughEntityId != 0 && world.GetRegistry().valid(World::ToEntt(target))) ? world.TryGet<CameraComponent>(target) : nullptr;
-			const auto* targetTc = targetCam != nullptr ? world.TryGet<TransformComponent>(target) : nullptr;
-			if (editorCam != nullptr && targetCam != nullptr && targetTc != nullptr)
-			{
-				const glm::vec3 position = glm::vec3(targetTc->localToWorld[3]);
-				glm::vec3 forward = -glm::vec3(targetTc->localToWorld[2]);
-				const float len = glm::length(forward);
-				forward = len > 1e-6f ? forward / len : glm::vec3(0.0f, 0.0f, -1.0f);
-				const float pitch = glm::degrees(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
-				const float yaw = glm::degrees(std::atan2(-forward.x, -forward.z));
-				editorCam->SetMode(CameraMode::Manual);
-				editorCam->SetPosition(position);
-				editorCam->SetYawPitch(yaw, pitch);
-				if (targetCam->projection == CameraProjection::Orthographic)
-				{
-					editorCam->SetOrthographic(targetCam->orthographicHeight, targetCam->nearPlane, targetCam->farPlane);
-				}
-				else
-				{
-					editorCam->SetPerspective(targetCam->fovDegrees, targetCam->nearPlane, targetCam->farPlane);
-				}
+				ArrangeForPlay();
 			}
 			else
 			{
-				if (m_lookThroughEntityId != 0 && editorCam != nullptr)
-				{
-					editorCam->SetMode(scene2D ? CameraMode::Manual : CameraMode::Free);
-					if (scene2D)
-					{
-						editorCam->SetYawPitch(0.0f, 0.0f);
-						editorCam->SetOrthographic(10.0f, 0.1f, 1000.0f);
-					}
-					else
-					{
-						editorCam->SetPerspective(60.0f, 0.1f, 1000.0f);
-					}
-				}
-				m_lookThroughEntityId = 0;
+				RestoreAfterPlay();
+				// Whatever the game made main goes with it, so it is not the one to remember.
+				m_appliedMainId = cameras->GetMainCamera().id;
 			}
 		}
+		EnsurePaneCameras(context, scene2D);
+
+		for (const Pane& pane: m_panes)
+		{
+			const auto* transform = pane.flying ? world.TryGet<TransformComponent>(pane.sceneCamera) : nullptr;
+			if (transform == nullptr)
+			{
+				continue;
+			}
+			const glm::mat4 next = StandAt(*cameras->TryGet(pane.freeCamera), transform->localToWorld, scene2D);
+			if (next != transform->localToWorld)
+			{
+				ApplyWorldTransform(context, world, pane.sceneCamera, next);
+			}
+		}
+
+		// A main camera this panel did not choose is the game's own.
+		const CameraHandle main = cameras->GetMainCamera();
+		if (!playing && main.IsValid() && main.id != m_appliedMainId && !IsToolCamera(main))
+		{
+			m_gameCameraId = main.id;
+		}
+
+		const std::vector<std::size_t> visible = VisiblePanes();
+		std::vector<PaneSource> sources;
+		for (const std::size_t index: visible)
+		{
+			const Pane& pane = m_panes[index];
+			sources.push_back({ViewOf(pane, world), pane.mode == SceneViewMode::Lit && pane.Shows(kShowEffects) && pane.Shows(kShowFog)});
+		}
+		const int slot = MainPane(sources, playing);
+		m_mainPane = slot == kNoPane ? kNoPane : static_cast<int>(visible[static_cast<std::size_t>(slot)]);
+
+		const CameraHandle wanted = playing ? GameCamera(context) : CameraOf(context, m_panes[m_mainPane == kNoPane ? 0 : static_cast<std::size_t>(m_mainPane)]);
+		if (wanted.IsValid() && wanted.id != main.id && (!playing || IsToolCamera(main)))
+		{
+			cameras->SetMainCamera(wanted);
+		}
+		m_appliedMainId = playing ? 0 : wanted.id;
+
+		const Pane& active = m_panes[m_activePane];
+		const bool gameActive = ViewOf(active, world) == PaneView::Game;
+		cameras->SetEditorCamera(playing ? CameraHandle{} : gameActive ? m_panes[0].freeCamera : CameraOf(context, active));
+		context.Get<Input>().SetDeviceInputWithheld(playing && IsVisible() && !gameActive);
 	}
 
+	// ── Settings ─────────────────────────────────────────────────────────────
 
 	void ViewportPanel::LoadSettings(TomlConfig& config, app::LayerContext& /*context*/)
 	{
+		const auto number = [&config](const std::string& key, int fallback, int limit)
+		{
+			return std::clamp(static_cast<int>(config.GetFloat(key, static_cast<float>(fallback))), 0, limit);
+		};
+		m_layout = static_cast<ViewportLayout>(number("viewport.layout", static_cast<int>(m_layout), static_cast<int>(ViewportLayout::Count) - 1));
+		m_split = {config.GetFloat("viewport.split_x", m_split.x), config.GetFloat("viewport.split_y", m_split.y)};
+		for (std::size_t i = 0; i < m_panes.size(); ++i)
+		{
+			Pane& pane = m_panes[i];
+			const std::string prefix = std::format("viewport.pane{}_", i);
+			pane.view = static_cast<PaneView>(number(prefix + "view", static_cast<int>(pane.view), static_cast<int>(PaneView::Side)));
+			pane.mode = static_cast<SceneViewMode>(number(prefix + "mode", static_cast<int>(pane.mode), static_cast<int>(SceneViewMode::Shadows)));
+			pane.show = static_cast<std::uint32_t>(number(prefix + "show", static_cast<int>(pane.show), 0xFFFF));
+		}
+		m_linkFlatViews = config.GetBool("viewport.link_flat_views", m_linkFlatViews);
+		m_gameSize = static_cast<GameSize>(number("viewport.game_size", static_cast<int>(m_gameSize), static_cast<int>(GameSize::Count) - 1));
+		m_customGameSize = {number("viewport.game_width", m_customGameSize.x, 8192), number("viewport.game_height", m_customGameSize.y, 8192)};
+		m_wholePixels = config.GetBool("viewport.whole_pixels", m_wholePixels);
+		m_fillOnPlay = config.GetBool("viewport.fill_on_play", m_fillOnPlay);
+		m_cameraSpeed = std::clamp(config.GetFloat("viewport.camera_speed", m_cameraSpeed), Camera::kMinMoveSpeed, Camera::kMaxMoveSpeed);
+		m_gizmoLocal = config.GetBool("viewport.gizmo_local", m_gizmoLocal);
+		for (std::size_t i = 0; i < m_snapOn.size(); ++i)
+		{
+			m_snapOn[i] = config.GetBool(std::format("viewport.snap{}_on", i), m_snapOn[i]);
+			m_snapStep[i] = std::max(config.GetFloat(std::format("viewport.snap{}_step", i), m_snapStep[i]), 0.001f);
+		}
+
 		const float sentinel = std::numeric_limits<float>::max();
 		const float x = config.GetFloat("viewport.camera_x", sentinel);
 		const float y = config.GetFloat("viewport.camera_y", sentinel);
@@ -296,26 +673,51 @@ namespace aether::editor
 		m_persistedCamPosition = glm::vec3(x, y, z);
 		m_persistedCamYaw = config.GetFloat("viewport.camera_yaw", 0.0f);
 		m_persistedCamPitch = config.GetFloat("viewport.camera_pitch", 0.0f);
-		m_persistedCamOrthoHeight = config.GetFloat("viewport.camera_ortho_height", 10.0f);
 		m_hasPersistedCamera = true;
+	}
+
+	void ViewportPanel::SaveSettings(TomlConfig& config, app::LayerContext& /*context*/) const
+	{
+		// Not in the middle of a drag, which would rewrite the file every frame of it.
+		if (ImGui::IsAnyMouseDown())
+		{
+			return;
+		}
+		config.Set("viewport.layout", static_cast<int>(m_layout));
+		config.Set("viewport.split_x", m_split.x);
+		config.Set("viewport.split_y", m_split.y);
+		for (std::size_t i = 0; i < m_panes.size(); ++i)
+		{
+			const Pane& pane = static_cast<int>(i) == m_borrowedPane ? m_borrowedState : m_panes[i];
+			const std::string prefix = std::format("viewport.pane{}_", i);
+			// A scene camera belongs to one scene, so the next session starts on the editor's.
+			config.Set(prefix + "view", static_cast<int>(pane.view == PaneView::SceneCamera ? PaneView::Editor : pane.view));
+			config.Set(prefix + "mode", static_cast<int>(pane.mode));
+			config.Set(prefix + "show", static_cast<int>(pane.show));
+		}
+		config.Set("viewport.link_flat_views", m_linkFlatViews);
+		config.Set("viewport.game_size", static_cast<int>(m_gameSize));
+		config.Set("viewport.game_width", m_customGameSize.x);
+		config.Set("viewport.game_height", m_customGameSize.y);
+		config.Set("viewport.whole_pixels", m_wholePixels);
+		config.Set("viewport.fill_on_play", m_fillOnPlay);
+		config.Set("viewport.camera_speed", m_cameraSpeed);
+		config.Set("viewport.gizmo_local", m_gizmoLocal);
+		for (std::size_t i = 0; i < m_snapOn.size(); ++i)
+		{
+			config.Set(std::format("viewport.snap{}_on", i), static_cast<bool>(m_snapOn[i]));
+			config.Set(std::format("viewport.snap{}_step", i), m_snapStep[i]);
+		}
 	}
 
 	void ViewportPanel::PersistCamera(TomlConfig& config, app::LayerContext& context) const
 	{
-		const auto* playState = context.TryGet<app::PlayState>();
-		if (playState != nullptr && playState->IsPlaying())
-		{
-			// The play camera belongs to the game; saving it would replace the authored
-			// edit view with wherever gameplay left off.
-			return;
-		}
-		auto* cameras = context.TryGet<CameraManager>();
-		const Camera* editorCam = cameras != nullptr ? cameras->TryGet(CameraHandle{m_editorCamId}) : nullptr;
-		if (editorCam == nullptr)
+		const auto* cameras = context.TryGet<CameraManager>();
+		const Camera* camera = cameras != nullptr ? cameras->TryGet(m_panes[0].freeCamera) : nullptr;
+		if (camera == nullptr)
 		{
 			return;
 		}
-
 		// Written only when the value actually moved, so an untouched camera never
 		// dirties the config and turns every frame into a settings save.
 		const auto store = [&config](const char* key, const float value)
@@ -325,252 +727,17 @@ namespace aether::editor
 				config.Set(key, value);
 			}
 		};
-
-		const glm::vec3 position = editorCam->GetPosition();
+		// A flight borrows this camera, so keep the view it will return to.
+		const bool flying = m_panes[0].flying;
+		const glm::vec3 position = flying ? m_viewBeforeFlight : camera->GetPosition();
 		store("viewport.camera_x", position.x);
 		store("viewport.camera_y", position.y);
 		store("viewport.camera_z", position.z);
-		store("viewport.camera_yaw", editorCam->GetYaw());
-		store("viewport.camera_pitch", editorCam->GetPitch());
-		if (editorCam->GetProjection() == CameraProjection::Orthographic)
-		{
-			store("viewport.camera_ortho_height", editorCam->GetOrthographicHeight());
-		}
+		store("viewport.camera_yaw", flying ? m_lookBeforeFlight.x : camera->GetYaw());
+		store("viewport.camera_pitch", flying ? m_lookBeforeFlight.y : camera->GetPitch());
 	}
 
-	void ViewportPanel::RestoreEditorCameraAfterLookThrough(app::LayerContext& context)
-	{
-		auto* cameras = context.TryGet<CameraManager>();
-		Camera* editorCam = cameras != nullptr ? cameras->TryGet(CameraHandle{m_editorCamId}) : nullptr;
-		if (editorCam != nullptr)
-		{
-			const bool scene2D = context.Get<World>().GetSceneKind() == SceneKind::Scene2D;
-			if (scene2D)
-			{
-				editorCam->SetMode(CameraMode::Manual);
-				editorCam->SetPosition(m_hasSaved2DEditorCamera ? m_saved2DEditorPosition : glm::vec3{0.0f, 0.0f, 10.0f});
-				editorCam->SetYawPitch(0.0f, 0.0f);
-				editorCam->SetOrthographic(m_hasSaved2DEditorCamera ? m_saved2DEditorHeight : 10.0f, 0.1f, 1000.0f);
-			}
-			else
-			{
-				editorCam->SetMode(CameraMode::Free);
-				editorCam->SetPerspective(60.0f, 0.1f, 1000.0f);
-			}
-		}
-		m_hasSaved2DEditorCamera = false;
-		m_lookThroughEntityId = 0;
-	}
-
-	namespace
-	{
-		// Button label text used for both sizing (PlayControlsContentWidth) and
-		// rendering, so the centered pill never clips the controls.
-		constexpr const char* kStopLabel = ICON_FA_STOP " Stop";
-		constexpr const char* kCompilingLabel = ICON_FA_GEAR " Compiling";
-		constexpr const char* kPlayLabel = ICON_FA_PLAY " Play";
-
-		float LabelButtonWidth(const char* label)
-		{
-			return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-		}
-
-		// Compact play-speed label, e.g. "1x", "0.5x", "2x", "0.25x".
-		void FormatSpeedLabel(char* out, std::size_t cap, float scale)
-		{
-			std::snprintf(out, cap, "%gx", static_cast<double>(scale));
-		}
-
-		constexpr float kSpeedPresets[] = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f};
-	} // namespace
-
-	float ViewportPanel::PlayControlsContentWidth(const app::PlayState* playState)
-	{
-		if (playState == nullptr)
-		{
-			return LabelButtonWidth(kPlayLabel);
-		}
-		const float spacing = ImGui::GetStyle().ItemSpacing.x;
-		if (playState->IsPlaying())
-		{
-			// Stop + Pause/Resume + Step (square) + speed.
-			const char* pauseLabel = playState->IsPaused() ? ICON_FA_PLAY " Resume" : ICON_FA_PAUSE " Pause";
-			const float stepW = ImGui::GetFrameHeight();
-			char speedLabel[16];
-			FormatSpeedLabel(speedLabel, sizeof(speedLabel), playState->TimeScale());
-			return LabelButtonWidth(kStopLabel) + spacing + LabelButtonWidth(pauseLabel) + spacing + stepW + spacing + LabelButtonWidth(speedLabel);
-		}
-		if (playState->IsCompiling())
-		{
-			return LabelButtonWidth(kCompilingLabel);
-		}
-		return LabelButtonWidth(kPlayLabel);
-	}
-
-	void ViewportPanel::DrawPlayControls(app::LayerContext& context)
-	{
-		auto* playState = context.TryGet<app::PlayState>();
-		if (playState == nullptr)
-		{
-			return;
-		}
-
-		const bool playing = playState->IsPlaying();
-		const bool compiling = playState->IsCompiling();
-		const ImVec2 size(0.0f, ImGui::GetFrameHeight());
-
-		if (playing)
-		{
-			if (chrome::PrimaryButton(kStopLabel, size))
-			{
-				TogglePlaySession(context);
-			}
-			ImGui::SetItemTooltip("Stop and restore the Play snapshot in-place");
-
-			const bool paused = playState->IsPaused();
-			ImGui::SameLine();
-			if (chrome::OutlineButton(paused ? ICON_FA_PLAY " Resume" : ICON_FA_PAUSE " Pause", size))
-			{
-				TogglePausePlaySession(context);
-			}
-			ImGui::SetItemTooltip("%s", paused ? "Resume the frozen simulation" : "Freeze the simulation (session stays live)");
-
-			ImGui::SameLine();
-			const float stepW = ImGui::GetFrameHeight();
-			if (chrome::GhostIconButton(ICON_FA_FORWARD_STEP, "##vpStep", ImVec2(stepW, stepW), paused ? chrome::kAccentHi : chrome::kMuted))
-			{
-				StepPlaySession(context);
-			}
-			ImGui::SetItemTooltip("Advance one frame (pauses first)");
-
-			// Play-speed control: label opens a popup of presets + a fine slider.
-			ImGui::SameLine();
-			char speedLabel[16];
-			FormatSpeedLabel(speedLabel, sizeof(speedLabel), playState->TimeScale());
-			const bool offNormal = std::abs(playState->TimeScale() - 1.0f) > 0.001f;
-			if (chrome::GhostButton(speedLabel, size, offNormal ? chrome::kAccentHi : chrome::kMuted))
-			{
-				ImGui::OpenPopup("##vpSpeed");
-			}
-			ImGui::SetItemTooltip("Play speed (slow-mo / fast-forward)");
-			if (ImGui::BeginPopup("##vpSpeed"))
-			{
-				ImGui::SeparatorText("Play speed");
-				ImGui::Spacing();
-				const float current = playState->TimeScale();
-				for (std::size_t i = 0; i < std::size(kSpeedPresets); ++i)
-				{
-					char preset[16];
-					FormatSpeedLabel(preset, sizeof(preset), kSpeedPresets[i]);
-					const bool active = std::abs(current - kSpeedPresets[i]) < 0.001f;
-					if (i != 0)
-					{
-						ImGui::SameLine();
-					}
-					if (active ? chrome::PrimaryButton(preset, ImVec2(46.0f, 0.0f)) : chrome::OutlineButton(preset, ImVec2(46.0f, 0.0f)))
-					{
-						playState->SetTimeScale(kSpeedPresets[i]);
-					}
-				}
-				ImGui::Spacing();
-				float scale = playState->TimeScale();
-				ImGui::SetNextItemWidth(320.0f);
-				if (ImGui::SliderFloat("##speedSlider", &scale, app::PlayState::kMinTimeScale, app::PlayState::kMaxTimeScale, "%.2fx", ImGuiSliderFlags_Logarithmic))
-				{
-					playState->SetTimeScale(scale);
-				}
-				ImGui::EndPopup();
-			}
-			return;
-		}
-
-		if (compiling)
-		{
-			if (chrome::OutlineButton(kCompilingLabel, size))
-			{
-				TogglePlaySession(context);
-			}
-			ImGui::SetItemTooltip("Building C# scripts on a worker thread - click to cancel");
-			return;
-		}
-
-		if (chrome::GhostButton(kPlayLabel, size, chrome::kAccentHi))
-		{
-			TogglePlaySession(context);
-		}
-		ImGui::SetItemTooltip("Snapshot the scene and simulate");
-	}
-
-	void ViewportPanel::DrawPlayHud(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize)
-	{
-		const auto* playState = context.TryGet<app::PlayState>();
-		if (!m_viewportShowPlayHud || playState == nullptr || !playState->IsPlaying())
-		{
-			return;
-		}
-
-		const bool paused = playState->IsPaused();
-		const double elapsed = playState->PlayElapsedSeconds();
-		const std::uint64_t frames = playState->PlayFrameCount();
-		const float fps = ImGui::GetIO().Framerate;
-		const float speed = playState->TimeScale();
-		const bool offNormal = std::abs(speed - 1.0f) > 0.001f;
-
-		const int totalMs = static_cast<int>(elapsed * 1000.0);
-		const int minutes = totalMs / 60000;
-		const int seconds = (totalMs / 1000) % 60;
-		const int millis = totalMs % 1000;
-
-		// State chip carries the speed suffix when running off normal (e.g. "2x").
-		char stateBuf[48];
-		if (offNormal && !paused)
-		{
-			std::snprintf(stateBuf, sizeof(stateBuf), ICON_FA_PLAY " PLAYING  %gx", static_cast<double>(speed));
-		}
-		else
-		{
-			std::snprintf(stateBuf, sizeof(stateBuf), "%s", paused ? ICON_FA_PAUSE " PAUSED" : ICON_FA_PLAY " PLAYING");
-		}
-		const char* stateLine = stateBuf;
-		char timeLine[64];
-		std::snprintf(timeLine, sizeof(timeLine), "%02d:%02d.%03d  ·  %llu f", minutes, seconds, millis, static_cast<unsigned long long>(frames));
-		char fpsLine[32];
-		std::snprintf(fpsLine, sizeof(fpsLine), "%.0f FPS", static_cast<double>(fps));
-
-		// Amber while paused so it reads distinctly from the accent "playing" state.
-		const ImVec4 amber{0.96f, 0.74f, 0.26f, 1.0f};
-		const ImVec4 stateColor = paused ? amber : chrome::kAccentHi;
-
-		ImDrawList* draw = ImGui::GetWindowDrawList();
-		const float pad = 8.0f;
-		const float lineH = ImGui::GetTextLineHeight();
-		const float spacing = 3.0f;
-		const float w0 = ImGui::CalcTextSize(stateLine).x;
-		const float w1 = ImGui::CalcTextSize(timeLine).x;
-		const float w2 = ImGui::CalcTextSize(fpsLine).x;
-		const float boxW = std::max({w0, w1, w2}) + pad * 2.0f;
-		const float boxH = lineH * 3.0f + spacing * 2.0f + pad * 2.0f;
-
-		// Skip the overlay when the viewport is too small to host it without
-		// swamping the scene (e.g. a slim docked strip).
-		if (imageSize.x < boxW + 24.0f || imageSize.y < boxH + 24.0f)
-		{
-			return;
-		}
-
-		const ImVec2 boxMin{imageMin.x + 12.0f, imageMin.y + 12.0f};
-		const ImVec2 boxMax{boxMin.x + boxW, boxMin.y + boxH};
-		draw->AddRectFilled(boxMin, boxMax, chrome::U32(chrome::WithAlpha(chrome::kBg, 0.72f)), 5.0f);
-		draw->AddRect(boxMin, boxMax, chrome::U32(chrome::WithAlpha(stateColor, 0.55f)), 5.0f);
-
-		float ty = boxMin.y + pad;
-		const float tx = boxMin.x + pad;
-		draw->AddText(ImVec2(tx, ty), chrome::U32(stateColor), stateLine);
-		ty += lineH + spacing;
-		draw->AddText(ImVec2(tx, ty), chrome::U32(chrome::kText), timeLine);
-		ty += lineH + spacing;
-		draw->AddText(ImVec2(tx, ty), chrome::U32(chrome::kMuted), fpsLine);
-	}
+	// ── Editing in a view ────────────────────────────────────────────────────
 
 	bool ViewportPanel::DrawTransformGizmo(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
 	{
@@ -600,22 +767,24 @@ namespace aether::editor
 		auto& selection = context.Get<SceneSelection>();
 		World& world = context.Get<World>();
 		const Entity primary = selection.Primary();
-		if (!primary.IsValid() || !world.GetRegistry().valid(World::ToEntt(primary)))
+		if (!IsAlive(world, primary))
 		{
 			return false;
 		}
 		auto* tc = world.TryGet<TransformComponent>(primary);
-		if (tc == nullptr)
+		// Handles on the camera you are steering or looking through would sit on your nose.
+		const auto* own = world.TryGet<CameraComponent>(primary);
+		const bool steered = (own != nullptr && context.Get<CameraManager>().TryGet(CameraHandle{own->backingCamera}) == m_viewCamera)
+		                     || std::ranges::any_of(m_panes, [primary](const Pane& pane) { return pane.flying && pane.sceneCamera == primary; });
+		if (tc == nullptr || steered)
 		{
 			return false;
 		}
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (camera == nullptr)
-		{
-			return false;
-		}
+		const Camera& camera = *m_viewCamera;
 
-		ImGuizmo::SetOrthographic(camera->GetProjection() == CameraProjection::Orthographic);
+		ImGuizmo::SetOrthographic(camera.GetProjection() == CameraProjection::Orthographic);
+		// Arrows always point along the positive axes, whichever side the camera is on.
+		ImGuizmo::AllowAxisFlip(false);
 		ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
 		ImGuizmo::SetRect(imageMin.x, imageMin.y, imageSize.x, imageSize.y);
 
@@ -635,9 +804,8 @@ namespace aether::editor
 			gizmoStyle.Colors[ImGuizmo::SELECTION] = ImVec4(chrome::kAccent.x, chrome::kAccent.y, chrome::kAccent.z, 0.9f);
 		}
 
-		const glm::mat4 view = camera->GetViewMatrix();
-		glm::mat4 proj = camera->GetProjectionMatrix(renderAspect);
-		proj[1][1] *= -1.0f;
+		const glm::mat4 view = camera.GetViewMatrix();
+		const glm::mat4 proj = ScreenProjection(camera, renderAspect);
 
 		bool constrain2D = world.GetSceneKind() == SceneKind::Scene2D;
 		for (const Entity entity: selection.All())
@@ -652,16 +820,10 @@ namespace aether::editor
 		                                                                      : ImGuizmo::SCALE);
 		const ImGuizmo::MODE mode = (m_gizmoOp == 2 || m_gizmoLocal) ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
 
-		float snapValues[3] = {0.5f, 0.5f, 0.5f};
-		if (m_gizmoOp == 1)
-		{
-			snapValues[0] = 15.0f;
-		}
-		else if (m_gizmoOp == 2)
-		{
-			snapValues[0] = snapValues[1] = snapValues[2] = 0.1f;
-		}
-		const float* snap = ImGui::GetIO().KeyCtrl ? snapValues : nullptr;
+		// Ctrl does the opposite of the switch in the toolbar, for one drag.
+		const auto tool = static_cast<std::size_t>(m_gizmoOp);
+		const std::array<float, 3> steps{m_snapStep[tool], m_snapStep[tool], m_snapStep[tool]};
+		const float* snap = m_snapOn[tool] != ImGui::GetIO().KeyCtrl ? steps.data() : nullptr;
 
 		// While the gizmo is idle, keep a fresh pre-drag snapshot of every entity the
 		// gizmo would move. ImGuizmo only reports "using" once a drag has begun, so
@@ -687,7 +849,16 @@ namespace aether::editor
 		}
 
 		glm::mat4 model = tc->localToWorld;
-		if (ImGuizmo::Manipulate(&view[0][0], &proj[0][0], op, mode, &model[0][0], nullptr, snap))
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		const int clips = drawList->_ClipRectStack.Size;
+		const bool moved = ImGuizmo::Manipulate(&view[0][0], &proj[0][0], op, mode, &model[0][0], nullptr, snap);
+		// ImGuizmo leaves its clip rect behind when the object is behind the camera, which would
+		// hide every view drawn after this one.
+		while (drawList->_ClipRectStack.Size > clips)
+		{
+			drawList->PopClipRect();
+		}
+		if (moved)
 		{
 			m_gizmoDragging = true;
 			if (constrain2D)
@@ -726,7 +897,8 @@ namespace aether::editor
 		before.swap(m_gizmoDragBefore);
 
 		auto* undo = context.TryGet<UndoStack>();
-		if (undo == nullptr || before.empty())
+		// Stop puts the scene back, so a drag in the running game is nothing to undo.
+		if (undo == nullptr || before.empty() || Playing(context))
 		{
 			return;
 		}
@@ -736,7 +908,7 @@ namespace aether::editor
 		for (const GizmoDragEntry& entry: before)
 		{
 			const Entity entity{entry.id};
-			if (!entity.IsValid() || !world.GetRegistry().valid(World::ToEntt(entity)))
+			if (!IsAlive(world, entity))
 			{
 				continue;
 			}
@@ -753,712 +925,177 @@ namespace aether::editor
 		}
 	}
 
-	void ViewportPanel::Draw2DGrid(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
+	void ViewportPanel::DrawFlatGrid(glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect) const
 	{
-		World& world = context.Get<World>();
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (!m_viewportShow2DGrid || world.GetSceneKind() != SceneKind::Scene2D || camera == nullptr || camera->GetProjection() != CameraProjection::Orthographic)
+		const Camera& camera = *m_viewCamera;
+		if (camera.GetProjection() != CameraProjection::Orthographic)
 		{
 			return;
 		}
+		// The two world axes in the plane of the picture.
+		const glm::vec3 right = camera.GetRight();
+		const glm::vec3 up = glm::cross(right, camera.GetForward());
+		const glm::vec2 center{glm::dot(camera.GetPosition(), right), glm::dot(camera.GetPosition(), up)};
+		const glm::vec2 view{camera.GetOrthographicHeight() * renderAspect, camera.GetOrthographicHeight()};
+		const glm::vec2 min = center - view * 0.5f;
+		const glm::vec2 max = center + view * 0.5f;
 
-		const glm::vec3 position = camera->GetPosition();
-		const float height = camera->GetOrthographicHeight();
-		const float width = height * renderAspect;
-		const float rawStep = height / 20.0f;
+		const float rawStep = view.y / 20.0f;
 		const float magnitude = std::pow(10.0f, std::floor(std::log10(glm::max(rawStep, 0.0001f))));
 		const float normalized = rawStep / magnitude;
 		const float step = (normalized < 2.0f ? 1.0f : normalized < 5.0f ? 2.0f : 5.0f) * magnitude;
-		const float minX = position.x - width * 0.5f;
-		const float maxX = position.x + width * 0.5f;
-		const float minY = position.y - height * 0.5f;
-		const float maxY = position.y + height * 0.5f;
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const auto toScreen = [&](glm::vec2 point)
+
+		const auto axisColor = [](const glm::vec3& axis)
 		{
-			return ImVec2{
-			        imageMin.x + (point.x - minX) / width * imageSize.x,
-			        imageMin.y + (maxY - point.y) / height * imageSize.y,
-			};
+			const glm::vec4 color = std::abs(axis.x) > 0.5f ? colors::AxisX : std::abs(axis.y) > 0.5f ? colors::AxisY : colors::AxisZ;
+			return chrome::U32(chrome::WithAlpha(chrome::C(color), 0.60f));
 		};
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImU32 gridColor = chrome::U32(chrome::WithAlpha(chrome::kMuted, 0.16f));
-		const ImU32 axisXColor = chrome::U32(chrome::WithAlpha(chrome::C(colors::AxisX), 0.60f));
-		const ImU32 axisYColor = chrome::U32(chrome::WithAlpha(chrome::C(colors::AxisY), 0.60f));
-		const int firstX = static_cast<int>(std::floor(minX / step));
-		const int lastX = static_cast<int>(std::ceil(maxX / step));
-		for (int i = firstX; i <= lastX; ++i)
+		for (int i = static_cast<int>(std::floor(min.x / step)); i <= static_cast<int>(std::ceil(max.x / step)); ++i)
 		{
-			const float x = static_cast<float>(i) * step;
-			drawList->AddLine(toScreen({x, minY}), toScreen({x, maxY}), i == 0 ? axisYColor : gridColor, i == 0 ? 1.5f : 1.0f);
+			const float x = imageMin.x + (static_cast<float>(i) * step - min.x) / view.x * imageSize.x;
+			drawList->AddLine(ImVec2(x, imageMin.y), ImVec2(x, imageMin.y + imageSize.y), i == 0 ? axisColor(up) : gridColor, i == 0 ? 1.5f : 1.0f);
 		}
-		const int firstY = static_cast<int>(std::floor(minY / step));
-		const int lastY = static_cast<int>(std::ceil(maxY / step));
-		for (int i = firstY; i <= lastY; ++i)
+		for (int i = static_cast<int>(std::floor(min.y / step)); i <= static_cast<int>(std::ceil(max.y / step)); ++i)
 		{
-			const float y = static_cast<float>(i) * step;
-			drawList->AddLine(toScreen({minX, y}), toScreen({maxX, y}), i == 0 ? axisXColor : gridColor, i == 0 ? 1.5f : 1.0f);
+			const float y = imageMin.y + (max.y - static_cast<float>(i) * step) / view.y * imageSize.y;
+			drawList->AddLine(ImVec2(imageMin.x, y), ImVec2(imageMin.x + imageSize.x, y), i == 0 ? axisColor(right) : gridColor, i == 0 ? 1.5f : 1.0f);
 		}
 	}
 
-	void ViewportPanel::DrawCollider2DHandles(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
+	void ViewportPanel::NavigateFlat(Pane& pane, bool flat, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
 	{
-		m_collider2DMouseCapture = false;
-		if (auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && playState->IsPlaying())
-		{
-			return;
-		}
-		World& world = context.Get<World>();
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (!m_editorCamActive || world.GetSceneKind() != SceneKind::Scene2D || camera == nullptr || camera->GetProjection() != CameraProjection::Orthographic)
-		{
-			return;
-		}
-		auto* selection = context.TryGet<SceneSelection>();
-		if (selection == nullptr || selection->All().size() != 1)
-		{
-			return;
-		}
-		const Entity entity = selection->Primary();
-		auto* collider = world.TryGet<Collider2DComponent>(entity);
-		const auto* transform = world.TryGet<TransformComponent>(entity);
-		if (collider == nullptr || transform == nullptr)
-		{
-			return;
-		}
-
-		// World <-> screen mapping (same as Draw2DGrid) and the collider's local
-		// frame (matches Physics2DSystem::FlushPendingBodies geometry baking).
-		const glm::vec3 cameraPos = camera->GetPosition();
-		const float viewHeight = camera->GetOrthographicHeight();
-		const float viewWidth = viewHeight * renderAspect;
-		const float minX = cameraPos.x - viewWidth * 0.5f;
-		const float maxY = cameraPos.y + viewHeight * 0.5f;
-		const auto toScreen = [&](glm::vec2 point)
-		{
-			return ImVec2{imageMin.x + (point.x - minX) / viewWidth * imageSize.x, imageMin.y + (maxY - point.y) / viewHeight * imageSize.y};
-		};
-		const auto toWorld = [&](ImVec2 screen)
-		{
-			return glm::vec2{minX + (screen.x - imageMin.x) / imageSize.x * viewWidth, maxY - (screen.y - imageMin.y) / imageSize.y * viewHeight};
-		};
-
-		glm::vec3 pos{};
-		glm::vec3 eulerDeg{};
-		glm::vec3 scale{};
-		DecomposeTRS(transform->localToWorld, pos, eulerDeg, scale);
-		const float angle = glm::radians(eulerDeg.z);
-		const float cosA = std::cos(angle);
-		const float sinA = std::sin(angle);
-		const glm::vec2 origin{pos.x, pos.y};
-		const glm::vec2 s{std::max(std::abs(scale.x), 0.001f), std::max(std::abs(scale.y), 0.001f)};
-		const glm::vec2 center = collider->offset * s;
-		// "Baked" space: entity scale applied, before rotation/translation.
-		const auto bakedToWorld = [&](glm::vec2 baked)
-		{
-			return glm::vec2{origin.x + baked.x * cosA - baked.y * sinA, origin.y + baked.x * sinA + baked.y * cosA};
-		};
-		const auto worldToBaked = [&](glm::vec2 worldPoint)
-		{
-			const glm::vec2 d = worldPoint - origin;
-			return glm::vec2{d.x * cosA + d.y * sinA, -d.x * sinA + d.y * cosA};
-		};
-
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const ImU32 outlineColor = chrome::U32(chrome::WithAlpha(chrome::C(collider->isTrigger ? colors::Green : colors::DebugYellow), 0.9f));
-		const ImU32 handleColor = chrome::U32(chrome::WithAlpha(chrome::kAccentHi, 0.95f));
-		const ImU32 handleHotColor = chrome::U32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-
-		// -- Shape outline ------------------------------------------------------
-		const auto lineBaked = [&](glm::vec2 a, glm::vec2 b)
-		{
-			drawList->AddLine(toScreen(bakedToWorld(a)), toScreen(bakedToWorld(b)), outlineColor, 1.5f);
-		};
-		switch (collider->shape)
-		{
-			case Collider2DShape::Box:
-			{
-				const glm::vec2 half{0.5f * collider->size.x * s.x, 0.5f * collider->size.y * s.y};
-				lineBaked(center + glm::vec2{-half.x, -half.y}, center + glm::vec2{half.x, -half.y});
-				lineBaked(center + glm::vec2{half.x, -half.y}, center + glm::vec2{half.x, half.y});
-				lineBaked(center + glm::vec2{half.x, half.y}, center + glm::vec2{-half.x, half.y});
-				lineBaked(center + glm::vec2{-half.x, half.y}, center + glm::vec2{-half.x, -half.y});
-				break;
-			}
-			case Collider2DShape::Circle:
-			{
-				const float radius = std::max(collider->radius * std::max(s.x, s.y), 0.001f);
-				glm::vec2 prev = center + glm::vec2{radius, 0.0f};
-				for (int i = 1; i <= 24; ++i)
-				{
-					const float a = glm::two_pi<float>() * static_cast<float>(i) / 24.0f;
-					const glm::vec2 next = center + radius * glm::vec2{std::cos(a), std::sin(a)};
-					lineBaked(prev, next);
-					prev = next;
-				}
-				break;
-			}
-			case Collider2DShape::Capsule:
-			{
-				const float radius = std::max(collider->radius * s.x, 0.001f);
-				const float half = std::max(0.5f * collider->capsuleHeight * s.y - radius, 0.001f);
-				for (int i = 0; i < 12; ++i)
-				{
-					const float a0 = glm::pi<float>() * static_cast<float>(i) / 12.0f;
-					const float a1 = glm::pi<float>() * static_cast<float>(i + 1) / 12.0f;
-					lineBaked(center + glm::vec2{radius * std::cos(a0), half + radius * std::sin(a0)}, center + glm::vec2{radius * std::cos(a1), half + radius * std::sin(a1)});
-					lineBaked(center + glm::vec2{radius * std::cos(glm::pi<float>() + a0), -half + radius * std::sin(glm::pi<float>() + a0)},
-					        center + glm::vec2{radius * std::cos(glm::pi<float>() + a1), -half + radius * std::sin(glm::pi<float>() + a1)});
-				}
-				lineBaked(center + glm::vec2{-radius, -half}, center + glm::vec2{-radius, half});
-				lineBaked(center + glm::vec2{radius, -half}, center + glm::vec2{radius, half});
-				break;
-			}
-			case Collider2DShape::Polygon:
-			{
-				const std::size_t count = collider->points.size();
-				for (std::size_t i = 0; i < count && count >= 2; ++i)
-				{
-					lineBaked(collider->points[i] * s + center, collider->points[(i + 1) % count] * s + center);
-				}
-				break;
-			}
-		}
-
-		// -- Handles --------------------------------------------------------------
-		// Ids: 0 = offset/centre, 1..4 = box right/top/left/bottom edges,
-		// 1 = circle radius, 1/2 = capsule radius/height, 100+i = polygon points,
-		// 200+i = polygon edge midpoints (ctrl+click inserts a point).
-		struct HandleSpot
-		{
-			int id;
-			glm::vec2 baked;
-		};
-
-		std::vector<HandleSpot> handles;
-		handles.push_back({0, center});
-		switch (collider->shape)
-		{
-			case Collider2DShape::Box:
-			{
-				const glm::vec2 half{0.5f * collider->size.x * s.x, 0.5f * collider->size.y * s.y};
-				handles.push_back({1, center + glm::vec2{half.x, 0.0f}});
-				handles.push_back({2, center + glm::vec2{0.0f, half.y}});
-				handles.push_back({3, center + glm::vec2{-half.x, 0.0f}});
-				handles.push_back({4, center + glm::vec2{0.0f, -half.y}});
-				break;
-			}
-			case Collider2DShape::Circle:
-				handles.push_back({1, center + glm::vec2{std::max(collider->radius * std::max(s.x, s.y), 0.001f), 0.0f}});
-				break;
-			case Collider2DShape::Capsule:
-				handles.push_back({1, center + glm::vec2{std::max(collider->radius * s.x, 0.001f), 0.0f}});
-				handles.push_back({2, center + glm::vec2{0.0f, 0.5f * collider->capsuleHeight * s.y}});
-				break;
-			case Collider2DShape::Polygon:
-			{
-				const std::size_t count = collider->points.size();
-				for (std::size_t i = 0; i < count; ++i)
-				{
-					handles.push_back({100 + static_cast<int>(i), collider->points[i] * s + center});
-				}
-				for (std::size_t i = 0; i < count && count >= 3; ++i)
-				{
-					handles.push_back({200 + static_cast<int>(i), 0.5f * (collider->points[i] + collider->points[(i + 1) % count]) * s + center});
-				}
-				break;
-			}
-		}
-
+		Camera& camera = *m_viewCamera;
 		const ImGuiIO& io = ImGui::GetIO();
-		const glm::vec2 mouseWorld = toWorld(io.MousePos);
-		const glm::vec2 mouseBaked = worldToBaked(mouseWorld);
-		constexpr float kHitRadiusPx = 8.0f;
+		const glm::vec3 right = camera.GetRight();
+		const glm::vec3 up = glm::cross(right, camera.GetForward());
+		const float oldHeight = flat ? pane.flatHeight : camera.GetOrthographicHeight();
+		glm::vec3 center = flat ? pane.flatCenter : camera.GetPosition();
+		float height = oldHeight;
 
-		int hovered = -1;
-		if (m_collider2DActiveHandle < 0 && !ImGuizmo::IsOver() && !ImGuizmo::IsUsingAny())
+		// The right button erases tiles in a 2D scene, so there it does not pan.
+		const bool panning = ImGui::IsItemActive() && (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || (io.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || (flat && ImGui::IsMouseDown(ImGuiMouseButton_Right)));
+		if (panning)
 		{
-			for (const HandleSpot& handle: handles)
-			{
-				const ImVec2 sp = toScreen(bakedToWorld(handle.baked));
-				const float dx = io.MousePos.x - sp.x;
-				const float dy = io.MousePos.y - sp.y;
-				if (dx * dx + dy * dy <= kHitRadiusPx * kHitRadiusPx)
-				{
-					hovered = handle.id;
-					break;
-				}
-			}
+			center += (right * (-io.MouseDelta.x / imageSize.x * renderAspect) + up * (io.MouseDelta.y / imageSize.y)) * height;
 		}
-		m_collider2DMouseCapture = hovered >= 0 || m_collider2DActiveHandle >= 0;
-
-		// Snapshot the collider's fields once per gesture (drag, point insert, point
-		// removal); finishColliderEdit turns that into one SetComponentCommand.
-		const auto pushUndoOnce = [&]
+		if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f)
 		{
-			if (!m_collider2DUndoPushed)
-			{
-				m_collider2DBefore = nlohmann::json{};
-				m_collider2DBeforeReflected = false;
-				CaptureComponentFields(world, entity, kCollider2DTypeName, context.services, m_collider2DBefore, m_collider2DBeforeReflected);
-				m_collider2DUndoPushed = true;
-			}
-		};
-		const auto finishColliderEdit = [&]
+			// Zoom about the mouse: what is under it stays there.
+			const glm::vec2 uv = glm::clamp((MousePos() - imageMin) / imageSize, glm::vec2{0.0f}, glm::vec2{1.0f});
+			height = glm::clamp(oldHeight * std::exp(-io.MouseWheel * 0.15f), 0.01f, 100000.0f);
+			center += (right * ((uv.x - 0.5f) * renderAspect) + up * (0.5f - uv.y)) * (oldHeight - height);
+		}
+		if (!panning && height == oldHeight)
 		{
-			if (!m_collider2DUndoPushed)
-			{
-				return;
-			}
-			m_collider2DUndoPushed = false;
-			auto* undo = context.TryGet<UndoStack>();
-			if (undo == nullptr || m_collider2DBefore.empty())
-			{
-				return;
-			}
-			nlohmann::json after;
-			bool afterReflected = false;
-			CaptureComponentFields(world, entity, kCollider2DTypeName, context.services, after, afterReflected);
-			if (!after.empty() && after != m_collider2DBefore)
-			{
-				undo->Record(std::make_unique<SetComponentCommand>(entity.id, kCollider2DTypeName, std::move(m_collider2DBefore), std::move(after), m_collider2DBeforeReflected));
-			}
-			m_collider2DBefore = nlohmann::json{};
-		};
-		const auto rebuild = [&]
-		{
-			if (auto* physics = context.TryGet<Physics2DSystem>())
-			{
-				physics->RebuildBody(world, entity);
-			}
-		};
-
-		// Polygon point removal: right-click a point handle (keep at least 3).
-		if (hovered >= 100 && hovered < 200 && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && collider->points.size() > 3)
-		{
-			pushUndoOnce();
-			collider->points.erase(collider->points.begin() + (hovered - 100));
-			finishColliderEdit();
-			rebuild();
 			return;
 		}
-
-		if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		if (flat)
 		{
-			if (hovered >= 200)
-			{
-				// Edge midpoint: ctrl+click inserts a point and starts dragging it.
-				if (io.KeyCtrl)
-				{
-					pushUndoOnce();
-					const std::size_t index = static_cast<std::size_t>(hovered - 200);
-					const glm::vec2 mid = 0.5f * (collider->points[index] + collider->points[(index + 1) % collider->points.size()]);
-					collider->points.insert(collider->points.begin() + static_cast<std::ptrdiff_t>(index) + 1, mid);
-					m_collider2DActiveHandle = 100 + static_cast<int>(index) + 1;
-				}
-			}
-			else
-			{
-				pushUndoOnce();
-				m_collider2DActiveHandle = hovered;
-			}
+			SetFlatView(pane, center, height);
+			return;
 		}
-
-		if (m_collider2DActiveHandle >= 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left))
-		{
-			const glm::vec2 local = mouseBaked - center; // relative to the collider centre, baked units
-			switch (collider->shape)
-			{
-				case Collider2DShape::Box:
-					if (m_collider2DActiveHandle == 1 || m_collider2DActiveHandle == 3)
-					{
-						collider->size.x = std::max(2.0f * std::abs(local.x) / s.x, 0.01f);
-					}
-					else if (m_collider2DActiveHandle == 2 || m_collider2DActiveHandle == 4)
-					{
-						collider->size.y = std::max(2.0f * std::abs(local.y) / s.y, 0.01f);
-					}
-					break;
-				case Collider2DShape::Circle:
-					if (m_collider2DActiveHandle == 1)
-					{
-						collider->radius = std::max(glm::length(local) / std::max(s.x, s.y), 0.005f);
-					}
-					break;
-				case Collider2DShape::Capsule:
-					if (m_collider2DActiveHandle == 1)
-					{
-						collider->radius = std::max(std::abs(local.x) / s.x, 0.005f);
-					}
-					else if (m_collider2DActiveHandle == 2)
-					{
-						collider->capsuleHeight = std::max(2.0f * std::abs(local.y) / s.y, 2.0f * collider->radius);
-					}
-					break;
-				case Collider2DShape::Polygon:
-					break;
-			}
-			if (m_collider2DActiveHandle == 0)
-			{
-				collider->offset = mouseBaked / s;
-			}
-			else if (m_collider2DActiveHandle >= 100 && m_collider2DActiveHandle < 200)
-			{
-				const std::size_t index = static_cast<std::size_t>(m_collider2DActiveHandle - 100);
-				if (index < collider->points.size())
-				{
-					collider->points[index] = local / s;
-				}
-			}
-		}
-		if (m_collider2DActiveHandle >= 0 && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-		{
-			m_collider2DActiveHandle = -1;
-			finishColliderEdit();
-			rebuild();
-		}
-
-		for (const HandleSpot& handle: handles)
-		{
-			const ImVec2 sp = toScreen(bakedToWorld(handle.baked));
-			const bool hot = handle.id == hovered || handle.id == m_collider2DActiveHandle;
-			const float half = handle.id >= 200 ? 3.0f : 4.5f;
-			drawList->AddRectFilled(ImVec2(sp.x - half, sp.y - half), ImVec2(sp.x + half, sp.y + half), hot ? handleHotColor : handleColor, 2.0f);
-		}
+		camera.SetPosition(center);
+		camera.SetOrthographic(height, camera.GetNearPlane(), camera.GetFarPlane());
 	}
 
-	void ViewportPanel::Handle2DNavigation(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
+	void ViewportPanel::NavigateFree(std::size_t index)
 	{
-		World& world = context.Get<World>();
-		Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (!m_editorCamActive || world.GetSceneKind() != SceneKind::Scene2D || camera == nullptr || camera->GetProjection() != CameraProjection::Orthographic || !ImGui::IsItemHovered())
+		const ImGuiIO& io = ImGui::GetIO();
+		const bool held = ImGui::IsItemActive();
+		FreeLookInput input;
+		input.look = held && ImGui::IsMouseDown(ImGuiMouseButton_Right);
+		input.pan = held && ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+		input.orbit = held && io.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+		if (input.look || input.pan || input.orbit)
 		{
-			return;
+			input.mouseDelta = {io.MouseDelta.x, io.MouseDelta.y};
+			if (m_turningPane == static_cast<int>(index))
+			{
+				m_turningPane = kNoPane;
+			}
 		}
-
-		ImGuiIO& io = ImGui::GetIO();
-		const float oldHeight = camera->GetOrthographicHeight();
-		if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || (io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))
+		if (input.look && !io.WantTextInput)
 		{
-			glm::vec3 position = camera->GetPosition();
-			position.x -= io.MouseDelta.x / imageSize.x * oldHeight * renderAspect;
-			position.y += io.MouseDelta.y / imageSize.y * oldHeight;
-			camera->SetPosition(position);
-		}
-
-		if (io.MouseWheel != 0.0f)
-		{
-			const glm::vec2 uv{
-			        glm::clamp((io.MousePos.x - imageMin.x) / imageSize.x, 0.0f, 1.0f),
-			        glm::clamp((io.MousePos.y - imageMin.y) / imageSize.y, 0.0f, 1.0f),
+			const auto axis = [](ImGuiKey positive, ImGuiKey negative)
+			{
+				return (ImGui::IsKeyDown(positive) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(negative) ? 1.0f : 0.0f);
 			};
-			glm::vec3 position = camera->GetPosition();
-			const glm::vec2 before{position.x + (uv.x - 0.5f) * oldHeight * renderAspect, position.y + (0.5f - uv.y) * oldHeight};
-			const float newHeight = glm::clamp(oldHeight * std::exp(-io.MouseWheel * 0.15f), 0.01f, 100000.0f);
-			const glm::vec2 after{position.x + (uv.x - 0.5f) * newHeight * renderAspect, position.y + (0.5f - uv.y) * newHeight};
-			position += glm::vec3{before - after, 0.0f};
-			camera->SetPosition(position);
-			camera->SetOrthographic(newHeight, camera->GetNearPlane(), camera->GetFarPlane());
+			input.move = {axis(ImGuiKey_D, ImGuiKey_A), axis(ImGuiKey_E, ImGuiKey_Q), axis(ImGuiKey_W, ImGuiKey_S)};
+		}
+		if (input.look || ImGui::IsItemHovered())
+		{
+			input.scroll = io.MouseWheel;
+		}
+		m_viewCamera->SetMoveSpeed(m_cameraSpeed);
+		m_viewCamera->FreeLook(input, io.DeltaTime);
+		m_cameraSpeed = m_viewCamera->GetMoveSpeed();
+	}
+
+	void ViewportPanel::FrameSelection(app::LayerContext& context, Pane& pane, bool flat)
+	{
+		World& world = context.Get<World>();
+		const auto focus = ComputeSelectionFocusBox(world, context.Get<SceneSelection>().All());
+		if (!focus)
+		{
+			return;
+		}
+		const float largest = glm::max(focus->size.x, glm::max(focus->size.y, focus->size.z));
+		if (flat)
+		{
+			SetFlatView(pane, focus->center, glm::max(2.0f, 2.5f * largest));
+		}
+		else if (m_viewCamera->GetProjection() == CameraProjection::Orthographic)
+		{
+			m_viewCamera->SetPosition({focus->center.x, focus->center.y, m_viewCamera->GetPosition().z});
+			m_viewCamera->SetOrthographic(glm::max(2.0f, 2.5f * glm::max(focus->size.x, focus->size.y)), m_viewCamera->GetNearPlane(), m_viewCamera->GetFarPlane());
+		}
+		else
+		{
+			m_viewCamera->FocusOn(focus->center, glm::max(4.0f, 2.5f * largest));
 		}
 	}
 
-	void ViewportPanel::HandleTilePainting(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
+	void ViewportPanel::AcceptTextureDrop(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
 	{
-		m_tilePaintCapture = false;
-		if (auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && playState->IsPlaying())
+		if (!ImGui::BeginDragDropTarget())
 		{
 			return;
 		}
+		const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(dragdrop::kFilePayload);
 		World& world = context.Get<World>();
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		auto* state = context.TryGet<editor::TilePaintingState>();
-		auto* tiles = context.TryGet<TileAssetStore>();
-		auto* selection = context.TryGet<SceneSelection>();
-		// tool == None is still allowed through: right-click always erases so you can
-		// start deleting tiles without first picking a tile or a tool. Left-click only
-		// paints once a real tool is active (below), so entity selection still works.
-		if (state == nullptr || tiles == nullptr || selection == nullptr)
+		if (payload != nullptr && payload->DataSize == sizeof(dragdrop::FilePayload) && world.GetSceneKind() == SceneKind::Scene2D)
 		{
-			return;
-		}
-		if (!m_editorCamActive || world.GetSceneKind() != SceneKind::Scene2D || camera == nullptr || camera->GetProjection() != CameraProjection::Orthographic)
-		{
-			return;
-		}
-		const Entity entity = selection->Primary();
-		auto* component = entity.IsValid() && world.GetRegistry().valid(World::ToEntt(entity)) ? world.TryGet<TileMapComponent>(entity) : nullptr;
-		const auto* transform = component != nullptr ? world.TryGet<TransformComponent>(entity) : nullptr;
-		if (component == nullptr || transform == nullptr || component->tilemapPath.empty())
-		{
-			return;
-		}
-		TileMapAsset* map = tiles->MutableTileMap(component->tilemapPath);
-		if (map == nullptr || map->layers.empty())
-		{
-			return;
-		}
-		const std::size_t layer = std::min(state->activeLayer, map->layers.size() - 1);
-		const float cellSize = map->cellSize > 0.0f ? map->cellSize : 1.0f;
-
-		// World <-> screen (same mapping as the 2D grid) and world -> cell.
-		const glm::vec3 cameraPos = camera->GetPosition();
-		const float viewHeight = camera->GetOrthographicHeight();
-		const float viewWidth = viewHeight * renderAspect;
-		const float minX = cameraPos.x - viewWidth * 0.5f;
-		const float maxY = cameraPos.y + viewHeight * 0.5f;
-		const auto toScreen = [&](glm::vec2 point)
-		{
-			return ImVec2{imageMin.x + (point.x - minX) / viewWidth * imageSize.x, imageMin.y + (maxY - point.y) / viewHeight * imageSize.y};
-		};
-		const ImGuiIO& io = ImGui::GetIO();
-		const glm::vec2 mouseWorld{minX + (io.MousePos.x - imageMin.x) / imageSize.x * viewWidth, maxY - (io.MousePos.y - imageMin.y) / imageSize.y * viewHeight};
-		const glm::mat4 inverseTransform = glm::inverse(transform->localToWorld);
-		const glm::vec2 local = glm::vec2(inverseTransform * glm::vec4(mouseWorld, 0.0f, 1.0f));
-		const glm::ivec2 cell{static_cast<std::int32_t>(std::floor(local.x / cellSize)), static_cast<std::int32_t>(std::floor(local.y / cellSize))};
-		const bool mouseOverImage = io.MousePos.x >= imageMin.x && io.MousePos.x <= imageMin.x + imageSize.x && io.MousePos.y >= imageMin.y && io.MousePos.y <= imageMin.y + imageSize.y;
-		// With a tool active we own the mouse over the viewport (LMB paints). With no
-		// tool, only claim it while right-click-erasing, so LMB still selects entities.
-		const bool toolActive = state->tool != editor::TileTool::None;
-		m_tilePaintCapture = mouseOverImage && (toolActive || ImGui::IsMouseDown(ImGuiMouseButton_Right));
-
-		// Cursor cell + chunk boundary overlay.
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const auto cellCornerWorld = [&](glm::ivec2 c)
-		{
-			const glm::vec4 world4 = transform->localToWorld * glm::vec4(static_cast<float>(c.x) * cellSize, static_cast<float>(c.y) * cellSize, 0.0f, 1.0f);
-			return glm::vec2(world4);
-		};
-		// Show the cell/chunk overlays while actively editing (a tool is active, or the
-		// user is right-click-erasing) - not merely because a tilemap is selected.
-		const bool editingOverlay = toolActive || ImGui::IsMouseDown(ImGuiMouseButton_Right);
-		const ImU32 cursorColor = chrome::U32(chrome::WithAlpha(chrome::kAccentHi, 0.9f));
-		const ImU32 chunkColor = chrome::U32(chrome::WithAlpha(chrome::kMuted, 0.35f));
-		if (mouseOverImage && editingOverlay)
-		{
-			const ImVec2 a = toScreen(cellCornerWorld(cell));
-			const ImVec2 b = toScreen(cellCornerWorld({cell.x + 1, cell.y + 1}));
-			drawList->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), cursorColor, 0.0f, 0, 2.0f);
-		}
-		// Chunk lines across the view (entity-local axis aligned).
-		if (editingOverlay)
-		{
-			const float chunkSpan = static_cast<float>(kTileChunkSize) * cellSize;
-			const glm::vec2 viewMinLocal = glm::vec2(inverseTransform * glm::vec4(minX, cameraPos.y - viewHeight * 0.5f, 0.0f, 1.0f));
-			const glm::vec2 viewMaxLocal = glm::vec2(inverseTransform * glm::vec4(minX + viewWidth, maxY, 0.0f, 1.0f));
-			const glm::vec2 lo = glm::min(viewMinLocal, viewMaxLocal);
-			const glm::vec2 hi = glm::max(viewMinLocal, viewMaxLocal);
-			for (float x = std::floor(lo.x / chunkSpan) * chunkSpan; x <= hi.x; x += chunkSpan)
+			const auto* file = static_cast<const dragdrop::FilePayload*>(payload->Data);
+			if (file->kind == dragdrop::FileKind::Texture)
 			{
-				const glm::vec2 top = glm::vec2(transform->localToWorld * glm::vec4(x, hi.y, 0.0f, 1.0f));
-				const glm::vec2 bottom = glm::vec2(transform->localToWorld * glm::vec4(x, lo.y, 0.0f, 1.0f));
-				drawList->AddLine(toScreen(top), toScreen(bottom), chunkColor);
-			}
-			for (float y = std::floor(lo.y / chunkSpan) * chunkSpan; y <= hi.y; y += chunkSpan)
-			{
-				const glm::vec2 left = glm::vec2(transform->localToWorld * glm::vec4(lo.x, y, 0.0f, 1.0f));
-				const glm::vec2 right = glm::vec2(transform->localToWorld * glm::vec4(hi.x, y, 0.0f, 1.0f));
-				drawList->AddLine(toScreen(left), toScreen(right), chunkColor);
-			}
-		}
-
-		if (!mouseOverImage)
-		{
-			return;
-		}
-
-		// Right mouse button erases for any painting tool (Pencil/Rectangle/Fill),
-		// mirroring how sprite/tile editors universally bind RMB to erase.
-		const auto paintValue = [&](bool erasing) -> std::uint32_t
-		{
-			if (erasing || state->tool == editor::TileTool::Erase)
-			{
-				return tilecell::kEmpty;
-			}
-			if (!state->selectedTile.IsValid())
-			{
-				return tilecell::kEmpty;
-			}
-			return tilecell::Make(map->PaletteIndexFor(state->selectedTile), state->flipX, state->flipY);
-		};
-		const ImU32 eraseColor = IM_COL32(230, 80, 80, 230);
-		const auto recordEdit = [&](glm::ivec2 target, std::uint32_t value)
-		{
-			const std::uint32_t before = map->GetCell(layer, target);
-			if (before == value)
-			{
-				return;
-			}
-			map->SetCell(layer, target, value);
-			// One edit per cell per stroke: keep the FIRST 'before'.
-			for (const glm::ivec2 painted: m_tileStrokeCells)
-			{
-				if (painted == target)
+				const glm::vec2 uv = (MousePos() - imageMin) / imageSize;
+				const glm::vec3 cameraPosition = m_viewCamera->GetPosition();
+				const float height = m_viewCamera->GetOrthographicHeight();
+				const glm::vec3 position{cameraPosition.x + (uv.x - 0.5f) * height * renderAspect, cameraPosition.y + (0.5f - uv.y) * height, 0.0f};
+				const Entity entity = world.Create();
+				world.Emplace<NameComponent>(entity, NameComponent{.name = file->displayName[0] != '\0' ? file->displayName : "Sprite"});
+				TransformComponent transform{};
+				transform.localToWorld[3] = glm::vec4(position, 1.0f);
+				world.Emplace<TransformComponent>(entity, transform);
+				world.Emplace<SpriteRendererComponent>(entity, SpriteRendererComponent{.texturePath = file->path});
+				if (auto* database = context.TryGet<AssetDatabase>())
 				{
-					for (auto& edit: m_tileStrokeEdits)
-					{
-						if (edit.cell == target)
-						{
-							edit.after = value;
-							return;
-						}
-					}
-					return;
+					database->Register(MakeTextureSource(file->path));
 				}
-			}
-			m_tileStrokeCells.push_back(target);
-			m_tileStrokeEdits.push_back(editor::TilePaintEdit{.layer = layer, .cell = target, .before = before, .after = value});
-		};
-
-		switch (state->tool)
-		{
-			case editor::TileTool::None:
-			case editor::TileTool::Pencil:
-			case editor::TileTool::Erase:
-			{
-				// With no active tool, left-click is a selection click (never paints);
-				// only right-click erases. With a tool, left-click acts per the tool.
-				const bool leftActs = ImGui::IsMouseDown(ImGuiMouseButton_Left) && state->tool != editor::TileTool::None;
-				const bool rightDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
-				if (leftActs || rightDown)
+				context.Get<SceneSelection>().Select(entity);
+				// Captured once the entity is fully built, so redo recreates it complete.
+				if (auto* undo = context.TryGet<UndoStack>())
 				{
-					if (!m_tileStrokeActive)
+					if (auto dropCommand = SubtreeLifetimeCommand::Capture(world, context.services, {entity}, /*createdByThisEdit=*/true, "Add Sprite"))
 					{
-						m_tileStrokeActive = true;
-						m_tileStrokeErasing = !leftActs; // RMB (or no tool) erases
-						m_tileStrokeCells.clear();
-						m_tileStrokeEdits.clear();
-					}
-					const bool erasing = m_tileStrokeErasing;
-					if (state->tool == editor::TileTool::Pencil && !erasing && !state->selectedTile.IsValid())
-					{
-						break; // nothing selected to paint (erase still allowed)
-					}
-					recordEdit(cell, paintValue(erasing));
-				}
-				else if (m_tileStrokeActive)
-				{
-					m_tileStrokeActive = false;
-					m_tileStrokeErasing = false;
-					if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
-					{
-						undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-					}
-					m_tileStrokeEdits.clear();
-					m_tileStrokeCells.clear();
-				}
-				break;
-			}
-			case editor::TileTool::Rectangle:
-			{
-				const bool leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-				const bool rightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-				if (leftClicked || rightClicked)
-				{
-					m_tileRectDragging = true;
-					m_tileRectErasing = !leftClicked; // RMB rect erases
-					m_tileRectAnchor = cell;
-				}
-				if (m_tileRectDragging)
-				{
-					const glm::ivec2 lo = glm::min(m_tileRectAnchor, cell);
-					const glm::ivec2 hi = glm::max(m_tileRectAnchor, cell);
-					const ImVec2 a = toScreen(cellCornerWorld(lo));
-					const ImVec2 b = toScreen(cellCornerWorld({hi.x + 1, hi.y + 1}));
-					drawList->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), m_tileRectErasing ? eraseColor : cursorColor, 0.0f, 0, 2.0f);
-					const bool released = m_tileRectErasing ? ImGui::IsMouseReleased(ImGuiMouseButton_Right) : ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-					if (released)
-					{
-						m_tileRectDragging = false;
-						const bool erasing = m_tileRectErasing;
-						if (erasing || state->selectedTile.IsValid())
-						{
-							m_tileStrokeCells.clear();
-							m_tileStrokeEdits.clear();
-							const std::uint32_t value = paintValue(erasing);
-							for (std::int32_t y = lo.y; y <= hi.y; ++y)
-							{
-								for (std::int32_t x = lo.x; x <= hi.x; ++x)
-								{
-									recordEdit({x, y}, value);
-								}
-							}
-							if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
-							{
-								undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-							}
-							m_tileStrokeEdits.clear();
-							m_tileStrokeCells.clear();
-						}
+						undo->Record(std::move(dropCommand));
 					}
 				}
-				break;
-			}
-			case editor::TileTool::Fill:
-			{
-				const bool leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-				const bool rightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-				const bool erasing = rightClicked && !leftClicked; // RMB flood-erases
-				if ((leftClicked || rightClicked) && (erasing || state->selectedTile.IsValid()))
-				{
-					constexpr std::int32_t kFillRadius = 32; // 64x64 hard cap
-					const std::uint32_t target = map->GetCell(layer, cell);
-					const std::uint32_t value = paintValue(erasing);
-					if (target != value)
-					{
-						m_tileStrokeCells.clear();
-						m_tileStrokeEdits.clear();
-						std::vector<glm::ivec2> frontier{cell};
-						std::vector<glm::ivec2> visited;
-						bool clamped = false;
-						while (!frontier.empty())
-						{
-							const glm::ivec2 current = frontier.back();
-							frontier.pop_back();
-							if (std::abs(current.x - cell.x) > kFillRadius || std::abs(current.y - cell.y) > kFillRadius)
-							{
-								clamped = true;
-								continue;
-							}
-							if (std::find(visited.begin(), visited.end(), current) != visited.end() || map->GetCell(layer, current) != target)
-							{
-								continue;
-							}
-							visited.push_back(current);
-							recordEdit(current, value);
-							frontier.push_back({current.x + 1, current.y});
-							frontier.push_back({current.x - 1, current.y});
-							frontier.push_back({current.x, current.y + 1});
-							frontier.push_back({current.x, current.y - 1});
-						}
-						if (clamped)
-						{
-							AE_WARN(LogCategory::App, "Tile fill clamped to a {0}x{0} region around the click", kFillRadius * 2);
-						}
-						if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !m_tileStrokeEdits.empty())
-						{
-							undo->Record(std::make_unique<editor::TileStrokeCommand>(component->tilemapPath, std::move(m_tileStrokeEdits)));
-						}
-						m_tileStrokeEdits.clear();
-						m_tileStrokeCells.clear();
-					}
-				}
-				break;
-			}
-			case editor::TileTool::Picker:
-			{
-				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-				{
-					const std::uint32_t sampled = map->GetCell(layer, cell);
-					if (!tilecell::Empty(sampled) && tilecell::PaletteIndex(sampled) < map->tilePalette.size())
-					{
-						state->selectedTile = map->tilePalette[tilecell::PaletteIndex(sampled)];
-						state->flipX = (sampled & tilecell::kFlipX) != 0u;
-						state->flipY = (sampled & tilecell::kFlipY) != 0u;
-						state->tool = editor::TileTool::Pencil;
-					}
-				}
-				break;
 			}
 		}
+		ImGui::EndDragDropTarget();
 	}
 
 	void ViewportPanel::HandleViewportPicking(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
@@ -1484,35 +1121,46 @@ namespace aether::editor
 			return;
 		}
 
-		const ImGuiIO& io = ImGui::GetIO();
-		const glm::vec2 uv{(io.MousePos.x - imageMin.x) / imageSize.x, (io.MousePos.y - imageMin.y) / imageSize.y};
+		const glm::vec2 mouse = MousePos();
+		const glm::vec2 uv = (mouse - imageMin) / imageSize;
 		if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f)
 		{
 			return;
 		}
 
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (camera == nullptr)
+		// Camera and light icons are drawn over everything, so they are picked before it.
+		Entity picked{};
+		float nearest = 13.0f;
+		for (const SceneIcon& icon: m_sceneIcons)
 		{
-			return;
-		}
-
-		const glm::mat4 viewProj = camera->GetProjectionMatrix(renderAspect) * camera->GetViewMatrix();
-		const Ray ray = BuildCameraRay(glm::inverse(viewProj), uv, camera->GetPosition(), camera->GetProjection() == CameraProjection::Orthographic);
-
-		auto& selection = context.Get<SceneSelection>();
-		const PickHit hit = PickEntity(context.Get<World>(), context.TryGet<PhysicsSystem>(), ray, camera->GetFarPlane());
-
-		if (io.KeyCtrl)
-		{
-			if (hit.IsValid())
+			if (const float distance = glm::distance(icon.pos, mouse); distance < nearest)
 			{
-				selection.ToggleSelection(hit.entity);
+				nearest = distance;
+				picked = icon.entity;
 			}
 		}
-		else if (hit.IsValid())
+		if (!picked.IsValid())
 		{
-			selection.Select(hit.entity);
+			const Camera& camera = *m_viewCamera;
+			const glm::mat4 viewProj = camera.GetProjectionMatrix(renderAspect) * camera.GetViewMatrix();
+			const Ray ray = BuildCameraRay(glm::inverse(viewProj), uv, camera.GetPosition(), camera.GetProjection() == CameraProjection::Orthographic);
+			if (const PickHit hit = PickEntity(context.Get<World>(), context.TryGet<PhysicsSystem>(), ray, camera.GetFarPlane()); hit.IsValid())
+			{
+				picked = hit.entity;
+			}
+		}
+
+		auto& selection = context.Get<SceneSelection>();
+		if (ImGui::GetIO().KeyCtrl)
+		{
+			if (picked.IsValid())
+			{
+				selection.ToggleSelection(picked);
+			}
+		}
+		else if (picked.IsValid())
+		{
+			selection.Select(picked);
 		}
 		else
 		{
@@ -1522,36 +1170,23 @@ namespace aether::editor
 
 	void ViewportPanel::DrawCameraGizmos(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
 	{
-		if (auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && playState->IsPlaying())
-		{
-			return;
-		}
-		const Camera* viewCam = context.Get<CameraManager>().TryGetMainCamera();
-		if (viewCam == nullptr)
-		{
-			return;
-		}
 		World& world = context.Get<World>();
+		const auto& cameras = context.Get<CameraManager>();
 		const bool scene2D = world.GetSceneKind() == SceneKind::Scene2D;
 		auto& reg = world.GetRegistry();
-		if (reg.view<CameraComponent, TransformComponent>().size_hint() == 0)
-		{
-			return;
-		}
-		auto* selection = context.TryGet<SceneSelection>();
-
-		const glm::mat4 view = viewCam->GetViewMatrix();
-		glm::mat4 proj = viewCam->GetProjectionMatrix(renderAspect);
-		proj[1][1] *= -1.0f;
-		const glm::mat4 viewProj = proj * view;
-
+		const auto* selection = context.TryGet<SceneSelection>();
+		const glm::mat4 viewProj = ScreenProjection(*m_viewCamera, renderAspect) * m_viewCamera->GetViewMatrix();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->PushClipRect(ImVec2(imageMin.x, imageMin.y), ImVec2(imageMin.x + imageSize.x, imageMin.y + imageSize.y), true);
 
 		reg.view<CameraComponent, TransformComponent>().each(
 		        [&](entt::entity handle, const CameraComponent& cam, const TransformComponent& tc)
 		        {
 			        const Entity e = World::FromEntt(handle);
+			        const bool steered = std::ranges::any_of(m_panes, [e](const Pane& pane) { return pane.flying && pane.sceneCamera == e; });
+			        if (steered || cameras.TryGet(CameraHandle{cam.backingCamera}) == m_viewCamera)
+			        {
+				        return; // the camera this view looks through
+			        }
 			        const bool isMain = reg.all_of<MainCameraComponent>(handle);
 			        const bool isSelected = selection != nullptr && selection->Contains(e);
 
@@ -1565,41 +1200,21 @@ namespace aether::editor
 			        const bool orthographic = cam.projection == CameraProjection::Orthographic;
 			        const float tanHalf = std::tan(glm::radians(cam.fovDegrees) * 0.5f);
 
-			        auto planeCorners = [&](float dist, glm::vec3 out[4])
+			        const auto planeCorners = [&](float dist)
 			        {
 				        const float h = orthographic ? std::max(0.001f, cam.orthographicHeight) * 0.5f : tanHalf * dist;
-				        const float w = h * renderAspect;
+				        const float w = h * m_gameAspect;
 				        const glm::vec3 c = pos + fwd * dist;
-				        out[0] = c - right * w + up * h;
-				        out[1] = c + right * w + up * h;
-				        out[2] = c + right * w - up * h;
-				        out[3] = c - right * w - up * h;
-			        };
-			        glm::vec3 nearC[4];
-			        glm::vec3 farC[4];
-			        planeCorners(nearD, nearC);
-			        planeCorners(farD, farC);
-
-			        auto project = [&](const glm::vec3& wp, ImVec2& out) -> bool
-			        {
-				        const glm::vec4 clip = viewProj * glm::vec4(wp, 1.0f);
-				        if (clip.w <= 1e-4f)
-				        {
-					        return false;
-				        }
-				        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
-				        out = ImVec2(imageMin.x + (ndc.x * 0.5f + 0.5f) * imageSize.x, imageMin.y + (1.0f - (ndc.y * 0.5f + 0.5f)) * imageSize.y);
-				        return true;
+				        return std::array<glm::vec3, 4>{c - right * w + up * h, c + right * w + up * h, c + right * w - up * h, c - right * w - up * h};
 			        };
 
-			        const ImVec4 baseColor = isSelected ? chrome::kText : isMain ? chrome::kAccent : chrome::kMuted;
-			        const ImU32 color = chrome::U32(chrome::WithAlpha(baseColor, isSelected ? 0.92f : isMain ? 0.86f : 0.74f));
-			        const float thickness = (isSelected || isMain) ? 2.0f : 1.25f;
-
-			        auto line = [&](const glm::vec3& a, const glm::vec3& b)
+			        const ImVec4 baseColor = isMain || isSelected ? chrome::kAccentHi : chrome::kMuted;
+			        const ImU32 color = chrome::U32(chrome::WithAlpha(baseColor, 0.9f));
+			        const float thickness = isSelected ? 2.0f : 1.25f;
+			        const auto line = [&](const glm::vec3& a, const glm::vec3& b)
 			        {
 				        ImVec2 sa, sb;
-				        if (project(a, sa) && project(b, sb))
+				        if (ProjectPoint(viewProj, imageMin, imageSize, a, sa) && ProjectPoint(viewProj, imageMin, imageSize, b, sb))
 				        {
 					        drawList->AddLine(sa, sb, color, thickness);
 				        }
@@ -1609,50 +1224,90 @@ namespace aether::editor
 				        // A 2D camera is a framing rectangle, not a near/far volume.
 				        // Draw it on the XY content plane so it cannot read as a cube.
 				        const float h = std::max(0.001f, cam.orthographicHeight) * 0.5f;
-				        const float w = h * renderAspect;
+				        const float w = h * m_gameAspect;
 				        const glm::vec3 center{pos.x, pos.y, 0.0f};
-				        const glm::vec3 frame[4]{
-				                center + glm::vec3{-w, h, 0.0f},
-				                center + glm::vec3{w, h, 0.0f},
-				                center + glm::vec3{w, -h, 0.0f},
-				                center + glm::vec3{-w, -h, 0.0f},
-				        };
-				        for (int i = 0; i < 4; ++i)
+				        const std::array<glm::vec3, 4> frame{center + glm::vec3{-w, h, 0.0f}, center + glm::vec3{w, h, 0.0f}, center + glm::vec3{w, -h, 0.0f}, center + glm::vec3{-w, -h, 0.0f}};
+				        for (std::size_t i = 0; i < 4; ++i)
 				        {
 					        line(frame[i], frame[(i + 1) % 4]);
 				        }
-				        return;
 			        }
-			        for (int i = 0; i < 4; ++i)
+			        else
 			        {
-				        const int j = (i + 1) % 4;
-				        line(nearC[i], nearC[j]);
-				        line(farC[i], farC[j]);
-				        line(nearC[i], farC[i]);
+				        const auto farC = planeCorners(farD);
+				        const auto nearC = planeCorners(nearD);
+				        for (std::size_t i = 0; i < 4; ++i)
+				        {
+					        line(farC[i], farC[(i + 1) % 4]);
+					        line(orthographic ? nearC[i] : pos, farC[i]);
+					        if (orthographic)
+					        {
+						        line(nearC[i], nearC[(i + 1) % 4]);
+					        }
+				        }
 			        }
-			        if (!orthographic)
+
+			        if (ImVec2 icon; ProjectPoint(viewProj, imageMin, imageSize, pos, icon))
 			        {
-				        line(pos, nearC[0]);
-				        line(pos, nearC[1]);
-				        line(pos, nearC[2]);
-				        line(pos, nearC[3]);
+				        drawList->AddCircleFilled(icon, 12.0f, chrome::U32(baseColor), 24);
+				        if (isSelected)
+				        {
+					        drawList->AddCircle(icon, 13.5f, chrome::U32(chrome::kText), 24, 1.5f);
+				        }
+				        const float size = 13.0f;
+				        const ImVec2 extent = chrome::MeasureSized(size, ICON_FA_VIDEO);
+				        chrome::TextSized(drawList, size, ImVec2(icon.x - extent.x * 0.5f, icon.y - extent.y * 0.5f), chrome::kBg, ICON_FA_VIDEO);
+				        m_sceneIcons.push_back({e, {icon.x, icon.y}});
 			        }
 		        });
+	}
 
-		drawList->PopClipRect();
+	void ViewportPanel::DrawLightIcons(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
+	{
+		World& world = context.Get<World>();
+		const auto& selection = context.Get<SceneSelection>();
+		const glm::mat4 viewProj = ScreenProjection(*m_viewCamera, renderAspect) * m_viewCamera->GetViewMatrix();
+		const bool perspective = m_viewCamera->GetProjection() == CameraProjection::Perspective;
+		const float size = ImGui::GetFontSize();
+		const ImVec2 extent = chrome::MeasureSized(size, ICON_FA_LIGHTBULB);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+		const auto draw = [&](entt::entity handle, const TransformComponent& tc)
+		{
+			const Entity entity = World::FromEntt(handle);
+			const glm::vec3 pos = glm::vec3(tc.localToWorld[3]);
+			ImVec2 at;
+			if (ecs::HasDisabledAncestor(world, entity) || !ProjectPoint(viewProj, imageMin, imageSize, pos, at))
+			{
+				return;
+			}
+			// Far lights fade, or a lit street becomes a wall of bulbs.
+			const float fade = perspective ? glm::clamp(1.2f - glm::distance(pos, m_viewCamera->GetPosition()) / 60.0f, 0.25f, 1.0f) : 0.9f;
+			const bool selected = selection.Contains(entity);
+			const ImVec2 min(at.x - extent.x * 0.5f, at.y - extent.y * 0.5f);
+			chrome::TextSized(drawList, size, ImVec2(min.x + 1.0f, min.y + 1.0f), chrome::WithAlpha(chrome::kBg, fade * 0.8f), ICON_FA_LIGHTBULB);
+			chrome::TextSized(drawList, size, min, selected ? chrome::kText : chrome::WithAlpha(chrome::C(colors::Yellow), fade), ICON_FA_LIGHTBULB);
+			m_sceneIcons.push_back({entity, {at.x, at.y}});
+		};
+		auto& reg = world.GetRegistry();
+		for (const auto handle: reg.view<PointLightComponent, TransformComponent>())
+		{
+			draw(handle, reg.get<TransformComponent>(handle));
+		}
+		for (const auto handle: reg.view<SpotLightComponent, TransformComponent>())
+		{
+			draw(handle, reg.get<TransformComponent>(handle));
+		}
 	}
 
 	void ViewportPanel::DrawSpriteOutlines(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect)
 	{
 		const auto* selection = context.TryGet<SceneSelection>();
-		const Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-		if (selection == nullptr || camera == nullptr || selection->All().empty())
+		if (selection == nullptr || selection->All().empty())
 		{
 			return;
 		}
-		glm::mat4 projection = camera->GetProjectionMatrix(renderAspect);
-		projection[1][1] *= -1.0f;
-		const glm::mat4 viewProjection = projection * camera->GetViewMatrix();
+		const glm::mat4 viewProjection = ScreenProjection(*m_viewCamera, renderAspect) * m_viewCamera->GetViewMatrix();
 		World& world = context.Get<World>();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		for (const Entity entity: selection->All())
@@ -1664,148 +1319,26 @@ namespace aether::editor
 				continue;
 			}
 			const glm::vec2 size = sprite->pixelSize / std::max(sprite->pixelsPerUnit, 0.001f);
-			const glm::vec2 local[4] = {
+			const std::array<glm::vec2, 4> local{
 			        -sprite->pivot * size,
 			        (glm::vec2(1.0f, 0.0f) - sprite->pivot) * size,
 			        (glm::vec2(1.0f) - sprite->pivot) * size,
 			        (glm::vec2(0.0f, 1.0f) - sprite->pivot) * size,
 			};
-			ImVec2 screen[4];
+			std::array<ImVec2, 4> screen;
 			bool valid = true;
-			for (std::uint32_t i = 0; i < 4; ++i)
+			for (std::size_t i = 0; i < local.size() && valid; ++i)
 			{
-				const glm::vec4 clip = viewProjection * transform->localToWorld * glm::vec4(local[i], 0.0f, 1.0f);
-				if (clip.w <= 1e-5f)
-				{
-					valid = false;
-					break;
-				}
-				const glm::vec2 ndc = glm::vec2(clip) / clip.w;
-				screen[i] = ImVec2(imageMin.x + (ndc.x * 0.5f + 0.5f) * imageSize.x, imageMin.y + (1.0f - (ndc.y * 0.5f + 0.5f)) * imageSize.y);
+				valid = ProjectPoint(viewProjection * transform->localToWorld, imageMin, imageSize, glm::vec3(local[i], 0.0f), screen[i]);
 			}
 			if (valid)
 			{
-				drawList->AddPolyline(screen, 4, chrome::U32(chrome::kAccentHi), ImDrawFlags_Closed, 2.0f);
+				drawList->AddPolyline(screen.data(), 4, chrome::U32(chrome::kAccentHi), ImDrawFlags_Closed, 2.0f);
 			}
 		}
 	}
 
-	void ViewportPanel::DrawCameraPreviewControls(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize)
-	{
-		auto* playState = context.TryGet<app::PlayState>();
-		const bool editing = playState == nullptr || !playState->IsPlaying();
-		auto& selection = context.Get<SceneSelection>();
-		World& world = context.Get<World>();
-
-		auto& rendering = context.Get<aether::RenderingSubsystem>();
-		CameraPreviewService& preview = rendering.GetCameraPreview();
-
-		const Entity primary = selection.Primary();
-		const bool selectedIsCamera = editing && primary.IsValid() && world.GetRegistry().valid(World::ToEntt(primary)) && world.Has<CameraComponent>(primary);
-		const bool previewing = m_lookThroughEntityId != 0;
-
-		bool enabled = false;
-		if (selectedIsCamera)
-		{
-			if (const auto* cc = world.TryGet<CameraComponent>(primary))
-			{
-				if (const Camera* backing = context.Get<CameraManager>().TryGet(CameraHandle{cc->backingCamera}))
-				{
-					constexpr float aspect = static_cast<float>(CameraPreviewService::kWidth) / static_cast<float>(CameraPreviewService::kHeight);
-					preview.SetRequest(true, backing->GetViewMatrix(), backing->GetProjectionMatrix(aspect), backing->GetPosition(), backing->GetNearPlane(), world.GetSceneKind() != SceneKind::Scene2D);
-					enabled = true;
-				}
-			}
-		}
-		if (!enabled)
-		{
-			preview.SetRequest(false, glm::mat4(1.0f), glm::mat4(1.0f), glm::vec3(0.0f));
-		}
-
-		if (!selectedIsCamera && !previewing)
-		{
-			return;
-		}
-
-		const float thumbW = 240.0f;
-		const float thumbH = thumbW * static_cast<float>(CameraPreviewService::kHeight) / static_cast<float>(CameraPreviewService::kWidth);
-		const ImVec2 pillPad(8.0f, 8.0f);
-		const ImVec2 pillSpacing(6.0f, 6.0f);
-		const float pillW = thumbW + pillPad.x * 2.0f;
-		const float pillH = pillPad.y * 2.0f + 15.0f + pillSpacing.y + thumbH + pillSpacing.y + ImGui::GetFrameHeight();
-		ImGui::SetCursorScreenPos(ImVec2(imageMin.x + imageSize.x - pillW - 12.0f, imageMin.y + imageSize.y - pillH - 12.0f));
-
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::WithAlpha(chrome::kPanel, 0.95f));
-		ImGui::PushStyleColor(ImGuiCol_Border, chrome::kStroke);
-		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pillPad);
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, pillSpacing);
-		ImGui::BeginChild("##vpCameraPreview", ImVec2(pillW, pillH), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-
-		ImGui::SeparatorText(previewing ? "Camera view, live" : "Camera view");
-
-		if (enabled)
-		{
-			const gpu::ImageView pv = preview.GetColorView();
-			if (pv != m_cameraPreviewImageView)
-			{
-				if (auto* imgui = context.TryGet<aether::ImguiSubsystem>())
-				{
-					if (m_cameraPreviewTextureId != 0)
-					{
-						imgui->UnregisterTexture(static_cast<ImTextureID>(m_cameraPreviewTextureId));
-					}
-					const ImTextureID id = imgui->RegisterTexture(pv, gpu::ImageLayout::ShaderReadOnly);
-					m_cameraPreviewTextureId = (id != ImTextureID_Invalid) ? static_cast<std::uint64_t>(id) : 0;
-					m_cameraPreviewImageView = pv;
-				}
-			}
-		}
-		const ImVec2 thumbMin = ImGui::GetCursorScreenPos();
-		if (enabled && m_cameraPreviewTextureId != 0)
-		{
-			ImGui::Image(ImTextureRef(static_cast<ImTextureID>(m_cameraPreviewTextureId)), ImVec2(thumbW, thumbH));
-		}
-		else
-		{
-			ImGui::Dummy(ImVec2(thumbW, thumbH));
-		}
-		{
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const ImVec2 thumbMax(thumbMin.x + thumbW, thumbMin.y + thumbH);
-			drawList->AddRect(thumbMin, thumbMax, chrome::U32(chrome::kStroke), 0.0f, 0, 1.0f);
-			chrome::CornerBrackets(drawList, ImVec2(thumbMin.x + 5.0f, thumbMin.y + 5.0f), ImVec2(thumbMax.x - 5.0f, thumbMax.y - 5.0f), 14.0f, 2.0f, previewing ? chrome::kAccentHi : chrome::WithAlpha(chrome::kAccent, 0.7f));
-		}
-
-		const char* label = previewing ? ICON_FA_VIDEO " Exit camera view" : ICON_FA_VIDEO " Look through";
-		const bool toggle = previewing ? chrome::PrimaryButton(label, ImVec2(thumbW, 0.0f)) : chrome::OutlineButton(label, ImVec2(thumbW, 0.0f));
-		if (toggle)
-		{
-			if (previewing)
-			{
-				RestoreEditorCameraAfterLookThrough(context);
-			}
-			else
-			{
-				if (world.GetSceneKind() == SceneKind::Scene2D)
-				{
-					if (auto* cameras = context.TryGet<CameraManager>())
-					{
-						if (const Camera* editorCam = cameras->TryGet(CameraHandle{m_editorCamId}))
-						{
-							m_saved2DEditorPosition = editorCam->GetPosition();
-							m_saved2DEditorHeight = editorCam->GetOrthographicHeight();
-							m_hasSaved2DEditorCamera = true;
-						}
-					}
-				}
-				m_lookThroughEntityId = primary.id;
-			}
-		}
-		ImGui::EndChild();
-		ImGui::PopStyleVar(3);
-		ImGui::PopStyleColor(2);
-	}
+	// ── Textures ─────────────────────────────────────────────────────────────
 
 	void ViewportPanel::OnAttach(app::LayerContext& context)
 	{
@@ -1814,601 +1347,1135 @@ namespace aether::editor
 
 	void ViewportPanel::OnDetach(app::LayerContext& context)
 	{
-		ReleaseSceneViewportTexture(context);
-		context.Get<Input>().ClearMouseViewportTransform();
-		context.Get<aether::RenderingSubsystem>().SetSceneViewportEnabled(context.services, false);
+		ReleaseTextures(context);
+		DisableExtraViews(context);
+		auto& input = context.Get<Input>();
+		input.ClearMouseViewportTransform();
+		input.SetDeviceInputWithheld(false);
+		if (auto* cameras = context.TryGet<CameraManager>())
+		{
+			cameras->SetEditorCamera({});
+		}
+		auto& rendering = context.Get<aether::RenderingSubsystem>();
+		rendering.SetMainViewOverlays({});
+		rendering.SetSceneViewportEnabled(context.services, false);
 	}
 
 	void ViewportPanel::OnRenderTargetsInvalidated(app::LayerContext& context)
 	{
-		ReleaseSceneViewportTexture(context);
+		ReleaseTextures(context);
 	}
 
-	void ViewportPanel::ReleaseSceneViewportTexture(app::LayerContext& context)
+	std::uint64_t ViewportPanel::TextureFor(app::LayerContext& context, std::size_t slot, gpu::ImageView view)
 	{
-		if (m_sceneViewportTextureId != 0)
+		ViewTexture& texture = m_textures[slot];
+		auto* imgui = context.TryGet<aether::ImguiSubsystem>();
+		if (texture.view == view || imgui == nullptr)
 		{
-			if (auto* imgui = context.TryGet<aether::ImguiSubsystem>())
+			return texture.id;
+		}
+		if (texture.id != 0)
+		{
+			imgui->UnregisterTexture(static_cast<ImTextureID>(texture.id));
+		}
+		texture = {};
+		if (view != nullptr)
+		{
+			const ImTextureID id = imgui->RegisterTexture(view, gpu::ImageLayout::ShaderReadOnly);
+			if (id != ImTextureID_Invalid)
 			{
-				imgui->UnregisterTexture(static_cast<ImTextureID>(m_sceneViewportTextureId));
+				texture = {static_cast<std::uint64_t>(id), view};
+			}
+		}
+		return texture.id;
+	}
+
+	void ViewportPanel::ReleaseTextures(app::LayerContext& context)
+	{
+		for (std::size_t slot = 0; slot < m_textures.size(); ++slot)
+		{
+			(void) TextureFor(context, slot, nullptr);
+		}
+	}
+
+	void ViewportPanel::DisableExtraViews(app::LayerContext& context)
+	{
+		// All but the last, which belongs to the UI Canvas window.
+		for (CameraPreviewService& view: context.Get<aether::RenderingSubsystem>().GetSceneViews().first<aether::RenderingSubsystem::kSceneViewCount - 1>())
+		{
+			view.SetRequest({});
+		}
+	}
+
+	void ViewportPanel::ApplyDebugToggles(const World& world)
+	{
+		// The overlay switch in Dev Tools covers every view, so turning it on there shows the
+		// lines in all of them but the game's, which stays what the player sees.
+		const bool rendering = IsDebugRenderingEnabled();
+		if (rendering && !m_debugRenderingSeen)
+		{
+			for (Pane& pane: m_panes)
+			{
+				pane.show |= pane.view == PaneView::Game ? 0u : kShowDebugLines;
+			}
+		}
+		const std::vector<std::size_t> visible = VisiblePanes();
+		const bool colliders = std::ranges::any_of(visible, [this](std::size_t index) { return m_panes[index].Shows(kShowColliders); });
+		if (colliders)
+		{
+			SetPhysicsDebugShapesEnabled(true);
+			if (!rendering)
+			{
+				SetDebugRenderingEnabled(true);
+				m_debugRenderingForColliders = true;
+			}
+		}
+		else if (m_debugRenderingForColliders)
+		{
+			m_debugRenderingForColliders = false;
+			if (std::ranges::none_of(m_panes, [](const Pane& pane) { return pane.Shows(kShowDebugLines); }))
+			{
+				SetDebugRenderingEnabled(false);
+			}
+		}
+		m_debugRenderingSeen = IsDebugRenderingEnabled();
+		(void) world;
+	}
+
+	// ── Drawing ──────────────────────────────────────────────────────────────
+
+	void ViewportPanel::DrawPlayControls(app::LayerContext& context)
+	{
+		auto* playState = context.TryGet<app::PlayState>();
+		if (playState == nullptr)
+		{
+			return;
+		}
+		const bool playing = playState->IsPlaying();
+		const bool compiling = playState->IsCompiling();
+		const char* label = playing ? "Stop" : compiling ? "Compiling" : "Play";
+		const char* icon = playing ? ICON_FA_STOP : compiling ? ICON_FA_GEAR : ICON_FA_PLAY;
+		if (ui::BarButton(label, icon, label, {.icon = chrome::kAccentHi, .text = chrome::kAccentHi, .caret = false}))
+		{
+			TogglePlaySession(context);
+		}
+		ImGui::SetItemTooltip("%s", playing ? "Stop, and put the scene back as it was" : compiling ? "Building scripts. Click to cancel" : "Run the game");
+
+		ImGui::BeginDisabled(!playing);
+		ImGui::SameLine(0.0f, 2.0f);
+		const bool paused = playing && playState->IsPaused();
+		const ImVec4 idle = playing ? chrome::kText : chrome::kMuted;
+		if (ui::BarButton("Pause", paused ? ICON_FA_PLAY : ICON_FA_PAUSE, "", {.icon = paused ? chrome::kAccentHi : idle, .caret = false}))
+		{
+			TogglePausePlaySession(context);
+		}
+		ImGui::SetItemTooltip("%s", paused ? "Resume" : "Pause");
+		ImGui::SameLine(0.0f, 2.0f);
+		if (ui::BarButton("Step", ICON_FA_FORWARD_STEP, "", {.icon = idle, .caret = false}))
+		{
+			StepPlaySession(context);
+		}
+		ImGui::SetItemTooltip("Advance one frame");
+		ImGui::EndDisabled();
+
+		if (!playing)
+		{
+			return;
+		}
+		ImGui::SameLine(0.0f, 2.0f);
+		const float current = playState->TimeScale();
+		const std::string speed = std::format("{:g}x", current);
+		const bool offNormal = std::abs(current - 1.0f) > 0.001f;
+		const bool pressed = ui::BarButton("Game speed", "", speed.c_str(), {.text = offNormal ? chrome::kAccentHi : chrome::kMuted, .caret = false});
+		ImGui::SetItemTooltip("Game speed");
+		const bool open = ui::BeginMenu("##gameSpeed", pressed, 150.0f);
+		if (open)
+		{
+			ui::MenuCaption("Game speed");
+			for (const float preset: kPlaySpeeds)
+			{
+				if (ui::MenuRow("", std::format("{:g}x", preset).c_str(), {.checked = std::abs(current - preset) < 0.001f}))
+				{
+					playState->SetTimeScale(preset);
+				}
+			}
+		}
+		ui::EndMenu(open);
+	}
+
+	void ViewportPanel::DrawLayoutMenu()
+	{
+		const bool pressed = ui::BarButton("Layout", "", "      ");
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const float height = ImGui::GetItemRectSize().y;
+		ui::LayoutGlyph(ImGui::GetWindowDrawList(), ImVec2(min.x + 7.0f, min.y + (height - 13.0f) * 0.5f), ImVec2(21.0f, 13.0f), m_layout, chrome::kAccentHi);
+		ImGui::SetItemTooltip("Layout");
+		const bool open = ui::BeginMenu("##layout", pressed, 314.0f);
+		if (open)
+		{
+			constexpr std::array<const char*, 5> kNames{"One", "Side by side", "Stacked", "Three", "Four"};
+			ImGui::Dummy(ImVec2(0.0f, 5.0f));
+			for (std::size_t i = 0; i < kNames.size(); ++i)
+			{
+				if (i % 3 == 0)
+				{
+					ImGui::SetCursorPosX(10.0f);
+				}
+				else
+				{
+					ImGui::SameLine(0.0f, 6.0f);
+				}
+				const auto layout = static_cast<ViewportLayout>(i);
+				if (ui::LayoutTile(kNames[i], layout, layout == m_layout))
+				{
+					m_layout = layout;
+					m_split = {layout == ViewportLayout::Three ? 0.62f : 0.5f, 0.5f};
+					m_fillPane = kNoPane;
+					m_activePane = std::min(m_activePane, PaneCount(layout) - 1);
+					ImGui::CloseCurrentPopup();
+				}
+			}
+			ui::MenuDivider();
+			if (ui::MenuRow(ICON_FA_EXPAND, "Fill with this view", {.checked = m_fillPane != kNoPane, .shortcut = shortcuts::kFillView.display}))
+			{
+				ToggleFill(m_activePane);
+			}
+			if (ui::MenuRow("", "Link the flat views", {.checked = m_linkFlatViews, .keepOpen = true}))
+			{
+				m_linkFlatViews = !m_linkFlatViews;
+			}
+		}
+		ui::EndMenu(open);
+	}
+
+	void ViewportPanel::DrawToolbar(app::LayerContext& context)
+	{
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float height = ImGui::GetFrameHeight();
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+
+		// Each group of buttons sits on its own plate. Returns where the plate ends.
+		const auto plate = [&](const char* id, float x, const ImVec4& color, const auto& contents)
+		{
+			ImGui::SetCursorScreenPos(ImVec2(x, origin.y + kToolbarPad));
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, color);
+			ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			contents();
+			ImGui::EndChild();
+			ImGui::PopStyleColor();
+			return ImGui::GetItemRectMax().x;
+		};
+		constexpr float kGap = 6.0f;
+
+		float x = plate("##vpTools", origin.x + kGap, chrome::kPanel,
+		        [&]
+		        {
+			        const auto tool = [&](const char* icon, int op, const char* tooltip)
+			        {
+				        // Wide enough for the icon's own advance, or it is pushed to the left.
+				        const ImVec2 size(std::max(height, ImGui::CalcTextSize(icon).x + ImGui::GetStyle().FramePadding.x * 2.0f), height);
+				        if (m_gizmoOp == op ? chrome::ActiveToolButton(icon, size) : chrome::GhostButton(icon, size))
+				        {
+					        m_gizmoOp = op;
+				        }
+				        ImGui::SetItemTooltip("%s", tooltip);
+			        };
+			        tool(ICON_FA_UP_DOWN_LEFT_RIGHT, 0, "Move (W)");
+			        ImGui::SameLine(0.0f, 2.0f);
+			        tool(ICON_FA_ROTATE, 1, "Rotate (E)");
+			        ImGui::SameLine(0.0f, 2.0f);
+			        tool(ICON_FA_EXPAND, 2, "Scale (R)");
+		        });
+
+		x = plate("##vpSpace", x + kGap, chrome::kPanel,
+		        [&]
+		        {
+			        const bool pressed = ui::BarButton("Handle direction", ICON_FA_GLOBE, m_gizmoLocal ? "Local" : "World", {.text = chrome::kMuted});
+			        ImGui::SetItemTooltip("Which way the handles point");
+			        const bool open = ui::BeginMenu("##space", pressed, 190.0f);
+			        if (open)
+			        {
+				        if (ui::MenuRow(ICON_FA_GLOBE, "World", {.checked = !m_gizmoLocal}))
+				        {
+					        m_gizmoLocal = false;
+				        }
+				        if (ui::MenuRow(ICON_FA_CUBE, "Local", {.checked = m_gizmoLocal}))
+				        {
+					        m_gizmoLocal = true;
+				        }
+			        }
+			        ui::EndMenu(open);
+		        });
+
+		x = plate("##vpSnap", x + kGap, chrome::kPanel,
+		        [&]
+		        {
+			        static constexpr std::array<float, 6> kMoveSteps{0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f};
+			        static constexpr std::array<float, 6> kTurnSteps{5.0f, 10.0f, 15.0f, 30.0f, 45.0f, 90.0f};
+			        static constexpr std::array<float, 6> kScaleSteps{0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f};
+			        const auto snap = [&](std::size_t tool, const char* icon, const char* name, const char* unit, const std::array<float, 6>& steps)
+			        {
+				        const ImVec4 color = m_snapOn[tool] ? chrome::kAccentHi : chrome::kMuted;
+				        if (ui::BarButton(name, icon, std::format("{:g}{}", m_snapStep[tool], unit).c_str(), {.icon = color, .text = color, .caret = false}))
+				        {
+					        m_snapOn[tool] = !m_snapOn[tool];
+				        }
+				        const bool choose = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+				        ImGui::SetItemTooltip("%s: %s. Right-click for other steps, Ctrl to switch for one drag", name, m_snapOn[tool] ? "on" : "off");
+				        ImGui::PushID(name);
+				        const bool open = ui::BeginMenu("##steps", choose, 150.0f);
+				        if (open)
+				        {
+					        ui::MenuCaption(name);
+					        for (const float step: steps)
+					        {
+						        if (ui::MenuRow("", std::format("{:g}{}", step, unit).c_str(), {.checked = std::abs(step - m_snapStep[tool]) < 0.0001f}))
+						        {
+							        m_snapStep[tool] = step;
+							        m_snapOn[tool] = true;
+						        }
+					        }
+				        }
+				        ui::EndMenu(open);
+				        ImGui::PopID();
+			        };
+			        snap(0, ICON_FA_UP_DOWN_LEFT_RIGHT, "Move snapping", "", kMoveSteps);
+			        ImGui::SameLine(0.0f, 0.0f);
+			        snap(1, ICON_FA_ROTATE, "Rotate snapping", "°", kTurnSteps);
+			        ImGui::SameLine(0.0f, 0.0f);
+			        snap(2, ICON_FA_EXPAND, "Scale snapping", "", kScaleSteps);
+		        });
+
+		// Centred, unless the panel is too narrow for that.
+		const float playX = std::max(x + kGap, origin.x + (width - m_playControlsWidth) * 0.5f);
+		x = plate("##vpPlay", playX, Playing(context) ? chrome::kSelectionBg : chrome::kPanel, [&] { DrawPlayControls(context); });
+		m_playControlsWidth = x - playX;
+
+		const float rightX = std::max(x + kGap, origin.x + width - m_rightControlsWidth - kGap);
+		x = plate("##vpSpeed", rightX, chrome::kPanel,
+		        [&]
+		        {
+			        const bool pressed = ui::BarButton("Camera speed", ICON_FA_PERSON_RUNNING, std::format("{:g} m/s", m_cameraSpeed).c_str(), {.text = chrome::kMuted});
+			        ImGui::SetItemTooltip("Camera speed. Scroll while looking around to change it");
+			        const bool open = ui::BeginMenu("##cameraSpeed", pressed, 170.0f);
+			        if (open)
+			        {
+				        ui::MenuCaption("Camera speed");
+				        for (const float speed: kCameraSpeeds)
+				        {
+					        if (ui::MenuRow("", std::format("{:g} m/s", speed).c_str(), {.checked = std::abs(speed - m_cameraSpeed) < 0.01f}))
+					        {
+						        m_cameraSpeed = speed;
+					        }
+				        }
+			        }
+			        ui::EndMenu(open);
+		        });
+		x = plate("##vpLayout", x + kGap, chrome::kPanel, [&] { DrawLayoutMenu(); });
+		m_rightControlsWidth = x - rightX;
+
+		ImGui::PopStyleVar(3);
+		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height + kToolbarPad * 2.0f));
+	}
+
+	void ViewportPanel::DrawDividers(const ViewRect& area)
+	{
+		const auto panes = LayoutPanes(m_layout, area, m_split, kPaneGap);
+		const auto divider = [&](const char* id, glm::vec2 min, glm::vec2 size, bool upright)
+		{
+			constexpr float kReach = 2.0f;
+			(upright ? min.x : min.y) -= kReach;
+			(upright ? size.x : size.y) += kReach * 2.0f;
+			ImGui::SetCursorScreenPos(Im(min));
+			ImGui::InvisibleButton(id, Im(glm::max(size, glm::vec2{1.0f})));
+			if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+			{
+				ImGui::SetMouseCursor(upright ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+				ImGui::GetWindowDrawList()->AddRectFilled(Im(min + (upright ? glm::vec2{kReach, 0.0f} : glm::vec2{0.0f, kReach})),
+				        Im(min + size - (upright ? glm::vec2{kReach, 0.0f} : glm::vec2{0.0f, kReach})),
+				        chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.8f)));
+			}
+			float& split = upright ? m_split.x : m_split.y;
+			if (ImGui::IsItemActive())
+			{
+				const glm::vec2 at = (MousePos() - area.min) / glm::max(area.size, glm::vec2{1.0f});
+				split = glm::clamp(upright ? at.x : at.y, 0.15f, 0.85f);
+			}
+			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			{
+				split = 0.5f;
+			}
+		};
+		if (m_layout == ViewportLayout::SideBySide || m_layout == ViewportLayout::Three || m_layout == ViewportLayout::Four)
+		{
+			divider("##dividerX", {panes[0].Max().x, area.min.y}, {kPaneGap, area.size.y}, true);
+		}
+		if (m_layout == ViewportLayout::Stacked || m_layout == ViewportLayout::Four)
+		{
+			divider("##dividerY", {area.min.x, panes[0].Max().y}, {area.size.x, kPaneGap}, false);
+		}
+		else if (m_layout == ViewportLayout::Three)
+		{
+			divider("##dividerY", {panes[1].min.x, panes[1].Max().y}, {panes[1].size.x, kPaneGap}, false);
+		}
+	}
+
+	void ViewportPanel::DrawCameraMenu(app::LayerContext& context, Pane& pane)
+	{
+		World& world = context.Get<World>();
+		const bool scene2D = world.GetSceneKind() == SceneKind::Scene2D;
+		const PaneView view = ViewOf(pane, world);
+		const auto choose = [&](const char* icon, const char* label, PaneView target)
+		{
+			if (ui::MenuRow(icon, label, {.checked = view == target && !pane.flying}))
+			{
+				StopFlying(context, pane);
+				SetPaneView(pane, target);
+			}
+		};
+		choose(ICON_FA_VIDEO, "Editor camera", PaneView::Editor);
+		choose(ICON_FA_PLAY, "Game camera", PaneView::Game);
+		if (!scene2D)
+		{
+			ui::MenuDivider();
+			ui::MenuCaption("Flat views");
+			choose("", "Top", PaneView::Top);
+			choose("", "Front", PaneView::Front);
+			choose("", "Side", PaneView::Side);
+		}
+
+		auto& reg = world.GetRegistry();
+		bool any = false;
+		for (const auto handle: reg.view<CameraComponent, TransformComponent>())
+		{
+			const Entity entity = World::FromEntt(handle);
+			if (!IsSceneCamera(world, entity))
+			{
+				continue;
+			}
+			if (!any)
+			{
+				ui::MenuDivider();
+				ui::MenuCaption("Cameras in this scene");
+				any = true;
+			}
+			ImGui::PushID(static_cast<int>(entity.id));
+			if (ui::MenuRow(ICON_FA_VIDEO, NameOf(world, entity).c_str(), {.checked = view == PaneView::SceneCamera && pane.sceneCamera == entity}))
+			{
+				StopFlying(context, pane);
+				SetPaneView(pane, PaneView::SceneCamera, entity);
+			}
+			ImGui::PopID();
+		}
+
+		ui::MenuDivider();
+		const Entity selected = context.Get<SceneSelection>().Primary();
+		const bool selectedCamera = IsSceneCamera(world, selected);
+		if (pane.flying)
+		{
+			if (ui::MenuRow(ICON_FA_XMARK, "Stop flying the camera"))
+			{
+				StopFlying(context, pane);
+			}
+		}
+		else if (ui::MenuRow(ICON_FA_PERSON_RUNNING, "Fly the selected camera", {.enabled = selectedCamera && !Playing(context)}))
+		{
+			StartFlying(context, pane, selected);
+		}
+		if (ui::MenuRow(ICON_FA_LOCATION_CROSSHAIRS, "Move camera to this view", {.enabled = selectedCamera && view == PaneView::Editor && !pane.flying}))
+		{
+			MoveCameraToView(context, pane, selected);
+		}
+
+		ui::MenuDivider();
+		ui::MenuCaption("Scene type");
+		const auto kind = [&](const char* label, SceneKind value)
+		{
+			if (ui::MenuRow("", label, {.checked = world.GetSceneKind() == value}))
+			{
+				world.SetSceneKind(value);
+			}
+		};
+		kind("2D", SceneKind::Scene2D);
+		kind("2D and 3D", SceneKind::Mixed);
+		kind("3D", SceneKind::Scene3D);
+	}
+
+	void ViewportPanel::DrawModeMenu(Pane& pane)
+	{
+		const auto choose = [&pane](SceneViewMode mode)
+		{
+			if (ui::MenuRow(mode == SceneViewMode::Lit ? ICON_FA_SUN : "", ModeName(mode), {.checked = pane.mode == mode}))
+			{
+				pane.mode = mode;
+			}
+		};
+		choose(SceneViewMode::Lit);
+		choose(SceneViewMode::Unlit);
+		choose(SceneViewMode::Wireframe);
+		ui::MenuDivider();
+		ui::MenuCaption("Inspect one part of the picture");
+		choose(SceneViewMode::Depth);
+		choose(SceneViewMode::Normals);
+		choose(SceneViewMode::AmbientOcclusion);
+		choose(SceneViewMode::Shadows);
+	}
+
+	void ViewportPanel::ShowRow(Pane& pane, const char* icon, const char* label, const ShowFlags bit, const char* unavailable)
+	{
+		if (ui::MenuRow(icon, label, {.checked = pane.Shows(bit) && unavailable == nullptr, .enabled = unavailable == nullptr, .keepOpen = true}))
+		{
+			pane.show ^= bit;
+		}
+		if (unavailable != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			ImGui::SetTooltip("%s", unavailable);
+		}
+	}
+
+	void ViewportPanel::DrawShowMenu(app::LayerContext& context, Pane& pane, bool isMain)
+	{
+		const PaneView view = ViewOf(pane, context.Get<World>());
+		const bool game = view == PaneView::Game;
+		const auto flag = [&pane](const char* icon, const char* label, ShowFlags bit, const char* unavailable = nullptr) { ShowRow(pane, icon, label, bit, unavailable); };
+		const char* const elsewhere = "Only the view with full effects has this";
+		if (!game)
+		{
+			const bool perspective = m_viewCamera == nullptr || m_viewCamera->GetProjection() == CameraProjection::Perspective;
+			flag(ICON_FA_UP_DOWN_LEFT_RIGHT, "Handles", kShowHandles);
+			flag(ICON_FA_BORDER_ALL, "Grid", kShowGrid, perspective ? "Shown in flat and 2D views" : nullptr);
+			flag(ICON_FA_VIDEO, "Cameras", kShowCameras);
+			flag(ICON_FA_LIGHTBULB, "Lights", kShowLights);
+		}
+		flag(ICON_FA_WEIGHT_HANGING, "Physics colliders", kShowColliders);
+		flag(ICON_FA_TABLE_CELLS_LARGE, "Game UI", kShowGameUi, isMain ? nullptr : elsewhere);
+		if (!game && !IsFlat(view))
+		{
+			ui::MenuDivider();
+			flag(ICON_FA_FILM, "Effects", kShowEffects, isMain || !pane.Shows(kShowEffects) ? nullptr : elsewhere);
+			flag(ICON_FA_SMOG, "Fog", kShowFog);
+		}
+		ui::MenuDivider();
+		flag(ICON_FA_GAUGE_HIGH, "Stats", kShowStats);
+		if (ui::MenuRow(ICON_FA_ELLIPSIS, m_showMore ? "Less" : "More", {.keepOpen = true}))
+		{
+			m_showMore = !m_showMore;
+		}
+		if (m_showMore)
+		{
+			DrawDiagnosticRows(context, pane);
+		}
+	}
+
+	void ViewportPanel::DrawDiagnosticRows(app::LayerContext& context, Pane& pane)
+	{
+		const bool lines = pane.Shows(kShowDebugLines) && IsDebugRenderingEnabled();
+		if (ui::MenuRow("", "Debug lines", {.checked = lines, .keepOpen = true}))
+		{
+			pane.show = lines ? pane.show & ~kShowDebugLines : pane.show | kShowDebugLines;
+			if (!lines)
+			{
+				// Only this view asked, so the others stay as they are.
+				SetDebugRenderingEnabled(true);
+				m_debugRenderingSeen = true;
+			}
+		}
+		ShowRow(pane, "", "Mouse position", kShowMousePosition);
+		const bool collisionOnly = IsCollisionOnlyViewEnabled();
+		if (ui::MenuRow("", "Collision only, every view", {.checked = collisionOnly, .keepOpen = true}))
+		{
+			SetCollisionOnlyViewEnabled(!collisionOnly);
+		}
+		if (auto* spriteAnimations = context.TryGet<aether::SpriteAnimationSystem>())
+		{
+			const bool animate = spriteAnimations->IsPreviewEnabled();
+			if (ui::MenuRow("", "Animate sprites while editing", {.checked = animate, .keepOpen = true}))
+			{
+				spriteAnimations->SetPreviewEnabled(!animate);
+			}
+		}
+	}
+
+	int ViewportPanel::FramingPane(const World& world) const
+	{
+		const std::vector<std::size_t> visible = VisiblePanes();
+		// The active view, unless it is one whose camera belongs to the game.
+		const auto canFrame = [&](std::size_t index)
+		{
+			const PaneView view = ViewOf(m_panes[index], world);
+			return view != PaneView::Game && view != PaneView::SceneCamera;
+		};
+		if (std::ranges::contains(visible, m_activePane) && canFrame(m_activePane))
+		{
+			return static_cast<int>(m_activePane);
+		}
+		const auto other = std::ranges::find_if(visible, canFrame);
+		return other != visible.end() ? static_cast<int>(*other) : kNoPane;
+	}
+
+	void ViewportPanel::RequestFrameSelection(const World& world)
+	{
+		m_framePane = FramingPane(world);
+		SetVisible(true);
+	}
+
+	void ViewportPanel::DrawViewMenu(app::LayerContext& context)
+	{
+		const World& world = context.Get<World>();
+		const std::vector<std::size_t> visible = VisiblePanes();
+		const bool selected = context.Get<SceneSelection>().Primary().IsValid();
+		if (ui::MenuRow(ICON_FA_LOCATION_CROSSHAIRS, "Frame Selection", {.enabled = selected && CanFrameSelection(world), .shortcut = shortcuts::kFrameSelection.display}))
+		{
+			RequestFrameSelection(world);
+		}
+		ui::MenuDivider();
+
+		Pane& pane = m_panes[m_activePane];
+		ui::MenuCaption(visible.size() > 1 ? "Show in the active view" : "Show in the viewport");
+		ShowRow(pane, "", "Stats", kShowStats);
+		ShowRow(pane, "", "Physics colliders", kShowColliders);
+		DrawDiagnosticRows(context, pane);
+		ui::MenuDivider();
+		ui::SubMenu(ICON_FA_EXPAND, "Game Size", GameSizeName(m_gameSize), [this] { DrawGameSizeMenu(); });
+		if (ui::MenuRow("", "Fill the Panel on Play", {.checked = m_fillOnPlay, .keepOpen = true}))
+		{
+			m_fillOnPlay = !m_fillOnPlay;
+		}
+	}
+
+	void ViewportPanel::DrawGameSizeMenu()
+	{
+		const auto choose = [this](GameSize size, bool keepOpen = false)
+		{
+			if (ui::MenuRow("", size == GameSize::Custom ? "Custom size..." : GameSizeName(size), {.checked = m_gameSize == size, .keepOpen = keepOpen}))
+			{
+				m_gameSize = size;
+			}
+		};
+		choose(GameSize::Fill);
+		choose(GameSize::Wide16x9);
+		choose(GameSize::Tall4x3);
+		choose(GameSize::Phone9x16);
+		ui::MenuDivider();
+		choose(GameSize::Full1080);
+		choose(GameSize::Hd720);
+		choose(GameSize::Custom, true);
+		if (m_gameSize == GameSize::Custom)
+		{
+			ImGui::SetCursorPosX(40.0f);
+			ImGui::SetNextItemWidth(160.0f);
+			glm::ivec2 size = m_customGameSize;
+			ImGui::InputInt2("##customGameSize", &size.x);
+			// On leaving the field, not per digit: each new size rebuilds the render targets.
+			if (ImGui::IsItemDeactivatedAfterEdit())
+			{
+				m_customGameSize = glm::clamp(size, glm::ivec2{64}, glm::ivec2{8192});
+			}
+		}
+		if (ui::MenuRow("", "Whole pixels only", {.checked = m_wholePixels, .keepOpen = true}))
+		{
+			m_wholePixels = !m_wholePixels;
+		}
+		ImGui::SetItemTooltip("Scale the picture up in whole steps, for pixel art");
+		ui::MenuDivider();
+		ui::MenuCaption("When Play starts");
+		if (ui::MenuRow("", "Stay in this layout", {.checked = !m_fillOnPlay, .keepOpen = true}))
+		{
+			m_fillOnPlay = false;
+		}
+		if (ui::MenuRow("", "Fill the panel", {.checked = m_fillOnPlay, .keepOpen = true}))
+		{
+			m_fillOnPlay = true;
+		}
+	}
+
+	void ViewportPanel::DrawPaneHeader(app::LayerContext& context, std::size_t index, const ViewRect& rect, bool alone)
+	{
+		Pane& pane = m_panes[index];
+		const World& world = context.Get<World>();
+		const PaneView view = ViewOf(pane, world);
+		const bool game = view == PaneView::Game;
+		// A narrow view keeps the icons and drops the words.
+		const bool wide = rect.size.x >= ImGui::GetFontSize() * 23.0f;
+
+		ImGui::SetCursorScreenPos(ImVec2(rect.min.x + 8.0f, rect.min.y + 8.0f));
+		std::string cameraLabel = view == PaneView::SceneCamera ? NameOf(world, pane.sceneCamera) : ViewName(view);
+		if (pane.flying)
+		{
+			cameraLabel = "Flying " + NameOf(world, pane.sceneCamera);
+		}
+		const bool highlight = game || pane.flying;
+		const char* icon = game ? ICON_FA_PLAY : IsFlat(view) ? ICON_FA_LAYER_GROUP : ICON_FA_VIDEO;
+		bool pressed = ui::BarButton("Camera", icon, cameraLabel.c_str(), {.icon = highlight ? chrome::kAccentHi : chrome::kMuted, .text = highlight ? chrome::kAccentHi : chrome::kText, .plate = true});
+		bool open = ui::BeginMenu("##camera", pressed);
+		if (open)
+		{
+			DrawCameraMenu(context, pane);
+		}
+		ui::EndMenu(open);
+
+		ImGui::SameLine(0.0f, 5.0f);
+		if (game)
+		{
+			pressed = ui::BarButton("Game size", "", GameSizeName(m_gameSize), {.plate = true});
+			open = ui::BeginMenu("##gameSize", pressed);
+			if (open)
+			{
+				DrawGameSizeMenu();
+			}
+		}
+		else
+		{
+			pressed = ui::BarButton("Drawing", ICON_FA_SUN, wide ? ModeName(pane.mode) : "", {.plate = true});
+			open = ui::BeginMenu("##mode", pressed);
+			if (open)
+			{
+				DrawModeMenu(pane);
+			}
+		}
+		ui::EndMenu(open);
+
+		ImGui::SameLine(0.0f, 5.0f);
+		pressed = ui::BarButton("Show", ICON_FA_EYE, wide ? "Show" : "", {.plate = true});
+		open = ui::BeginMenu("##show", pressed);
+		if (open)
+		{
+			DrawShowMenu(context, pane, static_cast<int>(index) == m_mainPane || game);
+		}
+		ui::EndMenu(open);
+
+		if (!alone || m_fillPane != kNoPane)
+		{
+			const char* fill = m_fillPane != kNoPane ? ICON_FA_COMPRESS : ICON_FA_EXPAND;
+			ImGui::SetCursorScreenPos(ImVec2(rect.Max().x - 8.0f - 14.0f - ImGui::CalcTextSize(fill).x, rect.min.y + 8.0f));
+			if (ui::BarButton("Fill", fill, "", {.caret = false, .plate = true}))
+			{
+				ToggleFill(index);
+			}
+			ImGui::SetItemTooltip("%s (%s)", m_fillPane != kNoPane ? "Back to all views" : "Fill the panel with this view", shortcuts::kFillView.display);
+		}
+	}
+
+	void ViewportPanel::DrawPaneNotes(app::LayerContext& context, std::size_t index, const ViewRect& rect, const ViewRect& picture, gpu::Extent2D extent)
+	{
+		Pane& pane = m_panes[index];
+		const World& world = context.Get<World>();
+		const PaneView view = ViewOf(pane, world);
+		const bool playing = Playing(context);
+		const float height = ImGui::GetFontSize() * 0.86f + 7.0f;
+		const float y = rect.Max().y - 8.0f - height;
+		ImGui::SetCursorScreenPos(ImVec2(rect.min.x + 8.0f, y));
+
+		bool first = true;
+		const auto chip = [&first](const char* label, const ImVec4& color = chrome::kMuted, bool clickable = false)
+		{
+			if (!first)
+			{
+				ImGui::SameLine(0.0f, 5.0f);
+			}
+			first = false;
+			return ui::Chip(label, color, clickable);
+		};
+
+		const Entity selected = context.Get<SceneSelection>().Primary();
+		if (view == PaneView::Game)
+		{
+			const auto* playState = context.TryGet<app::PlayState>();
+			const bool paused = playing && playState->IsPaused();
+			if (!GameCamera(context).IsValid())
+			{
+				chip("No camera in this scene", chrome::kWarning);
+			}
+			chip(paused ? "Paused" : playing ? "Playing" : "Live preview", paused ? chrome::kWarning : playing ? chrome::kSuccess : chrome::kMuted);
+			chip(pane.Shows(kShowGameUi) ? "Full effects and game UI" : "Full effects");
+		}
+		else if (pane.flying)
+		{
+			chip("Right-drag to look, WASD to fly");
+			if (chip("Stop flying", chrome::kAccentHi, true))
+			{
+				StopFlying(context, pane);
+			}
+		}
+		else if (view == PaneView::SceneCamera)
+		{
+			if (chip("Back to the editor camera", chrome::kMuted, true))
+			{
+				SetPaneView(pane, PaneView::Editor);
+			}
+		}
+		else if (m_viewCamera != nullptr && m_viewCamera->GetProjection() == CameraProjection::Orthographic)
+		{
+			chip(std::format("{:.3g} m tall", m_viewCamera->GetOrthographicHeight()).c_str());
+		}
+		else if (IsSceneCamera(world, selected))
+		{
+			chip("Camera selected");
+			if (chip("Look through", chrome::kMuted, true))
+			{
+				SetPaneView(pane, PaneView::SceneCamera, selected);
+			}
+		}
+		else if (playing)
+		{
+			chip("Right-drag to look, WASD to fly");
+		}
+
+		const glm::vec2 mouse = MousePos();
+		if (pane.Shows(kShowMousePosition) && picture.Contains(mouse))
+		{
+			const glm::vec2 pixel = (mouse - picture.min) / picture.size * glm::vec2{static_cast<float>(extent.width), static_cast<float>(extent.height)};
+			chip(std::format("{:.0f}, {:.0f}", pixel.x, pixel.y).c_str());
+		}
+
+		// The numbers replace the word that turns them on.
+		const bool stats = pane.Shows(kShowStats);
+		if (!stats && view != PaneView::Game)
+		{
+			return;
+		}
+		std::string text = "Stats";
+		if (stats)
+		{
+			text = std::format("{:.0f} fps   {} x {}", ImGui::GetIO().Framerate, extent.width, extent.height);
+			if (playing && view == PaneView::Game)
+			{
+				const auto seconds = static_cast<int>(context.Get<app::PlayState>().PlayElapsedSeconds());
+				text += std::format("   {}:{:02}", seconds / 60, seconds % 60);
+			}
+		}
+		const float width = chrome::MeasureSized(ImGui::GetFontSize() * 0.86f, text.c_str()).x + 14.0f;
+		const float x = rect.Max().x - 8.0f - width;
+		if (!first && x < ImGui::GetItemRectMax().x + 5.0f)
+		{
+			return;
+		}
+		ImGui::SetCursorScreenPos(ImVec2(x, y));
+		ImGui::PushID("Stats");
+		if (ui::Chip(text.c_str(), chrome::kMuted, true))
+		{
+			pane.show ^= kShowStats;
+		}
+		ImGui::PopID();
+	}
+
+	void ViewportPanel::DrawOrientation(const ViewRect& rect, std::size_t index)
+	{
+		constexpr float kRadius = 38.0f;
+		if (rect.size.x < 260.0f || rect.size.y < 220.0f)
+		{
+			return;
+		}
+		Camera& camera = *m_viewCamera;
+		const glm::mat4 view = camera.GetViewMatrix();
+		const std::array<glm::vec3, 3> axes{glm::vec3(view[0]), glm::vec3(view[1]), glm::vec3(view[2])};
+		const ImVec2 center(rect.Max().x - kRadius - 12.0f, rect.min.y + 8.0f + ImGui::GetFrameHeight() + 10.0f + kRadius);
+		if (const auto look = ui::OrientationBall(center, kRadius, axes))
+		{
+			m_turningPane = static_cast<int>(index);
+			m_turnTarget = *look;
+		}
+		if (m_turningPane != static_cast<int>(index))
+		{
+			return;
+		}
+		// Swing round what the camera is looking at, the short way.
+		const glm::vec3 pivot = camera.GetPosition() + camera.GetForward() * camera.GetFocusDistance();
+		glm::vec2 left{std::remainder(m_turnTarget.x - camera.GetYaw(), 360.0f), m_turnTarget.y - camera.GetPitch()};
+		if (glm::length(left) < 0.05f)
+		{
+			m_turningPane = kNoPane;
+		}
+		else
+		{
+			left *= std::exp(-ImGui::GetIO().DeltaTime * 18.0f);
+		}
+		camera.SetYawPitch(m_turnTarget.x - (m_turningPane == kNoPane ? 0.0f : left.x), m_turnTarget.y - (m_turningPane == kNoPane ? 0.0f : left.y));
+		camera.SetPosition(pivot - camera.GetForward() * camera.GetFocusDistance());
+	}
+
+	void ViewportPanel::DrawCameraThumbnail(app::LayerContext& context, const ViewRect& rect)
+	{
+		const World& world = context.Get<World>();
+		const Entity selected = context.Get<SceneSelection>().Primary();
+		if (Playing(context) || !IsSceneCamera(world, selected) || rect.size.x < 480.0f || rect.size.y < 320.0f)
+		{
+			return;
+		}
+		const CameraHandle handle{world.TryGet<CameraComponent>(selected)->backingCamera};
+		const Camera* camera = context.Get<CameraManager>().TryGet(handle);
+		const std::vector<std::size_t> visible = VisiblePanes();
+		const bool onScreen = std::ranges::any_of(visible, [&](std::size_t index) { return m_panes[index].flying || CameraOf(context, m_panes[index]).id == handle.id; });
+		if (camera == nullptr || onScreen)
+		{
+			return;
+		}
+		constexpr gpu::Extent2D kExtent = CameraPreviewService::kThumbnailExtent;
+		constexpr float kAspect = static_cast<float>(kExtent.width) / static_cast<float>(kExtent.height);
+		CameraPreviewService& service = context.Get<aether::RenderingSubsystem>().GetSceneViews()[0];
+		service.SetRequest({.enabled = true,
+		        .view = camera->GetViewMatrix(),
+		        .proj = camera->GetProjectionMatrix(kAspect),
+		        .cameraPos = camera->GetPosition(),
+		        .nearPlane = camera->GetNearPlane(),
+		        .skybox = world.GetSceneKind() != SceneKind::Scene2D});
+		const std::uint64_t texture = TextureFor(context, kThumbnailSlot, service.GetColorView());
+		if (texture == 0)
+		{
+			return;
+		}
+		const glm::vec2 size{240.0f, 240.0f / kAspect};
+		const glm::vec2 min = rect.Max() - size - glm::vec2{10.0f, 40.0f};
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(texture)), Im(min), Im(min + size));
+		drawList->AddRect(Im(min), Im(min + size), chrome::U32(chrome::kStroke));
+	}
+
+	void ViewportPanel::DrawPane(app::LayerContext& context, std::size_t index, const ViewRect& rect, bool alone)
+	{
+		Pane& pane = m_panes[index];
+		World& world = context.Get<World>();
+		auto& rendering = context.Get<aether::RenderingSubsystem>();
+		const PaneView view = ViewOf(pane, world);
+		const bool game = view == PaneView::Game;
+		const bool flat = IsFlat(view);
+		const bool scene2D = world.GetSceneKind() == SceneKind::Scene2D;
+		const bool playing = Playing(context);
+		const bool active = index == m_activePane;
+		m_viewCamera = context.Get<CameraManager>().TryGet(CameraOf(context, pane));
+		m_sceneIcons.clear();
+
+		// The picture: the main renderer's, or an extra view of this pane's own.
+		const ImVec2 density = ImGui::GetIO().DisplayFramebufferScale;
+		const glm::vec2 pixels = rect.size * glm::vec2{density.x, density.y};
+		const bool settled = !ImGui::IsAnyMouseDown();
+		gpu::Extent2D extent{};
+		ViewRect picture = rect;
+		std::uint64_t texture = 0;
+		if (static_cast<int>(index) == m_mainPane || game)
+		{
+			auto& post = rendering.GetPostProcessStack();
+			const glm::uvec2 wanted = GameTargetSize(game ? m_gameSize : GameSize::Fill, pixels, glm::uvec2{glm::max(m_customGameSize, glm::ivec2{1})});
+			if (static_cast<int>(index) == m_mainPane && settled && (wanted.x != m_appliedMainExtent.width || wanted.y != m_appliedMainExtent.height))
+			{
+				// Only when this panel wants a new size, so one set from elsewhere stays.
+				m_appliedMainExtent = {wanted.x, wanted.y};
+				rendering.SetSceneViewportSettings(context.services, {.resolutionMode = SceneViewportResolutionMode::Custom, .customExtent = m_appliedMainExtent});
+			}
+			extent = post.GetExtent();
+			if (extent.width == 0 || extent.height == 0)
+			{
+				extent = context.Get<Swapchain>().GetExtent();
+			}
+			picture = FitPicture(rect, {static_cast<float>(extent.width), static_cast<float>(extent.height)}, game && m_wholePixels);
+			texture = TextureFor(context, 0, post.GetFinalColorImageView());
+			if (static_cast<int>(index) == m_mainPane)
+			{
+				rendering.SetMainViewOverlays({.debugLines = pane.Shows(kShowDebugLines) || (scene2D && pane.Shows(kShowColliders)), .debugShapes = pane.Shows(kShowColliders), .gameUi = pane.Shows(kShowGameUi)});
+			}
+		}
+		else if (m_viewCamera != nullptr)
+		{
+			if (settled || pane.extent.width == 0)
+			{
+				const glm::uvec2 wanted = GameTargetSize(GameSize::Fill, pixels, {});
+				pane.extent = {wanted.x, wanted.y};
+			}
+			extent = pane.extent;
+			CameraPreviewService& service = rendering.GetSceneViews()[1 + index];
+			service.SetRequest({.enabled = true,
+			        .view = m_viewCamera->GetViewMatrix(),
+			        .proj = m_viewCamera->GetProjectionMatrix(rect.size.x / rect.size.y),
+			        .cameraPos = m_viewCamera->GetPosition(),
+			        .nearPlane = m_viewCamera->GetNearPlane(),
+			        .extent = extent,
+			        .mode = pane.mode,
+			        .skybox = !scene2D && !flat,
+			        .fog = !scene2D && !flat && pane.Shows(kShowFog),
+			        .debugLines = pane.Shows(kShowDebugLines) || (scene2D && pane.Shows(kShowColliders)),
+			        .debugShapes = pane.Shows(kShowColliders)});
+			texture = TextureFor(context, kFirstPaneSlot + index, service.GetColorView());
+		}
+		const float aspect = picture.size.x / std::max(picture.size.y, 1.0f);
+
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImGui::PushID(static_cast<int>(index));
+		ImGui::PushClipRect(Im(rect.min), Im(rect.Max()), true);
+		drawList->AddRectFilled(Im(rect.min), Im(rect.Max()), chrome::U32(chrome::kBg));
+		if (texture != 0)
+		{
+			drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(texture)), Im(picture.min), Im(picture.Max()));
+		}
+
+		const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && rect.Contains(MousePos());
+		if (game)
+		{
+			m_gameAspect = aspect;
+			m_mouseOverGame |= hovered && picture.Contains(MousePos());
+			const ImVec2 origin = ImGui::GetWindowViewport()->Pos;
+			context.Get<Input>().SetMouseViewportTransform(picture.min - glm::vec2{origin.x, origin.y}, picture.size, {static_cast<float>(extent.width), static_cast<float>(extent.height)});
+		}
+
+		bool overGizmo = false;
+		if (!game && m_viewCamera != nullptr)
+		{
+			if (pane.Shows(kShowGrid))
+			{
+				DrawFlatGrid(picture.min, picture.size, aspect);
+			}
+			if (active)
+			{
+				DrawCollider2DHandles(context, picture.min, picture.size, aspect);
+				HandleTilePainting(context, picture.min, picture.size, aspect);
+			}
+			DrawSpriteOutlines(context, picture.min, picture.size, aspect);
+			if (pane.Shows(kShowLights))
+			{
+				DrawLightIcons(context, picture.min, picture.size, aspect);
+			}
+			if (pane.Shows(kShowCameras))
+			{
+				DrawCameraGizmos(context, picture.min, picture.size, aspect);
+			}
+			if (active && pane.Shows(kShowHandles) && DrawTransformGizmo(context, picture.min, picture.size, aspect))
+			{
+				const bool steering = ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+				overGizmo = hovered && ((ImGuizmo::IsUsingAny() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || (ImGuizmo::IsOver() && !steering));
 			}
 		}
 
-		m_sceneViewportTextureId = 0;
-		m_sceneViewportImageView = nullptr;
+		// Not over the gizmo: a hitbox there steals its hover and stops the drag. And not over
+		// the running game, which reads the mouse itself.
+		if (!overGizmo && !(game && playing))
+		{
+			ImGui::SetCursorScreenPos(Im(rect.min));
+			ImGui::SetNextItemAllowOverlap();
+			ImGui::InvisibleButton("SceneViewportInput", Im(rect.size), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !m_collider2DMouseCapture && !m_tilePaintCapture && (!alone || m_fillPane != kNoPane))
+			{
+				ToggleFill(index);
+			}
+			if (!game && m_viewCamera != nullptr)
+			{
+				AcceptTextureDrop(context, picture.min, picture.size, aspect);
+				if (view == PaneView::Editor && !scene2D)
+				{
+					NavigateFree(index);
+				}
+				else if (view != PaneView::SceneCamera)
+				{
+					NavigateFlat(pane, flat, picture.min, picture.size, aspect);
+				}
+				HandleViewportPicking(context, picture.min, picture.size, aspect);
+			}
+		}
+		const bool frameKey = active && hovered && ImGui::IsKeyPressed(shortcuts::kFrameSelection.key, false) && !ImGui::GetIO().WantTextInput && !ImGui::IsMouseDown(ImGuiMouseButton_Right);
+		const bool frameAsked = m_framePane == static_cast<int>(index);
+		if (frameAsked)
+		{
+			m_framePane = kNoPane;
+		}
+		if ((frameKey || frameAsked) && !game && view != PaneView::SceneCamera && m_viewCamera != nullptr)
+		{
+			FrameSelection(context, pane, flat);
+		}
+
+		if (active && !game)
+		{
+			DrawCameraThumbnail(context, rect);
+		}
+		if (view == PaneView::Editor && !scene2D && m_viewCamera != nullptr)
+		{
+			DrawOrientation(rect, index);
+		}
+		DrawPaneNotes(context, index, rect, picture, extent);
+		DrawPaneHeader(context, index, rect, alone);
+		if (active && !alone)
+		{
+			drawList->AddRect(Im(rect.min), Im(rect.Max()), chrome::U32(chrome::kAccent), 0.0f, 0, 1.5f);
+		}
+		ImGui::PopClipRect();
+		ImGui::PopID();
 	}
 
 	void ViewportPanel::OnImGui(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
 
-		// Maximize on Play: while a session is live and the toggle is on, the
-		// viewport floats fullscreen over the editor (covering every other panel),
-		// then re-docks to the node it came from on Stop. Contained here - the editor shell
-		// needs no changes because a focused fullscreen window occludes the rest.
-		const auto* maximizePlayState = context.TryGet<app::PlayState>();
-		const bool maximized = m_maximizeOnPlay && maximizePlayState != nullptr && maximizePlayState->IsPlaying();
-		ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-		if (maximized)
+		// Every pane asks again for what it needs, so a hidden one costs nothing.
+		DisableExtraViews(context);
+		m_mouseOverGame = false;
+		m_collider2DMouseCapture = false;
+		m_tilePaintCapture = false;
+		ApplyDebugToggles(context.Get<World>());
+
+		auto& input = context.Get<Input>();
+		// The editor's cameras are steered from here, never through the game's input.
+		input.SetMouseViewportInputActive(false);
+
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		const bool shown = BeginWindow({}, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		ImGui::PopStyleVar();
+		const bool playing = Playing(context);
+		if (shown)
 		{
-			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-			ImGui::SetNextWindowPos(mainViewport->WorkPos);
-			ImGui::SetNextWindowSize(mainViewport->WorkSize);
-			ImGui::SetNextWindowViewport(mainViewport->ID);
-			windowFlags |= ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
-			if (!m_wasMaximized)
+			DrawToolbar(context);
+			const ImVec2 cursor = ImGui::GetCursorScreenPos();
+			const ImVec2 room = ImGui::GetContentRegionAvail();
+			const ViewRect area{{cursor.x, cursor.y}, glm::max(glm::vec2{room.x, room.y}, glm::vec2{2.0f})};
+
+			const std::vector<std::size_t> visible = VisiblePanes();
+			const bool alone = visible.size() == 1;
+			auto rects = LayoutPanes(m_layout, area, m_split, kPaneGap);
+			if (m_fillPane != kNoPane)
 			{
-				// Bring it above the docked panels the first frame; being fullscreen,
-				// the user can't defocus it afterwards, so focus once is enough.
-				ImGui::SetNextWindowFocus();
+				rects[visible.front()] = area;
 			}
-		}
-		else if (m_wasMaximized && m_dockIdBeforeMaximize != 0)
-		{
-			// Stop: put it back in the node it came from. Without this it stays floating at
-			// the fullscreen size, because NoDocking undocked it and removing the flag does
-			// not undo that.
-			ImGui::SetNextWindowDockID(m_dockIdBeforeMaximize, ImGuiCond_Always);
-		}
-		m_wasMaximized = maximized;
 
-		ImGui::Begin(GetName().data(), VisiblePtr(), windowFlags);
-
-		if (!maximized)
-		{
-			// Remembered every ordinary frame, so that whenever play starts there is a node to
-			// come back to - including after the user has re-docked the viewport somewhere new.
-			if (const ImGuiID dockId = ImGui::GetWindowDockID(); dockId != 0)
+			// A press or a turn of the wheel makes that view the active one. A locked cursor
+			// belongs to the game, wherever ImGui thinks it is.
+			const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
+			if (pressed && !input.IsCursorLocked() && ImGui::IsWindowHovered())
 			{
-				m_dockIdBeforeMaximize = dockId;
-			}
-		}
-
-		auto& rendering = context.Get<aether::RenderingSubsystem>();
-		auto& post = rendering.GetPostProcessStack();
-		const gpu::ImageView imageView = post.GetFinalColorImageView();
-
-		if (imageView != m_sceneViewportImageView)
-		{
-			ReleaseSceneViewportTexture(context);
-			if (auto* imgui = context.TryGet<aether::ImguiSubsystem>())
-			{
-				const ImTextureID textureId = imgui->RegisterTexture(imageView, gpu::ImageLayout::ShaderReadOnly);
-				if (textureId != ImTextureID_Invalid)
+				for (const std::size_t index: visible)
 				{
-					m_sceneViewportTextureId = static_cast<std::uint64_t>(textureId);
-					m_sceneViewportImageView = imageView;
-				}
-			}
-		}
-
-		if (m_sceneViewportTextureId == 0)
-		{
-			context.Get<Input>().ClearMouseViewportTransform();
-			ImGui::TextDisabled("Scene viewport texture unavailable");
-			ImGui::End();
-			return;
-		}
-
-		const ImVec2 contentAvailable(std::max(1.0f, ImGui::GetContentRegionAvail().x), std::max(1.0f, ImGui::GetContentRegionAvail().y));
-		const ImVec2 toolbarMin = ImGui::GetCursorScreenPos();
-		const float btnH = ImGui::GetFrameHeight();
-		const ImVec2 pillPad(4.0f, 4.0f);
-		const float pillH = btnH + pillPad.y * 2.0f;
-		const float toolbarH = pillH + 8.0f;
-		const ImVec2 available(contentAvailable.x, std::max(1.0f, contentAvailable.y - toolbarH));
-		const ImVec2 imageAreaMin(toolbarMin.x, toolbarMin.y + toolbarH);
-		const ImVec2 imageAreaMax(imageAreaMin.x + available.x, imageAreaMin.y + available.y);
-
-		gpu::Extent2D extent = post.GetExtent();
-		if (extent.width == 0 || extent.height == 0)
-		{
-			extent = context.Get<Swapchain>().GetExtent();
-		}
-
-		const float renderAspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
-		float targetAspect = renderAspect;
-		switch (m_viewportAspectMode)
-		{
-			case 1:
-				targetAspect = available.y > 0.0f ? available.x / available.y : renderAspect;
-				break;
-			case 2:
-				targetAspect = 16.0f / 9.0f;
-				break;
-			case 3:
-				targetAspect = 16.0f / 10.0f;
-				break;
-			case 4:
-				targetAspect = 4.0f / 3.0f;
-				break;
-			case 5:
-				targetAspect = 1.0f;
-				break;
-			default:
-				break;
-		}
-
-		ImVec2 imageSize = available;
-		switch (m_viewportDisplayMode)
-		{
-			case 1:
-				if (imageSize.x < imageSize.y * targetAspect)
-				{
-					imageSize.x = imageSize.y * targetAspect;
-				}
-				else
-				{
-					imageSize.y = imageSize.x / targetAspect;
-				}
-				break;
-			case 2:
-				imageSize = ImVec2(static_cast<float>(extent.width), static_cast<float>(extent.height));
-				break;
-			case 3:
-			{
-				const float sx = extent.width > 0 ? std::floor(available.x / static_cast<float>(extent.width)) : 1.0f;
-				const float sy = extent.height > 0 ? std::floor(available.y / static_cast<float>(extent.height)) : 1.0f;
-				const float scale = std::max(1.0f, std::min(sx, sy));
-				imageSize = ImVec2(static_cast<float>(extent.width) * scale, static_cast<float>(extent.height) * scale);
-				break;
-			}
-			default:
-				if (m_viewportAspectMode != 1)
-				{
-					if (imageSize.x > imageSize.y * targetAspect)
+					if (rects[index].Contains(MousePos()))
 					{
-						imageSize.x = imageSize.y * targetAspect;
-					}
-					else
-					{
-						imageSize.y = imageSize.x / targetAspect;
-					}
-				}
-				break;
-		}
-
-		if (imageSize.x <= 0.0f || imageSize.y <= 0.0f)
-		{
-			context.Get<Input>().SetMouseViewportInputActive(false);
-			ImGui::End();
-			return;
-		}
-
-		const ImVec2 imageCursorStart = ImGui::GetCursorPos();
-		ImGui::SetCursorPos(ImVec2(imageCursorStart.x + (available.x - imageSize.x) * 0.5f, imageCursorStart.y + toolbarH + (available.y - imageSize.y) * 0.5f));
-
-		const ImVec2 imageMin = ImGui::GetCursorScreenPos();
-		const ImVec2 imageMax = ImVec2(imageMin.x + imageSize.x, imageMin.y + imageSize.y);
-		const auto* viewportPlayState = context.TryGet<app::PlayState>();
-		const bool viewportEditing = viewportPlayState == nullptr || !viewportPlayState->IsPlaying();
-		const bool editorViewportInteractive = viewportEditing && m_lookThroughEntityId == 0;
-		ImGui::PushClipRect(imageAreaMin, imageAreaMax, true);
-		ImGui::GetWindowDrawList()->AddImage(ImTextureRef(static_cast<ImTextureID>(m_sceneViewportTextureId)), imageMin, imageMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f));
-		bool gizmoDrawn = false;
-		if (editorViewportInteractive)
-		{
-			Draw2DGrid(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			DrawCollider2DHandles(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			HandleTilePainting(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			DrawSpriteOutlines(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			gizmoDrawn = DrawTransformGizmo(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			DrawCameraGizmos(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-		}
-		else
-		{
-			DrawPlayHud(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y});
-		}
-
-		// Do not cover ImGuizmo with the input hitbox: it steals handle hover and prevents drags.
-		const ImVec2 gizmoMouse = ImGui::GetIO().MousePos;
-		const bool mouseOverImage =
-		        gizmoMouse.x >= std::max(imageMin.x, imageAreaMin.x) && gizmoMouse.x < std::min(imageMax.x, imageAreaMax.x) && gizmoMouse.y >= std::max(imageMin.y, imageAreaMin.y) && gizmoMouse.y < std::min(imageMax.y, imageAreaMax.y);
-		const bool gizmoActive = gizmoDrawn && mouseOverImage && ImGuizmo::IsUsingAny() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-		const bool gizmoHovered = gizmoDrawn && mouseOverImage && ImGuizmo::IsOver() && !ImGui::IsMouseDown(ImGuiMouseButton_Right);
-		const ImVec2 inputViewportOrigin = ImGui::GetWindowViewport() != nullptr ? ImGui::GetWindowViewport()->Pos : ImGui::GetMainViewport()->Pos;
-		const glm::vec2 inputImageMin{imageMin.x - inputViewportOrigin.x, imageMin.y - inputViewportOrigin.y};
-		context.Get<Input>().SetMouseViewportTransform(inputImageMin, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, glm::vec2{static_cast<float>(extent.width), static_cast<float>(extent.height)});
-		if (editorViewportInteractive && !gizmoActive && !gizmoHovered)
-		{
-			ImGui::InvisibleButton("SceneViewportInput", imageSize, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
-			if (ImGui::BeginDragDropTarget())
-			{
-				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(dragdrop::kFilePayload); payload != nullptr && payload->DataSize == sizeof(dragdrop::FilePayload))
-				{
-					const auto* file = static_cast<const dragdrop::FilePayload*>(payload->Data);
-					Camera* camera = context.Get<CameraManager>().TryGetMainCamera();
-					World& world = context.Get<World>();
-					if (file->kind == dragdrop::FileKind::Texture && camera != nullptr && camera->GetProjection() == CameraProjection::Orthographic)
-					{
-						const glm::vec2 mouse{ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y};
-						const glm::vec2 uv = (mouse - glm::vec2{imageMin.x, imageMin.y}) / glm::vec2{imageSize.x, imageSize.y};
-						const glm::vec3 cameraPosition = camera->GetPosition();
-						const float height = camera->GetOrthographicHeight();
-						const glm::vec3 position{cameraPosition.x + (uv.x - 0.5f) * height * renderAspect, cameraPosition.y + (0.5f - uv.y) * height, 0.0f};
-						const Entity entity = world.Create();
-						world.Emplace<NameComponent>(entity, NameComponent{.name = file->displayName[0] != '\0' ? file->displayName : "Sprite"});
-						TransformComponent transform{};
-						transform.localToWorld[3] = glm::vec4(position, 1.0f);
-						world.Emplace<TransformComponent>(entity, transform);
-						world.Emplace<SpriteRendererComponent>(entity, SpriteRendererComponent{.texturePath = file->path});
-						if (auto* database = context.TryGet<AssetDatabase>())
+						m_activePane = index;
+						if (playing)
 						{
-							database->Register(MakeTextureSource(file->path));
-						}
-						context.Get<SceneSelection>().Select(entity);
-						// Captured once the entity is fully built, so redo recreates it complete.
-						if (auto* undo = context.TryGet<UndoStack>())
-						{
-							if (auto dropCommand = SubtreeLifetimeCommand::Capture(world, context.services, {entity}, /*createdByThisEdit=*/true, "Add Sprite"))
-							{
-								undo->Record(std::move(dropCommand));
-							}
+							// Clicking the game hands it the mouse and keyboard, and clicking
+							// another view takes them back.
+							input.SetGameOwnsInput(ViewOf(m_panes[index], context.Get<World>()) == PaneView::Game);
 						}
 					}
 				}
-				ImGui::EndDragDropTarget();
 			}
-			Handle2DNavigation(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-			HandleViewportPicking(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageMax.x - imageMin.x, imageMax.y - imageMin.y}, renderAspect);
-		}
-
-		if (editorViewportInteractive && m_editorCamActive && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsKeyPressed(shortcuts::kFrameSelection.key, false) && !ImGui::GetIO().WantTextInput && !ImGui::IsMouseDown(ImGuiMouseButton_Right))
-		{
-			auto& selection = context.Get<SceneSelection>();
-			World& world = context.Get<World>();
-			const auto focus = ComputeSelectionFocusBox(world, selection.All());
-			if (focus)
+			const bool gameHasKeys = playing && ViewOf(m_panes[m_activePane], context.Get<World>()) == PaneView::Game;
+			if (!gameHasKeys && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(shortcuts::kFillView.key, false) && !ImGui::GetIO().WantTextInput && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
 			{
-				if (Camera* cam = context.Get<CameraManager>().TryGet(CameraHandle{m_editorCamId}))
-				{
-					const glm::vec3 target = focus->center;
-					const glm::vec3 size = focus->size;
-					if (world.GetSceneKind() == SceneKind::Scene2D)
-					{
-						const glm::vec3 current = cam->GetPosition();
-						cam->SetPosition({target.x, target.y, current.z});
-						cam->SetOrthographic(glm::max(2.0f, 2.5f * glm::max(size.x, size.y)), cam->GetNearPlane(), cam->GetFarPlane());
-					}
-					else
-					{
-						const float dist = glm::max(4.0f, 2.5f * glm::max(size.x, glm::max(size.y, size.z)));
-						cam->FocusOn(target, dist);
-					}
-				}
+				ToggleFill(m_activePane);
 			}
-		}
-		if (editorViewportInteractive && (m_viewportShowStats || m_viewportShowMouse))
-		{
-			struct StatRow
-			{
-				const char* label;
-				std::string value;
-			};
 
-			std::array<StatRow, 3> rows;
-			std::size_t rowCount = 0;
-			if (m_viewportShowStats)
+			for (const std::size_t index: visible)
 			{
-				rows[rowCount++] = {"RENDER", std::format("{} x {}", extent.width, extent.height)};
-				rows[rowCount++] = {"VIEW", std::format("{:.0f} x {:.0f}", imageSize.x, imageSize.y)};
+				DrawPane(context, index, rects[index], alone);
 			}
-			if (m_viewportShowMouse)
+			if (!alone)
 			{
-				const glm::vec2 mouse = context.Get<Input>().GetMousePos();
-				if (mouse.x > -999999.0f)
-				{
-					rows[rowCount++] = {"MOUSE", std::format("{:.0f}, {:.0f}", mouse.x, mouse.y)};
-				}
+				DrawDividers(area);
 			}
-			if (rowCount > 0)
-			{
-				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				constexpr float kLabelSize = 12.0f;
-				constexpr float kValueSize = 13.0f;
-				constexpr float kRowH = 17.0f;
-				const ImVec2 pad(10.0f, 8.0f);
-				float labelW = 0.0f;
-				float valueW = 0.0f;
-				for (std::size_t i = 0; i < rowCount; ++i)
-				{
-					labelW = std::max(labelW, chrome::MeasureSized(kLabelSize, rows[i].label).x);
-					valueW = std::max(valueW, chrome::MeasureSized(kValueSize, rows[i].value.c_str()).x);
-				}
-				const ImVec2 rectMin(imageMin.x + 10.0f, imageMin.y + 10.0f);
-				const ImVec2 rectMax(rectMin.x + pad.x * 2.0f + labelW + 14.0f + valueW, rectMin.y + pad.y * 2.0f + static_cast<float>(rowCount) * kRowH - 3.0f);
-				drawList->AddRectFilled(rectMin, rectMax, chrome::U32(chrome::WithAlpha(chrome::kPanel, 0.88f)), 4.0f);
-				drawList->AddRect(rectMin, rectMax, chrome::U32(chrome::kStroke), 4.0f, 0, 1.0f);
-				// Amber tick on the leading edge - the section-label motif.
-				drawList->AddRectFilled(ImVec2(rectMin.x, rectMin.y + 6.0f), ImVec2(rectMin.x + 3.0f, rectMax.y - 6.0f), chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.9f)));
-				for (std::size_t i = 0; i < rowCount; ++i)
-				{
-					const float y = rectMin.y + pad.y + static_cast<float>(i) * kRowH;
-					chrome::TextSized(drawList, kLabelSize, ImVec2(rectMin.x + pad.x, y + 1.0f), chrome::kFaint, rows[i].label);
-					chrome::TextSized(drawList, kValueSize, ImVec2(rectMin.x + pad.x + labelW + 14.0f, y), chrome::kText, rows[i].value.c_str());
-				}
-			}
-		}
-		ImGui::PopClipRect();
-
-		// ── Match Panel render resolution (functional; recomputed every frame so the
-		// scene target tracks the panel size + DPI) ────────────────────────────────
-		SceneViewportSettings viewportSettings = rendering.GetSceneViewportSettings();
-		bool viewportSettingsChanged = false;
-		if (viewportSettings.resolutionMode == SceneViewportResolutionMode::MatchPanel)
-		{
-			const float dpi = ImGui::GetWindowDpiScale();
-			const auto physW = static_cast<std::uint32_t>(std::clamp(available.x * dpi, 64.0f, 8192.0f));
-			const auto physH = static_cast<std::uint32_t>(std::clamp(available.y * dpi, 64.0f, 8192.0f));
-			if (physW != viewportSettings.customExtent.width || physH != viewportSettings.customExtent.height)
-			{
-				viewportSettings.customExtent.width = physW;
-				viewportSettings.customExtent.height = physH;
-				viewportSettingsChanged = true;
-			}
-		}
-
-		// ── Viewport toolbar: tools (left) · Play (center) · settings (right) ──────
-		// The toolbar owns a dedicated row above the scene image so editor controls
-		// never cover game UI. Each group remains an isolated child for clean hover.
-		auto* toolbarPlayState = context.TryGet<app::PlayState>();
-		const bool toolbarPlaying = toolbarPlayState != nullptr && toolbarPlayState->IsPlaying();
-		const bool toolbarCompiling = toolbarPlayState != nullptr && toolbarPlayState->IsCompiling();
-		const float pillTop = toolbarMin.y + 4.0f;
-		bool toolbarControlActive = false;
-
-		// Live-session hairline across the top edge of the scene image: solid amber
-		// while playing, dimmed while the async script build is still running.
-		if (toolbarPlaying || toolbarCompiling)
-		{
-			chrome::AccentHairline(ImGui::GetWindowDrawList(), imageMin, imageSize.x, toolbarPlaying ? 0.85f : 0.35f);
-		}
-
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::WithAlpha(chrome::kPanel, 0.92f));
-		ImGui::PushStyleColor(ImGuiCol_Border, chrome::kStroke);
-		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pillPad);
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-
-		// Left pill: gizmo tools + orientation. The active op is a filled amber
-		// segment; idle ops are ghosts.
-		ImGui::SetCursorScreenPos(ImVec2(toolbarMin.x, pillTop));
-		ImGui::BeginChild(
-		        "##vpTools", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		{
-			const auto tool = [&](const char* icon, int op, const char* tooltip)
-			{
-				// Wide enough for the FA advance so the glyph centers instead of
-				// left-clamping (icon advance can exceed a btnH square's inner width).
-				const float iconW = std::max(btnH, ImGui::CalcTextSize(icon).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-				const bool active = m_gizmoOp == op;
-				const bool pressed = active ? chrome::ActiveToolButton(icon, ImVec2(iconW, btnH)) : chrome::GhostButton(icon, ImVec2(iconW, btnH));
-				if (pressed)
-				{
-					m_gizmoOp = op;
-				}
-				toolbarControlActive = toolbarControlActive || ImGui::IsItemActive();
-				ImGui::SetItemTooltip("%s", tooltip);
-			};
-			tool(ICON_FA_UP_DOWN_LEFT_RIGHT, 0, "Translate (W)");
-			ImGui::SameLine();
-			tool(ICON_FA_ROTATE, 1, "Rotate (E)");
-			ImGui::SameLine();
-			tool(ICON_FA_EXPAND, 2, "Scale (R)");
-			ImGui::SameLine(0.0f, 10.0f);
-			// Space toggle: amber text signals the non-default Local space.
-			if (chrome::GhostButton(m_gizmoLocal ? "Local" : "World", ImVec2(0.0f, btnH), m_gizmoLocal ? chrome::kAccentHi : chrome::kMuted))
-			{
-				m_gizmoLocal = !m_gizmoLocal;
-			}
-			toolbarControlActive = toolbarControlActive || ImGui::IsItemActive();
-			ImGui::SetItemTooltip("Gizmo space (Ctrl-drag snaps)");
-		}
-		ImGui::EndChild();
-
-		// Center pill: Play; or Stop + Pause/Resume + Step while playing. Centered.
-		const float playBtnW = PlayControlsContentWidth(toolbarPlayState);
-		const float playPillW = playBtnW + pillPad.x * 2.0f;
-		ImGui::SetCursorScreenPos(ImVec2(toolbarMin.x + (contentAvailable.x - playPillW) * 0.5f, pillTop));
-		ImGui::BeginChild("##vpPlay", ImVec2(playPillW, pillH), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		{
-			DrawPlayControls(context);
-			toolbarControlActive = toolbarControlActive || ImGui::IsItemActive();
-		}
-		ImGui::EndChild();
-
-		// Right pill: view settings gear, anchored to the right edge. Sized for the
-		// FA advance so the glyph centers (see the tool buttons above).
-		const float gearBtnW = std::max(btnH, ImGui::CalcTextSize(ICON_FA_GEAR).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-		const float gearPillW = gearBtnW + pillPad.x * 2.0f;
-		ImGui::SetCursorScreenPos(ImVec2(toolbarMin.x + contentAvailable.x - gearPillW, pillTop));
-		ImGui::BeginChild("##vpGear", ImVec2(gearPillW, pillH), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		{
-			if (chrome::GhostIconButton(ICON_FA_GEAR, "##viewportGear", ImVec2(gearBtnW, btnH)))
-			{
-				ImGui::OpenPopup("##vpSettings");
-			}
-			toolbarControlActive = toolbarControlActive || ImGui::IsItemActive();
-			ImGui::SetItemTooltip("View settings");
-			ImGui::PushStyleColor(ImGuiCol_PopupBg, chrome::WithAlpha(chrome::kPanelHi, 0.98f));
-			ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 4.0f);
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
-			if (ImGui::BeginPopup("##vpSettings"))
-			{
-				toolbarControlActive = true;
-				ImGui::SeparatorText("View settings");
-				ImGui::Spacing();
-				const char* const resolutionModes[] = {"Native", "720p", "1080p", "1440p", "Custom", "Match Panel"};
-				int resolutionMode = static_cast<int>(viewportSettings.resolutionMode);
-				ImGui::SetNextItemWidth(150.0f);
-				if (ImGui::Combo("Resolution", &resolutionMode, resolutionModes, static_cast<int>(std::size(resolutionModes))))
-				{
-					viewportSettings.resolutionMode = static_cast<SceneViewportResolutionMode>(resolutionMode);
-					viewportSettingsChanged = true;
-				}
-				if (viewportSettings.resolutionMode == SceneViewportResolutionMode::Custom)
-				{
-					int customExtent[2] = {static_cast<int>(viewportSettings.customExtent.width), static_cast<int>(viewportSettings.customExtent.height)};
-					ImGui::SetNextItemWidth(150.0f);
-					if (ImGui::InputInt2("Custom size", customExtent))
-					{
-						viewportSettings.customExtent.width = static_cast<std::uint32_t>(std::clamp(customExtent[0], 64, 8192));
-						viewportSettings.customExtent.height = static_cast<std::uint32_t>(std::clamp(customExtent[1], 64, 8192));
-						viewportSettingsChanged = true;
-					}
-				}
-				const char* const displayModes[] = {"Fit", "Fill", "Actual", "Integer"};
-				ImGui::SetNextItemWidth(150.0f);
-				ImGui::Combo("Display", &m_viewportDisplayMode, displayModes, static_cast<int>(std::size(displayModes)));
-				const char* const aspectModes[] = {"Render", "Free", "16:9", "16:10", "4:3", "1:1"};
-				ImGui::SetNextItemWidth(150.0f);
-				ImGui::Combo("Aspect", &m_viewportAspectMode, aspectModes, static_cast<int>(std::size(aspectModes)));
-
-				ImGui::Spacing();
-				ImGui::SeparatorText("Play");
-				ImGui::Spacing();
-				ImGui::Checkbox("Maximize on Play", &m_maximizeOnPlay);
-				ImGui::SetItemTooltip("Fullscreen the viewport while playing; re-docks on Stop");
-				ImGui::Checkbox("Play overlay", &m_viewportShowPlayHud);
-				ImGui::SetItemTooltip("Show the state / elapsed / FPS chip over the game view while playing");
-
-				ImGui::Spacing();
-				ImGui::SeparatorText("Scene");
-				ImGui::Spacing();
-				{
-					// Scene-kind override. Drives the editor camera (2D = orthographic +
-					// tile painting / 2D grid; 3D = perspective free-fly) via the same
-					// reseed logic as a scene load. Save the scene to persist.
-					World& sceneKindWorld = context.Get<World>();
-					const SceneKind currentKind = sceneKindWorld.GetSceneKind();
-					int kindIndex = currentKind == SceneKind::Scene2D ? 0 : (currentKind == SceneKind::Mixed ? 1 : 2);
-					const char* const kindLabels[] = {"2D", "Mixed", "3D"};
-					ImGui::SetNextItemWidth(150.0f);
-					if (ImGui::Combo("Scene kind", &kindIndex, kindLabels, static_cast<int>(std::size(kindLabels))))
-					{
-						sceneKindWorld.SetSceneKind(kindIndex == 0 ? SceneKind::Scene2D : (kindIndex == 1 ? SceneKind::Mixed : SceneKind::Scene3D));
-					}
-					ImGui::SetItemTooltip("This scene's kind. 2D uses an orthographic editor camera and enables tile painting / the 2D grid; 3D uses a perspective camera. Save the scene to persist.");
-				}
-
-				ImGui::Spacing();
-				ImGui::SeparatorText("Overlays");
-				ImGui::Spacing();
-				if (context.Get<World>().GetSceneKind() == SceneKind::Scene2D)
-				{
-					ImGui::Checkbox("2D grid", &m_viewportShow2DGrid);
-				}
-				ImGui::Checkbox("Stats overlay", &m_viewportShowStats);
-				ImGui::Checkbox("Mouse overlay", &m_viewportShowMouse);
-				if (auto* spriteAnimations = context.TryGet<aether::SpriteAnimationSystem>())
-				{
-					bool animate = spriteAnimations->IsPreviewEnabled();
-					if (ImGui::Checkbox("Animate in edit mode", &animate))
-					{
-						spriteAnimations->SetPreviewEnabled(animate);
-					}
-					ImGui::SetItemTooltip("Play sprite animations while editing. Turn off to freeze every\nanimated sprite on its current frame (Play mode is unaffected).\nNot saved; resets on restart.");
-				}
-				ImGui::Spacing();
-				ImGui::SeparatorText("Debug view");
-				ImGui::Spacing();
-				bool debugRendering = IsDebugRenderingEnabled();
-				if (ImGui::Checkbox("Debug rendering", &debugRendering))
-				{
-					SetDebugRenderingEnabled(debugRendering);
-				}
-				ImGui::SetItemTooltip("Master switch for debug lines and shapes\n(script Debug.DrawLine, physics wireframes)");
-				bool physicsShapes = IsPhysicsDebugShapesEnabled();
-				if (ImGui::Checkbox("Physics colliders", &physicsShapes))
-				{
-					SetPhysicsDebugShapesEnabled(physicsShapes);
-					if (physicsShapes)
-					{
-						// Wireframes only draw while debug rendering is on.
-						SetDebugRenderingEnabled(true);
-					}
-				}
-				ImGui::SetItemTooltip("Wireframes for 3D and 2D colliders\n(static blue, kinematic cyan, dynamic yellow, triggers green)");
-				bool collisionOnly = IsCollisionOnlyViewEnabled();
-				if (ImGui::Checkbox("Collision only", &collisionOnly))
-				{
-					SetCollisionOnlyViewEnabled(collisionOnly);
-				}
-				ImGui::SetItemTooltip("Hide all scene rendering (meshes, sprites, tiles) and show only\ncollider wireframes - reading tilemap collision is much easier\nagainst the plain clear colour. Not saved; resets on restart.");
-				ImGui::EndPopup();
-			}
-			ImGui::PopStyleVar(2);
-			ImGui::PopStyleColor();
-		}
-		ImGui::EndChild();
-
-		ImGui::PopStyleVar(4);
-		ImGui::PopStyleColor(2);
-
-		// Look-through preview pill (bottom-center), shown for camera selections.
-		if (viewportEditing)
-		{
-			DrawCameraPreviewControls(context, glm::vec2{imageMin.x, imageMin.y}, glm::vec2{imageSize.x, imageSize.y});
-		}
-		else
-		{
-			rendering.GetCameraPreview().SetRequest(false, glm::mat4(1.0f), glm::mat4(1.0f), glm::vec3(0.0f));
-		}
-		toolbarControlActive = toolbarControlActive || ImGui::IsItemActive();
-
-		// Tick() consumes this value on the next frame when translating ImGui capture
-		// into camera capture. Toolbar hover is intentionally ignored: the camera
-		// should only lose the mouse while a control/popup/gizmo is actually active.
-		context.Get<Input>().SetMouseViewportInputActive(editorViewportInteractive && mouseOverImage && !gizmoActive && !toolbarControlActive);
-
-		// Reclaiming input ownership: a click into the game's own image is how a
-		// developer hands the mouse/keyboard back to the game after the editor's own
-		// Escape hatch took it (see Input::GameOwnsInput's own doc comment) - the
-		// mirror image of that hatch. Checked here rather than in Input itself because
-		// only this panel knows where its own image sits on screen this frame.
-		if (viewportPlayState != nullptr && viewportPlayState->IsPlaying() && mouseOverImage && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-		{
-			context.Get<Input>().SetGameOwnsInput(true);
 		}
 
 		// The game's pointer belongs to the game: it exists inside a live play session, over the game
-		// image, and nowhere else. Decided here because this is the only place that knows both facts -
-		// the engine cannot tell "hosted in an editor" from "running for real", and guessing it from the
-		// viewport input flag gets it exactly backwards (that flag means EDIT-mode camera navigation, so
-		// the pointer appeared over the editor and vanished the moment you pressed Play).
-		if (auto* cursor = context.TryGet<ui::CursorService>())
+		// image, and nowhere else. Decided here because this is the only place that knows both facts.
+		if (auto* cursor = context.TryGet<aether::ui::CursorService>())
 		{
-			const bool playing = viewportPlayState != nullptr && viewportPlayState->IsPlaying();
-			cursor->SetSuppressed(!(playing && mouseOverImage));
+			cursor->SetSuppressed(!(playing && m_mouseOverGame));
 		}
-
-		if (viewportSettingsChanged)
-		{
-			ReleaseSceneViewportTexture(context);
-			rendering.SetSceneViewportSettings(context.services, viewportSettings);
-		}
-
 		ImGui::End();
 	}
 } // namespace aether::editor

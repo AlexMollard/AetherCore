@@ -1,5 +1,6 @@
 #include "debug/ReflectedComponentDrawer.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -31,7 +32,7 @@ namespace aether::editor
 	{
 		using reflect::FieldType;
 
-		bool DrawScalarField(const char* lbl, reflect::FieldType type, const reflect::FieldMeta& meta, reflect::FieldValue& v)
+		bool DrawScalarField(const char* lbl, reflect::FieldType type, const reflect::FieldMeta& meta, reflect::FieldValue& v, const bool mixed = false)
 		{
 			const float speed = meta.speed > 0.0f ? meta.speed : 0.05f;
 			// Reflection has carried a per-field tooltip all along and nothing ever drew it,
@@ -43,7 +44,7 @@ namespace aether::editor
 				case FieldType::Float:
 				{
 					float x = static_cast<float>(v.num);
-					if (iw::PropFloat(lbl, &x, speed, meta.min, meta.max, "%.3f", tip))
+					if (iw::PropFloat(lbl, &x, speed, meta.min, meta.max, nullptr, tip, mixed))
 					{
 						v.num = x;
 						changed = true;
@@ -53,7 +54,7 @@ namespace aether::editor
 				case FieldType::Int:
 				{
 					int x = static_cast<int>(v.num);
-					if (iw::PropInt(lbl, &x, 1.0f, 0, 0, tip))
+					if (iw::PropInt(lbl, &x, 1.0f, 0, 0, tip, mixed))
 					{
 						v.num = x;
 						changed = true;
@@ -63,7 +64,7 @@ namespace aether::editor
 				case FieldType::UInt:
 				{
 					int x = static_cast<int>(v.num);
-					if (iw::PropInt(lbl, &x, 1.0f, 0, 0, tip))
+					if (iw::PropInt(lbl, &x, 1.0f, 0, 0, tip, mixed))
 					{
 						v.num = x < 0 ? 0 : x;
 						changed = true;
@@ -73,7 +74,7 @@ namespace aether::editor
 				case FieldType::Bool:
 				{
 					bool b = v.boolean;
-					if (iw::PropCheckbox(lbl, &b, tip))
+					if (iw::PropCheckbox(lbl, &b, tip, mixed))
 					{
 						v.boolean = b;
 						changed = true;
@@ -83,7 +84,7 @@ namespace aether::editor
 				case FieldType::Vec2:
 				{
 					glm::vec2 vv = glm::vec2(v.vec);
-					if (iw::PropDrag2(lbl, &vv.x, speed))
+					if (iw::PropDrag2(lbl, &vv.x, speed, 0.0f, 0.0f, mixed ? iw::kMixedText : "%.2f", tip))
 					{
 						v.vec = glm::vec4(vv, 0.0f, 0.0f);
 						changed = true;
@@ -93,7 +94,7 @@ namespace aether::editor
 				case FieldType::Vec3:
 				{
 					glm::vec3 vv = glm::vec3(v.vec);
-					if (iw::Vec3Row(lbl, vv, 0.0f, speed))
+					if (iw::Vec3Row(lbl, vv, 0.0f, speed, mixed ? 0b111u : 0u))
 					{
 						v.vec = glm::vec4(vv, 0.0f);
 						changed = true;
@@ -104,7 +105,7 @@ namespace aether::editor
 				case FieldType::Color4:
 				{
 					glm::vec4 c = v.vec;
-					if (iw::PropColor4(lbl, &c.x))
+					if (iw::PropColor4(lbl, &c.x, mixed))
 					{
 						v.vec = c;
 						changed = true;
@@ -114,7 +115,7 @@ namespace aether::editor
 				case FieldType::Color3:
 				{
 					glm::vec3 c = glm::vec3(v.vec);
-					if (iw::PropColor3(lbl, &c.x))
+					if (iw::PropColor3(lbl, &c.x, tip, mixed))
 					{
 						v.vec = glm::vec4(c, 0.0f);
 						changed = true;
@@ -135,7 +136,7 @@ namespace aether::editor
 								cur = static_cast<int>(i);
 							}
 						}
-						if (iw::PropCombo(lbl, &cur, items.data(), static_cast<int>(items.size())) && cur >= 0 && cur < static_cast<int>(meta.enumTable->values.size()))
+						if (iw::PropCombo(lbl, &cur, items.data(), static_cast<int>(items.size()), tip, mixed) && cur >= 0 && cur < static_cast<int>(meta.enumTable->values.size()))
 						{
 							v.enumValue = meta.enumTable->values[static_cast<std::size_t>(cur)].second;
 							changed = true;
@@ -283,17 +284,39 @@ namespace aether::editor
 			}
 		}
 
-		bool DrawField(const reflect::FieldDesc& f, void* comp, const FieldEditSink& sink)
+		bool DrawField(const reflect::FieldDesc& f, void* comp, const FieldEditSink& sink, const bool mixed)
 		{
 			reflect::FieldValue v = f.get(comp);
 			const reflect::FieldValue before = v; // the widget mutates v in place
-			const bool changed = f.type == FieldType::List ? DrawListField(f, v) : DrawScalarField(FieldLabel(f.name).c_str(), f.type, f.meta, v);
+			const bool changed = f.type == FieldType::List ? DrawListField(f, v) : DrawScalarField((f.meta.label.empty() ? FieldLabel(f.name) : f.meta.label).c_str(), f.type, f.meta, v, mixed);
 			if (changed)
 			{
 				f.set(comp, v);
 				sink.Record(f, before, v);
 			}
 			return changed;
+		}
+
+		// Whether the field that `f` depends on is 0 or off on every entity being edited
+		// (all of `selection`, or just `entity` without one).
+		bool HasNoEffect(const reflect::ComponentType& rt, const reflect::FieldDesc& f, const World& world, const Entity entity, const SceneSelection* selection)
+		{
+			const auto gate = std::ranges::find(rt.fields, f.meta.activeWhen, &reflect::FieldDesc::name);
+			if (f.meta.activeWhen.empty() || gate == rt.fields.end())
+			{
+				return false;
+			}
+			const auto isOff = [&](const Entity target)
+			{
+				const void* comp = world.GetRegistry().valid(World::ToEntt(target)) ? rt.tryGetRawConst(world, target) : nullptr;
+				if (comp == nullptr)
+				{
+					return true;
+				}
+				const reflect::FieldValue value = gate->get(comp);
+				return gate->type == FieldType::Bool ? !value.boolean : value.num == 0.0;
+			};
+			return selection != nullptr ? std::ranges::all_of(selection->All(), isOff) : isOff(entity);
 		}
 
 		void DrawReflectedComponent(World& world, Entity entity, const reflect::ComponentType& rt, ServiceContainer& services, UndoStack* undo)
@@ -308,7 +331,7 @@ namespace aether::editor
 			bool removed = false;
 			const std::string label = rt.icon + "  " + rt.name;
 			const std::string removeId = std::string(ICON_FA_XMARK) + "##reflremove_" + rt.name;
-			const bool open = iw::RemovableSection(label.c_str(), removeId.c_str(), removed, 0, MenuFor(services, world, entity, rt.name.c_str()));
+			const bool open = iw::RemovableSection(label.c_str(), removeId.c_str(), removed, ImGuiTreeNodeFlags_DefaultOpen, MenuFor(services, world, entity, rt.name.c_str()));
 			if (removed)
 			{
 				// Snapshot the fields first so undo restores the component's values,
@@ -362,14 +385,11 @@ namespace aether::editor
 							}
 						}
 					}
+					ImGui::BeginDisabled(HasNoEffect(rt, f, world, entity, propagate ? selection : nullptr));
+					const bool fieldChanged = DrawField(f, comp, sink, mixed);
+					ImGui::EndDisabled();
 					if (mixed)
 					{
-						ImGui::PushStyleColor(ImGuiCol_Text, iw::ToImVec4(colors::Orange));
-					}
-					const bool fieldChanged = DrawField(f, comp, sink);
-					if (mixed)
-					{
-						ImGui::PopStyleColor();
 						ImGui::SetItemTooltip("Differs across the selection - showing %s. Editing this sets it on all of them.", EntityDisplayName(world, entity));
 					}
 					if (!fieldChanged)

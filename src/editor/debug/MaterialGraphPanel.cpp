@@ -1042,7 +1042,11 @@ namespace aether::editor
 		// Not loaded when it does not parse: Parse hands back a DEFAULT spec, and WriteMaterial
 		// would then save those defaults over the user's material.
 		bool parsed = false;
-		m_edit.spec = MaterialSerializer::Parse(materialPath, *text, &parsed);
+		// The cooked "MATL" form is binary; handing it to the TOML parser only logs an error.
+		if (!text->starts_with("MATL"))
+		{
+			m_edit.spec = MaterialSerializer::Parse(materialPath, *text, &parsed);
+		}
 		if (!parsed)
 		{
 			m_edit.error = MaterialParseError(*text);
@@ -1337,7 +1341,7 @@ namespace aether::editor
 
 	void MaterialGraphPanel::OnImGui(app::LayerContext& context)
 	{
-		ImGui::Begin(editor::DocumentTitle("Material", !m_path.empty() && m_edit.loaded && (m_edit.dirty || GraphDiffersFromDisk())).c_str(), VisiblePtr());
+		BeginWindow(UnsavedMark(!m_path.empty() && m_edit.loaded && (m_edit.dirty || GraphDiffersFromDisk())));
 		m_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 		PollCompile(context);
 		FollowSelection(context);

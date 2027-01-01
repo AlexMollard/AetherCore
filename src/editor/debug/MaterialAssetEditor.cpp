@@ -163,7 +163,11 @@ namespace aether::editor
 				// to prevent - the read check above only caught a file that could not be read
 				// at all.
 				bool parsed = false;
-				state.spec = MaterialSerializer::Parse(assetPath, *text, &parsed);
+				// The cooked "MATL" form is binary; handing it to the TOML parser only logs an error.
+				if (!text->starts_with("MATL"))
+				{
+					state.spec = MaterialSerializer::Parse(assetPath, *text, &parsed);
+				}
 				if (!parsed)
 				{
 					state.error = MaterialParseError(*text);

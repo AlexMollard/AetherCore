@@ -18,9 +18,14 @@
 #include "assets/AssetManager.hpp"
 #include "assets/SpriteAssetStore.hpp"
 #include "assets/AssetTypes.hpp"
+#include "debug/AddToScene.hpp"
 #include "debug/SelectionBounds.hpp"
+#include "debug/ViewportPanel.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include "debug/ComponentDrawers.hpp"
+#include "debug/InspectorWidgets.hpp"
+#include "debug/NumberedStem.hpp"
 #include "EditorDragDrop.hpp"
 #include "Icons.hpp"
 #include "debug/EditorShortcuts.hpp"
@@ -30,14 +35,16 @@
 #include "material/MaterialSystem.hpp"
 #include "material/TextureRegistry.hpp"
 #include "mesh/PrimitiveMeshes.hpp"
+#include "particles/ParticleComponents.hpp"
 #include "physics/PhysicsComponents.hpp"
+#include "physics2d/Physics2DComponents.hpp"
 #include "physics/PhysicsSystem.hpp"
 #include "rendering/Renderer.hpp"
 #include "debug/ReflectedComponentDrawer.hpp"
 #include "editor/ComponentCatalog.hpp"
 #include "editor/UndoStack.hpp"
 #include "editor/EditorProjectContext.hpp"
-#include "project/ProjectStartupScene.hpp"
+#include "debug/StartupScene.hpp"
 #include "editor/ModelBake.hpp"
 #include "scene/CameraComponents.hpp"
 #include "scene/Components.hpp"
@@ -241,17 +248,122 @@ namespace aether::editor
 			return payload.kind == dragdrop::FileKind::Prefab || payload.kind == dragdrop::FileKind::Material || payload.kind == dragdrop::FileKind::Texture || payload.kind == dragdrop::FileKind::Model;
 		}
 
-		void FilterChip(const char* icon, const char* tooltip, const ImVec4& accent, bool& state)
+		// One kind of thing the scene list can be narrowed to, with how many there are.
+		struct KindFilter
 		{
-			ImGui::PushStyleColor(ImGuiCol_Text, state ? accent : ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-			if (ImGui::SmallButton(icon))
+			const char* icon;
+			const char* label;
+			ImVec4 accent;
+			bool* state;
+			bool (*matches)(const World&, Entity);
+			int count = 0;
+		};
+
+		// Several per line, wrapping when the panel is too narrow for the next one.
+		void FilterChip(const KindFilter& filter, bool& firstOnLine)
+		{
+			const std::string text = std::format("{} {}", filter.icon, filter.count);
+			const float width = ImGui::CalcTextSize(text.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			if (!firstOnLine)
 			{
-				state = !state;
+				ImGui::SameLine();
+				if (ImGui::GetContentRegionAvail().x < width)
+				{
+					ImGui::NewLine();
+				}
 			}
-			ImGui::PopStyleColor();
+			firstOnLine = false;
+
+			const bool on = *filter.state;
+			ImGui::PushStyleColor(ImGuiCol_Text, on ? chrome::kText : chrome::kMuted);
+			ImGui::PushStyleColor(ImGuiCol_Button, on ? chrome::kSelectionBg : chrome::kPanel);
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, chrome::WithAlpha(chrome::kAccent, 0.16f));
+			ImGui::PushStyleColor(ImGuiCol_Border, on ? chrome::kAccent : chrome::kStroke);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+			ImGui::PushID(filter.label);
+			if (ImGui::Button(text.c_str(), ImVec2(width, ImGui::GetFrameHeight() - 2.0f)))
+			{
+				*filter.state = !on;
+			}
+			ImGui::PopID();
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor(4);
+			// The icon again in its own colour: a button's label has only one.
+			const ImVec2 chipMin = ImGui::GetItemRectMin();
+			ImGui::GetWindowDrawList()->AddText(ImVec2(chipMin.x + ImGui::GetStyle().FramePadding.x, chipMin.y + (ImGui::GetItemRectSize().y - ImGui::GetTextLineHeight()) * 0.5f), chrome::U32(filter.accent), filter.icon);
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
 			{
-				ImGui::SetTooltip("%s", tooltip);
+				ImGui::SetTooltip(on ? "Showing %s" : "Show only %s", filter.label);
+			}
+		}
+
+		// How many things a row stands for, as a small filled pill after its name (the last item).
+		void DrawCountPill(const std::string& text, const float rowTop, const float rowBottom)
+		{
+			const float fontSize = ImGui::GetFontSize() * 0.86f;
+			const ImVec2 size = chrome::MeasureSized(fontSize, text.c_str());
+			const ImVec2 min(ImGui::GetItemRectMax().x + 9.0f, (rowTop + rowBottom - size.y) * 0.5f - 1.0f);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(min, ImVec2(min.x + size.x + 12.0f, min.y + size.y + 2.0f), chrome::U32(chrome::kPanelHi), 3.0f);
+			chrome::TextSized(drawList, fontSize, ImVec2(min.x + 6.0f, min.y + 1.0f), chrome::kMuted, text.c_str());
+		}
+
+		// The same edit from a row's button, its menu and a whole group: one undo step, and
+		// nothing recorded for the ones already in the wanted state.
+		void SetEntitiesEnabled(World& world, const std::span<const Entity> targets, UndoStack* undo, const bool enabled)
+		{
+			const UndoStack::ScopedGroup group(undo, enabled ? "Enable" : "Disable");
+			for (const Entity target: targets)
+			{
+				if (world.Has<DisabledComponent>(target) != enabled)
+				{
+					continue;
+				}
+				if (undo != nullptr)
+				{
+					undo->Record(std::make_unique<SetEnabledCommand>(target.id, enabled));
+				}
+				if (enabled)
+				{
+					world.Remove<DisabledComponent>(target);
+				}
+				else
+				{
+					world.EmplaceOrReplace<DisabledComponent>(target);
+				}
+			}
+		}
+
+		template<typename Tag>
+		void SetTag(World& world, const std::span<const Entity> targets, const bool on)
+		{
+			for (const Entity target: targets)
+			{
+				if (on)
+				{
+					world.EmplaceOrReplace<Tag>(target);
+				}
+				else if (world.Has<Tag>(target))
+				{
+					world.Remove<Tag>(target);
+				}
+			}
+		}
+
+		void DrawTreeArrow(const ImVec2& min, const ImVec2& max, const bool open, const bool hovered)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImU32 color = hovered ? ImGui::GetColorU32(ImGuiCol_Text) : chrome::U32(chrome::WithAlpha(chrome::kText, 0.82f));
+			const float size = std::min(max.x - min.x, max.y - min.y) * 0.5f;
+			const float left = min.x + (max.x - min.x - size) * 0.5f;
+			const float top = (min.y + max.y - size) * 0.5f;
+			if (open)
+			{
+				drawList->AddTriangleFilled(ImVec2(left, top + size * 0.28f), ImVec2(left + size, top + size * 0.28f), ImVec2(left + size * 0.5f, top + size * 0.82f), color);
+			}
+			else
+			{
+				drawList->AddTriangleFilled(ImVec2(left + size * 0.30f, top), ImVec2(left + size * 0.30f, top + size), ImVec2(left + size * 0.82f, top + size * 0.5f), color);
 			}
 		}
 
@@ -367,114 +479,9 @@ namespace aether::editor
 			}
 			return roots;
 		}
-
-		void CreatePrimitive(app::LayerContext& context, World& world, SceneSelection& selection, const PrimitiveMeshInfo& primitive)
-		{
-			auto* primitives = context.TryGet<PrimitiveMeshes>();
-			auto* assets = context.TryGet<AssetManager>();
-			if (!primitives || !assets)
-			{
-				return;
-			}
-			const Entity e = world.Create();
-			world.Emplace<NameComponent>(e, NameComponent{.name = primitive.display});
-			world.Emplace<TransformComponent>(e);
-			world.Emplace<MeshComponent>(e, MeshComponent{.mesh = &primitives->Get(primitive.mesh)});
-			world.Emplace<MeshSourceComponent>(e, MeshSourceComponent{.kind = MeshSourceComponent::Kind::Primitive, .path = primitive.name, .primitiveIndex = 0});
-			MaterialAsset asset{};
-			asset.baseColorFactor = glm::vec4(0.85f, 0.85f, 0.82f, 1.f);
-			asset.roughnessFactor = 0.6f;
-			asset.metallicFactor = 0.0f;
-			asset.doubleSided = true;
-			MaterialSystem::AssignMaterial(world, e, assets->GetMaterialRegistry(), assets->GetPipelineCache(), asset);
-			selection.Select(e);
-		}
-
-		void ApplySpriteRegion(SpriteRendererComponent& renderer, const SpriteAtlasAsset& atlas, const SpriteRegion& region, std::string_view atlasPath)
-		{
-			renderer.texturePath = atlas.texturePath;
-			renderer.atlasPath = atlasPath;
-			renderer.spriteId = region.id;
-			renderer.uvRect = region.uvRect;
-			renderer.pixelSize = region.pixelSize;
-			renderer.pivot = region.pivot;
-			renderer.pixelsPerUnit = atlas.pixelsPerUnit;
-			renderer.visible = true;
-		}
-
-		Entity CreateSpriteEntity(app::LayerContext& context, World& world, SceneSelection& selection, bool animated)
-		{
-			const std::string selectedPath = selection.HasAsset() ? selection.SelectedAsset().path : std::string{};
-			const std::string lowerPath = ToLower(selectedPath);
-			const Entity entity = world.Create();
-			world.Emplace<NameComponent>(entity, NameComponent{.name = animated ? "Animated Sprite" : "Sprite"});
-			world.Emplace<TransformComponent>(entity);
-			auto& renderer = world.Emplace<SpriteRendererComponent>(entity);
-			SpriteAnimatorComponent* animator = animated ? &world.Emplace<SpriteAnimatorComponent>(entity) : nullptr;
-
-			if (auto* sprites = context.TryGet<SpriteAssetStore>(); sprites != nullptr && !selectedPath.empty())
-			{
-				std::string atlasPath;
-				AssetObjectId spriteId{};
-				if (lowerPath.ends_with(".spriteanim.toml"))
-				{
-					if (const auto loaded = sprites->LoadAnimation(selectedPath); loaded.has_value())
-					{
-						const SpriteAnimationAsset& animation = **loaded;
-						atlasPath = animation.atlasPath;
-						if (!animation.frames.empty())
-						{
-							spriteId = animation.frames.front().spriteId;
-						}
-						if (animator != nullptr)
-						{
-							animator->animationPath = selectedPath;
-						}
-					}
-				}
-				else if (lowerPath.ends_with(".spriteatlas.toml"))
-				{
-					atlasPath = selectedPath;
-				}
-
-				if (!atlasPath.empty())
-				{
-					if (const auto loaded = sprites->LoadAtlas(atlasPath); loaded.has_value())
-					{
-						const SpriteAtlasAsset& atlas = **loaded;
-						const SpriteRegion* region = spriteId.IsValid() ? atlas.Find(spriteId) : (atlas.sprites.empty() ? nullptr : &atlas.sprites.front());
-						if (region != nullptr)
-						{
-							ApplySpriteRegion(renderer, atlas, *region, atlasPath);
-						}
-					}
-				}
-			}
-			if (renderer.texturePath.empty() && (lowerPath.ends_with(".png") || lowerPath.ends_with(".jpg") || lowerPath.ends_with(".jpeg") || lowerPath.ends_with(".bmp") || lowerPath.ends_with(".tga")))
-			{
-				renderer.texturePath = selectedPath;
-			}
-
-			selection.Select(entity);
-			return entity;
-		}
-
-		Entity FindOrCreateCanvas(World& world)
-		{
-			Entity firstCanvas{};
-			world.View<ui::UICanvas>().each(
-			        [&](entt::entity canvasEntity, ui::UICanvas&)
-			        {
-				        if (!firstCanvas.IsValid())
-				        {
-					        firstCanvas = World::FromEntt(canvasEntity);
-				        }
-			        });
-			return firstCanvas.IsValid() ? firstCanvas : ui::CreateCanvasEntity(world);
-		}
 	} // namespace
 
-	void HierarchyPanel::DrawRowBackdrop(const SceneSelection& selection, Entity e, int rowIndex)
+	void HierarchyPanel::DrawRowBackdrop(Entity e, int rowIndex, bool selected)
 	{
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 rowMin = ImGui::GetCursorScreenPos();
@@ -486,7 +493,7 @@ namespace aether::editor
 			drawList->AddRectFilled(rowMin, rowMax, chrome::U32(chrome::WithAlpha(chrome::kText, 0.02f)));
 		}
 
-		if (selection.Contains(e))
+		if (selected)
 		{
 			drawList->AddRectFilled(rowMin, rowMax, chrome::U32(chrome::kSelectionBg));
 			drawList->AddRectFilled(rowMin, ImVec2(rowMin.x + 3.0f, rowMax.y), chrome::U32(chrome::kSelectionBar));
@@ -502,7 +509,7 @@ namespace aether::editor
 			}
 		}
 
-		if (m_pulseStart >= 0.0 && selection.Contains(e))
+		if (m_pulseStart >= 0.0 && selected)
 		{
 			const float t = static_cast<float>((now - m_pulseStart) / 0.20);
 			if (t < 1.0f)
@@ -866,17 +873,54 @@ namespace aether::editor
 
 	bool HierarchyPanel::DrawRowContextMenu(app::LayerContext& context, World& world, SceneSelection& selection, Entity e)
 	{
-		if (!ImGui::BeginPopupContextItem("ctx"))
+		const bool open = viewportui::BeginContextMenu("ctx");
+		const bool destroyed = open && DrawRowContextRows(context, world, selection, e);
+		viewportui::EndMenu(open);
+		return destroyed;
+	}
+
+	bool HierarchyPanel::DrawRowContextRows(app::LayerContext& context, World& world, SceneSelection& selection, Entity e)
+	{
+		namespace ui = viewportui;
+		const auto selectRow = [&]
 		{
-			return false;
+			if (!selection.Contains(e))
+			{
+				selection.Select(e);
+			}
+		};
+		if (ui::MenuRow(ICON_FA_LOCATION_CROSSHAIRS, "Frame in Viewport", {.enabled = m_viewport != nullptr && m_viewport->CanFrameSelection(world)}))
+		{
+			selectRow();
+			m_viewport->RequestFrameSelection(world);
 		}
-		bool destroyed = false;
-		if (ImGui::MenuItem(ICON_FA_PEN "  Rename"))
+		if (ui::MenuRow(ICON_FA_PEN, "Rename", {.shortcut = shortcuts::kRename.display}))
 		{
 			selection.Select(e);
 			BeginRename(world, e);
 		}
-		if (ImGui::MenuItem(ICON_FA_PLUS "  Create child"))
+		if (ui::MenuRow(ICON_FA_CLONE, "Duplicate", {.shortcut = shortcuts::kDuplicate.display}))
+		{
+			selectRow();
+			m_pendingDuplicate = true;
+		}
+		ui::MenuDivider();
+		if (ui::MenuRow(ICON_FA_SCISSORS, "Cut", {.shortcut = shortcuts::kCut.display}))
+		{
+			selectRow();
+			m_pendingCut = true;
+		}
+		if (ui::MenuRow(ICON_FA_COPY, "Copy", {.shortcut = shortcuts::kCopy.display}))
+		{
+			selectRow();
+			m_pendingCopy = true;
+		}
+		if (ui::MenuRow(ICON_FA_PASTE, "Paste", {.shortcut = shortcuts::kPaste.display}))
+		{
+			m_pendingPaste = true;
+		}
+		ui::MenuDivider();
+		if (ui::MenuRow(ICON_FA_PLUS, "Create Child"))
 		{
 			auto* childUndo = context.services.TryGet<UndoStack>();
 			UndoStack::ScopedGroup childGroup(childUndo, "Create Child");
@@ -894,39 +938,45 @@ namespace aether::editor
 		}
 		// Wrapping a selection in a fresh parent is how a hierarchy actually gets built, and
 		// there was no way to do it but create an empty and drag each entity onto it.
-		if (ImGui::MenuItem(ICON_FA_SITEMAP "  Group into new parent", shortcuts::kGroup.display))
+		if (ui::MenuRow(ICON_FA_OBJECT_GROUP, "Group Under New Parent", {.shortcut = shortcuts::kGroup.display}))
 		{
 			GroupSelectionUnderNewParent(context, world, selection, e);
 		}
-		if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate", shortcuts::kDuplicate.display))
+		ui::SubMenu(ICON_FA_LIST_UL, "Select", "Children, Siblings", [&]
 		{
-			if (!selection.Contains(e))
+			const auto* hierarchy = world.TryGet<HierarchyComponent>(e);
+			if (ui::MenuRow("", "Children", {.enabled = hierarchy != nullptr && !hierarchy->children.empty()}))
 			{
-				selection.Select(e);
+				selection.Clear();
+				for (const Entity child: hierarchy->children)
+				{
+					selection.AddToSelection(child);
+				}
 			}
-			m_pendingDuplicate = true;
-		}
-		if (ImGui::MenuItem(ICON_FA_COPY "  Copy", shortcuts::kCopy.display))
-		{
-			if (!selection.Contains(e))
+			if (ui::MenuRow("", "Siblings"))
 			{
-				selection.Select(e);
+				const Entity parent = hierarchy != nullptr ? hierarchy->parent : Entity{};
+				selection.Clear();
+				if (const auto* ph = parent.IsValid() ? world.TryGet<HierarchyComponent>(parent) : nullptr)
+				{
+					for (const Entity child: ph->children)
+					{
+						selection.AddToSelection(child);
+					}
+				}
+				else
+				{
+					for (const Entity root: world.Roots())
+					{
+						if (root.IsValid() && world.GetRegistry().valid(World::ToEntt(root)))
+						{
+							selection.AddToSelection(root);
+						}
+					}
+				}
 			}
-			m_pendingCopy = true;
-		}
-		if (ImGui::MenuItem(ICON_FA_SCISSORS "  Cut", shortcuts::kCut.display))
-		{
-			if (!selection.Contains(e))
-			{
-				selection.Select(e);
-			}
-			m_pendingCut = true;
-		}
-		if (ImGui::MenuItem(ICON_FA_PASTE "  Paste", shortcuts::kPaste.display))
-		{
-			m_pendingPaste = true;
-		}
-		if (ImGui::MenuItem(ICON_FA_BOX_OPEN "  Save as Prefab"))
+		});
+		if (ui::MenuRow(ICON_FA_BOX_OPEN, "Save as Prefab"))
 		{
 			m_prefabSaveTarget = e;
 			std::snprintf(m_prefabNameBuf, sizeof(m_prefabNameBuf), "%s", EntityDisplayName(world, e));
@@ -938,8 +988,8 @@ namespace aether::editor
 		}
 		if (world.Has<PrefabInstanceComponent>(e))
 		{
-			ImGui::Separator();
-			if (ImGui::MenuItem(ICON_FA_BOX_OPEN "  Apply to Prefab"))
+			ui::MenuDivider();
+			if (ui::MenuRow(ICON_FA_FLOPPY_DISK, "Apply to Prefab"))
 			{
 				if (auto* assetMgr = context.services.TryGet<AssetManager>())
 				{
@@ -949,7 +999,7 @@ namespace aether::editor
 					m_dirty = true;
 				}
 			}
-			if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Revert Instance"))
+			if (ui::MenuRow(ICON_FA_ROTATE_LEFT, "Revert to Prefab"))
 			{
 				const std::string prefabName = world.Get<PrefabInstanceComponent>(e).prefabPath;
 				glm::mat4 xform(1.0f);
@@ -985,11 +1035,10 @@ namespace aether::editor
 					}
 					selection.Select(newRoot);
 					m_dirty = true;
-					ImGui::EndPopup();
 					return true; // e was destroyed
 				}
 			}
-			if (ImGui::MenuItem(ICON_FA_SITEMAP "  Unpack Instance"))
+			if (ui::MenuRow(ICON_FA_LINK_SLASH, "Unlink from Prefab"))
 			{
 				// Snapshot the linkage before stripping it so undo can re-link in place - the
 				// control endpoint already did this, and severing a prefab link is not
@@ -1019,95 +1068,29 @@ namespace aether::editor
 				m_dirty = true;
 			}
 		}
-		ImGui::Separator();
+		ui::MenuDivider();
 		const bool selfDisabled = world.Has<DisabledComponent>(e);
-		if (ImGui::MenuItem(selfDisabled ? ICON_FA_POWER_OFF "  Enable" : ICON_FA_POWER_OFF "  Disable"))
+		if (ui::MenuRow(selfDisabled ? ICON_FA_EYE : ICON_FA_EYE_SLASH, selfDisabled ? "Enable" : "Disable"))
 		{
-			if (auto* undo = context.services.TryGet<UndoStack>())
-			{
-				undo->Record(std::make_unique<SetEnabledCommand>(e.id, selfDisabled));
-			}
-			if (selfDisabled)
-			{
-				world.Remove<DisabledComponent>(e);
-			}
-			else
-			{
-				world.EmplaceOrReplace<DisabledComponent>(e);
-			}
+			SetEntitiesEnabled(world, selection.Contains(e) ? std::span(selection.All()) : std::span(&e, 1), context.services.TryGet<UndoStack>(), selfDisabled);
 			m_dirty = true;
 		}
-		ImGui::Separator();
-		if (ImGui::MenuItem(ICON_FA_SITEMAP "  Select children"))
+		if (ui::MenuRow(ICON_FA_TRASH, "Delete", {.shortcut = shortcuts::kDelete.display, .danger = true}))
 		{
-			if (const auto* h = world.TryGet<HierarchyComponent>(e))
-			{
-				selection.Clear();
-				for (const Entity c: h->children)
-				{
-					selection.AddToSelection(c);
-				}
-			}
+			selectRow();
+			m_pendingDelete = true;
 		}
-		if (ImGui::MenuItem(ICON_FA_SITEMAP "  Select siblings"))
-		{
-			const auto* h = world.TryGet<HierarchyComponent>(e);
-			const Entity parent = h ? h->parent : Entity{};
-			if (parent.IsValid())
-			{
-				const auto* ph = world.TryGet<HierarchyComponent>(parent);
-				if (ph)
-				{
-					selection.Clear();
-					for (const Entity c: ph->children)
-					{
-						selection.AddToSelection(c);
-					}
-				}
-			}
-			else
-			{
-				selection.Clear();
-				for (const Entity root: world.Roots())
-				{
-					if (root.IsValid() && world.GetRegistry().valid(World::ToEntt(root)))
-					{
-						selection.AddToSelection(root);
-					}
-				}
-			}
-		}
-		ImGui::Separator();
-		if (ImGui::MenuItem(ICON_FA_TRASH "  Delete (subtree)"))
-		{
-			// Snapshot before destroying so undo brings the subtree back in place, exactly
-			// like the keyboard Delete path.
-			std::unique_ptr<SubtreeLifetimeCommand> deleteCommand;
-			auto* undoStack = context.services.TryGet<UndoStack>();
-			if (undoStack != nullptr)
-			{
-				deleteCommand = SubtreeLifetimeCommand::Capture(world, context.services, {e}, /*createdByThisEdit=*/false, "Delete");
-			}
-			ecs::DestroyHierarchy(world, e);
-			if (deleteCommand != nullptr)
-			{
-				undoStack->Record(std::move(deleteCommand));
-			}
-			selection.Clear();
-			destroyed = true;
-		}
-		ImGui::EndPopup();
-		return destroyed;
+		return false;
 	}
 
-	void HierarchyPanel::DrawRowContent(World& world, Entity e, bool searching, std::string_view needle, UndoStack* undo, bool continuePreviousItem, int runLength)
+	void HierarchyPanel::DrawRowContent(World& world, Entity e, bool searching, std::string_view needle, UndoStack* undo, bool continuePreviousItem)
 	{
 		const KindBadge badge = EntityKindBadge(world, e);
-		ImGui::AlignTextToFramePadding();
 		if (continuePreviousItem)
 		{
 			ImGui::SameLine();
 		}
+		ImGui::AlignTextToFramePadding();
 
 		const bool inactive = ecs::HasDisabledAncestor(world, e);
 		ImVec4 iconColor = badge.color;
@@ -1199,19 +1182,12 @@ namespace aether::editor
 				ImGui::PopStyleColor();
 			}
 		}
-		if (runLength > 1)
+		// The id is in the Inspector; here it only earns its space while searching for one.
+		if (searching)
 		{
-			// Stands for a run of identically named siblings. The arrow lists them; the row
-			// itself is still the first entity, so selecting, dragging and renaming it behave
-			// exactly as they always did.
 			ImGui::SameLine();
-			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kAccentHi);
-			ImGui::Text("×%d", runLength);
-			ImGui::PopStyleColor();
-			ImGui::SetItemTooltip("%d more entities named the same - use the arrow to list them", runLength - 1);
+			ImGui::TextDisabled("#%u", e.id);
 		}
-		ImGui::SameLine();
-		ImGui::TextDisabled("#%u", e.id);
 
 		if (inactive)
 		{
@@ -1219,116 +1195,90 @@ namespace aether::editor
 		}
 	}
 
-	std::size_t HierarchyPanel::IdenticalRunAt(World& world, const std::vector<Entity>& siblings, const std::size_t start) const
+	void HierarchyPanel::FlattenNode(World& world, Entity e, int depth)
 	{
-		const auto nameOf = [&world](const Entity entity)
-		{
-			const auto* name = world.TryGet<NameComponent>(entity);
-			return name != nullptr ? name->name : std::string{};
-		};
-		const auto isLeaf = [&world](const Entity entity)
-		{
-			const auto* hierarchy = world.TryGet<HierarchyComponent>(entity);
-			return hierarchy == nullptr || hierarchy->children.empty();
-		};
-
-		const std::string first = nameOf(siblings[start]);
-		if (first.empty() || !isLeaf(siblings[start]))
-		{
-			return 1;
-		}
-		std::size_t run = 1;
-		// Only leaves fold together: a run of identical SUBTREES may differ inside, and
-		// hiding that would hide real structure rather than noise.
-		while (start + run < siblings.size() && nameOf(siblings[start + run]) == first && isLeaf(siblings[start + run]))
-		{
-			++run;
-		}
-		return run;
-	}
-
-	bool HierarchyPanel::ShouldCollapseRun(const std::vector<Entity>& siblings, const std::size_t start, const std::size_t run) const
-	{
-		// Shorter runs are left alone: folding two or three rows hides more than it saves.
-		constexpr std::size_t kMinRunToCollapse = 5;
-		if (run < kMinRunToCollapse || m_expandedRuns.contains(siblings[start].id))
-		{
-			return false;
-		}
-		// Never fold away the selection.
-		for (std::size_t i = 0; i < run; ++i)
-		{
-			if (m_selectedForFlatten.contains(siblings[start + i].id))
-			{
-				return false;
-			}
-		}
-		return true;
-	}
-
-	void HierarchyPanel::FlattenNode(World& world, Entity e, int depth, std::uint64_t openMask)
-	{
-		m_flatTree.push_back({e, depth, openMask});
+		m_flatTree.push_back({e, depth});
 		if (m_expandedNodes.contains(e.id))
 		{
 			if (const auto* h = world.TryGet<HierarchyComponent>(e))
 			{
-				for (std::size_t i = 0; i < h->children.size();)
-				{
-					const std::size_t run = IdenticalRunAt(world, h->children, i);
-					const bool collapse = ShouldCollapseRun(h->children, i, run);
-					const std::size_t emitted = collapse ? 1u : run;
-					for (std::size_t k = 0; k < emitted; ++k)
-					{
-						const std::size_t index = i + k;
-						std::uint64_t childOpenMask = openMask;
-						if (depth < 63)
-						{
-							const std::uint64_t siblingBit = 1ull << static_cast<unsigned>(depth);
-							if (index + 1 < h->children.size())
-							{
-								childOpenMask |= siblingBit;
-							}
-							else
-							{
-								childOpenMask &= ~siblingBit;
-							}
-						}
-						const std::size_t before = m_flatTree.size();
-						FlattenNode(world, h->children[index], depth + 1, childOpenMask);
-						if (collapse && before < m_flatTree.size())
-						{
-							m_flatTree[before].runLength = static_cast<int>(run);
-						}
-					}
-					i += run;
-				}
+				FlattenSiblings(world, h->children, depth + 1);
 			}
 		}
 	}
 
-	void HierarchyPanel::DrawTreeGuideLines(ImDrawList* drawList, const FlatTreeEntry& entry, const ImVec2& rowMin, const ImVec2& rowMax) const
+	void HierarchyPanel::FlattenSiblings(World& world, const std::vector<Entity>& siblings, const int depth)
 	{
-		const float arrowCenter = ImGui::GetFontSize() * 0.5f;
-		const float indentSp = ImGui::GetStyle().IndentSpacing + 6.0f;
-		const ImU32 lineCol = chrome::U32(chrome::WithAlpha(chrome::kMuted, 0.55f));
-		const float cx = (rowMin.y + rowMax.y) * 0.5f;
+		// Fewer are left alone: folding two or three rows hides more than it saves.
+		constexpr std::size_t kMinGroup = 4;
 
-		for (int d = 0; d + 1 < entry.depth; ++d)
+		// Numbered copies belong together wherever they sit among their siblings: lights made in
+		// two sittings are still one set. The group takes the place of its first member.
+		struct Row
 		{
-			if ((entry.openMask & (1ull << d)) != 0u)
+			Entity entity;
+			const std::vector<Entity>* copies = nullptr;
+		};
+		std::unordered_map<std::string_view, std::vector<Entity>> copiesByStem;
+		std::vector<Row> rows;
+		rows.reserve(siblings.size());
+		for (const Entity entity: siblings)
+		{
+			if (!entity.IsValid() || !world.GetRegistry().valid(World::ToEntt(entity)))
 			{
-				const float vx = rowMin.x + static_cast<float>(d) * indentSp + arrowCenter;
-				drawList->AddLine(ImVec2(vx, rowMin.y), ImVec2(vx, rowMax.y), lineCol, 1.25f);
+				continue;
+			}
+			// Only leaves group together: similar SUBTREES may differ inside, and hiding that
+			// would hide real structure rather than noise.
+			const auto* hierarchy = world.TryGet<HierarchyComponent>(entity);
+			const auto* name = world.TryGet<NameComponent>(entity);
+			Row& row = rows.emplace_back(entity);
+			if (name == nullptr || name->name.empty() || (hierarchy != nullptr && !hierarchy->children.empty()))
+			{
+				continue;
+			}
+			std::vector<Entity>& copies = copiesByStem[NumberedStem(name->name)];
+			if (copies.empty() || std::string_view(EntityKindBadge(world, copies.front()).icon) == EntityKindBadge(world, entity).icon)
+			{
+				copies.push_back(entity);
+				row.copies = &copies;
 			}
 		}
-		if (entry.depth > 0)
+		std::erase_if(rows,
+		        [](Row& row)
+		        {
+			        if (row.copies != nullptr && row.copies->size() < kMinGroup)
+			        {
+				        row.copies = nullptr;
+			        }
+			        return row.copies != nullptr && row.copies->front() != row.entity;
+		        });
+
+		for (const Row& row: rows)
 		{
-			const float vx = rowMin.x + static_cast<float>(entry.depth - 1) * indentSp + arrowCenter;
-			const float hxEnd = rowMin.x + static_cast<float>(entry.depth) * indentSp;
-			const bool parentHasMoreSiblings = (entry.openMask & (1ull << static_cast<unsigned>(entry.depth - 1))) != 0;
-			drawList->AddLine(ImVec2(vx, rowMin.y), ImVec2(vx, parentHasMoreSiblings ? rowMax.y : cx), lineCol, 1.25f);
-			drawList->AddLine(ImVec2(vx, cx), ImVec2(hxEnd, cx), lineCol, 1.25f);
+			if (row.copies == nullptr)
+			{
+				FlattenNode(world, row.entity, depth);
+				continue;
+			}
+
+			const std::vector<Entity>& members = *row.copies;
+			const std::size_t run = members.size();
+			if (m_revealSelection)
+			{
+				const auto wanted = std::ranges::count_if(members, [this](const Entity member) { return m_selectedForFlatten.contains(member.id); });
+				if (wanted > 0 && static_cast<std::size_t>(wanted) < run)
+				{
+					m_expandedRuns.insert(members.front().id);
+				}
+			}
+			const bool open = m_expandedRuns.contains(members.front().id);
+			m_flatTree.push_back({members.front(), depth, static_cast<int>(run), m_groupMembers.size(), open});
+			m_groupMembers.insert(m_groupMembers.end(), members.begin(), members.end());
+			for (std::size_t k = 0; open && k < run; ++k)
+			{
+				FlattenNode(world, members[k], depth + 1);
+			}
 		}
 	}
 
@@ -1347,9 +1297,10 @@ namespace aether::editor
 		return m_keyboardFocusScope == KeyboardFocusScope::SceneList;
 	}
 
-	void HierarchyPanel::DrawRowUtilityToggles(World& world, Entity e, UndoStack* undo)
+	void HierarchyPanel::DrawRowUtilityToggles(World& world, const std::span<const Entity> targets, UndoStack* undo, const bool hovered, const bool selected)
 	{
-		const float rowEndX = ImGui::GetContentRegionMax().x + ImGui::GetCursorPosX() - ImGui::GetContentRegionAvail().x;
+		const Entity e = targets.front();
+		const float rowEndX = ImGui::GetContentRegionMax().x;
 		const ImGuiStyle& style = ImGui::GetStyle();
 
 		const bool selfDisabled = world.Has<DisabledComponent>(e);
@@ -1363,15 +1314,17 @@ namespace aether::editor
 			ImVec4 color;
 			const char* tip;
 			int kind;
+			bool changed;
 		};
 
 		const Toggle toggles[3] = {
 		        {ICON_FA_POWER_OFF,
 		                selfDisabled ? ImVec4(0.86f, 0.45f, 0.40f, 0.95f) : (inactive ? chrome::WithAlpha(chrome::kFaint, 0.55f) : chrome::WithAlpha(chrome::kMuted, 0.9f)),
 		                selfDisabled ? "Enable entity" : "Disable entity (and children)",
-		                0},
-		        {ICON_FA_EYE, hidden ? chrome::WithAlpha(chrome::kFaint, 0.45f) : chrome::WithAlpha(chrome::kMuted, 0.9f), hidden ? "Show in Scene View" : "Hide in Scene View", 1},
-		        {notPickable ? ICON_FA_LOCK : ICON_FA_UNLOCK, notPickable ? chrome::WithAlpha(chrome::kFaint, 0.45f) : chrome::WithAlpha(chrome::kMuted, 0.9f), notPickable ? "Allow picking in Scene View" : "Disable picking in Scene View", 2},
+		                0,
+		                selfDisabled},
+		        {notPickable ? ICON_FA_LOCK : ICON_FA_UNLOCK, chrome::WithAlpha(chrome::kMuted, 0.9f), notPickable ? "Allow picking in Scene View" : "Disable picking in Scene View", 2, notPickable},
+		        {hidden ? ICON_FA_EYE_SLASH : ICON_FA_EYE, chrome::WithAlpha(chrome::kMuted, 0.9f), hidden ? "Show in Scene View" : "Hide in Scene View", 1, hidden},
 		};
 
 		float totalWidth = style.ItemSpacing.x * 2.0f;
@@ -1382,15 +1335,35 @@ namespace aether::editor
 
 		ImGui::SameLine();
 		ImGui::SetCursorPosX(rowEndX - totalWidth);
+		// SmallButton sits on the text baseline of the row, so the marker does too.
+		const float rowTextY = ImGui::GetCursorScreenPos().y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset;
 		for (int i = 0; i < 3; ++i)
 		{
 			if (i > 0)
 			{
 				ImGui::SameLine();
 			}
+			const bool isEye = toggles[i].kind == 1;
+			if (!hovered && !toggles[i].changed && !(selected && isEye))
+			{
+				// Keeps its place, so the ones that do show never shift under the mouse.
+				const ImVec2 slot(ImGui::CalcTextSize(toggles[i].icon).x + style.FramePadding.x * 2.0f, ImGui::GetTextLineHeight());
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(slot);
+				if (isEye && world.Has<ScriptComponent>(e))
+				{
+					ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + style.FramePadding.x, rowTextY), chrome::U32(chrome::kMuted), ICON_FA_CODE);
+				}
+				continue;
+			}
 			ImGui::PushStyleColor(ImGuiCol_Text, toggles[i].color);
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+			ImGui::PushID(i);
 			const bool clicked = ImGui::SmallButton(toggles[i].icon);
-			ImGui::PopStyleColor();
+			ImGui::PopID();
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor(2);
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
 			{
 				ImGui::SetTooltip("%s", toggles[i].tip);
@@ -1402,71 +1375,165 @@ namespace aether::editor
 			switch (toggles[i].kind)
 			{
 				case 0:
-					// Same edit as the context menu's Enable/Disable, so it belongs in history
-					// for the same reason.
-					if (undo != nullptr)
-					{
-						undo->Record(std::make_unique<SetEnabledCommand>(e.id, selfDisabled));
-					}
-					if (selfDisabled)
-					{
-						world.Remove<DisabledComponent>(e);
-					}
-					else
-					{
-						world.EmplaceOrReplace<DisabledComponent>(e);
-					}
+					SetEntitiesEnabled(world, targets, undo, selfDisabled);
+					m_dirty = true;
 					break;
+				// Deliberately not m_dirty and not undoable: neither tag is written to the
+				// scene file, so they are view state for this session rather than an edit
+				// to the scene. Marking the scene unsaved for them asked the user to save
+				// something that would not be saved.
 				case 1:
-					if (hidden)
-					{
-						world.Remove<HiddenTag>(e);
-					}
-					else
-					{
-						world.Emplace<HiddenTag>(e);
-					}
-					// Deliberately not m_dirty and not undoable: neither tag is written to the
-					// scene file, so they are view state for this session rather than an edit
-					// to the scene. Marking the scene unsaved for them asked the user to save
-					// something that would not be saved.
+					SetTag<HiddenTag>(world, targets, !hidden);
 					break;
 				default:
-					if (notPickable)
-					{
-						world.Remove<NotPickableTag>(e);
-					}
-					else
-					{
-						world.Emplace<NotPickableTag>(e);
-					}
+					SetTag<NotPickableTag>(world, targets, !notPickable);
 					break;
 			}
-			if (toggles[i].kind == 0)
+		}
+	}
+
+	void HierarchyPanel::DrawGroupRow(app::LayerContext& context, World& world, SceneSelection& selection, const int flatTreeIndex)
+	{
+		const FlatTreeEntry& entry = m_flatTree[static_cast<std::size_t>(flatTreeIndex)];
+		const Entity head = entry.entity;
+		const auto members = std::span<const Entity>(m_groupMembers).subspan(entry.groupStart, static_cast<std::size_t>(entry.runLength));
+		const bool allSelected = std::ranges::all_of(members, [this](const Entity member) { return m_selectedForFlatten.contains(member.id); });
+		const auto selectAll = [&] { selection.Replace({members.begin(), members.end()}, head); };
+
+		// Its first member has a row of its own while the group is open.
+		ImGui::PushID("group");
+		ImGui::PushID(static_cast<int>(head.id));
+		DrawRowBackdrop(head, flatTreeIndex, allSelected);
+
+		const float arrowSlot = ImGui::GetFontSize();
+		const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+		const float fullRowWidth = ImGui::GetContentRegionAvail().x;
+		ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+		ImGui::InvisibleButton("##row", ImVec2(std::max(1.0f, fullRowWidth - ImGui::GetFrameHeight() * 5.0f), ImGui::GetFrameHeight()), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+		ImGui::PopItemFlag();
+		const bool rowHovered = ImGui::IsItemHovered();
+		const ImVec2 rowMax = ImGui::GetItemRectMax();
+		const ImVec2 visualRowMax(rowStart.x + fullRowWidth, rowMax.y);
+		const bool visualRowHovered = ImGui::IsMouseHoveringRect(rowStart, visualRowMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		const ImVec2 afterRow = ImGui::GetCursorScreenPos();
+
+		if (!entry.groupOpen && std::ranges::find(members, m_scrollToEntity) != members.end())
+		{
+			ImGui::SetScrollHereY(0.5f);
+			m_scrollToEntity = {};
+		}
+		if (visualRowHovered && !allSelected && !ImGui::IsDragDropActive())
+		{
+			ImGui::GetWindowDrawList()->AddRectFilled(rowStart, visualRowMax, chrome::U32(chrome::kHoverBg));
+		}
+
+		const ImVec2 arrowMin(rowStart.x + static_cast<float>(entry.depth) * (ImGui::GetStyle().IndentSpacing + 6.0f), rowStart.y);
+		const ImVec2 arrowMax(arrowMin.x + arrowSlot, rowMax.y);
+		const bool arrowHovered = rowHovered && ImGui::IsMouseHoveringRect(arrowMin, arrowMax);
+		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip))
+		{
+			if (!allSelected)
 			{
-				m_dirty = true;
+				selectAll();
+			}
+			ImGui::SetDragDropPayload(dragdrop::kEntityPayload, &head.id, sizeof(head.id));
+			DrawEntityDragPreview(world, head, EntitiesMovedByDrag(world, selection, head).size());
+			ImGui::EndDragDropSource();
+		}
+		if (arrowHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		{
+			if (entry.groupOpen)
+			{
+				m_expandedRuns.erase(head.id);
+			}
+			else
+			{
+				m_expandedRuns.insert(head.id);
 			}
 		}
+		else if (rowHovered && !arrowHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemDeactivated() && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left, 4.0f))
+		{
+			if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
+			{
+				std::vector<Entity> next = selection.All();
+				std::erase_if(next, [&](const Entity picked) { return std::ranges::find(members, picked) != members.end(); });
+				if (!allSelected)
+				{
+					next.insert(next.end(), members.begin(), members.end());
+				}
+				selection.Replace(std::move(next), allSelected ? Entity{} : head);
+			}
+			else
+			{
+				selectAll();
+			}
+			m_rangeAnchor = head;
+		}
+
+		const bool menuOpen = viewportui::BeginContextMenu("groupCtx");
+		if (menuOpen)
+		{
+			namespace ui = viewportui;
+			if (ImGui::IsWindowAppearing() && !allSelected)
+			{
+				selectAll();
+			}
+			if (ui::MenuRow(ICON_FA_LOCATION_CROSSHAIRS, "Frame in Viewport", {.enabled = m_viewport != nullptr && m_viewport->CanFrameSelection(world)}))
+			{
+				m_viewport->RequestFrameSelection(world);
+			}
+			m_pendingDuplicate |= ui::MenuRow(ICON_FA_CLONE, "Duplicate", {.shortcut = shortcuts::kDuplicate.display});
+			ui::MenuDivider();
+			m_pendingCut |= ui::MenuRow(ICON_FA_SCISSORS, "Cut", {.shortcut = shortcuts::kCut.display});
+			m_pendingCopy |= ui::MenuRow(ICON_FA_COPY, "Copy", {.shortcut = shortcuts::kCopy.display});
+			ui::MenuDivider();
+			if (ui::MenuRow(ICON_FA_OBJECT_GROUP, "Group Under New Parent", {.shortcut = shortcuts::kGroup.display}))
+			{
+				GroupSelectionUnderNewParent(context, world, selection, head);
+			}
+			ui::MenuDivider();
+			const bool disabled = world.Has<DisabledComponent>(head);
+			if (ui::MenuRow(disabled ? ICON_FA_EYE : ICON_FA_EYE_SLASH, disabled ? "Enable" : "Disable"))
+			{
+				SetEntitiesEnabled(world, members, context.services.TryGet<UndoStack>(), disabled);
+				m_dirty = true;
+			}
+			m_pendingDelete |= ui::MenuRow(ICON_FA_TRASH, "Delete", {.shortcut = shortcuts::kDelete.display, .danger = true});
+		}
+		viewportui::EndMenu(menuOpen);
+
+		DrawTreeArrow(arrowMin, arrowMax, entry.groupOpen, arrowHovered);
+
+		ImGui::SetCursorScreenPos(ImVec2(arrowMax.x + ImGui::GetStyle().ItemInnerSpacing.x, rowStart.y));
+		ImGui::AlignTextToFramePadding();
+		const KindBadge badge = EntityKindBadge(world, head);
+		ImGui::TextColored(badge.color, "%s", badge.icon);
+		ImGui::SameLine();
+		const std::string_view stem = NumberedStem(EntityDisplayName(world, head));
+		ImGui::TextUnformatted(stem.data(), stem.data() + stem.size());
+
+		DrawCountPill(std::to_string(entry.runLength), rowStart.y, rowMax.y);
+
+		DrawRowUtilityToggles(world, members, context.services.TryGet<UndoStack>(), visualRowHovered, allSelected);
+
+		ImGui::SetCursorScreenPos(afterRow);
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		ImGui::PopID();
+		ImGui::PopID();
 	}
 
 	void HierarchyPanel::DrawNode(app::LayerContext& context, World& world, SceneSelection& selection, Entity e, int depth, int flatTreeIndex, bool searching, std::string_view needle)
 	{
 		const auto* h = world.TryGet<HierarchyComponent>(e);
+		// The arrow is hit-tested by hand rather than being an ImGui item, which is why it works
+		// where a button drawn over the row does not: the row's drag source claims the press first.
 		const bool hasKids = (h != nullptr) && !h->children.empty();
-		// A folded run of identical siblings gets the same arrow a parent does. The arrow is
-		// hit-tested by hand rather than being an ImGui item, which is why it works where a
-		// button drawn over the row does not: the row's drag source claims the press first.
-		const int runLength = (flatTreeIndex >= 0 && flatTreeIndex < static_cast<int>(m_flatTree.size()))
-		        ? m_flatTree[static_cast<std::size_t>(flatTreeIndex)].runLength
-		        : 1;
-		const bool isRunHead = runLength > 1;
-		const bool hasArrow = hasKids || isRunHead;
 		const bool isExpanded = hasKids && m_expandedNodes.contains(e.id);
 		const int rowIndex = flatTreeIndex;
 
 		ImGui::PushID(static_cast<int>(e.id));
 
-		DrawRowBackdrop(selection, e, rowIndex);
+		DrawRowBackdrop(e, rowIndex, selection.Contains(e));
 
 		const float indentSp = ImGui::GetStyle().IndentSpacing + 6.0f;
 		const float depthOffset = static_cast<float>(depth) * indentSp;
@@ -1498,14 +1565,10 @@ namespace aether::editor
 
 		const ImVec2 arrowMin(rowStart.x + depthOffset, rowMin.y);
 		const ImVec2 arrowMax(arrowMin.x + arrowSlot, rowMax.y);
-		const bool arrowHovered = hasArrow && ImGui::IsMouseHoveringRect(arrowMin, arrowMax);
+		const bool arrowHovered = hasKids && ImGui::IsMouseHoveringRect(arrowMin, arrowMax);
 		if (arrowHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsDragDropActive())
 		{
-			if (isRunHead)
-			{
-				m_expandedRuns.insert(e.id);
-			}
-			else if (isExpanded)
+			if (isExpanded)
 			{
 				m_expandedNodes.erase(e.id);
 			}
@@ -1527,43 +1590,25 @@ namespace aether::editor
 		ImGui::SetCursorScreenPos(contentStart);
 		if (!destroyed)
 		{
-			DrawRowContent(world, e, searching, needle, context.services.TryGet<UndoStack>(), false, runLength);
-		}
-
-		if (!m_flatTree.empty())
-		{
-			const std::size_t idx = static_cast<std::size_t>(flatTreeIndex);
-			if (idx < m_flatTree.size())
+			DrawRowContent(world, e, searching, needle, context.services.TryGet<UndoStack>(), false);
+			if (hasKids && m_renaming != e)
 			{
-				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				const ImGuiWindow* window = ImGui::GetCurrentWindowRead();
-				drawList->PushClipRect(window->ClipRect.Min, window->ClipRect.Max, true);
-				DrawTreeGuideLines(drawList, m_flatTree[idx], rowStart, rowMax);
-				drawList->PopClipRect();
+				const auto meshes = std::ranges::count_if(h->children, [&world](const Entity child) { return world.Has<MeshComponent>(child) && !world.Has<SkinnedMeshComponent>(child); });
+				if (meshes > 1 && static_cast<std::size_t>(meshes) == h->children.size())
+				{
+					DrawCountPill(std::format("{} meshes", meshes), rowStart.y, rowMax.y);
+				}
 			}
 		}
 
-		if (hasArrow)
+		if (hasKids)
 		{
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const ImU32 arrowColor = arrowHovered ? ImGui::GetColorU32(ImGuiCol_Text) : chrome::U32(chrome::WithAlpha(chrome::kText, 0.82f));
-			const float midY = (arrowMin.y + arrowMax.y) * 0.5f;
-			const float size = std::min(arrowSlot, rowMax.y - rowMin.y) * 0.58f;
-			const float left = arrowMin.x + (arrowSlot - size) * 0.5f;
-			const float top = midY - size * 0.5f;
-			if (isExpanded)
-			{
-				drawList->AddTriangleFilled(ImVec2(left, top + size * 0.28f), ImVec2(left + size, top + size * 0.28f), ImVec2(left + size * 0.5f, top + size * 0.82f), arrowColor);
-			}
-			else
-			{
-				drawList->AddTriangleFilled(ImVec2(left + size * 0.30f, top), ImVec2(left + size * 0.30f, top + size), ImVec2(left + size * 0.82f, top + size * 0.5f), arrowColor);
-			}
+			DrawTreeArrow(arrowMin, arrowMax, isExpanded, arrowHovered);
 		}
 
 		if (!destroyed)
 		{
-			DrawRowUtilityToggles(world, e, context.services.TryGet<UndoStack>());
+			DrawRowUtilityToggles(world, std::span(&e, 1), context.services.TryGet<UndoStack>(), visualRowHovered, selection.Contains(e));
 		}
 
 		ImGui::SetCursorScreenPos(afterSelectable);
@@ -1583,9 +1628,56 @@ namespace aether::editor
 		SetVisible(true);
 	}
 
+	void HierarchyPanel::RequestEdit(const Edit edit)
+	{
+		switch (edit)
+		{
+			case Edit::Cut:
+				m_pendingCut = true;
+				break;
+			case Edit::Copy:
+				m_pendingCopy = true;
+				break;
+			case Edit::Paste:
+				m_pendingPaste = true;
+				break;
+			case Edit::Duplicate:
+				m_pendingDuplicate = true;
+				break;
+			case Edit::Rename:
+				m_pendingRename = true;
+				break;
+			case Edit::Group:
+				m_pendingGroup = true;
+				break;
+			case Edit::Delete:
+				m_pendingDelete = true;
+				break;
+		}
+		// A hidden window never draws, so the request would wait until it is opened.
+		SetVisible(true);
+	}
+
+	bool HierarchyPanel::OpenScene(app::LayerContext& context, const std::string& name)
+	{
+		if (!app::scene::LoadSceneFile(name, context.Get<World>(), app::scene::MakeApplySceneDeps(context.services)))
+		{
+			return false;
+		}
+		context.Get<SceneSelection>().Clear();
+		if (auto* scenes = context.TryGet<aether::SceneSubsystem>())
+		{
+			scenes->SetCurrentScene(name);
+		}
+		// A different document is open now: the previous scene's undo history
+		// addresses entity ids this one does not have, and this one is unedited.
+		editor::ResetEditHistory(context.services);
+		return true;
+	}
+
 	// Centered "Open Scene" dialog: searchable scene list with kind badges,
 	// entity counts, and a startup-scene toggle. Double-click or Enter opens.
-	void HierarchyPanel::DrawOpenSceneModal(app::LayerContext& context, World& world, SceneSelection& selection)
+	void HierarchyPanel::DrawOpenSceneModal(app::LayerContext& context)
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -1620,17 +1712,7 @@ namespace aether::editor
 
 		const auto loadScene = [&](const std::string& name)
 		{
-			if (app::scene::LoadSceneFile(name, world, app::scene::MakeApplySceneDeps(context.services)))
-			{
-				selection.Clear();
-				if (scenes != nullptr)
-				{
-					scenes->SetCurrentScene(name);
-				}
-				// A different document is open now: the previous scene's undo history
-				// addresses entity ids this one does not have, and this one is unedited.
-				editor::ResetEditHistory(context.services);
-			}
+			OpenScene(context, name);
 			ImGui::CloseCurrentPopup();
 		};
 
@@ -1722,23 +1804,10 @@ namespace aether::editor
 				ImGui::PopStyleColor();
 				if (setStartup)
 				{
-					// The startup scene belongs to the project, not to this machine - see
-					// app::WriteProjectStartupScene. Writing it to the per-user settings file
-					// would boot the right scene here and an empty world on a fresh clone or
-					// in any published build.
-					const auto* project = context.TryGet<app::EditorProjectContext>();
 					std::string error;
-					if (project == nullptr || !app::WriteProjectStartupScene(project->projectFile, entry.name, error))
+					if (!SetStartupScene(context, entry.name, error))
 					{
-						AE_ERROR(LogCategory::App, "Could not set startup scene '{}': {}", entry.name, error.empty() ? "no project is open" : error);
-					}
-					else
-					{
-						// Mirror it into the live cascade's project layer so the star moves now
-						// instead of on the next project load.
-						settingsService->Values().app.startupScene = entry.name;
-						settingsService->Base().app.startupScene = entry.name;
-						settingsService->ApplyField("app.startupScene");
+						AE_ERROR(LogCategory::App, "Could not set startup scene '{}': {}", entry.name, error);
 					}
 				}
 				ImGui::SetItemTooltip("Make this the startup scene");
@@ -1786,12 +1855,6 @@ namespace aether::editor
 		m_rowsPrev = std::move(m_rowsCur);
 		m_rowsCur.clear();
 
-		// drag) so a stale press can never collapse a later selection.
-		if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && m_pendingCollapse.IsValid())
-		{
-			m_pendingCollapse = {};
-		}
-
 		const double now = ImGui::GetTime();
 		{
 			m_knownIdsScratch.clear();
@@ -1825,9 +1888,10 @@ namespace aether::editor
 		{
 			m_seenSelectionSerial = selection.ChangeSerial();
 			m_pulseStart = now;
+			m_revealSelection = true;
 		}
 
-		ImGui::Begin("Scene", VisiblePtr());
+		BeginWindow();
 		{
 			if (m_requestSaveAsPopup)
 			{
@@ -1844,12 +1908,24 @@ namespace aether::editor
 				ImGui::OpenPopup("Open Scene");
 			}
 
+			KindFilter kinds[] = {
+			        {ICON_FA_CUBE, "meshes", kMeshKindColor, &m_filterMesh, [](const World& w, const Entity e) { return w.Has<MeshComponent>(e); }},
+			        {ICON_FA_LIGHTBULB, "lights", iw::ToImVec4(colors::Yellow), &m_filterLight, [](const World& w, const Entity e) { return w.Has<PointLightComponent>(e) || w.Has<SpotLightComponent>(e); }},
+			        {ICON_FA_WAND_MAGIC_SPARKLES, "effects", kEffectKindColor,&m_filterEffect, [](const World& w, const Entity e) { return w.Has<EffectParamsComponent>(e) || w.Has<ParticleEmitterComponent>(e); }},
+			        {ICON_FA_CODE, "scripts", chrome::kAccentHi, &m_filterScript, [](const World& w, const Entity e) { return w.Has<ScriptComponent>(e); }},
+			        {ICON_FA_WEIGHT_HANGING, "physics bodies", iw::ToImVec4(colors::Orange),&m_filterPhysics, [](const World& w, const Entity e) { return w.Has<RigidBodyComponent>(e) || w.Has<RigidBody2DComponent>(e); }},
+			};
 			std::size_t count = 0;
 			for (const auto handle: reg.storage<entt::entity>())
 			{
-				if (reg.valid(handle) && World::FromEntt(handle).IsValid())
+				const Entity e = World::FromEntt(handle);
+				if (reg.valid(handle) && e.IsValid())
 				{
 					++count;
+					for (KindFilter& kind: kinds)
+					{
+						kind.count += kind.matches(world, e) ? 1 : 0;
+					}
 				}
 			}
 			{
@@ -1860,137 +1936,20 @@ namespace aether::editor
 				chrome::PanelHeader(sceneName, countText);
 			}
 
-			const float tbBtnH = ImGui::GetFrameHeight();
-			const auto tbIconW = [&](const char* icon)
-			{
-				return std::max(tbBtnH, ImGui::CalcTextSize(icon).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-			};
-
-			if (chrome::GhostIconButton(ICON_FA_PLUS, "##addEntity", ImVec2(tbIconW(ICON_FA_PLUS), tbBtnH), chrome::kAccentHi))
+			if (chrome::OutlineButton(ICON_FA_PLUS "##addEntity", ImVec2(ImGui::GetFrameHeight() + 4.0f, ImGui::GetFrameHeight())))
 			{
 				ImGui::OpenPopup("CreateEntity");
 			}
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
 			{
-				ImGui::SetTooltip("Create entity");
+				ImGui::SetTooltip("Add to scene");
 			}
-			if (ImGui::BeginPopup("CreateEntity"))
+			const bool addOpen = viewportui::BeginMenu("CreateEntity", false, 300.0f);
+			if (addOpen)
 			{
-				// Unity-style: every create entry is available in every scene -
-				// 2D and 3D content freely mix, so nothing is hidden by kind.
-				if (ImGui::MenuItem(ICON_FA_CIRCLE "  Empty entity"))
-				{
-					const Entity e = world.Create();
-					world.Emplace<NameComponent>(e, NameComponent{.name = "Entity"});
-					selection.Select(e);
-				}
-				ImGui::Separator();
-				if (ImGui::BeginMenu(ICON_FA_IMAGE "  2D"))
-				{
-					if (ImGui::MenuItem(ICON_FA_IMAGE "  Sprite"))
-					{
-						(void) CreateSpriteEntity(context, world, selection, false);
-					}
-					if (ImGui::MenuItem(ICON_FA_FILM "  Animated Sprite"))
-					{
-						(void) CreateSpriteEntity(context, world, selection, true);
-					}
-					if (ImGui::MenuItem(ICON_FA_IMAGE "  Tile Map"))
-					{
-						const Entity entity = world.Create();
-						world.Emplace<NameComponent>(entity, NameComponent{.name = "Tile Map"});
-						world.Emplace<TransformComponent>(entity);
-						world.Emplace<TileMapComponent>(entity);
-						selection.Select(entity);
-					}
-					ImGui::Separator();
-					if (ImGui::MenuItem(ICON_FA_VIDEO "  Orthographic Camera"))
-					{
-						CameraComponent camera{};
-						camera.projection = CameraProjection::Orthographic;
-						camera.orthographicHeight = 10.0f;
-						camera.background = CameraBackground::SolidColour;
-						const Entity entity = ecs::CreateCameraEntity(world, {0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, -1.0f}, camera, "2D Camera");
-						if (!ecs::GetMainCameraEntity(world).IsValid())
-						{
-							ecs::SetMainCameraEntity(world, entity);
-						}
-						selection.Select(entity);
-					}
-					ImGui::EndMenu();
-				}
-				{
-					ImGui::Separator();
-					for (const PrimitiveMeshInfo& primitive: kPrimitiveMeshes)
-					{
-						if (ImGui::MenuItem(std::format("{}  {}", PrimitiveMeshIcon(primitive.mesh), primitive.display).c_str()))
-						{
-							CreatePrimitive(context, world, selection, primitive);
-						}
-					}
-				}
-				{
-					ImGui::Separator();
-					if (ImGui::MenuItem(ICON_FA_LIGHTBULB "  Point Light"))
-					{
-						selection.Select(ecs::CreatePointLightEntity(world, {0.0f, 5.0f, 0.0f}, PointLightComponent{}));
-					}
-					if (ImGui::MenuItem(ICON_FA_LIGHTBULB "  Spot Light"))
-					{
-						selection.Select(ecs::CreateSpotLightEntity(world, {0.0f, 8.0f, 0.0f}, {0.0f, -0.85f, -0.5f}, SpotLightComponent{}));
-					}
-				}
-				{
-					ImGui::Separator();
-					if (ImGui::MenuItem(ICON_FA_VIDEO "  Camera"))
-					{
-						const Entity cam = ecs::CreateCameraEntity(world, {0.0f, 3.0f, 8.0f}, {0.0f, -0.35f, -1.0f}, CameraComponent{});
-						if (!ecs::GetMainCameraEntity(world).IsValid())
-						{
-							ecs::SetMainCameraEntity(world, cam);
-						}
-						selection.Select(cam);
-					}
-				}
-				ImGui::Separator();
-				if (ImGui::BeginMenu(ICON_FA_IMAGE "  UI"))
-				{
-					if (ImGui::MenuItem(ICON_FA_WINDOW_MAXIMIZE "  Canvas"))
-					{
-						selection.Select(ui::CreateCanvasEntity(world));
-					}
-					if (ImGui::MenuItem(ICON_FA_IMAGE "  Image"))
-					{
-						selection.Select(ui::CreateImageEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_FONT "  Text"))
-					{
-						selection.Select(ui::CreateTextEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_SLIDERS "  Slider"))
-					{
-						selection.Select(ui::CreateSliderEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_TOGGLE_ON "  Toggle"))
-					{
-						selection.Select(ui::CreateToggleEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_SQUARE "  Button"))
-					{
-						selection.Select(ui::CreateButtonEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_KEYBOARD "  Text Box"))
-					{
-						selection.Select(ui::CreateTextBoxEntity(world, FindOrCreateCanvas(world)));
-					}
-					if (ImGui::MenuItem(ICON_FA_BARS_PROGRESS "  Progress Bar"))
-					{
-						selection.Select(ui::CreateProgressBarEntity(world, FindOrCreateCanvas(world)));
-					}
-					ImGui::EndMenu();
-				}
-				ImGui::EndPopup();
+				DrawAddMenu(context);
 			}
+			viewportui::EndMenu(addOpen);
 
 			{
 				const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -2054,7 +2013,7 @@ namespace aether::editor
 					ImGui::EndPopup();
 				}
 			}
-			DrawOpenSceneModal(context, world, selection);
+			DrawOpenSceneModal(context);
 
 			if (m_openPrefabSave)
 			{
@@ -2127,43 +2086,47 @@ namespace aether::editor
 			}
 
 			ImGui::SameLine();
-			ImGui::TextDisabled(ICON_FA_MAGNIFYING_GLASS);
-			ImGui::SameLine();
 			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::InputTextWithHint("##search", "Search name or #id...", m_search, sizeof(m_search));
+			ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search name, type or #id", m_search, sizeof(m_search));
 
-			FilterChip(ICON_FA_CUBE, "Meshes", ImVec4(0.62f, 0.88f, 0.62f, 1.0f), m_filterMesh);
-			ImGui::SameLine();
-			FilterChip(ICON_FA_PERSON_RUNNING, "Skinned", ImVec4(0.55f, 0.75f, 1.00f, 1.0f), m_filterSkinned);
-			ImGui::SameLine();
-			FilterChip(ICON_FA_WEIGHT_HANGING, "Physics", ImVec4(1.00f, 0.72f, 0.35f, 1.0f), m_filterPhysics);
-			ImGui::SameLine();
-			FilterChip(ICON_FA_WAND_MAGIC_SPARKLES, "Effects", ImVec4(0.80f, 0.55f, 1.00f, 1.0f), m_filterEffect);
+			// Only the kinds this scene has, and any still switched on so it can be switched off.
+			bool firstChip = true;
+			for (const KindFilter& kind: kinds)
+			{
+				if (kind.count > 0 || *kind.state)
+				{
+					FilterChip(kind, firstChip);
+				}
+			}
 
-			DrawBreadcrumbTrail(world, selection);
-
-			const bool anyChip = m_filterMesh || m_filterSkinned || m_filterPhysics || m_filterEffect;
+			const bool anyChip = std::ranges::any_of(kinds, [](const KindFilter& kind) { return *kind.state; });
 			const bool searching = m_search[0] != '\0';
 			const bool filtering = searching || anyChip;
 
 			auto passesChips = [&](Entity e)
 			{
-				if (!anyChip)
-				{
-					return true;
-				}
-				return (m_filterMesh && world.Has<MeshComponent>(e)) || (m_filterSkinned && world.Has<SkinnedMeshComponent>(e)) || (m_filterPhysics && world.Has<RigidBodyComponent>(e)) || (m_filterEffect && world.Has<EffectParamsComponent>(e));
+				return !anyChip || std::ranges::any_of(kinds, [&](const KindFilter& kind) { return *kind.state && kind.matches(world, e); });
 			};
 
-			ImGui::BeginChild("SceneList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoNavFocus);
+			ImGui::BeginChild("SceneList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoNavFocus);
 			// Rows bring their own height, so they need almost nothing between them.
-			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 1.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
 			const ImVec2 sceneListMin = ImGui::GetWindowPos();
 			const ImVec2 sceneListMax(sceneListMin.x + ImGui::GetWindowSize().x, sceneListMin.y + ImGui::GetWindowSize().y);
 			UpdateKeyboardFocusScopeFromMouse(sceneListMin, sceneListMax);
 			if (filtering)
 			{
 				const std::string needle = ToLower(m_search);
+				// "point light" or "camera" finds everything that has one.
+				std::vector<const reflect::ComponentType*> wantedTypes;
+				for (const reflect::ComponentType& type: reflect::ComponentTypes())
+				{
+					// Every entity has these two, so matching them would find the whole scene.
+					if (searching && type.name != "Transform" && type.name != "Name" && ContainsCaseInsensitive(type.name, needle))
+					{
+						wantedTypes.push_back(&type);
+					}
+				}
 				m_filteredRowsScratch.clear();
 				m_filteredRowsScratch.reserve(count);
 				for (const auto handle: reg.storage<entt::entity>())
@@ -2181,13 +2144,17 @@ namespace aether::editor
 					{
 						char idText[16]{};
 						std::snprintf(idText, sizeof(idText), "#%u", e.id);
-						if (!ContainsCaseInsensitive(EntityDisplayName(world, e), needle) && !std::string_view(idText).contains(needle))
+						const bool hasType = std::ranges::any_of(wantedTypes, [&](const reflect::ComponentType* type) { return type->tryGetRawConst(world, e) != nullptr; });
+						if (!hasType && !ContainsCaseInsensitive(EntityDisplayName(world, e), needle) && !std::string_view(idText).contains(needle))
 						{
 							continue;
 						}
 					}
 					m_filteredRowsScratch.push_back(e);
 				}
+
+				// The registry walks newest first; read in the order things were made.
+				std::ranges::reverse(m_filteredRowsScratch);
 
 				m_rowsCur = m_filteredRowsScratch;
 				int scrollToIndex = -1;
@@ -2211,9 +2178,13 @@ namespace aether::editor
 					{
 						const Entity e = m_filteredRowsScratch[static_cast<std::size_t>(i)];
 						ImGui::PushID(static_cast<int>(e.id));
-						DrawRowBackdrop(selection, e, i);
+						DrawRowBackdrop(e, i, selection.Contains(e));
 						ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-						ImGui::Selectable("##row", selection.Contains(e), ImGuiSelectableFlags_SpanAllColumns);
+						// The backdrop above already shows the selection.
+						ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::kHoverBg);
+						ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::kHoverBg);
+						ImGui::Selectable("##row", false, ImGuiSelectableFlags_SpanAllColumns, ImVec2(0.0f, ImGui::GetFrameHeight()));
+						ImGui::PopStyleColor(2);
 						ImGui::PopItemFlag();
 						const ImVec2 rowMin = ImGui::GetItemRectMin();
 						const ImVec2 rowMax = ImGui::GetItemRectMax();
@@ -2260,49 +2231,30 @@ namespace aether::editor
 					// was folded away.
 					m_selectedForFlatten.insert(m_scrollToEntity.id);
 				}
-				const auto& roots = world.Roots();
-				for (std::size_t i = 0; i < roots.size();)
-				{
-					if (!roots[i].IsValid() || !reg.valid(World::ToEntt(roots[i])))
-					{
-						++i;
-						continue;
-					}
-					// Spawned entities usually land at the root, so this is the list that fills
-					// with forty rows saying the same word.
-					const std::size_t run = IdenticalRunAt(world, roots, i);
-					const bool collapse = ShouldCollapseRun(roots, i, run);
-					const std::size_t emitted = collapse ? 1u : run;
-					for (std::size_t k = 0; k < emitted; ++k)
-					{
-						const std::size_t index = i + k;
-						const std::uint64_t openMask = (index + 1 < roots.size()) ? 1ull : 0ull;
-						const std::size_t before = m_flatTree.size();
-						FlattenNode(world, roots[index], 0, openMask);
-						if (collapse && before < m_flatTree.size())
-						{
-							m_flatTree[before].runLength = static_cast<int>(run);
-						}
-					}
-					i += run;
-				}
+				m_groupMembers.clear();
+				FlattenSiblings(world, world.Roots(), 0);
+				m_revealSelection = false;
 
+				// Arrow keys and Shift ranges walk entities, so a closed group stands for all of
+				// its members here and an open one adds nothing of its own.
 				m_rowsCur.reserve(m_flatTree.size());
-				for (const FlatTreeEntry& entry: m_flatTree)
-				{
-					m_rowsCur.push_back(entry.entity);
-				}
-
 				int scrollToIndex = -1;
-				if (m_scrollToEntity.IsValid())
+				for (std::size_t i = 0; i < m_flatTree.size(); ++i)
 				{
-					for (std::size_t i = 0; i < m_flatTree.size(); ++i)
+					const FlatTreeEntry& entry = m_flatTree[i];
+					const std::size_t before = m_rowsCur.size();
+					if (entry.runLength == 1)
 					{
-						if (m_flatTree[i].entity == m_scrollToEntity)
-						{
-							scrollToIndex = static_cast<int>(i);
-							break;
-						}
+						m_rowsCur.push_back(entry.entity);
+					}
+					else if (!entry.groupOpen)
+					{
+						const auto first = m_groupMembers.begin() + static_cast<std::ptrdiff_t>(entry.groupStart);
+						m_rowsCur.insert(m_rowsCur.end(), first, first + entry.runLength);
+					}
+					if (m_scrollToEntity.IsValid() && std::find(m_rowsCur.begin() + static_cast<std::ptrdiff_t>(before), m_rowsCur.end(), m_scrollToEntity) != m_rowsCur.end())
+					{
+						scrollToIndex = static_cast<int>(i);
 					}
 				}
 
@@ -2317,6 +2269,11 @@ namespace aether::editor
 					for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
 					{
 						const FlatTreeEntry& entry = m_flatTree[static_cast<std::size_t>(i)];
+						if (entry.runLength > 1)
+						{
+							DrawGroupRow(context, world, selection, i);
+							continue;
+						}
 						DrawNode(context, world, selection, entry.entity, entry.depth, i, false, {});
 					}
 				}
@@ -2339,6 +2296,13 @@ namespace aether::editor
 			ImGui::PopStyleVar();
 			ImGui::EndChild();
 
+			// After the rows had their chance at it, so a press whose row has scrolled away can
+			// never collapse a later selection.
+			if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+			{
+				m_pendingCollapse = {};
+			}
+
 			if (!filtering && SceneListOwnsKeyboard())
 			{
 				HandleKeyboardNavigation(selection);
@@ -2354,7 +2318,8 @@ namespace aether::editor
 			{
 				m_pendingDuplicate = true;
 			}
-			if (panelKeys && ImGui::IsKeyPressed(shortcuts::kGroup.key, false) && !selection.All().empty())
+			const bool groupAsked = std::exchange(m_pendingGroup, false);
+			if ((groupAsked || (panelKeys && ImGui::IsKeyPressed(shortcuts::kGroup.key, false))) && !selection.All().empty())
 			{
 				GroupSelectionUnderNewParent(context, world, selection, selection.Primary());
 			}
@@ -2576,9 +2541,11 @@ namespace aether::editor
 				}
 			}
 
-			if (!ImGui::GetIO().WantTextInput && !GameKeyboardCaptured(world) && !m_documentOwnsEditingKeys)
+			const bool deleteAsked = std::exchange(m_pendingDelete, false);
+			const bool keysFree = !ImGui::GetIO().WantTextInput && !GameKeyboardCaptured(world) && !m_documentOwnsEditingKeys;
+			if (deleteAsked || keysFree)
 			{
-				if (ImGui::IsKeyPressed(shortcuts::kDelete.key) && !selection.All().empty())
+				if ((deleteAsked || ImGui::IsKeyPressed(shortcuts::kDelete.key)) && !selection.All().empty())
 				{
 					const std::vector<Entity> doomed = CollectSelectionRoots(world, selection);
 					// Snapshot before destroying so undo brings the subtrees back in place.
@@ -2601,66 +2568,19 @@ namespace aether::editor
 					}
 					selection.Clear();
 				}
-				if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(shortcuts::kRename.key) && selection.Primary().IsValid())
+				if (keysFree && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(shortcuts::kRename.key) && selection.Primary().IsValid())
 				{
 					BeginRename(world, selection.Primary());
 				}
 			}
+			if (std::exchange(m_pendingRename, false) && selection.Primary().IsValid())
+			{
+				ImGui::SetWindowFocus();
+				m_revealSelection = true;
+				BeginRename(world, selection.Primary());
+			}
 		}
 		ImGui::End();
-	}
-
-	void HierarchyPanel::DrawBreadcrumbTrail(const World& world, SceneSelection& selection)
-	{
-		const Entity primary = selection.Primary();
-		if (!primary.IsValid())
-		{
-			ImGui::TextDisabled("No entity selected");
-			return;
-		}
-
-		std::vector<Entity> chain;
-		Entity cur = primary;
-		while (cur.IsValid())
-		{
-			chain.push_back(cur);
-			const auto* h = world.TryGet<HierarchyComponent>(cur);
-			cur = h ? h->parent : Entity{};
-		}
-		std::reverse(chain.begin(), chain.end());
-
-		bool first = true;
-		for (const Entity e: chain)
-		{
-			if (!first)
-			{
-				ImGui::SameLine();
-				ImGui::TextDisabled("/");
-				ImGui::SameLine();
-			}
-			first = false;
-
-			const bool isPrimary = e == primary;
-			const char* label = EntityDisplayName(world, e);
-			ImGui::PushID(static_cast<int>(e.id));
-			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-			ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_Text, isPrimary ? ImGui::GetStyle().Colors[ImGuiCol_Text] : chrome::WithAlpha(chrome::kMuted, 0.62f));
-			if (ImGui::Selectable(label, false))
-			{
-				selection.Select(e);
-			}
-			ImGui::PopStyleColor(4);
-			ImGui::PopStyleVar();
-			ImGui::PopID();
-
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-			{
-				ImGui::SetTooltip("%s", isPrimary ? "Current selection" : "Click to select this ancestor");
-			}
-		}
 	}
 
 	void HierarchyPanel::HandleKeyboardNavigation(SceneSelection& selection)
@@ -2747,17 +2667,19 @@ namespace aether::editor
 	{
 		(void) context;
 		m_filterMesh = config.GetBool("debug.hierarchy.filterMesh", m_filterMesh);
-		m_filterSkinned = config.GetBool("debug.hierarchy.filterSkinned", m_filterSkinned);
 		m_filterPhysics = config.GetBool("debug.hierarchy.filterPhysics", m_filterPhysics);
 		m_filterEffect = config.GetBool("debug.hierarchy.filterEffect", m_filterEffect);
+		m_filterLight = config.GetBool("debug.hierarchy.filterLight", m_filterLight);
+		m_filterScript = config.GetBool("debug.hierarchy.filterScript", m_filterScript);
 	}
 
 	void HierarchyPanel::SaveSettings(TomlConfig& config, app::LayerContext& context) const
 	{
 		(void) context;
 		config.Set("debug.hierarchy.filterMesh", m_filterMesh);
-		config.Set("debug.hierarchy.filterSkinned", m_filterSkinned);
 		config.Set("debug.hierarchy.filterPhysics", m_filterPhysics);
 		config.Set("debug.hierarchy.filterEffect", m_filterEffect);
+		config.Set("debug.hierarchy.filterLight", m_filterLight);
+		config.Set("debug.hierarchy.filterScript", m_filterScript);
 	}
 } // namespace aether::editor
