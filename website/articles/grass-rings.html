@@ -44,7 +44,7 @@
 <section id="fix">
 <h2>One distance per blade</h2>
 <p>Now each blade hashes <b>its own</b> cutoff distance, somewhere between half the ring’s radius and all of it. The spread is chosen so density falls with the <b>square of distance</b>. By the outer edge, a quarter of the ring’s density is left, and that is exactly what the next ring provides. There is no step to see.</p><pre><code>const float spread = float(GrassBladeHash(hash) &gt;&gt; 8) * (1.0f / 16777216.0f);
-const float cutoff = header.fadeStart / sqrt(lerp(fadeRatio * fadeRatio, 1.0f, spread));</code></pre><p>Two smaller changes help far away. Blades <b>widen</b> with distance to keep the ground covered, and they lose their root-to-tip gradient, so a distant hill looks like one surface and not a field of specks.</p><figure class="article-capture"><a href="../assets/editor-scene.webp?v=a27f8f31"><img src="../assets/editor-scene.webp?v=a27f8f31" width="2560" height="1440" loading="lazy" alt="Sunset Sanctuary’s meadow in the editor from above"></a><figcaption>The same meadow from above.</figcaption></figure>
+const float cutoff = header.fadeStart / sqrt(lerp(fadeRatio * fadeRatio, 1.0f, spread));</code></pre><p>Two smaller changes help far away. Blades <b>widen</b> with distance to keep the ground covered, and they lose their root-to-tip gradient, so a distant hill looks like one surface and not a field of specks.</p><figure class="article-capture"><a href="../assets/editor-scene.webp?v=ff3cd3b8"><img src="../assets/editor-scene.webp?v=ff3cd3b8" width="2460" height="1384" loading="lazy" alt="Sunset Sanctuary’s meadow and trail in the editor"></a><figcaption>The same meadow in the editor.</figcaption></figure>
 </section>
 <section id="limits">
 <h2>What it costs</h2>
