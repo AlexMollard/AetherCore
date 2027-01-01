@@ -17,7 +17,8 @@
 <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/aethercore-app-icon.png">
 
-  <link rel="stylesheet" href="css/app.css?v=674585c3">
+  <link rel="stylesheet" href="css/app.css?v=01abb54d">
+  <script src="js/code.js?v=e21fce80" defer></script>
   <script src="js/navigation.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
@@ -305,7 +306,7 @@ impl <b>Script</b> for EmberRun {
           </ul>
           <div class="feature-side">
             <figure class=""><button class="image-button" data-image="assets/editor-render-graph.webp?v=33ac4200" data-caption="GPU cost per pass, beside the frame it drew" aria-label="Expand picture: GPU cost per pass, beside the frame it drew"><img src="assets/editor-render-graph.webp?v=33ac4200" width="2460" height="1384" loading="lazy" alt="The Render Graph panel beside Sandbox’s arena"></button><figcaption>GPU cost per pass, beside the frame it drew</figcaption></figure>
-            <figure class="feature-code"><pre><code>aether-ctl scene.entities
+            <figure class="feature-code"><pre><code class="shell">aether-ctl scene.entities
 aether-ctl <b>scene.transform</b> \
   '{"id": 36, "position": [0, 1, 0]}'
 aether-ctl <b>viewport.screenshot</b></code></pre><figcaption>The same commands from a shell</figcaption></figure>
@@ -429,7 +430,7 @@ aether-ctl <b>viewport.screenshot</b></code></pre><figcaption>The same commands 
         <p class="project-links"><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/getting-started.md">Make your first 2D game</a><a href="https://github.com/AlexMollard/AetherCore/blob/HEAD/docs/building.md">All build options</a></p>
       </div>
       <div class="start-code">
-        <figure class="feature-code"><pre tabindex="0"><code>git clone https://github.com/AlexMollard/AetherCore
+        <figure class="feature-code"><pre tabindex="0"><code class="shell">git clone https://github.com/AlexMollard/AetherCore
 cd AetherCore
 cmake --preset default
 cmake --build --preset default

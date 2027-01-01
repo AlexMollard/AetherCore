@@ -14,7 +14,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Ember and Ash, two anime characters, on a Japanese shopping street at sunset">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css?v=674585c3">
+<link rel="icon" href="../assets/aethercore-app-icon.png"><link rel="stylesheet" href="../css/app.css?v=01abb54d">
+<script src="../js/code.js?v=e21fce80" defer></script>
 
 <script src="../js/navigation.js" defer></script>
 </head>
@@ -40,7 +41,7 @@
 </section>
 <section id="workflow">
 <h2>Look, change, look again</h2>
-<pre><code>aether-ctl scene.entities
+<pre><code class="shell">aether-ctl scene.entities
 aether-ctl scene.transform '{"id": 36, "position": [0, 1, 0]}'
 aether-ctl viewport.screenshot</code></pre><p>The last line is the important one. The second command can succeed and still leave a crate <b>halfway through a wall</b>. Data and pictures answer different questions:</p><div class="table-wrap"><table><thead><tr><th>To find out</th><th>Ask for</th></tr></thead><tbody><tr><td>Where something is</td><td><code>scene.get</code></td></tr><tr><td>Whether it looks right</td><td><code>viewport.screenshot</code></td></tr><tr><td>Whether the shadow map is wrong</td><td><code>render.capture_texture</code></td></tr><tr><td>What just failed</td><td>The console log</td></tr></tbody></table></div>
 </section>
