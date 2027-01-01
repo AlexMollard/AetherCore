@@ -33,9 +33,15 @@ namespace aether
 
 		// minimumElapsedTime skips frames rendered from an older simulation time, so a
 		// capture requested at tick N cannot take the render thread's lagging frame N-1.
-		[[nodiscard]] std::future<std::string> Request(std::string absolutePath, float minimumElapsedTime = -1.0f);
+		// A preview is a small JPEG written beside the capture, at PreviewPath.
+		[[nodiscard]] std::future<std::string> Request(std::string absolutePath, float minimumElapsedTime = -1.0f, bool preview = false);
 
-		[[nodiscard]] std::future<std::string> RequestImage(void* image, gpu::Extent2D extent, gpu::Format format, gpu::ImageAspect aspect, gpu::ImageLayout srcLayout, std::string absolutePath);
+		[[nodiscard]] std::future<std::string> RequestImage(void* image, gpu::Extent2D extent, gpu::Format format, gpu::ImageAspect aspect, gpu::ImageLayout srcLayout, std::string absolutePath, bool preview = false);
+
+		[[nodiscard]] static std::string PreviewPath(const std::string& capturePath)
+		{
+			return capturePath + ".jpg";
+		}
 
 		// Render thread, called from Swapchain's pre-present hook while the acquired
 		void RecordFrameCapture(void* cmd, void* imageV, gpu::Extent2D extent, gpu::Format format);
@@ -49,7 +55,7 @@ namespace aether
 		}
 
 	private:
-		bool Capture(void* image, std::uint32_t width, std::uint32_t height, gpu::Format format, gpu::ImageAspect aspect, std::int32_t vkSrcLayout, const std::string& path);
+		bool Capture(void* image, std::uint32_t width, std::uint32_t height, gpu::Format format, gpu::ImageAspect aspect, std::int32_t vkSrcLayout, const std::string& path, bool preview);
 
 		gpu::Device m_device = nullptr;
 		gpu::Queue m_queue = nullptr;
@@ -67,6 +73,7 @@ namespace aether
 			gpu::ImageAspect aspect = gpu::ImageAspect::Color;
 			gpu::ImageLayout srcLayout = gpu::ImageLayout::ShaderReadOnly;
 			float minimumElapsedTime = -1.0f;
+			bool preview = false;
 			std::promise<std::string> promise;
 		};
 
@@ -76,6 +83,7 @@ namespace aether
 		{
 			FrameEvidence evidence;
 			std::string path;
+			bool preview = false;
 			std::promise<std::string> promise;
 			gpu::BufferHandle buffer{};
 			void* mapped = nullptr;

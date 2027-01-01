@@ -161,12 +161,17 @@ TEST_CASE("A capture reply is held until the picture is saved")
 	saved.set_value("a.png");
 	CHECK(poll().value() == json{{"path", "a.png"}});
 
+	std::promise<std::string> small;
+	const auto withPreview = aether::editor::ReplyWhenCaptured(small.get_future(), "a.png", "failed", /*preview=*/true);
+	small.set_value("a.png");
+	CHECK(withPreview().value() == json{{"path", "a.png"}, {"preview", "a.png.jpg"}});
+
 	std::promise<std::string> broken;
 	const auto failing = aether::editor::ReplyWhenCaptured(broken.get_future(), "a.png", "failed");
 	broken.set_value("");
 	CHECK(failing().value() == json{{"error", "failed"}});
 
 	std::promise<std::string> never;
-	const auto late = aether::editor::ReplyWhenCaptured(never.get_future(), "a.png", "failed", std::chrono::milliseconds(0));
+	const auto late = aether::editor::ReplyWhenCaptured(never.get_future(), "a.png", "failed", /*preview=*/false, std::chrono::milliseconds(0));
 	CHECK(late().value().value("status", "") == "requested (still saving)");
 }

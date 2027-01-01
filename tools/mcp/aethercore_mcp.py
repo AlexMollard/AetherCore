@@ -28,6 +28,7 @@ Path/port resolution (all overridable by environment):
   AETHER_PROJECT_TOOL  standalone aether-project worker (default: newest app bundle)
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -645,7 +646,7 @@ INSTRUCTIONS = """AetherCore engine tools. Three ways in:
 
 Working in an editor:
 - Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
-- See the result with screenshot, which returns a .png path to open. Check get_console_log with minimumLevel "warn" after changes.
+- See the result with screenshot, which shows you a picture and returns the path of the full-size .png. Check get_console_log with minimumLevel "warn" after changes.
 - play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
 - describe and these tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
 
@@ -659,6 +660,20 @@ def _result(msg_id, result):
 
 def _error(msg_id, code, message):
     return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
+def _pictures(payload: dict) -> list:
+    """The small copy of a screenshot, as content the model can look at. An owned editor's
+    answer is one level down."""
+    nested = payload.get("result")
+    preview = payload.get("preview") or (nested.get("preview") if isinstance(nested, dict) else None)
+    if not isinstance(preview, str) or not preview.endswith(".jpg"):
+        return []
+    try:
+        data = Path(preview).read_bytes()
+    except OSError:
+        return []
+    return [{"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": "image/jpeg"}]
 
 
 def _handle(msg: dict):
@@ -694,6 +709,7 @@ def _handle(msg: dict):
         response = {"content": [{"type": "text", "text": text}], "isError": is_error}
         if isinstance(payload, dict):
             response['structuredContent'] = payload
+            response['content'] += _pictures(payload)
         return _result(msg_id, response)
 
     if msg_id is not None:

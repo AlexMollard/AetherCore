@@ -2439,9 +2439,9 @@ namespace aether::editor
 
 		methods.push_back({"viewport.screenshot",
 		        "screenshot",
-		        "Capture the current editor frame to a .png on disk and return its path - use it to SEE what the editor is rendering. Pass 'path' or get a default under %LOCALAPPDATA%/AetherCore/screenshots.",
+		        "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
 		        false,
-		        Obj({{"path", StrProp()}}),
+		        Obj({{"path", StrProp()}, {"preview", BoolProp()}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* shot = ctx.services.TryGet<ScreenshotService>();
@@ -2455,7 +2455,8 @@ namespace aether::editor
 				        const std::filesystem::path dir = io::PlatformPaths::GetUserConfigDir() / "screenshots";
 				        path = io::PlatformPaths::PathToUtf8(dir / ("shot_" + std::to_string(ctx.frameIndex) + ".png"));
 			        }
-			        ctx.later = ReplyWhenCaptured(shot->Request(path), path, "capture failed");
+			        const bool preview = p.value("preview", true);
+			        ctx.later = ReplyWhenCaptured(shot->Request(path, -1.0f, preview), path, "capture failed", preview);
 			        return {};
 		        }});
 
@@ -2564,9 +2565,9 @@ namespace aether::editor
 		methods.push_back({"render.capture_texture",
 		        "capture_texture",
 		        "Capture a registered texture / render target (name from list_textures) to a .png and return its path - use it to SEE any GPU texture, not just the viewport. Handles 8-bit color, depth (normalized grayscale) and HDR (tonemapped) "
-		        "targets.",
+		        "targets. Also writes the small JPEG 'preview' that screenshot does; preview:false skips it.",
 		        false,
-		        Obj({{"name", StrProp()}, {"path", StrProp()}}, {"name"}),
+		        Obj({{"name", StrProp()}, {"path", StrProp()}, {"preview", BoolProp()}}, {"name"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* shot = ctx.services.TryGet<ScreenshotService>();
@@ -2605,10 +2606,10 @@ namespace aether::editor
 				        }
 				        path = io::PlatformPaths::PathToUtf8(io::PlatformPaths::GetUserConfigDir() / "screenshots" / ("tex_" + safe + ".png"));
 			        }
-			        const auto capture = [shot, path](const gpu::DebugTextureInfo& t)
+			        const auto capture = [shot, path, preview = p.value("preview", true)](const gpu::DebugTextureInfo& t)
 			        {
 				        void* image = gpu::ResourceRegistry::ResolveTextureImage(t.handle);
-				        return ReplyWhenCaptured(shot->RequestImage(image, t.extent, t.format, t.aspect, gpu::ImageLayout::ShaderReadOnly, path), path, "capture failed (format may be unsupported - 8-bit color only)");
+				        return ReplyWhenCaptured(shot->RequestImage(image, t.extent, t.format, t.aspect, gpu::ImageLayout::ShaderReadOnly, path, preview), path, "capture failed (format may be unsupported - 8-bit color only)", preview);
 			        };
 
 			        // An aliased target shares its memory with passes that run after it, so by the

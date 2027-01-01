@@ -101,7 +101,7 @@ What a caller can rely on:
 | `get_settings` | yes | Read one engine setting by key, or every setting when no key is given. |
 | `set_setting` | yes | Set one engine setting by key and apply it live, as the Settings panel does. |
 | `list_component_types` | yes | Every component that can be added, with its category and fields. |
-| `screenshot` | yes | Capture the current editor frame to a compressed `.png` and return its path — lets the agent *see* what's rendered. |
+| `screenshot` | yes | Capture the current editor frame. The agent gets a picture back, at most 1568 px on its longer side, and the path of the full-size `.png`. `capture_texture` answers the same way; `preview: false` skips the picture. |
 | `get_component` / `set_component` | yes | Read and write one component's reflected fields on an entity by catalog name. |
 | `render_memory` | yes | GPU memory breakdown by texture and buffer; pass `limit:0` for the totals alone. |
 | `add_model` | yes | Spawn a glTF model into the scene, baking it first if only the raw asset exists. |

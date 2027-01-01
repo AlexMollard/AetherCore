@@ -1,5 +1,6 @@
 """What a client sees of the server itself: finding builds, routing, reports and staying responsive."""
 
+import base64
 import importlib.util
 import json
 import os
@@ -63,6 +64,18 @@ class ServerTests(unittest.TestCase):
             mcp._call_tool('list_entities', {'component': 'Camera'})
             mcp._call_tool('a_tool_newer_than_the_cache', {})
         self.assertEqual([call.args[0] for call in ctl.call_args_list], ['scene.entities', 'a_tool_newer_than_the_cache'])
+
+    def test_a_screenshot_comes_back_as_a_picture(self):
+        preview = self.repo / 'shot.png.jpg'
+        preview.write_bytes(b'jpeg bytes')
+        shot = {'path': str(self.repo / 'shot.png'), 'preview': str(preview)}
+        picture = {'type': 'image', 'data': base64.b64encode(b'jpeg bytes').decode(), 'mimeType': 'image/jpeg'}
+        for answer, expected in ((shot, [picture]), ({'ok': True, 'result': shot}, [picture]),
+                                 ({'path': shot['path']}, []), ({'preview': str(self.repo / 'gone.jpg')}, [])):
+            with self.subTest(answer=answer), mock.patch.object(mcp, '_call_tool', return_value={'result': answer}):
+                content = mcp._handle({'id': 1, 'method': 'tools/call', 'params': {'name': 'screenshot'}})['result']['content']
+                self.assertEqual(content[0]['type'], 'text')
+                self.assertEqual(content[1:], expected)
 
     def test_tools_say_whether_they_only_read(self):
         with mock.patch.object(mcp, '_ctl', return_value={'error': 'no editor'}):

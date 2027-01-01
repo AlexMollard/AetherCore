@@ -18,6 +18,7 @@
 #include "gpu/ResourceRegistry.hpp"
 #include "utils/Logger.hpp"
 #include "io/FileUtil.hpp"
+#include "io/ImageIO.hpp"
 #include "vulkan/QueueSubmit.hpp"
 
 namespace aether
@@ -25,11 +26,17 @@ namespace aether
 	namespace
 	{
 		// magnitude smaller on disk and viewable/inline-loadable everywhere, so the
-		bool WritePng(const std::string& path, const std::uint8_t* rgba, std::uint32_t w, std::uint32_t h)
+		bool WriteCapture(const std::string& path, const std::uint8_t* rgba, std::uint32_t w, std::uint32_t h, const bool preview)
 		{
 			std::error_code ec;
 			std::filesystem::create_directories(std::filesystem::u8path(path).parent_path(), ec);
-			return stbi_write_png(path.c_str(), static_cast<int>(w), static_cast<int>(h), 4, rgba, static_cast<int>(w * 4u)) != 0;
+			if (stbi_write_png(path.c_str(), static_cast<int>(w), static_cast<int>(h), 4, rgba, static_cast<int>(w * 4u)) == 0)
+			{
+				return false;
+			}
+			// The longest side a vision model reads without shrinking the picture again.
+			constexpr int kPreviewSide = 1568;
+			return !preview || io::WriteJpegPreview(std::filesystem::u8path(ScreenshotService::PreviewPath(path)), rgba, static_cast<int>(w), static_cast<int>(h), kPreviewSide);
 		}
 
 		std::uint32_t BytesPerPixel(gpu::Format f)
@@ -254,7 +261,7 @@ namespace aether
 		m_device = nullptr;
 	}
 
-	std::future<std::string> ScreenshotService::Request(std::string absolutePath, const float minimumElapsedTime)
+	std::future<std::string> ScreenshotService::Request(std::string absolutePath, const float minimumElapsedTime, const bool preview)
 	{
 		std::promise<std::string> promise;
 		std::future<std::string> fut = promise.get_future();
@@ -263,11 +270,11 @@ namespace aether
 		{
 			m_pending->promise.set_value("");
 		}
-		m_pending = Pending{.path = std::move(absolutePath), .minimumElapsedTime = minimumElapsedTime, .promise = std::move(promise)};
+		m_pending = Pending{.path = std::move(absolutePath), .minimumElapsedTime = minimumElapsedTime, .preview = preview, .promise = std::move(promise)};
 		return fut;
 	}
 
-	std::future<std::string> ScreenshotService::RequestImage(void* image, gpu::Extent2D extent, gpu::Format format, gpu::ImageAspect aspect, gpu::ImageLayout srcLayout, std::string absolutePath)
+	std::future<std::string> ScreenshotService::RequestImage(void* image, gpu::Extent2D extent, gpu::Format format, gpu::ImageAspect aspect, gpu::ImageLayout srcLayout, std::string absolutePath, const bool preview)
 	{
 		std::promise<std::string> promise;
 		std::future<std::string> fut = promise.get_future();
@@ -276,7 +283,7 @@ namespace aether
 		{
 			m_pending->promise.set_value("");
 		}
-		m_pending = Pending{.path = std::move(absolutePath), .image = image, .extent = extent, .format = format, .aspect = aspect, .srcLayout = srcLayout, .promise = std::move(promise)};
+		m_pending = Pending{.path = std::move(absolutePath), .image = image, .extent = extent, .format = format, .aspect = aspect, .srcLayout = srcLayout, .preview = preview, .promise = std::move(promise)};
 		return fut;
 	}
 
@@ -296,6 +303,7 @@ namespace aether
 			m_frameCapture.emplace();
 			m_frameCapture->evidence = m_frameEvidence;
 			m_frameCapture->path = std::move(m_pending->path);
+			m_frameCapture->preview = m_pending->preview;
 			m_frameCapture->promise = std::move(m_pending->promise);
 			m_pending.reset();
 		}
@@ -381,7 +389,7 @@ namespace aether
 			std::vector<std::uint8_t> raw(byteSize);
 			std::memcpy(raw.data(), fc.mapped, byteSize);
 			std::vector<std::uint8_t> rgba = ConvertToRgba(fc.format, raw.data(), fc.width, fc.height);
-			ok = !rgba.empty() && WritePng(fc.path, rgba.data(), fc.width, fc.height);
+			ok = !rgba.empty() && WriteCapture(fc.path, rgba.data(), fc.width, fc.height, fc.preview);
 			if (ok)
 			{
 				const auto& evidence = fc.evidence;
@@ -422,11 +430,11 @@ namespace aether
 			m_pending.reset();
 		}
 
-		const bool ok = Capture(pending.image, pending.extent.width, pending.extent.height, pending.format, pending.aspect, static_cast<std::int32_t>(ToVkLayout(pending.srcLayout)), pending.path);
+		const bool ok = Capture(pending.image, pending.extent.width, pending.extent.height, pending.format, pending.aspect, static_cast<std::int32_t>(ToVkLayout(pending.srcLayout)), pending.path, pending.preview);
 		pending.promise.set_value(ok ? pending.path : std::string{});
 	}
 
-	bool ScreenshotService::Capture(void* colorImage, std::uint32_t width, std::uint32_t height, gpu::Format format, gpu::ImageAspect aspect, std::int32_t vkSrcLayout, const std::string& path)
+	bool ScreenshotService::Capture(void* colorImage, std::uint32_t width, std::uint32_t height, gpu::Format format, gpu::ImageAspect aspect, std::int32_t vkSrcLayout, const std::string& path, const bool preview)
 	{
 		if (m_device == nullptr || m_pool == nullptr || colorImage == nullptr || width == 0 || height == 0)
 		{
@@ -556,7 +564,7 @@ namespace aether
 			gpu::ResourceRegistry::InvalidateMappedBuffer(bufHandle, 0, byteSize);
 			std::memcpy(raw.data(), mapped, byteSize);
 			std::vector<std::uint8_t> rgba = ConvertToRgba(format, raw.data(), width, height);
-			ok = !rgba.empty() && WritePng(path, rgba.data(), width, height);
+			ok = !rgba.empty() && WriteCapture(path, rgba.data(), width, height, preview);
 		}
 		else
 		{
