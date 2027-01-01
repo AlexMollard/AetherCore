@@ -346,7 +346,7 @@ namespace aether::editor
 		const Part parts[] = {
 		        {"Game", frame->gameWorkMs, kGameColor, "Most of this frame was the game's own work: scripts, physics and animation.", nullptr},
 		        {"Waiting for the picture", frame->inFlightWaitMs, kFrameColor,
-		                screen ? "Most of this frame was spent waiting for the screen to refresh, so there was time to spare." : "Most of this frame was spent waiting for the picture to be drawn. Open Render Graph to see each pass.",
+		                screen ? "Most of this frame was spent waiting for the screen to refresh, so there was time to spare." : "Most of this frame was spent waiting for the picture to be drawn. Render Graph shows each pass.",
 		                screen ? nullptr : "Render Graph"},
 		        {"Frame cap", cap, kCapColor, "Most of this frame was the frame cap holding the editor back, so there was time to spare.", nullptr},
 		        {"Other", std::max(0.0f, frame->wallMs - known), kOtherColor, "Most of this frame was outside the game loop, such as Windows or a debugger.", nullptr},
@@ -389,13 +389,10 @@ namespace aether::editor
 		ImGui::Dummy(ImVec2(width, height + 2.0f));
 
 		const Part& most = *std::ranges::max_element(parts, {}, &Part::ms);
-		if (most.window == nullptr)
-		{
-			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
-			ImGui::TextWrapped("%s", most.advice);
-			ImGui::PopStyleColor();
-		}
-		else if (chrome::GhostButton(std::format(ICON_FA_ARROW_RIGHT "  {}", most.advice).c_str()))
+		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+		ImGui::TextWrapped("%s", most.advice);
+		ImGui::PopStyleColor();
+		if (most.window != nullptr && chrome::GhostButton(std::format(ICON_FA_ARROW_RIGHT "  Open {}", most.window).c_str()))
 		{
 			if (const auto* windows = context.TryGet<EditorWindowActions>(); windows != nullptr && windows->focusWindow)
 			{
