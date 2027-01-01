@@ -3283,6 +3283,7 @@ namespace aether::editor
 					                        j.completion.store(completion, std::memory_order_release);
 					                        const std::scoped_lock lock(j.mutex);
 					                        j.stage = std::string(stage);
+					                        return true;
 				                        },
 				                        target);
 			                });

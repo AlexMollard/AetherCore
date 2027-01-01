@@ -31,6 +31,7 @@
 #include "debug/ViewportWidgets.hpp"
 #include "debug/WorkflowLayouts.hpp"
 #include "editor/EditorProjectActions.hpp"
+#include "editor/Notifications.hpp"
 #include "editor/RecentScenes.hpp"
 #include "io/PlatformPaths.hpp"
 #include "platform/Window.hpp"
@@ -619,7 +620,13 @@ namespace aether::editor
 					if (ui::MenuRow("", studio.displayName.c_str(), {.enabled = usable}))
 					{
 						const EditorProjectActionResult result = actions->debugScripts(studio.installPath);
-						ShowToast(result.message, !result.succeeded);
+						Notifications::Get().Post({
+						        .kind = result.succeeded ? NoticeKind::Success : NoticeKind::Error,
+						        .title = result.succeeded ? "Debugger ready" : "Could not start the debugger",
+						        .detail = result.message,
+						        .key = "debugger",
+						        .replaces = true,
+						});
 					}
 					ImGui::PopID();
 					ImGui::SetItemTooltip("%s%s", io::PlatformPaths::PathToUtf8(studio.installPath).c_str(), usable ? "" : !studio.supportsDotNet10 ? "\nCannot load .NET 10 projects" : "\nHas no debugger automation");

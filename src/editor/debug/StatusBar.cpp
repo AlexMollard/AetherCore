@@ -16,8 +16,9 @@
 #include "debug/ComponentDrawers.hpp"
 #include "debug/ConsolePanel.hpp"
 #include "debug/EditorChrome.hpp"
-#include "debug/ScriptErrorOverlay.hpp"
+#include "debug/NotificationCards.hpp"
 #include "debug/ViewportPanel.hpp"
+#include "editor/Notifications.hpp"
 #include "rendering/RenderingSubsystem.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
@@ -56,22 +57,10 @@ namespace aether::editor
 			return record.level == LogLevel::Error || (record.level >= LogLevel::Info && std::ranges::find(kHousekeeping, record.category) == kHousekeeping.end());
 		}
 
-		// "Foo.cs(10,17): error CS1002: ; expected" out of a whole build report.
-		std::string ScriptErrorLine(const std::string& error)
+		// "Foo.cs:10  ; expected"
+		std::string ProblemLine(const ScriptProblem& problem)
 		{
-			std::string path;
-			int line = 0;
-			ParseScriptErrorLocation(error, path, line);
-			const std::size_t at = path.empty() ? std::string::npos : error.find(path + "(");
-			if (at == std::string::npos)
-			{
-				return error;
-			}
-			const std::size_t slash = path.find_last_of("/\\");
-			const std::size_t start = at + (slash == std::string::npos ? 0 : slash + 1);
-			const std::string found = error.substr(start, error.find_first_of("\r\n", start) - start);
-			// The toolchain ends each line with the project it was building.
-			return found.substr(0, found.rfind(" ["));
+			return problem.file.empty() ? problem.message : std::format("{}:{}  {}", problem.file.substr(problem.file.find_last_of("/\\") + 1), problem.line, problem.message);
 		}
 
 		std::string Clock(const double seconds)
@@ -120,7 +109,7 @@ namespace aether::editor
 				show(*console);
 			}
 		};
-		const bool scriptsFailed = scripting != nullptr && !scripting->ScriptErrors().empty();
+		const bool scriptsFailed = !m_scriptProblems.All().empty();
 
 		// Problems.
 		const LogRingBuffer::LevelCounts counts = LogRingBuffer::Get().Counts();
@@ -160,8 +149,37 @@ namespace aether::editor
 		count(ICON_FA_TRIANGLE_EXCLAMATION, warnIcon, C(colors::Yellow), warnings, counts.warn > 0);
 		left = bar.x + problemsWidth;
 
-		// Right to left: speed, view size, selection, build, play.
+		// Right to left: bell, speed, view size, selection, work going on, play.
 		float right = bar.x + size.x;
+		Notifications& notifications = Notifications::Get();
+		{
+			const std::size_t unread = notifications.Unread();
+			const std::string badge = unread == 0 ? std::string() : unread > 99 ? std::string("99") : std::to_string(unread);
+			const float small = ImGui::GetFontSize() * 0.82f;
+			const float bellWidth = widthOf(ICON_FA_BELL);
+			const float pill = badge.empty() ? 0.0f : std::max(MeasureSized(small, badge.c_str()).x + 9.0f, small + 4.0f);
+			const float width = kPad * 2.0f + bellWidth + (badge.empty() ? 0.0f : 5.0f + pill);
+			right -= width;
+			const std::string tip = unread == 0 ? std::string("Notifications") : std::format("{} new notification{}", unread, unread == 1 ? "" : "s");
+			if (Part("Bell", ImVec2(right, bar.y), ImVec2(width, size.y), tip.c_str()))
+			{
+				ImGui::OpenPopup("##notifications");
+			}
+			text(right + kPad, unread > 0 ? kText : kMuted, ICON_FA_BELL);
+			if (!badge.empty())
+			{
+				const ImVec2 at(right + kPad + bellWidth + 5.0f, bar.y + std::floor((size.y - small - 3.0f) * 0.5f));
+				drawList->AddRectFilled(at, ImVec2(at.x + pill, at.y + small + 3.0f), U32(kAccent), 8.0f);
+				TextSized(drawList, small, ImVec2(at.x + (pill - MeasureSized(small, badge.c_str()).x) * 0.5f, at.y + 1.5f), kOnAccent, badge.c_str());
+			}
+			const bool open = DrawNotificationHistory(context, "##notifications", ImVec2(bar.x + size.x - 8.0f, bar.y - 6.0f));
+			if (m_bellOpen && !open)
+			{
+				// Still marked while the list is being read.
+				notifications.MarkRead();
+			}
+			m_bellOpen = open;
+		}
 		const auto* engine = context.TryGet<AetherCore>();
 		const bool idle = engine != nullptr && engine->IsIdleThrottled();
 		if (const auto* timeline = context.TryGet<FrameTimeline>(); timeline != nullptr)
@@ -221,7 +239,7 @@ namespace aether::editor
 				// Frames not seen yet are left out rather than drawn as zero.
 				drawList->AddPolyline(points.data() + (points.size() - static_cast<std::size_t>(measured)), static_cast<int>(measured), U32(resting ? kFaint : kAccentHi), ImDrawFlags_None, 1.3f);
 			}
-			const float end = bar.x + size.x - kPad;
+			const float end = right + width - kPad;
 			text(end - costWidth - widthOf(speed), resting ? kFaint : kText, speed.c_str());
 			text(end - widthOf(cost), kMuted, cost.c_str());
 		}
@@ -254,6 +272,20 @@ namespace aether::editor
 			const float x = right + kPad + iconWidth + kGap;
 			ImGui::RenderTextEllipsis(drawList, ImVec2(x, textY), ImVec2(x + nameWidth + 1.0f, bar.y + size.y), x + nameWidth + 1.0f, name.c_str(), nullptr, nullptr);
 		}
+		if (const Notifications::Entry* working = notifications.Working())
+		{
+			const Notice& notice = working->notice;
+			const std::string words = notice.progress < 0.0f ? notice.title : std::format("{} {:.0f}%", notice.title, notice.progress * 100.0f);
+			const float icon = widthOf(ICON_FA_GEAR);
+			const float width = kPad * 2.0f + icon + kGap + widthOf(words);
+			right -= width;
+			if (Part("Working", ImVec2(right, bar.y), ImVec2(width, size.y), notice.detail.c_str()))
+			{
+				notifications.Raise(std::string(notice.key), ImGui::GetTime());
+			}
+			text(right + kPad, kAccentHi, ICON_FA_GEAR);
+			text(right + kPad + icon + kGap, kText, words.c_str());
+		}
 		if (building)
 		{
 			constexpr float kTrack = 120.0f;
@@ -283,7 +315,7 @@ namespace aether::editor
 		bool failed = newest && newest->level == LogLevel::Error;
 		if (scriptsFailed)
 		{
-			message = ScriptErrorLine(scripting->ScriptErrors().back());
+			message = ProblemLine(m_scriptProblems.All().front());
 			failed = true;
 		}
 		else if (playing && playState->PlayElapsedSeconds() < 6.0)

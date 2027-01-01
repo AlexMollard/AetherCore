@@ -1,6 +1,7 @@
 #include "editor/ModelBake.hpp"
 
 #include <filesystem>
+#include <format>
 #include <span>
 #include <string>
 
@@ -8,8 +9,12 @@
 #include "BakeOutputs.hpp"
 
 #include "assets/GltfAsset.hpp"
+#include "SceneSelection.hpp"
+#include "debug/EditorWindowActions.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "editor/Notifications.hpp"
 #include "io/FileSystem.hpp"
+#include "layers/AppLayer.hpp"
 #include "utils/Logger.hpp"
 
 namespace aether::editor
@@ -38,7 +43,22 @@ namespace aether::editor
 			error = "no project loaded";
 			return false;
 		}
-		return EnsureModelBaked(vfsModelPath, project.root, error);
+		const std::string key = "import " + vfsModelPath;
+		const bool baked = EnsureModelBaked(vfsModelPath, project.root, error);
+		if (baked)
+		{
+			Notifications::Get().Resolve(key);
+		}
+		else
+		{
+			Notifications::Get().Post({
+			        .kind = NoticeKind::Error,
+			        .title = "Could not import " + fs::path(vfsModelPath).stem().generic_string(),
+			        .detail = error,
+			        .key = key,
+			});
+		}
+		return baked;
 	}
 
 	bool EnsureModelBaked(const std::string& vfsModelPath, const fs::path& projectRoot, std::string& error)
@@ -91,6 +111,19 @@ namespace aether::editor
 		const std::string stem = diskPath.stem().generic_string();
 
 		AE_INFO(LogCategory::App, "Imported model '{}' ({} material(s), {} clip(s)) -> {}.mesh", vfsModelPath, result.materialFiles.size(), result.animFiles.size(), stem);
+		const auto count = [](const std::size_t n, const char* what) { return std::format("{} {}{}", n, what, n == 1 ? "" : "s"); };
+		Notifications::Get().Post({
+		        .kind = NoticeKind::Success,
+		        .title = "Imported " + stem,
+		        .detail = count(result.materialFiles.size(), "material") + (result.animFiles.empty() ? std::string() : " and " + count(result.animFiles.size(), "clip")),
+		        // One card, however many models a scene brings with it.
+		        .key = "imported",
+		        .actions = {{"Show file", [vfsModelPath, name = stem](app::LayerContext& now)
+		                {
+			                now.Get<SceneSelection>().SelectAsset(SceneSelection::AssetKind::Model, vfsModelPath, name);
+			                now.Get<EditorWindowActions>().focusWindow("File Explorer");
+		                }}},
+		});
 		return true;
 	}
 } // namespace aether::editor

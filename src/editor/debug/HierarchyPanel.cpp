@@ -25,7 +25,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include "debug/ComponentDrawers.hpp"
 #include "debug/InspectorWidgets.hpp"
+#include "debug/NotificationCards.hpp"
 #include "debug/NumberedStem.hpp"
+#include "editor/Notifications.hpp"
 #include "EditorDragDrop.hpp"
 #include "Icons.hpp"
 #include "debug/EditorShortcuts.hpp"
@@ -1808,6 +1810,7 @@ namespace aether::editor
 					if (!SetStartupScene(context, entry.name, error))
 					{
 						AE_ERROR(LogCategory::App, "Could not set startup scene '{}': {}", entry.name, error);
+						Notifications::Get().Post({.kind = NoticeKind::Error, .title = "Startup scene not changed", .detail = error});
 					}
 				}
 				ImGui::SetItemTooltip("Make this the startup scene");
@@ -2566,7 +2569,9 @@ namespace aether::editor
 					}
 					if (deleteCommand != nullptr)
 					{
+						const std::size_t count = deleteCommand->EntityCount();
 						undoStack->Record(std::move(deleteCommand));
+						NotifyDeleted(context, count);
 					}
 					selection.Clear();
 				}

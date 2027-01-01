@@ -21,6 +21,7 @@
 #include "editor/EditorEnginePak.hpp"
 #include "editor/EditorProjectPublisher.hpp"
 #include "editor/ModelBake.hpp"
+#include "editor/Notifications.hpp"
 #include "editor/ShaderCompiler.hpp"
 #include "editor/VisualStudioScriptDebug.hpp"
 #include "gpu/ResourceRegistry.hpp"
@@ -83,10 +84,22 @@ namespace aether::editor
 			if (!result.ok)
 			{
 				AE_WARN(LogCategory::App, "Project shader compile had failures: {}", result.message);
+				Notifications::Get().Post({
+				        .kind = NoticeKind::Error,
+				        .title = result.failed == 1 ? std::string("A shader does not compile") : std::format("{} shaders do not compile", result.failed),
+				        // The first line only repeats the title.
+				        .detail = result.failed == 0 ? result.message : result.message.substr(result.message.find('\n') + 1),
+				        .key = "shaders",
+				        .replaces = true,
+				});
 			}
-			else if (!result.message.empty())
+			else
 			{
-				AE_INFO(LogCategory::App, "Project shader compile: {}", result.message);
+				if (!result.message.empty())
+				{
+					AE_INFO(LogCategory::App, "Project shader compile: {}", result.message);
+				}
+				Notifications::Get().Resolve("shaders");
 			}
 			UpdateProjectShaderOverlay(projectRoot);
 			return result;
@@ -462,6 +475,7 @@ namespace aether::editor
 		if (std::string solutionError; m_currentProject.language == app::GameplayLanguage::CSharp && !EnsureGameSolution(m_currentProject.root, solutionError))
 		{
 			AE_WARN(LogCategory::App, "Could not generate game solution: {}", solutionError);
+			Notifications::Get().Post({.kind = NoticeKind::Warning, .title = "No solution for the scripts", .detail = "A code editor may not know the engine's types. " + solutionError});
 		}
 		CompileProjectShadersAndRefreshOverlay(m_currentProject.root);
 		BuildAndReloadProjectScripts();
@@ -521,6 +535,7 @@ namespace aether::editor
 			else
 			{
 				AE_WARN(LogCategory::App, "Project font bake failed for {}: {}", entry.path().filename().string(), result.error);
+				Notifications::Get().Post({.kind = NoticeKind::Warning, .title = "Could not import " + entry.path().filename().string(), .detail = result.error});
 			}
 		}
 	}
@@ -544,6 +559,10 @@ namespace aether::editor
 		if (auto* scenes = m_services->TryGet<aether::SceneSubsystem>())
 		{
 			scenes->SetCurrentScene(loaded ? sceneName : std::string{});
+		}
+		if (!loaded && !sceneName.empty())
+		{
+			Notifications::Get().Post({.kind = NoticeKind::Error, .title = "Could not open " + sceneName, .detail = "It is this project's startup scene. The file is missing or cannot be read."});
 		}
 		// Opening a project replaces the document; nothing from the previous one applies.
 		editor::ResetEditHistory(*m_services);

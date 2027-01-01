@@ -47,6 +47,7 @@
 #include "utils/Logger.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "editor/ModelBake.hpp"
+#include "editor/ScriptProblems.hpp"
 #include "gpu/ResourceRegistry.hpp"
 #include "utils/TomlConfig.hpp"
 #include "imgui/ImguiSubsystem.hpp"
@@ -187,6 +188,25 @@ namespace aether::editor
 		ImVec4 EntryTint(const auto& entry)
 		{
 			return IsClip(entry.name) ? chrome::kMuted : KindTint(entry.kind, entry.kind == dragdrop::FileKind::Script);
+		}
+
+		int ScriptProblemsIn(const app::LayerContext& context, const auto& entry)
+		{
+			const auto* problems = entry.kind == dragdrop::FileKind::Script && !entry.isDirectory ? context.TryGet<ScriptProblems>() : nullptr;
+			return problems != nullptr ? problems->CountIn(entry.path) : 0;
+		}
+
+		// How many problems a script has, in a pill that ends at `right`. Returns its width.
+		float ProblemPill(ImDrawList* drawList, const ImVec2 right, const int count)
+		{
+			const std::string text = std::to_string(count);
+			const float size = ImGui::GetFontSize() * 0.86f;
+			const float half = std::floor(size * 0.5f) + 2.0f;
+			const float textWidth = chrome::MeasureSized(size, text.c_str()).x;
+			const float width = std::max(textWidth + 12.0f, half * 2.0f);
+			drawList->AddRectFilled(ImVec2(right.x - width, right.y - half), ImVec2(right.x, right.y + half), chrome::U32(chrome::WithAlpha(chrome::kError, 0.28f)), half);
+			chrome::TextSized(drawList, size, ImVec2(right.x - (width + textWidth) * 0.5f, std::floor(right.y - size * 0.5f)), chrome::kError, text.c_str());
+			return width;
 		}
 
 		bool IsTextPreviewable(const std::filesystem::path& path)
@@ -1473,10 +1493,11 @@ namespace aether::editor
 			const float iconX = rowMin.x + kGap;
 			const float nameX = iconX + ImGui::GetFontSize() * 1.5f;
 			const char* icon = entry.isDirectory ? ICON_FA_FOLDER : EntryIcon(entry);
-			const ImVec4 tint = entry.isDirectory ? chrome::WithAlpha(chrome::kAccent, 0.9f) : EntryTint(entry);
+			const int problems = ScriptProblemsIn(context, entry);
+			const ImVec4 tint = entry.isDirectory ? chrome::WithAlpha(chrome::kAccent, 0.9f) : problems > 0 ? chrome::kError : EntryTint(entry);
 			drawList->AddText(ImVec2(iconX, textY), chrome::U32(tint), icon);
-			const std::string trailing = entry.isDirectory ? FolderCountText(entry) : FormatSize(entry.sizeBytes);
-			const float trailingW = chrome::MeasureSized(12.0f, trailing.c_str()).x;
+			const std::string trailing = problems > 0 ? std::string() : entry.isDirectory ? FolderCountText(entry) : FormatSize(entry.sizeBytes);
+			const float trailingW = problems > 0 ? ProblemPill(drawList, ImVec2(rowMax.x - kGap, (rowMin.y + rowMax.y) * 0.5f), problems) : chrome::MeasureSized(12.0f, trailing.c_str()).x;
 			chrome::TextSized(drawList, 12.0f, ImVec2(rowMax.x - trailingW - kGap, textY + 1.0f), chrome::kFaint, trailing.c_str());
 			DrawRowName(drawList, nameX, textY, rowMax.x - trailingW - kGap * 2.0f, entry.name);
 			if (selected)
@@ -2239,7 +2260,12 @@ namespace aether::editor
 		else
 		{
 			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPanelHi), 3.0f);
-			drawKindIcon(EntryIcon(entry), EntryTint(entry), 0.42f);
+			const int problems = ScriptProblemsIn(context, entry);
+			drawKindIcon(EntryIcon(entry), problems > 0 ? chrome::kError : EntryTint(entry), 0.42f);
+			if (problems > 0)
+			{
+				ProblemPill(drawList, ImVec2(artMax.x - 4.0f, artMin.y + 13.0f), problems);
+			}
 		}
 
 		// A grid tile is far narrower than a filename, and hard-clipping made

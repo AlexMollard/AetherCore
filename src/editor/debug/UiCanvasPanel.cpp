@@ -21,6 +21,7 @@
 #include "debug/ComponentDrawers.hpp"
 #include "debug/EditorChrome.hpp"
 #include "debug/EditorShortcuts.hpp"
+#include "debug/NotificationCards.hpp"
 #include "debug/ViewportWidgets.hpp"
 #include "editor/UndoStack.hpp"
 #include "imgui/ImguiSubsystem.hpp"
@@ -674,7 +675,9 @@ namespace aether::editor
 			{
 				if (auto command = SubtreeLifetimeCommand::Capture(world, context.services, doomed, /*createdByThisEdit=*/false, "Delete UI element"))
 				{
+					const std::size_t count = command->EntityCount();
 					undo->Record(std::move(command));
+					NotifyDeleted(context, count);
 				}
 			}
 			selection.Clear();

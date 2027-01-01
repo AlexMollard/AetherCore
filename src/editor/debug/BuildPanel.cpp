@@ -23,7 +23,10 @@
 #include "Icons.hpp"
 #include "io/PlatformPaths.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "debug/EditorWindowActions.hpp"
 #include "editor/EditorProjectPublisher.hpp"
+#include "editor/Notifications.hpp"
+#include "platform/Window.hpp"
 #include "editor/publish/PublishSteps.hpp"
 #include "editor/publish/PublishVerify.hpp"
 #include "layers/AppLayer.hpp"
@@ -220,6 +223,9 @@ namespace aether::editor
 				m_steps.emplace_back(step.name);
 			}
 		}
+		m_publishedProject = project.name;
+		m_publishStart = std::chrono::steady_clock::now();
+		m_notifiedStage.clear();
 		m_publishTask = std::make_shared<PublishTask>();
 		const auto publishAction = m_publish_target == 1 ? actions.publishWebProject : actions.publishProject;
 		m_publishFuture = std::async(std::launch::async,
@@ -231,6 +237,7 @@ namespace aether::editor
 				                task->completion.store(completion, std::memory_order_release);
 				                const std::scoped_lock lock(task->mutex);
 				                task->stage = std::string(stage);
+				                return !task->cancelled.load(std::memory_order_acquire);
 			                });
 		        });
 	}
@@ -255,7 +262,8 @@ namespace aether::editor
 
 		const ImVec2 header = ImGui::GetCursorScreenPos();
 		const float width = ImGui::GetContentRegionAvail().x;
-		const bool open = iw::SectionHeader(running ? ICON_FA_CLOCK "  Publishing###publishing" : m_status.ok ? ICON_FA_CIRCLE_CHECK "  Published###publishing" : ICON_FA_CIRCLE_XMARK "  Could not publish###publishing", ImGuiTreeNodeFlags_DefaultOpen);
+		const bool cancelled = m_publishTask->cancelled.load(std::memory_order_acquire);
+		const bool open = iw::SectionHeader(running ? (cancelled ? ICON_FA_CLOCK "  Cancelling###publishing" : ICON_FA_CLOCK "  Publishing###publishing") : cancelled && !m_status.ok ? ICON_FA_CIRCLE_XMARK "  Cancelled###publishing" : m_status.ok ? ICON_FA_CIRCLE_CHECK "  Published###publishing" : ICON_FA_CIRCLE_XMARK "  Could not publish###publishing", ImGuiTreeNodeFlags_DefaultOpen);
 		if (!m_steps.empty() && running)
 		{
 			const float font = ImGui::GetFontSize() * 0.9f;
@@ -286,7 +294,7 @@ namespace aether::editor
 			{
 				StateRow(ICON_FA_CIRCLE_CHECK, chrome::kSuccess, m_steps[i].c_str(), "Done");
 			}
-			else if (i > m_step)
+			else if (i > m_step || (!running && cancelled))
 			{
 				StateRow(std::to_string(i + 1).c_str(), chrome::kMuted, m_steps[i].c_str(), "", chrome::kMuted);
 			}
@@ -299,10 +307,58 @@ namespace aether::editor
 				StateRow(ICON_FA_CIRCLE_XMARK, chrome::kError, m_steps[i].c_str(), "Failed");
 			}
 		}
+		if (running && !m_steps.empty() && !cancelled && chrome::OutlineButton("Cancel##publish", ImVec2(110.0f, 0.0f)))
+		{
+			m_publishTask->cancelled.store(true, std::memory_order_release);
+		}
 		ImGui::Dummy(ImVec2(0.0f, 2.0f));
 	}
 
-	void BuildPanel::PollPublish(app::LayerContext& context)
+	void BuildPanel::NotifyPublished(app::LayerContext& context, const EditorProjectActionResult& result)
+	{
+		if (auto* window = context.TryGet<Window>())
+		{
+			window->SetTaskbarProgress(-1.0f);
+			window->RequestAttention();
+		}
+		const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - m_publishStart).count();
+		Notice notice{.key = "publish", .replaces = true};
+		if (result.succeeded)
+		{
+			std::uintmax_t bytes = 0;
+			std::error_code ec;
+			for (const auto& entry: std::filesystem::recursive_directory_iterator(result.outputPath, ec))
+			{
+				const std::uintmax_t size = entry.is_regular_file(ec) ? entry.file_size(ec) : 0;
+				bytes += ec ? 0 : size;
+			}
+			notice.kind = NoticeKind::Success;
+			notice.title = "Published " + m_publishedProject;
+			notice.detail = std::format("{:.1f} MB in {} s", static_cast<double>(bytes) / (1024.0 * 1024.0), seconds);
+			const std::string exeName = CurrentPublishEnvironment().runtimeExeName;
+			if (std::filesystem::exists(result.outputPath / exeName, ec))
+			{
+				notice.actions.push_back({"Run it", [folder = result.outputPath, exeName](app::LayerContext&) { LaunchGameBuild(folder, exeName); }});
+			}
+			notice.actions.push_back({"Open folder", [folder = result.outputPath](app::LayerContext&) { OpenFolderInShell(folder); }});
+		}
+		else if (m_publishTask->cancelled.load(std::memory_order_acquire))
+		{
+			notice.kind = NoticeKind::Info;
+			notice.title = "Publishing cancelled";
+			notice.detail = "The last good build is as it was.";
+		}
+		else
+		{
+			notice.kind = NoticeKind::Error;
+			notice.title = "Could not publish " + m_publishedProject;
+			notice.detail = result.message + (result.remediation.empty() ? "" : "\n" + result.remediation);
+			notice.actions.push_back({"Show steps", [](app::LayerContext& now) { now.Get<EditorWindowActions>().focusWindow("Build"); }});
+		}
+		Notifications::Get().Post(std::move(notice));
+	}
+
+	void BuildPanel::OnUpdate(app::LayerContext& context)
 	{
 		if (!m_publishFuture.valid())
 		{
@@ -317,6 +373,29 @@ namespace aether::editor
 		}
 		if (m_publishFuture.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
 		{
+			const bool cancelled = m_publishTask->cancelled.load(std::memory_order_acquire);
+			std::string stage;
+			{
+				const std::scoped_lock lock(m_publishTask->mutex);
+				stage = cancelled ? "Stopping after this step" : m_publishTask->stage.empty() ? "Starting" : m_publishTask->stage;
+			}
+			if (stage == m_notifiedStage)
+			{
+				return;
+			}
+			m_notifiedStage = stage;
+			// A web publish is one long step, so there is neither a fraction to show nor a place to stop.
+			const float progress = m_steps.empty() ? -1.0f : m_publishTask->completion.load(std::memory_order_acquire);
+			if (auto* window = context.TryGet<Window>(); window != nullptr && progress >= 0.0f)
+			{
+				window->SetTaskbarProgress(progress);
+			}
+			Notice notice{.kind = NoticeKind::Progress, .title = "Publishing " + m_publishedProject, .detail = std::move(stage), .key = "publish", .progress = progress, .replaces = true};
+			if (!m_steps.empty() && !cancelled)
+			{
+				notice.actions.push_back({"Cancel", [task = m_publishTask](app::LayerContext&) { task->cancelled.store(true, std::memory_order_release); }, true});
+			}
+			Notifications::Get().Post(std::move(notice));
 			return;
 		}
 		// The last step to report before a failure is the one that failed.
@@ -330,11 +409,16 @@ namespace aether::editor
 		{
 			result = {.succeeded = false, .message = std::string("Publishing failed: ") + ex.what()};
 		}
-		SetStatus(result);
+		// Cancelling is no failure to give advice on; the list of steps already says it.
+		if (result.succeeded || !m_publishTask->cancelled.load(std::memory_order_acquire))
+		{
+			SetStatus(result);
+		}
 		if (result.succeeded)
 		{
 			m_lastPublishPath = result.outputPath;
 		}
+		NotifyPublished(context, result);
 	}
 
 	void BuildPanel::DrawStatus()
@@ -443,7 +527,6 @@ namespace aether::editor
 			return;
 		}
 
-		PollPublish(context);
 		const PublishPlan plan = PlanPublish(*project, m_publish_target == 1 ? PublishTarget::Web : PublishTarget::Desktop);
 		chrome::PanelHeader(("Publish " + project->name).c_str(), nullptr, ICON_FA_ROCKET);
 		DrawTarget(*project, plan);

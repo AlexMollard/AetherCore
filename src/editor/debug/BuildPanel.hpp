@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -38,12 +39,15 @@ namespace aether::editor
 			return false;
 		}
 
+		// Follows a running publish, whether or not the window is open.
+		void OnUpdate(app::LayerContext& context) override;
 		void OnImGui(app::LayerContext& context) override;
 
 	private:
 		struct PublishTask
 		{
 			std::atomic<float> completion = 0.0f;
+			std::atomic<bool> cancelled = false;
 			std::mutex mutex;
 			std::string stage;
 		};
@@ -71,7 +75,7 @@ namespace aether::editor
 		void DrawPublishProgress();
 		void DrawStatus();
 		void DrawRepairs(const EditorProjectActions& actions, const app::EditorProjectContext& project);
-		void PollPublish(app::LayerContext& context);
+		void NotifyPublished(app::LayerContext& context, const EditorProjectActionResult& result);
 		void SetStatus(const EditorProjectActionResult& result);
 
 		int m_publish_target = 0;
@@ -83,6 +87,10 @@ namespace aether::editor
 		// Empty for a web publish, which reports itself as one step.
 		std::vector<std::string> m_steps;
 		std::size_t m_step = 0;
+		std::string m_publishedProject;
+		std::chrono::steady_clock::time_point m_publishStart;
+		// The stage last sent to the notification.
+		std::string m_notifiedStage;
 
 		double m_checkAgain = 0.0;
 		std::filesystem::path m_checkedProject;

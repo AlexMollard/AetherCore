@@ -143,9 +143,10 @@ namespace aether::editor
 			stagedPlan.outputDir = transaction.StagingDirectory();
 			for (std::size_t i = 0; i < steps.size(); ++i)
 			{
-				if (progress)
+				if (progress && !progress(static_cast<float>(i) / static_cast<float>(steps.size()), steps[i].name))
 				{
-					progress(static_cast<float>(i) / static_cast<float>(steps.size()), steps[i].name);
+					AE_INFO(LogCategory::App, "Publish cancelled before '{}'", steps[i].name);
+					return Failure("Publishing was cancelled. The last good build is as it was.");
 				}
 				const auto result = steps[i].run(stagedPlan, context, toolchain);
 				if (!result.ok)

@@ -7,6 +7,7 @@
 
 #include "editor/UndoStack.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "editor/Notifications.hpp"
 #include "io/FileUtil.hpp"
 #include "io/PlatformPaths.hpp"
 #include "io/IOThread.hpp"
@@ -116,9 +117,24 @@ namespace aether::editor
 		// Newest write wins: a submit supersedes any older copy still queued, and the
 		// generation it captures is what lets a save or discard cancel it in flight.
 		const std::uint64_t generation = ++s_recoveryWriteGeneration;
-		auto write = [snapshot = std::move(snapshot), target, sceneName, generation]() mutable
+		NoticeAction retry{"Try again", [this](app::LayerContext&)
+		        {
+			        m_lastSave = {};
+			        m_lastSavedEditSeq = ~std::uint64_t{0};
+		        }};
+		auto write = [snapshot = std::move(snapshot), target, sceneName, generation, retry = std::move(retry)]() mutable
 		{
 			const auto superseded = [generation] { return s_recoveryWriteGeneration.load() != generation; };
+			const auto report = [&](const std::string& reason)
+			{
+				Notifications::Get().Post({
+				        .kind = NoticeKind::Warning,
+				        .title = "Autosave failed",
+				        .detail = "There is no recovery copy of " + sceneName + " to fall back on. Save it to be safe. " + reason,
+				        .key = "autosave",
+				        .actions = {retry},
+				});
+			};
 			if (superseded())
 			{
 				return;
@@ -131,6 +147,7 @@ namespace aether::editor
 			if (auto dir = io::file_util::CreateDirectories(target.parent_path()); !dir)
 			{
 				AE_WARN(LogCategory::App, "Autosave: could not create '{}': {}", target.parent_path().string(), dir.error().message);
+				report(dir.error().message);
 				return;
 			}
 			// Temp-then-rename, never a truncating write over the copy itself: a crash
@@ -142,6 +159,7 @@ namespace aether::editor
 			if (auto written = io::file_util::WriteText(tempFile, toml); !written)
 			{
 				AE_WARN(LogCategory::App, "Autosave: could not write '{}': {}", tempFile.string(), written.error().message);
+				report(written.error().message);
 				return;
 			}
 			if (superseded())
@@ -159,11 +177,13 @@ namespace aether::editor
 			if (renameEc)
 			{
 				AE_WARN(LogCategory::App, "Autosave: could not finalize '{}': {}", target.string(), renameEc.message());
+				report(renameEc.message());
 				std::error_code removeEc;
 				std::filesystem::remove(tempFile, removeEc);
 				return;
 			}
 			AE_INFO(LogCategory::App, "Autosaved a recovery copy of '{}' to {}", sceneName, target.string());
+			Notifications::Get().Resolve("autosave");
 		};
 
 		if (io != nullptr)

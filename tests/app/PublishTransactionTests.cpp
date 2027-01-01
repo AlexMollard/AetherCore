@@ -76,6 +76,17 @@ TEST_CASE("Native publish preserves previous output when a later step fails")
 	CheckPreviousSurvives(fixture);
 }
 
+TEST_CASE("Cancelling a native publish stops before the next step and keeps the previous output")
+{
+	const PublishFixture fixture;
+	editor::PublishContext context;
+	const editor::PublishStep steps[] = {{"Stage", &WriteReplacement}, {"Never reached", &ThrowLate}};
+	const auto result = editor::RunNativePublishSteps(fixture.plan, steps, context, {}, [](const float completion, std::string_view) { return completion == 0.0f; });
+	CHECK_FALSE(result.ok);
+	CHECK(result.message.contains("cancelled"));
+	CheckPreviousSurvives(fixture);
+}
+
 TEST_CASE("Native publish promotes only the completed replacement")
 {
 	const PublishFixture fixture;

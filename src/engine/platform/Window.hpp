@@ -60,6 +60,11 @@ namespace aether
 		}
 		[[nodiscard]] bool IsMaximized() const;
 
+		// How far a long job has come, shown on the taskbar button. Negative takes it away again.
+		void SetTaskbarProgress(float fraction);
+		// Flashes the taskbar button, unless the window already has the focus.
+		void RequestAttention();
+
 		// Map a window created with startHidden. Safe to call when already visible.
 		void Show();
 

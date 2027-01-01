@@ -29,7 +29,8 @@ using namespace std::string_view_literals;
 #include "debug/EditorShortcuts.hpp"
 #include "debug/ConsolePanel.hpp"
 #include "debug/OpenInEditor.hpp"
-#include "debug/ScriptErrorOverlay.hpp"
+#include "debug/NotificationCards.hpp"
+#include "editor/Notifications.hpp"
 #include "debug/ControlServerPanel.hpp"
 #include "debug/InspectorWidgets.hpp"
 #include "debug/DevToolsPanel.hpp"
@@ -81,6 +82,7 @@ using namespace std::string_view_literals;
 #include "scene/World.hpp"
 #include "utils/SettingsService.hpp"
 #include "scripting/CSharpScriptingSubsystem.hpp"
+#include "scripting/RustScriptingSubsystem.hpp"
 #include "utils/Logger.hpp"
 #include "utils/Profiler.hpp"
 #include "utils/StringUtils.hpp"
@@ -237,6 +239,8 @@ namespace aether::editor
 			return io::PlatformPaths::GetUserConfigDir() / "EditorState.toml";
 		}
 
+		constexpr const char* kPopupsKey = "editor.notifications.popups";
+		constexpr std::array<std::string_view, 3> kPopupNames{"all", "problems", "none"};
 	} // namespace
 
 	void DebugLayer::LoadSettings(app::LayerContext&)
@@ -247,6 +251,10 @@ namespace aether::editor
 			AE_INFO(LogCategory::App, "Editor state loaded from {}", path.string());
 		}
 		m_projects.LoadSettings(m_debugConfig);
+		if (const auto it = std::ranges::find(kPopupNames, m_debugConfig.GetString(kPopupsKey, "all")); it != kPopupNames.end())
+		{
+			Notifications::Get().popups = static_cast<Notifications::Popups>(it - kPopupNames.begin());
+		}
 	}
 
 	void DebugLayer::SaveSettings(app::LayerContext&)
@@ -271,6 +279,7 @@ namespace aether::editor
 			m_debugConfig.Set(PanelVisibilityKey(panel->GetName()), panel->IsVisible());
 		}
 		m_projects.SaveSettings(m_debugConfig);
+		m_debugConfig.Set(kPopupsKey, kPopupNames[static_cast<std::size_t>(Notifications::Get().popups)]);
 		RememberOpenScene(context);
 
 		// Persist the editor window size (guarded so an unchanged size never dirties
@@ -294,6 +303,9 @@ namespace aether::editor
 		m_projects.SetProjectOpenedHandler([this](const app::EditorProjectContext& project)
 		{
 			ApplyProjectFlavor(project);
+			// What the last project had to say. Anything about this one is still on its way in.
+			Notifications::Get().Clear();
+			m_scriptProblems.Clear();
 			if (m_viewportPanel != nullptr && m_layerContext != nullptr)
 			{
 				m_viewportPanel->ChangeProject(m_debugConfig, *m_layerContext);
@@ -316,6 +328,7 @@ namespace aether::editor
 		context.services.Register<UndoStack>(m_undoStack);
 		context.services.Register<TilePaintingState>(m_tilePainting);
 		context.services.Register<PixelArtDocument>(m_pixelArt);
+		context.services.Register<ScriptProblems>(m_scriptProblems);
 		m_panels.push_back(std::make_unique<BuildPanel>());
 		m_panels.push_back(std::make_unique<RenderGraphPanel>());
 		m_panels.push_back(std::make_unique<TextureInspectorPanel>());
@@ -565,9 +578,10 @@ namespace aether::editor
 		context.services.Unregister<EditorProjectActions>();
 		context.services.Unregister<UndoStack>();
 		context.services.Unregister<SceneSelection>();
+		context.services.Unregister<ScriptProblems>();
 		m_projects.Detach();
 
-		m_scriptErrors.Clear();
+		m_scriptProblems.Clear();
 		m_dockspaceBuilt = false;
 	}
 
@@ -583,6 +597,9 @@ namespace aether::editor
 				{
 					editor::AutosaveService::Discard(*project, done.sceneName);
 				}
+				AE_INFO(LogCategory::App, "Saved {}", done.sceneName);
+				Notifications::Get().Resolve("save");
+				Notifications::Get().Resolve("autosave");
 				continue;
 			}
 
@@ -593,8 +610,113 @@ namespace aether::editor
 			{
 				undo->MarkUnsaved();
 			}
-			ShowToast(std::string(ICON_FA_TRIANGLE_EXCLAMATION "  Could not write scene '") + done.sceneName + "' - your changes are still unsaved.", true);
+			Notifications::Get().Post({
+			        .kind = NoticeKind::Error,
+			        .title = std::format("Could not save {}", done.sceneName),
+			        .detail = "The file could not be written. Your changes are safe in memory, and still unsaved.",
+			        .key = "save",
+			        .actions = {
+			                {"Try again", [this](app::LayerContext& now) { SaveCurrentScene(now); }},
+			                {"Save as...", [this](app::LayerContext&) { m_hierarchyPanel->RequestSaveAsPopup(); }},
+			        },
+			});
 		}
+	}
+
+	void DebugLayer::ShowScriptErrors()
+	{
+		m_pendingFocusWindow = "Console";
+		if (auto* console = dynamic_cast<ConsolePanel*>(FindPanelByName("Console")))
+		{
+			console->SetVisible(true);
+			console->ShowScriptErrors();
+		}
+	}
+
+	void DebugLayer::PollScriptProblems(app::LayerContext& context)
+	{
+		bool changed = false;
+		if (auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>())
+		{
+			if (scripting->ConsumeErrorsCleared())
+			{
+				m_scriptProblems.Clear();
+				Notifications::Get().Resolve(kScriptNotice);
+			}
+			for (const std::string& report: scripting->PollPendingErrors())
+			{
+				changed = m_scriptProblems.Add(report) || changed;
+			}
+		}
+		const auto* play = context.TryGet<app::PlayState>();
+		const bool built = std::exchange(m_wasCompiling, play != nullptr && play->IsCompiling()) && !m_wasCompiling;
+		if (const auto* rust = context.TryGet<app::scripting::RustScriptingSubsystem>(); rust != nullptr && built)
+		{
+			using namespace aether::scripting;
+			if (rust->Report().status == AgentJobStatus::Failed)
+			{
+				std::vector<ScriptProblem> problems;
+				for (const AgentDiagnostic& diagnostic: rust->Report().diagnostics)
+				{
+					if (diagnostic.severity != AgentDiagnosticSeverity::Error)
+					{
+						continue;
+					}
+					ScriptProblem problem{.message = diagnostic.message, .code = diagnostic.code.empty() ? "rustc" : diagnostic.code};
+					if (diagnostic.source)
+					{
+						// Cargo names files from the folder its manifest is in.
+						const std::filesystem::path file = std::filesystem::u8path(diagnostic.source->file);
+						problem.file = io::PlatformPaths::PathToUtf8(file.is_absolute() ? file : m_projects.CurrentProject().scriptsDir / file);
+						problem.line = static_cast<int>(diagnostic.source->line.value_or(0));
+					}
+					problems.push_back(std::move(problem));
+				}
+				// The build adds one of its own that says it failed, which the others say better.
+				if (std::ranges::any_of(problems, [](const ScriptProblem& problem) { return !problem.file.empty(); }))
+				{
+					std::erase_if(problems, [](const ScriptProblem& problem) { return problem.file.empty(); });
+				}
+				changed = !problems.empty();
+				m_scriptProblems.Replace(std::move(problems));
+			}
+			else if (play->IsPlaying())
+			{
+				m_scriptProblems.Clear();
+				Notifications::Get().Resolve(kScriptNotice);
+			}
+		}
+		if (!changed)
+		{
+			return;
+		}
+
+		const std::vector<ScriptProblem>& problems = m_scriptProblems.All();
+		const ScriptProblem first = problems.front();
+		Notice notice{
+		        .kind = NoticeKind::Error,
+		        .title = problems.size() == 1 ? std::string("Script error") : std::format("{} script errors", problems.size()),
+		        .key = std::string(kScriptNotice),
+		        .problems = problems,
+		        .replaces = true,
+		};
+		if (!first.file.empty())
+		{
+			notice.actions.push_back({first.line > 0 ? std::format("Open line {}", first.line) : std::string("Open"), [first](app::LayerContext&) { OpenInEditor(first.file, first.line); }, true});
+		}
+		notice.actions.push_back({"Copy", [problems](app::LayerContext&)
+		        {
+			        std::string text;
+			        for (const ScriptProblem& problem: problems)
+			        {
+				        text += problem.file.empty() ? problem.message : std::format("{}({}): {} {}", problem.file, problem.line, problem.code, problem.message);
+				        text += '\n';
+			        }
+			        ImGui::SetClipboardText(text.c_str());
+		        },
+		        true});
+		notice.actions.push_back({problems.size() == 1 ? std::string("Show in Console") : std::format("Show all {}", problems.size()), [this](app::LayerContext&) { ShowScriptErrors(); }, true});
+		Notifications::Get().Post(std::move(notice));
 	}
 
 	void DebugLayer::OnBeforeInput(app::LayerContext& context)
@@ -646,7 +768,7 @@ namespace aether::editor
 			}
 		}
 
-		m_scriptErrors.Poll(context);
+		PollScriptProblems(context);
 
 		m_autosave.Tick(context);
 
@@ -885,7 +1007,16 @@ namespace aether::editor
 		// those are separate documents, not the scene.
 		if (const auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && (playState->IsPlaying() || playState->IsCompiling()))
 		{
-			ShowToast(std::string(ICON_FA_TRIANGLE_EXCLAMATION "  Cannot save the scene during Play - stop the session first."), true);
+			Notifications::Get().Post({
+			        .kind = NoticeKind::Warning,
+			        .title = "Not saved while playing",
+			        .detail = "Stop first, then save. Changes made while playing are dropped on Stop.",
+			        .stillTrue = [](const app::LayerContext& now)
+			        {
+				        const auto* state = now.TryGet<app::PlayState>();
+				        return state != nullptr && (state->IsPlaying() || state->IsCompiling());
+			        },
+			});
 			return false;
 		}
 		auto* scenes = context.TryGet<SceneSubsystem>();
@@ -934,12 +1065,18 @@ namespace aether::editor
 
 		if (saved && !tileFlushError.empty())
 		{
-			ShowToast(std::string(ICON_FA_TRIANGLE_EXCLAMATION "  Scene saved, but a tilemap could not be written: ") + tileFlushError, true);
+			Notifications::Get().Post({
+			        .kind = NoticeKind::Error,
+			        .title = "A tilemap was not saved",
+			        .detail = "The scene itself was. " + tileFlushError,
+			        .key = "tilemap",
+			        .actions = {{"Try again", [this](app::LayerContext& now) { SaveCurrentScene(now); }}},
+			});
 			m_projects.CaptureProjectPreview();
 		}
 		else if (saved)
 		{
-			ShowToast(std::string(ICON_FA_FLOPPY_DISK "  Saved  ") + currentName);
+			Notifications::Get().Resolve("tilemap");
 			m_projects.CaptureProjectPreview();
 		}
 		else if (m_hierarchyPanel != nullptr)
@@ -1050,7 +1187,11 @@ namespace aether::editor
 			case PendingNav::OpenNamedScene:
 				if (!HierarchyPanel::OpenScene(context, m_pendingSceneName))
 				{
-					ShowToast(std::string(ICON_FA_TRIANGLE_EXCLAMATION "  Could not open ") + m_pendingSceneName, true);
+					Notifications::Get().Post({
+					        .kind = NoticeKind::Error,
+					        .title = std::format("Could not open {}", m_pendingSceneName),
+					        .detail = "The scene file is missing or cannot be read.",
+					});
 				}
 				return;
 			case PendingNav::CloseEditor:
@@ -1304,7 +1445,7 @@ namespace aether::editor
 			}
 			if (restored)
 			{
-				ShowToast(std::string(ICON_FA_ROTATE_LEFT "  Restored  ") + handled);
+				Notifications::Get().Post({.kind = NoticeKind::Success, .title = std::format("Restored {}", handled)});
 			}
 		}
 
@@ -1323,7 +1464,7 @@ namespace aether::editor
 	{
 		if (!SaveCurrentScene(context))
 		{
-			ShowToast(ICON_FA_CIRCLE_INFO "  Save the scene before returning to the launcher.", true);
+			// Saving has said why, or is asking for a name.
 			return;
 		}
 		// The save is asynchronous; the launcher reads the project's scene files, so
@@ -1359,64 +1500,6 @@ namespace aether::editor
 			m_editorWindowW = size.width;
 			m_editorWindowH = size.height;
 		}
-	}
-
-	void DebugLayer::ShowToast(std::string text, bool isError)
-	{
-		m_toastText = std::move(text);
-		m_toastStart = ImGui::GetTime();
-		m_toastError = isError;
-	}
-
-	void DebugLayer::DrawToasts()
-	{
-		if (m_toastStart < 0.0)
-		{
-			return;
-		}
-		constexpr float kLifetime = 2.4f;
-		constexpr float kFadeIn = 0.12f;
-		constexpr float kFadeOut = 0.5f;
-		const auto age = static_cast<float>(ImGui::GetTime() - m_toastStart);
-		if (age > kLifetime)
-		{
-			m_toastStart = -1.0;
-			return;
-		}
-
-		float alpha = 1.0f;
-		if (age < kFadeIn)
-		{
-			alpha = age / kFadeIn;
-		}
-		else if (age > kLifetime - kFadeOut)
-		{
-			alpha = (kLifetime - age) / kFadeOut;
-		}
-		alpha = std::clamp(alpha, 0.0f, 1.0f);
-
-		ImGuiViewport* vp = ImGui::GetMainViewport();
-		ImDrawList* dl = ImGui::GetForegroundDrawList(vp);
-		constexpr float kFont = 14.0f;
-		const ImVec2 textSize = chrome::MeasureSized(kFont, m_toastText.c_str());
-		constexpr float padX = 18.0f;
-		constexpr float padY = 10.0f;
-		const float w = textSize.x + padX * 2.0f;
-		const float h = textSize.y + padY * 2.0f;
-		const float rise = (1.0f - alpha) * 8.0f;
-		const float cx = vp->Pos.x + vp->Size.x * 0.5f;
-		const float bottom = vp->Pos.y + vp->Size.y - StatusBarHeight() - 18.0f + rise;
-		const ImVec2 p0(cx - w * 0.5f, bottom - h);
-		const ImVec2 p1(cx + w * 0.5f, bottom);
-		const ImVec4 accent = m_toastError ? chrome::kError : chrome::kSuccess;
-
-		constexpr float rounding = 9.0f;
-		constexpr ImDrawFlags roundRight = ImDrawFlags_RoundCornersRight;
-		dl->AddRectFilled(ImVec2(p0.x, p0.y + 3.0f), ImVec2(p1.x, p1.y + 3.0f), chrome::U32(chrome::WithAlpha(chrome::kBg, 0.55f * alpha)), rounding, roundRight);
-		dl->AddRectFilled(p0, p1, chrome::U32(chrome::WithAlpha(chrome::kPanelHi, 0.98f * alpha)), rounding, roundRight);
-		dl->AddRect(p0, p1, chrome::U32(chrome::WithAlpha(accent, 0.75f * alpha)), rounding, roundRight, 1.5f);
-		dl->AddRectFilled(p0, ImVec2(p0.x + 3.0f, p1.y), chrome::U32(chrome::WithAlpha(accent, alpha)));
-		chrome::TextSized(dl, kFont, ImVec2(p0.x + padX, p0.y + padY), chrome::WithAlpha(chrome::kText, alpha), m_toastText.c_str());
 	}
 
 	void DebugLayer::OnImGui(app::LayerContext& context)
@@ -1599,16 +1682,6 @@ namespace aether::editor
 			}
 		}
 
-		if (m_scriptErrors.Draw(StatusBarHeight()))
-		{
-			m_pendingFocusWindow = "Console";
-			if (auto* console = dynamic_cast<ConsolePanel*>(FindPanelByName("Console")))
-			{
-				console->SetVisible(true);
-				console->ShowScriptErrors();
-			}
-		}
-
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(viewport->WorkPos);
 		ImGui::SetNextWindowSize(viewport->WorkSize);
@@ -1691,7 +1764,6 @@ namespace aether::editor
 		if (showStatusBar)
 		{
 			DrawStatusBar(context);
-			DrawToasts();
 		}
 		ImGui::PopStyleVar();
 
@@ -1810,6 +1882,7 @@ namespace aether::editor
 	{
 		for (auto& panel: m_panels)
 		{
+		DrawNotificationCards(context, StatusBarHeight());
 			if (panel->GetName() == name)
 			{
 				if (bool* visible = panel->VisiblePtr(); visible != nullptr)

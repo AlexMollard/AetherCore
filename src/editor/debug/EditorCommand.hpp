@@ -376,6 +376,11 @@ namespace aether::editor
 
 		[[nodiscard]] Entity Remap(Entity entity) const override;
 
+		[[nodiscard]] std::size_t EntityCount() const
+		{
+			return m_subtree.entities.size();
+		}
+
 	private:
 		void Recreate(World& world, ServiceContainer& services);
 		void DestroyAll(World& world);

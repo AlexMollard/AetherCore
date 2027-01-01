@@ -31,7 +31,8 @@ namespace aether::editor
 		bool hasDebuggerAutomation = false;
 	};
 
-	using EditorProjectPublishProgress = std::function<void(float completion, std::string_view stage)>;
+	// Called before each step. Returning false stops there, and leaves the last good build as it was.
+	using EditorProjectPublishProgress = std::function<bool(float completion, std::string_view stage)>;
 
 	struct EditorProjectActions
 	{

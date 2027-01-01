@@ -18,11 +18,11 @@
 #include "debug/EditorProjectManager.hpp"
 #include "debug/EditorWindowActions.hpp"
 #include "SceneSelection.hpp"
-#include "debug/ScriptErrorOverlay.hpp"
 #include "debug/PixelArtDocument.hpp"
 #include "debug/TilePaintingState.hpp"
 #include "editor/RecentScenes.hpp"
 #include "editor/UndoStack.hpp"
+#include "editor/ScriptProblems.hpp"
 #include "editor/AutosaveService.hpp"
 #include "scene/BackgroundSceneWriter.hpp"
 
@@ -157,11 +157,13 @@ namespace aether::editor
 		bool m_openRecoveryPopup = false;
 		std::string m_recoveryError;
 
-		void ShowToast(std::string text, bool isError = false);
-		void DrawToasts();
-		std::string m_toastText;
-		double m_toastStart = -1.0;
-		bool m_toastError = false;
+		// Keeps the notice and the marks on broken scripts in step with the last build.
+		void PollScriptProblems(app::LayerContext& context);
+		// Opens the Console on the script errors.
+		void ShowScriptErrors();
+		static constexpr std::string_view kScriptNotice = "scripts";
+		bool m_wasCompiling = false;
+		bool m_bellOpen = false;
 
 		void CaptureEditorWindowSize(app::LayerContext& context);
 		int m_editorWindowW = 0;
@@ -178,7 +180,7 @@ namespace aether::editor
 		std::uint64_t m_outlineSeenSerial = 0;
 		double m_outlinePulseStart = -1.0;
 		TomlConfig m_debugConfig;
-		ScriptErrorOverlay m_scriptErrors;
+		ScriptProblems m_scriptProblems;
 		// Periodic crash insurance; writes a recovery copy, never the scene file itself.
 		editor::AutosaveService m_autosave;
 		bool m_dockspaceBuilt = false;

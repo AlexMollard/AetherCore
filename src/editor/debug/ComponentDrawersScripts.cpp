@@ -25,6 +25,8 @@
 #include "editor/ComponentCatalog.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "editor/ModelBake.hpp"
+#include "editor/ScriptProblems.hpp"
+#include "debug/OpenInEditor.hpp"
 #include "Icons.hpp"
 #include "utils/Logger.hpp"
 #include "debug/InspectorWidgets.hpp"
@@ -117,6 +119,40 @@ namespace aether::editor
 		return assigned;
 	}
 
+	// What is wrong with the script, above its settings, and the way to the line.
+	static void DrawScriptProblem(const ScriptProblem& problem)
+	{
+		constexpr float kPad = 9.0f;
+		const float indent = ImGui::GetFontSize() + 9.0f;
+		const float width = ImGui::GetContentRegionAvail().x;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const float wrap = width - kPad * 2.0f - indent;
+		const float textHeight = ImGui::CalcTextSize(problem.message.c_str(), nullptr, false, wrap).y;
+		const ImVec2 max(min.x + width, min.y + kPad * 2.0f + ImGui::GetFontSize() + 5.0f + textHeight);
+		const ImVec2 title(min.x + kPad, min.y + kPad);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, chrome::U32(chrome::WithAlpha(chrome::kError, 0.12f)), 4.0f);
+		drawList->AddRectFilled(min, ImVec2(min.x + 2.0f, max.y), chrome::U32(chrome::kError));
+		drawList->AddText(title, chrome::U32(chrome::kError), ICON_FA_CIRCLE_EXCLAMATION);
+		drawList->AddText(ImVec2(title.x + indent, title.y), chrome::U32(chrome::kText), problem.code.empty() ? "Failed while running" : "Does not compile");
+		drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(title.x + indent, title.y + ImGui::GetFontSize() + 5.0f), chrome::U32(chrome::kMuted), problem.message.c_str(), nullptr, wrap);
+		if (!problem.file.empty())
+		{
+			const std::string open = problem.line > 0 ? "Open line " + std::to_string(problem.line) : std::string("Open");
+			const float openWidth = ImGui::CalcTextSize(open.c_str()).x;
+			ImGui::SetCursorScreenPos(ImVec2(max.x - kPad - openWidth, title.y));
+			if (ImGui::InvisibleButton("##openProblem", ImVec2(openWidth, ImGui::GetFontSize() + 2.0f)))
+			{
+				OpenInEditor(problem.file, problem.line);
+			}
+			const bool hovered = ImGui::IsItemHovered();
+			ImGui::SetItemTooltip("%s", problem.file.c_str());
+			drawList->AddText(ImGui::GetItemRectMin(), chrome::U32(hovered ? chrome::kText : chrome::kAccentHi), open.c_str());
+		}
+		ImGui::SetCursorScreenPos(min);
+		ImGui::Dummy(ImVec2(width, max.y - min.y));
+	}
+
 	void DrawScriptEntry(app::LayerContext& context, World& world, Entity entity, ScriptComponent& sc, ScriptEntry& script, std::size_t scriptIndex)
 	{
 		ImGui::PushID(static_cast<int>(scriptIndex));
@@ -180,6 +216,14 @@ namespace aether::editor
 			ImGui::TextDisabled("Drag a C# script here from File Explorer.");
 			ImGui::PopID();
 			return;
+		}
+
+		if (const auto* problems = context.TryGet<ScriptProblems>())
+		{
+			if (const ScriptProblem* problem = problems->ForType(script.path))
+			{
+				DrawScriptProblem(*problem);
+			}
 		}
 
 		ImGui::TextDisabled(script.attached ? "Attached (running while playing)" : "Attaches on the next Play tick");

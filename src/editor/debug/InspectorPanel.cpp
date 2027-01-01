@@ -22,6 +22,7 @@
 #include "assets/AssetTypes.hpp"
 #include "debug/ComponentDrawers.hpp"
 #include "debug/EditorShortcuts.hpp"
+#include "debug/NotificationCards.hpp"
 #include "debug/ReflectedComponentDrawer.hpp"
 #include "editor/UndoStack.hpp"
 #include "EditorDragDrop.hpp"
@@ -410,7 +411,9 @@ namespace aether::editor
 			}
 			if (deleteCommand != nullptr)
 			{
+				const std::size_t count = deleteCommand->EntityCount();
 				undoStack->Record(std::move(deleteCommand));
+				NotifyDeleted(context, count);
 			}
 			selection.Clear();
 			ImGui::End();

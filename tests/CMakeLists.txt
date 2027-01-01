@@ -51,6 +51,8 @@ add_executable(EngineTests
     # (add/remove/set) resolve components through the editor catalog and the
     # hand-authored field sets, so both TUs are compiled in alongside them.
     "${CMAKE_SOURCE_DIR}/src/editor/editor/UndoStack.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/Notifications.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/ScriptProblems.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/debug/EditorCommand.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentCatalog.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentFields.cpp"
