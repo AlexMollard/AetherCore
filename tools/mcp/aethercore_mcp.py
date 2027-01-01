@@ -9,7 +9,7 @@ A dependency-free (stdlib-only) Model Context Protocol server over stdio.
   * gameplay_job_start/status/cancel - persistent project pipeline jobs, with no
                    editor endpoint required.
   * engine/launcher tools - GENERATED from the editor control endpoint's "describe"
-                   manifest. The endpoint (src/app/editor/ControlMethods.cpp) is
+                   manifest. The endpoint (src/editor/editor/ControlMethods.cpp) is
                    the single source of truth; adding a capability there makes the
                    MCP tool appear automatically, with zero changes here. The
                    manifest is merged into manifest.json next to this file so
@@ -21,8 +21,8 @@ the C++ side; this server only spawns subprocesses (aether-ctl + PowerShell).
 
 Path/port resolution (all overridable by environment):
   AETHER_REPO          repo root (default: two levels above this file)
-  AETHER_BUILD_DIR     CMake build dir (default: first existing under the repo)
-  AETHER_CTL           path to aether-ctl(.exe) (default: found under the build dir)
+  AETHER_BUILD_DIR     CMake build dir (default: the preset folder Editor was last built in)
+  AETHER_CTL           path to aether-ctl(.exe) (default: the newest build of it)
   AETHER_CONTROL_PORT  editor control port (default: 8787)
   AETHER_PWSH          PowerShell executable for the gauntlet (default: pwsh)
   AETHER_PROJECT_TOOL  standalone aether-project worker (default: newest app bundle)
@@ -33,6 +33,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import signal
 from pathlib import Path
 
@@ -48,76 +49,44 @@ PWSH = os.environ.get("AETHER_PWSH", "pwsh")
 MANIFEST_CACHE = Path(__file__).resolve().parent / "manifest.json"
 
 
-# Candidate build dirs, tried in order. Includes the legacy hyphenated name so an
-# older local layout still resolves. `build/vs2022-msvc` is the current default.
-_BUILD_DIR_NAMES = ("build/vs2022-msvc", "build-vs2022-msvc", "build/default", "build", "build/ninja-clang")
+# The presets someone may have built; the most recently built one wins.
+_BUILD_DIR_NAMES = ("build/default", "build/vs2022-msvc", "build/vs2026-msvc", "build/vs2022-clang", "build/vs2026-clang", "build/ninja-clang", "build/linux-clang")
 
 
-def _find_build_dir() -> Path:
+def _newest_binary(folder: str, name: str) -> Path | None:
+    """The newest build of one program across every candidate build dir and config, or
+    None. Looked up per call, so one built after the server started is found, and a
+    stale tree on disk never wins over a fresh one. Single-config generators put the
+    program straight in the folder."""
     env = os.environ.get("AETHER_BUILD_DIR")
-    if env:
-        return Path(env)
-    for name in _BUILD_DIR_NAMES:
-        candidate = REPO / name
-        if candidate.exists():
-            return candidate
-    return REPO / "build/vs2022-msvc"
+    exe = name + (".exe" if os.name == "nt" else "")
+    found = [candidate
+             for base in ([env] if env else _BUILD_DIR_NAMES)
+             for config in ("RelWithDebInfo", "Debug", "Release", "")
+             if (candidate := REPO / base / folder / config / exe).is_file()]
+    return max(found, key=lambda path: path.stat().st_mtime, default=None)
 
 
-BUILD_DIR = _find_build_dir()
+def _build_dir() -> Path:
+    """AETHER_BUILD_DIR, else the tree Editor was last built in, else the first that exists."""
+    if env := os.environ.get("AETHER_BUILD_DIR"):
+        return REPO / env
+    if editor := _newest_binary("src/app", "Editor"):
+        return next(parent for parent in editor.parents if parent.parent == REPO / "build")
+    return next((REPO / name for name in _BUILD_DIR_NAMES if (REPO / name).is_dir()), REPO / _BUILD_DIR_NAMES[0])
 
 
 def _ctl_path() -> str:
-    """Locate aether-ctl. Resolved LAZILY (per call, not at import) so a client built
-    *after* the server started is picked up without restarting the MCP, and so a wrong
-    build dir cached at startup can't stick. Prefers AETHER_CTL, then the NEWEST
-    (by mtime) exe across every candidate build dir / config: with several build
-    trees on disk, first-found returned stale binaries missing newer CLI features
-    (e.g. the '-' stdin params mode -> "params is not valid JSON: -"). Falls back
-    to the primary Debug path so the 'build it' error names a sensible target."""
-    env = os.environ.get("AETHER_CTL")
-    if env:
-        return env
-    exe = "aether-ctl.exe" if os.name == "nt" else "aether-ctl"
-    build_env = os.environ.get("AETHER_BUILD_DIR")
-    names = ([build_env] if build_env else []) + list(_BUILD_DIR_NAMES)
-    fallback: Path | None = None
-    existing: list[Path] = []
-    for name in names:
-        base = Path(name) if os.path.isabs(name) else (REPO / name)
-        for cfg in ("RelWithDebInfo", "Debug", "Release", None):
-            cand = base / "tools" / "control-client" / cfg / exe if cfg else base / "tools" / "control-client" / exe
-            fallback = fallback or cand
-            if cand.exists():
-                existing.append(cand)
-    if existing:
-        return str(max(existing, key=lambda p: p.stat().st_mtime))
-    return str(fallback)
+    return os.environ.get("AETHER_CTL") or str(_newest_binary("tools/control-client", "aether-ctl") or "aether-ctl")
 
 
 def _assetpacker_path() -> str:
-    """Locate AssetPacker. Same lazy/newest-mtime resolution as _ctl_path(): resolved
-    per call (not at import) so a client built after the server started is picked up
-    without restarting the MCP, preferring the NEWEST (by mtime) exe across every
-    candidate build dir / config. AssetPacker's own RUNTIME_OUTPUT_DIRECTORY is
-    <buildDir>/tools directly - one level up from aether-ctl's tools/control-client -
-    and single-config generators (e.g. the clangd/Ninja preset) put the exe straight
-    there with no <Config> subfolder at all, so that bare path is tried too."""
-    exe = "AssetPacker.exe" if os.name == "nt" else "AssetPacker"
-    build_env = os.environ.get("AETHER_BUILD_DIR")
-    names = ([build_env] if build_env else []) + list(_BUILD_DIR_NAMES)
-    fallback: Path | None = None
-    existing: list[Path] = []
-    for name in names:
-        base = Path(name) if os.path.isabs(name) else (REPO / name)
-        for cfg in ("RelWithDebInfo", "Debug", "Release", None):
-            cand = base / "tools" / cfg / exe if cfg else base / "tools" / exe
-            fallback = fallback or cand
-            if cand.exists():
-                existing.append(cand)
-    if existing:
-        return str(max(existing, key=lambda p: p.stat().st_mtime))
-    return str(fallback)
+    return str(_newest_binary("tools", "AssetPacker") or "AssetPacker")
+
+
+def _missing_binary(target: str) -> dict:
+    return {"error": f"{target} is not built (looked in {_build_dir()} and the other presets' folders under {REPO}). "
+                     f"Build it: cmake --build {_build_dir()} --config RelWithDebInfo --target {target}"}
 
 
 GAUNTLET = REPO / "scripts" / "Run-DebugGauntlet.ps1"
@@ -133,7 +102,7 @@ def _ctl(method: str, params: dict | None = None) -> dict:
     report failures retain both keys so MCP error content keeps the full report."""
     ctl = _ctl_path()
     if not Path(ctl).exists():
-        return {"error": f"aether-ctl not found (searched build dirs under {REPO}); build it: cmake --build {BUILD_DIR} --target aether-ctl"}
+        return _missing_binary("aether-ctl")
     args = [ctl, "--port", str(PORT), method]
     input_json = None
     if params:
@@ -174,7 +143,7 @@ def _kenney(args: list[str]) -> dict:
     gated on the return code (mirrors AssetPacker's kenney CLI contract)."""
     assetpacker = _assetpacker_path()
     if not Path(assetpacker).exists():
-        return {"error": f"AssetPacker not found (searched build dirs under {REPO}); build it: cmake --build {BUILD_DIR} --target AssetPacker"}
+        return _missing_binary("AssetPacker")
     try:
         # Generous: a cold pack download can take a few seconds.
         proc = subprocess.run([assetpacker, "kenney", *args], capture_output=True, text=True, timeout=180)
@@ -192,20 +161,23 @@ def _kenney(args: list[str]) -> dict:
 def _run_gauntlet(mode: str, config: str) -> dict:
     if not GAUNTLET.exists():
         return {"error": f"gauntlet not found at {GAUNTLET}"}
-    args = [PWSH, "-NoProfile", "-File", str(GAUNTLET), "-BuildDir", str(BUILD_DIR), "-Config", config]
+    report = _build_dir() / "gauntlet-report.json"
+    args = [PWSH, "-NoProfile", "-File", str(GAUNTLET), "-BuildDir", str(report.parent), "-Config", config]
     if mode == "ci":
         args.append("-CI")
     try:
-        subprocess.run(args, capture_output=True, text=True, timeout=1200)
+        # A run that dies early writes no report, and the last run's must not stand in for it.
+        report.unlink(missing_ok=True)
+        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1200)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"gauntlet failed to run: {exc}"}
-    report = BUILD_DIR / "gauntlet-report.json"
-    if not report.exists():
-        return {"error": "gauntlet produced no report.json"}
     try:
-        return {"result": json.loads(report.read_text(encoding="utf-8"))}
+        response = {"result": json.loads(report.read_text(encoding="utf-8-sig"))}
     except (OSError, json.JSONDecodeError) as exc:
-        return {"error": f"could not read report: {exc}"}
+        return {"error": f"gauntlet wrote no readable report ({exc}). Its last output:\n{(proc.stdout + proc.stderr)[-3000:]}"}
+    if proc.returncode != 0:
+        response["error"] = "gauntlet failed"
+    return response
 
 
 # ── Tools ────────────────────────────────────────────────────────────────────
@@ -253,8 +225,7 @@ def _agent_editor(name: str, arguments: dict) -> dict:
             raise ValueError('Port must be an integer from 1 through 65535.')
         timeout = arguments.get('timeoutSeconds', 90)
         params = ['-Project', arguments.get('project', ''), '-Name', arguments.get('name', ''), '-Port', str(port), '-TimeoutSeconds', str(timeout)]
-        if arguments.get('buildDir'):
-            params += ['-BuildDir', arguments['buildDir']]
+        params += ['-BuildDir', arguments.get('buildDir') or str(_build_dir())]
         if arguments.get('background', True) is False:
             params.append('-Visible')
         return _agent_editor_helper('Start-AgentEditor.ps1', params, timeout + 25)
@@ -277,15 +248,17 @@ def _agent_editor(name: str, arguments: dict) -> dict:
 
 AGENT_EDITOR_TOOLS = [
     {'name': 'agent_editor_launch',
-     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call with that receiptPath for every call to this window; default engine tools may address another editor. Close it with agent_editor_close when finished.',
+     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call with that receiptPath for every call to this window; default engine tools may address another editor. Its settings, window layout, saves and crash reports live in the receipt\'s userDataDir, apart from the user\'s own. Close it with agent_editor_close when finished.',
      'inputSchema': {'type': 'object', 'properties': {
-         'project': {'type': 'string'}, 'name': {'type': 'string'},
-         'port': {'type': 'integer', 'minimum': 1, 'maximum': 65535},
-         'background': {'type': 'boolean', 'default': True}, 'buildDir': {'type': 'string'},
+         'project': {'type': 'string', 'description': 'Project root holding ProjectSettings.toml.'},
+         'name': {'type': 'string', 'description': 'Shown in the window title, so a person can tell whose editor it is.'},
+         'port': {'type': 'integer', 'minimum': 1, 'maximum': 65535, 'description': 'Any free UDP port but 8787, which the user\'s own editor uses.'},
+         'background': {'type': 'boolean', 'default': True},
+         'buildDir': {'type': 'string', 'description': 'Build tree to run from. Default: the one Editor was last built in.'},
          'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 600, 'default': 90},
      }, 'required': ['project', 'name', 'port']}},
     {'name': 'agent_editor_call',
-     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling. Uses that editor\'s manifest and never the default control port. Keep the receipt for agent_editor_close cleanup.',
+     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. Method "describe" with {"filter": "scene."} lists what the editor offers, with parameters. Keep the receipt for agent_editor_close cleanup.',
      'inputSchema': {'type': 'object', 'properties': {
          'receiptPath': {'type': 'string'}, 'method': {'type': 'string'},
          'arguments': {'type': 'object', 'default': {}},
@@ -365,7 +338,7 @@ RUN_GAUNTLET = {
         "type": "object",
         "properties": {
             "mode": {"type": "string", "enum": ["full", "ci"], "default": "ci", "description": "'ci' = build + unit only; 'full' = also GPU validation smokes."},
-            "config": {"type": "string", "enum": ["Debug", "Release"], "default": "Debug"},
+            "config": {"type": "string", "enum": ["Debug", "RelWithDebInfo", "Release"], "default": "Debug", "description": "A config the build tree has not been built in yet is a full rebuild."},
         },
     },
 }
@@ -520,8 +493,8 @@ KENNEY_IMPORT_FONT = {
 }
 
 
-def _fetch_manifest() -> list:
-    """Return the union of cached and live endpoint methods.
+def _fetch_manifest(live: bool) -> list:
+    """Return the union of cached and (when live) the running endpoint's methods.
 
     Launcher and Editor expose different method sets on the same port. Keeping
     their union makes a fixed MCP client tool list usable before and after the
@@ -534,7 +507,7 @@ def _fetch_manifest() -> list:
         except (OSError, ValueError):
             pass
 
-    result = _ctl("describe")
+    result = _ctl("describe") if live else {}
     methods = result["result"].get("methods") if isinstance(result.get("result"), dict) else None
     if methods is not None:
         merged = list(cached)
@@ -546,24 +519,30 @@ def _fetch_manifest() -> list:
             else:
                 index_by_tool[tool] = len(merged)
                 merged.append(method)
-        try:
-            MANIFEST_CACHE.write_text(json.dumps({"methods": merged}, indent=2), encoding="utf-8")
-        except OSError:
-            pass
+        if merged != cached:
+            try:
+                MANIFEST_CACHE.write_text(json.dumps({"methods": merged}, indent=2), encoding="utf-8")
+            except OSError:
+                pass
         return merged
     return cached
 
 
-def _engine_tools() -> list:
+def _engine_tools(live: bool = True) -> list:
     tools = []
-    for m in _fetch_manifest():
+    for m in _fetch_manifest(live):
         tools.append({
             "name": m["tool"],
             "wire": m["name"],
             "description": m["description"],
             "inputSchema": m.get("paramsSchema") or {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": not m.get("mutates", True)},
         })
     return tools
+
+
+# Static tools that change nothing, so a client may run them without asking.
+_READ_ONLY_TOOLS = {"kenney_list_packs", "kenney_list_models", "gameplay_job_status"}
 
 
 def _list_tools() -> list:
@@ -623,16 +602,31 @@ def _call_tool(name: str, arguments: dict) -> dict:
             arguments.get("charMapZipMemberPath") or "-", str(project_root), arguments.get("fontName", ""),
             str(KENNEY_CACHE_DIR),
         ])
-    for tool in _engine_tools():
-        if tool["name"] == name:
-            return _ctl(tool["wire"], arguments)
-    return {"error": f"unknown tool: {name}"}
+    # The cached manifest is enough to route a call. A name it lacks goes to the endpoint
+    # as it is: that takes tool names too, and suggests the nearest when it has no such one.
+    wire = next((tool["wire"] for tool in _engine_tools(live=False) if tool["name"] == name), name)
+    return _ctl(wire, arguments)
 
 
 # ── Minimal MCP (JSON-RPC 2.0 over newline-delimited stdio) ───────────────────
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "aethercore", "version": "0.2.0"}
+SERVER_INFO = {"name": "aethercore", "version": "0.3.0"}
+
+# Sent once at connect; clients put it in front of the model.
+INSTRUCTIONS = """AetherCore engine tools. Three ways in:
+- No editor needed: gameplay_job_start (begin with operation "inspect", then poll gameplay_job_status), run_gauntlet, run_browser_gauntlet, kenney_*.
+- Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
+- The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
+
+Working in an editor:
+- Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
+- See the result with screenshot, which returns a .png path to open. Check get_console_log with minimumLevel "warn" after changes.
+- play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
+- describe and these tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
+
+# These run for minutes, so they get a thread each and the server keeps answering.
+_SLOW_TOOLS = {"run_gauntlet", "run_browser_gauntlet", "kenney_import", "kenney_import_pack", "kenney_import_font"}
 
 
 def _result(msg_id, result):
@@ -653,13 +647,15 @@ def _handle(msg: dict):
             "protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
             "capabilities": {"tools": {}},
             "serverInfo": SERVER_INFO,
+            "instructions": INSTRUCTIONS,
         })
     if method in ("notifications/initialized", "initialized"):
         return None
     if method == "ping":
         return _result(msg_id, {})
     if method == "tools/list":
-        listed = [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]} for t in _list_tools()]
+        listed = [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"],
+                   "annotations": t.get("annotations") or {"readOnlyHint": t["name"] in _READ_ONLY_TOOLS}} for t in _list_tools()]
         return _result(msg_id, {"tools": listed})
     if method == "tools/call":
         name = params.get("name")
@@ -670,7 +666,7 @@ def _handle(msg: dict):
             out = {"error": f"tool raised: {exc}"}
         is_error = isinstance(out, dict) and "error" in out
         payload = out.get("result", out.get("error")) if isinstance(out, dict) else out
-        text = json.dumps(payload, indent=2)
+        text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
         response = {"content": [{"type": "text", "text": text}], "isError": is_error}
         if isinstance(payload, dict):
             response['structuredContent'] = payload
@@ -684,6 +680,15 @@ def _handle(msg: dict):
 def main():
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
+    writing = threading.Lock()
+
+    def answer(msg: dict) -> None:
+        response = _handle(msg)
+        if response is not None:
+            with writing:
+                sys.stdout.write(json.dumps(response) + "\n")
+                sys.stdout.flush()
+
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -692,10 +697,10 @@ def main():
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        response = _handle(msg)
-        if response is not None:
-            sys.stdout.write(json.dumps(response) + "\n")
-            sys.stdout.flush()
+        if msg.get("method") == "tools/call" and (msg.get("params") or {}).get("name") in _SLOW_TOOLS:
+            threading.Thread(target=answer, args=(msg,)).start()
+        else:
+            answer(msg)
 
 
 if __name__ == "__main__":
