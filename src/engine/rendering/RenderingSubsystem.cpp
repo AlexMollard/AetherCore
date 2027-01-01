@@ -546,7 +546,8 @@ namespace aether
 		m_ssrPipeline = std::move(ssrPipeline);
 
 		// Additive: the SSR buffer is premultiplied by its own confidence, so adding it
-		// contributes nothing where a ray failed and leaves the sky probe showing.
+		// contributes nothing where a ray failed and leaves the sky probe showing. Written as
+		// premultiplied with zero alpha, which adds the same colour and keeps the scene's coverage.
 		AE_EXPECT_OR_THROW(ssrCompositePipeline,
 		        GraphicsPipeline::Create(vk.GetDevice().device,
 		                {
@@ -555,7 +556,7 @@ namespace aether
 		                        .depthTestEnable = false,
 		                        .depthWriteEnable = false,
 		                        .blendEnable = true,
-		                        .blendMode = gpu::BlendMode::Additive,
+		                        .blendMode = gpu::BlendMode::Premultiplied,
 		                        .debugName = "SSR.Composite",
 		                        .descriptorHeapMappings = bindless.GetDescriptorHeapMappings(),
 		                }));

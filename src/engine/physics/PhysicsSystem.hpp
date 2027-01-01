@@ -75,6 +75,9 @@ namespace aether
 
 		void SetPosition(PhysicsBodyHandle body, glm::vec3 position);
 		void SetRotation(PhysicsBodyHandle body, glm::quat rotation);
+		// For a script that wrote the entity's transform: a dynamic body teleports there, and a
+		// kinematic one is left to travel there, so that it pushes and carries what it touches.
+		void PlaceBody(const RigidBodyComponent& rigid, glm::vec3 position, glm::quat rotation);
 
 		void SetFriction(PhysicsBodyHandle body, float friction);
 		void SetRestitution(PhysicsBodyHandle body, float restitution);

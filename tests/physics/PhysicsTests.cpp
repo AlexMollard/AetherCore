@@ -267,6 +267,30 @@ TEST_CASE("A Kinematic body driven across several ticks shoves a Dynamic body in
 	CHECK(fx.PositionOf(target).x > 0.5f); // actually carried forward, not just nudged aside
 }
 
+TEST_CASE("A kinematic platform moved the way a script moves it carries what stands on it")
+{
+	PhysicsFixture fx;
+	const aether::Entity platform = fx.MakeBody({0.0f, 0.0f, 0.0f}, aether::PhysicsMotionType::Kinematic, {2.0f, 0.25f, 2.0f});
+	const aether::Entity crate = fx.MakeBody({0.0f, 0.55f, 0.0f}, aether::PhysicsMotionType::Dynamic, {0.3f, 0.3f, 0.3f});
+
+	const auto moveTo = [&](float x)
+	{
+		fx.world.Get<aether::TransformComponent>(platform).localToWorld = aether::ComposeTransform({x, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
+		fx.physics->PlaceBody(fx.world.Get<aether::RigidBodyComponent>(platform), {x, 0.0f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
+		fx.physics->Update(fx.world, aether::PhysicsSystem::kFixedTimestep);
+	};
+	for (int i = 0; i < 180; ++i)
+	{
+		moveTo(static_cast<float>(i) / 60.0f);
+	}
+	CHECK(fx.PositionOf(crate).x > 2.5f);
+
+	// Farther than a body travels in a step is a teleport, which must not fling the crate.
+	moveTo(50.0f);
+	CHECK(fx.PositionOf(platform).x == doctest::Approx(50.0f));
+	CHECK(fx.PositionOf(crate).x < 5.0f);
+}
+
 TEST_CASE_FIXTURE(PhysicsFixture, "CreateFixedConstraint welds two bodies so gravity on one drags the other along")
 {
 	// Asymmetric gravityFactor is the discriminator: both falling under their OWN

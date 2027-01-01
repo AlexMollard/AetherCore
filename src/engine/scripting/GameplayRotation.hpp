@@ -27,8 +27,7 @@ namespace aether::scripting
 			state->scale = glm::max(scale, glm::vec3(0.001f));
 			if (const auto* body = world.TryGet<RigidBodyComponent>(entity); body && physics)
 			{
-				physics->SetPosition(body->body, position);
-				physics->SetRotation(body->body, rotation);
+				physics->PlaceBody(*body, position, rotation);
 			}
 		}
 		if (auto* character = world.TryGet<CharacterControllerComponent>(entity))
