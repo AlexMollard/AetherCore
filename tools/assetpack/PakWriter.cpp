@@ -37,7 +37,7 @@ namespace aether::assetpipeline
 			// ".aether" is the editor's own corner of a project: the launcher thumbnail and
 			// crash-recovery autosaves. Packing it shipped several megabytes of dead weight
 			// AND put snapshots of the developer's in-progress scenes in the players' build.
-			return first == "Builds" || first == "artifacts" || first == "scripts" || first == ".git" || first == ".vs" || first == ".aether" || first == ".asset-migration-backups";
+			return first == "Builds" || first == "artifacts" || first == "scripts" || first == "tests" || first == "tools" || (first.starts_with('.') && first != ".project");
 		}
 
 		bool IsExcludedProjectFile(const fs::path& rel)
@@ -51,7 +51,8 @@ namespace aether::assetpipeline
 			++it;
 			if (it == rel.end())
 			{
-				return false;
+				// Files for whoever makes the game. ".mcp.json" even names folders on their machine.
+				return first.starts_with('.') || rel.extension() == ".md" || rel.extension() == ".slnx" || rel.extension() == ".sln";
 			}
 			const std::string second = it->generic_string();
 			return first == ".project" && second == "publish.toml";

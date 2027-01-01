@@ -85,6 +85,22 @@ TEST_CASE("PackDirectory round-trips plain files through PakBackend")
 	CHECK(text == "hello world");
 }
 
+TEST_CASE("A published pack leaves the developer's own project files out")
+{
+	const std::filesystem::path src = MakeTempDir("private_src");
+	for (const char* name: {".mcp.json", ".gitignore", "CLAUDE.md", "AetherGame.slnx", ".claude/settings.json", "tests/coin.json", "tools/make.py"})
+	{
+		WriteFile(src / name, "private");
+	}
+	for (const char* name: {"assets/data/tests/level.json", "assets/story.md", "levels.json"})
+	{
+		WriteFile(src / name, "shipped");
+	}
+	assetpipeline::PakWriter writer(/*compressionLevel=*/0);
+	writer.AddDirectory(src);
+	CHECK(writer.FileCount() == 3);
+}
+
 TEST_CASE("PakWriter::AddDirectoryAs packs a directory's files under a virtual prefix")
 {
 	const std::filesystem::path shaderDir = MakeTempDir("adddiras_shaders");
