@@ -552,6 +552,7 @@ namespace aether::editor::iw
 		bool changed = false;
 		ImGui::PushID(label);
 
+		const float labelStart = ImGui::GetCursorPosX();
 		LabelColumn(label);
 
 		struct AxisChip
@@ -567,10 +568,30 @@ namespace aether::editor::iw
 		        {"Z", ToImVec4(colors::AxisZ), &value.z},
 		};
 
-		const float chipWidth = ImGui::GetFrameHeight();
+		float chipWidth = ImGui::GetFrameHeight();
 		const float spacing = 4.0f;
-		const float avail = ImGui::GetContentRegionAvail().x;
 		const float spacingTotal = 2.0f * spacing;
+		const auto widestValue = [&value](const char* format)
+		{
+			float widest = 0.0f;
+			for (int i = 0; i < 3; ++i)
+			{
+				char text[32];
+				std::snprintf(text, sizeof(text), format, value[i]);
+				widest = std::max(widest, ImGui::CalcTextSize(text).x);
+			}
+			return widest + 6.0f;
+		};
+
+		// In a narrow panel the chips slim down and the numbers borrow what the label column leaves empty.
+		if (3.0f * (chipWidth + widestValue("%.2f")) + spacingTotal > ImGui::GetContentRegionAvail().x)
+		{
+			chipWidth = ImGui::CalcTextSize("X").x + 8.0f;
+			const float missing = std::max(0.0f, 3.0f * (chipWidth + widestValue("%.2f")) + spacingTotal - ImGui::GetContentRegionAvail().x);
+			const float labelEnd = labelStart + std::max(ImGui::CalcTextSize(label).x, ImGui::CalcTextSize("Rotation").x) + ImGui::GetStyle().ItemInnerSpacing.x;
+			ImGui::SetCursorPosX(std::min(ImGui::GetCursorPosX(), std::max(labelEnd, ImGui::GetCursorPosX() - missing)));
+		}
+		const float avail = ImGui::GetContentRegionAvail().x;
 
 		// A minimum field width used to be forced here, which meant three axes plus their
 		// chips could add up to more than the row had - and the Z axis simply rendered off
@@ -579,10 +600,12 @@ namespace aether::editor::iw
 		const float widthWithChips = (avail - 3.0f * chipWidth - spacingTotal) / 3.0f;
 		// The chips are the first thing to go: an unreadable field is worse than a missing
 		// reset button, and the axis stays identifiable by the tint below.
-		const bool showChips = widthWithChips >= 34.0f;
+		const bool showChips = widthWithChips >= widestValue("%.1f");
 		// No floor at all: any minimum large enough to matter is a minimum large enough to
 		// push the last axis off the edge, which is the bug this replaced.
 		const float fieldWidth = std::max(1.0f, showChips ? widthWithChips : (avail - spacingTotal) / 3.0f);
+		// Then they drop decimals, together, rather than have their ends cut off.
+		const char* const format = widestValue("%.3f") <= fieldWidth ? "%.3f" : widestValue("%.2f") <= fieldWidth ? "%.2f" : "%.1f";
 
 		for (int i = 0; i < 3; ++i)
 		{
@@ -615,7 +638,7 @@ namespace aether::editor::iw
 			std::snprintf(dragId, sizeof(dragId), "##d%d", i);
 			const bool axisMixed = (mixedAxes & (1u << i)) != 0;
 			ImGui::PushStyleColor(ImGuiCol_Text, axisMixed ? chrome::kMuted : ImGui::GetStyleColorVec4(ImGuiCol_Text));
-			changed |= ImGui::DragFloat(dragId, axes[i].component, speed, 0.0f, 0.0f, axisMixed ? kMixedText : "%.3f");
+			changed |= ImGui::DragFloat(dragId, axes[i].component, speed, 0.0f, 0.0f, axisMixed ? kMixedText : format, ImGuiSliderFlags_NoRoundToFormat);
 			ImGui::PopStyleColor();
 			if (!showChips)
 			{

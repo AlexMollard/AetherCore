@@ -2086,8 +2086,10 @@ namespace aether::editor
 			}
 
 			ImGui::SameLine();
+			constexpr const char* kFullHint = ICON_FA_MAGNIFYING_GLASS "  Search name, type or #id";
+			const bool hintFits = ImGui::CalcTextSize(kFullHint).x + 2.0f * ImGui::GetStyle().FramePadding.x <= ImGui::GetContentRegionAvail().x;
 			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search name, type or #id", m_search, sizeof(m_search));
+			ImGui::InputTextWithHint("##search", hintFits ? kFullHint : ICON_FA_MAGNIFYING_GLASS "  Search", m_search, sizeof(m_search));
 
 			// Only the kinds this scene has, and any still switched on so it can be switched off.
 			bool firstChip = true;

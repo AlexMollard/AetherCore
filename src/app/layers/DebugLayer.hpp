@@ -174,8 +174,6 @@ namespace aether::editor
 		bool m_dockspaceBuilt = false;
 		// Built-in layout to rebuild the dockspace with on the next frame.
 		const WorkflowLayoutDef* m_pendingWorkflowLayout = nullptr;
-		// Layout just rebuilt, spent once the panels have drawn (see the note at the panel draw loop).
-		const WorkflowLayoutDef* m_focusTabsOfLayout = nullptr;
 
 		// Raised by the Edit menu; the palette also opens itself on Ctrl+P.
 		bool m_openCommandPalette = false;

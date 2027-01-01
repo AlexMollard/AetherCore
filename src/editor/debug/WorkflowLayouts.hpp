@@ -118,4 +118,41 @@ namespace aether::editor
 	                {0.18f, 0.0f, 0.22f, 0.0f, 0.0f, 0.0f},
 	                {{{"Scene"}, {}, {"Inspector"}, {}, {}, {}, {"Viewport"}}}},
 	};
+
+	// Below this width a split column or tray leaves both halves too small to use.
+	inline constexpr float kNarrowLayoutWidth = 1600.0f;
+
+	// The same layout for a narrow window: one left column, holding the halves it would split off.
+	[[nodiscard]] constexpr WorkflowLayoutDef NarrowLayout(WorkflowLayoutDef layout)
+	{
+		const auto slot = [&layout](LayoutSlot which) -> LayoutTabs& { return layout.slots[static_cast<std::size_t>(which)]; };
+		const auto joinLeft = [&slot](LayoutSlot from)
+		{
+			std::size_t next = 0;
+			for (std::string_view& tab: slot(from))
+			{
+				while (next < slot(LayoutSlot::Left).size() && !slot(LayoutSlot::Left)[next].empty())
+				{
+					++next;
+				}
+				if (!tab.empty() && next < slot(LayoutSlot::Left).size())
+				{
+					slot(LayoutSlot::Left)[next] = tab;
+					tab = {};
+				}
+			}
+		};
+		joinLeft(LayoutSlot::LeftBottom);
+		if (layout.Has(LayoutSlot::BottomRight))
+		{
+			joinLeft(LayoutSlot::Bottom);
+			slot(LayoutSlot::Bottom) = slot(LayoutSlot::BottomRight);
+			slot(LayoutSlot::BottomRight) = {};
+		}
+		if (float& right = layout.split[static_cast<std::size_t>(LayoutSlot::Right)]; right < 0.26f)
+		{
+			right = 0.26f; // A position row needs this much to show its three numbers.
+		}
+		return layout;
+	}
 } // namespace aether::editor

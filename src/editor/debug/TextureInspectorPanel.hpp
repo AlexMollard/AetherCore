@@ -47,7 +47,7 @@ namespace aether::editor
 		static void RetainForFrame(app::LayerContext& context, const gpu::DebugTextureInfo& texture);
 		std::uint64_t PictureId(app::LayerContext& context, const gpu::DebugTextureInfo& texture);
 		static void DrawDetailTooltip(const gpu::DebugTextureInfo& texture);
-		void DrawList(app::LayerContext& context, const std::vector<const gpu::DebugTextureInfo*>& rows);
+		void DrawList(app::LayerContext& context, const std::vector<const gpu::DebugTextureInfo*>& rows, bool sideBySide);
 
 		// Where a texture that came from a file came from, and what in the scene shows it.
 		struct Source

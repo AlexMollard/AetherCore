@@ -72,6 +72,26 @@ TEST_CASE("Built-in layouts place real panels, once each, in slots with room")
 	}
 }
 
+TEST_CASE("A narrow window keeps every panel of a layout in one left column")
+{
+	for (const WorkflowLayoutDef& layout: kWorkflowLayouts)
+	{
+		CAPTURE(layout.name);
+		const WorkflowLayoutDef narrow = NarrowLayout(layout);
+		CHECK_FALSE(narrow.Has(LayoutSlot::LeftBottom));
+		CHECK_FALSE(narrow.Has(LayoutSlot::BottomRight));
+		CHECK(narrow.Tabs(LayoutSlot::Left)[0] == layout.Tabs(LayoutSlot::Left)[0]);
+		for (const LayoutTabs& tabs: layout.slots)
+		{
+			for (const std::string_view tab: tabs)
+			{
+				CAPTURE(tab);
+				CHECK((tab.empty() || narrow.Shows(tab)));
+			}
+		}
+	}
+}
+
 TEST_CASE("Every editor panel has a place in some built-in layout")
 {
 	for (const std::string& panel: DeclaredPanelNames())

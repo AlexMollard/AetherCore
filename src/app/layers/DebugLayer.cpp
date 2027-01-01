@@ -149,6 +149,20 @@ namespace aether::editor
 			ImGui::DockBuilderFinish(id);
 		}
 
+		// ImGui keeps every side column at its pixel size and takes all of a smaller window out of
+		// the centre, which left the viewport a stamp. Scale the columns with the window instead.
+		void ScaleDockNodes(ImGuiDockNode* node, const ImVec2 ratio)
+		{
+			for (ImGuiDockNode* child: node->ChildNodes)
+			{
+				if (child != nullptr)
+				{
+					child->SizeRef = ImVec2(child->SizeRef.x * ratio.x, child->SizeRef.y * ratio.y);
+					ScaleDockNodes(child, ratio);
+				}
+			}
+		}
+
 		// The dock node ImGui last had a window in: the live window if it has been Begun this
 		// session, else its .ini entry (a hidden panel is never Begun, so only settings know).
 		// Zero when the window is floating or ImGui has never seen it.
@@ -1875,15 +1889,28 @@ namespace aether::editor
 		}
 
 		const ImGuiID dockspace_id = ImGui::GetID("AetherDebugDockSpaceV6");
-		const bool hasSavedDockspace = ImGui::DockBuilderGetNode(dockspace_id) != nullptr;
+		ImGuiDockNode* dockRoot = ImGui::DockBuilderGetNode(dockspace_id);
+		const bool hasSavedDockspace = dockRoot != nullptr;
 		const bool showStatusBar = m_dockspaceBuilt;
 		const float statusBarHeight = showStatusBar ? ImGui::GetFrameHeight() : 0.0f;
+		// A saved layout carries the size it was saved at, so this covers opening one in another
+		// window size too. A minimised window has no size worth scaling to.
+		if (const ImVec2 dockSize(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y - statusBarHeight); dockRoot != nullptr && dockRoot->Size.x > 64.0f && dockRoot->Size.y > 64.0f && dockSize.x > 64.0f && dockSize.y > 64.0f)
+		{
+			if (const ImVec2 ratio(dockSize.x / dockRoot->Size.x, dockSize.y / dockRoot->Size.y); ratio.x != 1.0f || ratio.y != 1.0f)
+			{
+				ScaleDockNodes(dockRoot, ratio);
+			}
+		}
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
 		ImGui::DockSpace(dockspace_id, ImVec2(0.0f, -statusBarHeight), ImGuiDockNodeFlags_PassthruCentralNode);
 
+		// Set when a layout is built below, and spent once the panels have drawn.
+		std::optional<WorkflowLayoutDef> builtLayout;
 		if (m_pendingWorkflowLayout != nullptr || (!m_dockspaceBuilt && !hasSavedDockspace))
 		{
-			const WorkflowLayoutDef& layout = m_pendingWorkflowLayout != nullptr ? *m_pendingWorkflowLayout : kWorkflowLayouts.front();
+			const WorkflowLayoutDef& wanted = m_pendingWorkflowLayout != nullptr ? *m_pendingWorkflowLayout : kWorkflowLayouts.front();
+			const WorkflowLayoutDef& layout = builtLayout.emplace(viewport->WorkSize.x < kNarrowLayoutWidth ? NarrowLayout(wanted) : wanted);
 			// Every panel the editor owns, so the builder can give a home to the ones this
 			// layout says nothing about.
 			std::vector<std::string_view> panelNames;
@@ -1894,7 +1921,6 @@ namespace aether::editor
 			}
 			BuildWorkflowLayout(layout, dockspace_id, viewport->WorkSize, panelNames);
 			SetCurrentLayout(layout.name);
-			m_focusTabsOfLayout = &layout;
 		}
 		m_dockspaceBuilt = true;
 		m_pendingWorkflowLayout = nullptr;
@@ -1961,9 +1987,9 @@ namespace aether::editor
 		// has to run AFTER the panels have drawn, because at DockBuilderFinish time none of the
 		// windows in the nodes exist yet for the frame. SetWindowFocus alone is not enough: ImGui
 		// only switches tabs for the one window that ends up focused.
-		if (m_focusTabsOfLayout != nullptr)
+		if (builtLayout.has_value())
 		{
-			for (const LayoutTabs& tabs: m_focusTabsOfLayout->slots)
+			for (const LayoutTabs& tabs: builtLayout->slots)
 			{
 				const ImGuiWindow* window = tabs[0].empty() ? nullptr : ImGui::FindWindowByName(std::string(tabs[0]).c_str());
 				if (window != nullptr && window->DockNode != nullptr && window->DockNode->TabBar != nullptr)
@@ -1971,8 +1997,7 @@ namespace aether::editor
 					window->DockNode->TabBar->NextSelectedTabId = window->TabId;
 				}
 			}
-			ImGui::SetWindowFocus(std::string(m_focusTabsOfLayout->Tabs(LayoutSlot::Center)[0]).c_str());
-			m_focusTabsOfLayout = nullptr;
+			ImGui::SetWindowFocus(std::string(builtLayout->Tabs(LayoutSlot::Center)[0]).c_str());
 		}
 
 		// Project-defined editor windows (IEditorWindow): pump their ImGui after the built-in panels.

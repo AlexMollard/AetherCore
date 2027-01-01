@@ -223,7 +223,15 @@ namespace aether::editor
 		m_selectedTextureBits = texture.handle.bits;
 		m_selectedTransient = TransientIndex(texture.debugName);
 		m_shownTransient = m_selectedTransient;
-		DrawList(context, filtered);
+		// In a wide, short tray the list and the picture sit side by side.
+		const ImVec2 body = ImGui::GetContentRegionAvail();
+		const bool sideBySide = body.x > body.y * 1.6f;
+		DrawList(context, filtered, sideBySide);
+		if (sideBySide)
+		{
+			ImGui::SameLine(0.0f, 8.0f);
+			ImGui::BeginChild("##picture");
+		}
 
 		RetainForFrame(context, texture);
 
@@ -406,6 +414,10 @@ namespace aether::editor
 			ImGui::NewLine();
 		}
 
+		if (sideBySide)
+		{
+			ImGui::EndChild();
+		}
 		ImGui::End();
 	}
 
@@ -566,15 +578,22 @@ namespace aether::editor
 		ImGui::EndTooltip();
 	}
 
-	void TextureInspectorPanel::DrawList(app::LayerContext& context, const std::vector<const gpu::DebugTextureInfo*>& rows)
+	void TextureInspectorPanel::DrawList(app::LayerContext& context, const std::vector<const gpu::DebugTextureInfo*>& rows, const bool sideBySide)
 	{
 		const float font = ImGui::GetFontSize();
 		const float height = font * 2.0f + 10.0f;
 		const float room = ImGui::GetContentRegionAvail().y;
 		const float wanted = height * static_cast<float>(rows.size()) + 4.0f;
-		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, height), ImVec2(FLT_MAX, std::max(height, room - 200.0f)));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-		ImGui::BeginChild("##textureList", ImVec2(0.0f, std::min(wanted, std::max(height * 2.0f, room * 0.38f))), ImGuiChildFlags_ResizeY);
+		if (sideBySide)
+		{
+			ImGui::BeginChild("##textureListWide", ImVec2(ImGui::GetContentRegionAvail().x * 0.42f, 0.0f));
+		}
+		else
+		{
+			ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, height), ImVec2(FLT_MAX, std::max(height, room - 200.0f)));
+			ImGui::BeginChild("##textureList", ImVec2(0.0f, std::min(wanted, std::max(height * 2.0f, room * 0.38f))), ImGuiChildFlags_ResizeY);
+		}
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		if (m_scrollToSelected)
 		{
