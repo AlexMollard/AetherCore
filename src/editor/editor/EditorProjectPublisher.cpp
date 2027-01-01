@@ -146,6 +146,6 @@ namespace aether::editor
 			progress(1.0f, "Published");
 		}
 		AE_INFO(LogCategory::App, "Published project '{}' to {}", project.name, DisplayPath(plan.outputDir));
-		return {.succeeded = true, .message = context.reportSummary, .outputPath = plan.outputDir};
+		return {.succeeded = true, .message = context.reportSummary, .outputPath = plan.outputDir, .executable = plan.outputDir / plan.runtimeExeName, .warnings = std::move(context.warnings)};
 	}
 } // namespace aether::editor

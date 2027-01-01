@@ -3597,6 +3597,14 @@ namespace aether::editor
 			        {
 				        j["remediation"] = job.result.remediation;
 			        }
+			        if (!job.result.executable.empty())
+			        {
+				        j["executable"] = io::PlatformPaths::PathToUtf8(job.result.executable);
+			        }
+			        if (!job.result.warnings.empty())
+			        {
+				        j["warnings"] = job.result.warnings;
+			        }
 			        if (!job.result.reportPath.empty())
 			        {
 				        j["reportPath"] = job.result.reportPath.generic_string();

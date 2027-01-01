@@ -40,7 +40,7 @@ namespace aether::editor
 		}
 	} // namespace
 
-	PublishReport BuildPublishReport(const PublishPlan& plan)
+	PublishReport BuildPublishReport(const PublishPlan& plan, const std::span<const std::string> warnings)
 	{
 		PublishReport report;
 
@@ -101,6 +101,15 @@ namespace aether::editor
 		text += "Runtime:       " + plan.runtimeExeName + "\n";
 		text += "Configuration: " + plan.configName + (plan.shippableConfig ? "\n" : "  (testing only - not a shippable build)\n");
 		text += "Startup scene: " + startupScene + "  (autoplay: " + (autoplay ? "yes" : "no") + ")\n\n";
+		if (!warnings.empty())
+		{
+			text += "Warnings\n--------\n";
+			for (const std::string& warning: warnings)
+			{
+				text += "- " + warning + "\n";
+			}
+			text += "\n";
+		}
 		text += "Package\n-------\n";
 		text += "Total size:    " + HumanBytes(total) + "\n";
 		text += "Files:         " + std::to_string(files.size()) + "\n\n";

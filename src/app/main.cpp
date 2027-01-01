@@ -7,6 +7,7 @@
 
 #include "ProjectCli.hpp"
 #include "RuntimeProjectSettings.hpp"
+#include "io/FileUtil.hpp"
 #include "io/PlatformPaths.hpp"
 #include "utils/AetherExceptions.hpp"
 #include "Application.hpp"
@@ -57,6 +58,43 @@ namespace
 		RuntimeSystemsGuard(RuntimeSystemsGuard&&) = delete;
 		RuntimeSystemsGuard& operator=(RuntimeSystemsGuard&&) = delete;
 	};
+
+#ifndef AETHERCORE_EDITOR_APP
+	// `--start-check <folder>`: how publishing proves a package runs. The game plays its first
+	// frames, writes what went wrong to start-check.txt there (empty when nothing did), and closes.
+	class StartCheckLayer final : public aether::app::AppLayer
+	{
+	public:
+		explicit StartCheckLayer(std::filesystem::path folder)
+		      : m_folder(std::move(folder))
+		{
+		}
+
+		void OnUpdate(aether::app::LayerContext& context) override
+		{
+			constexpr int kFrames = 60;
+			if (++m_frames != kFrames)
+			{
+				return;
+			}
+			std::string problems;
+			if (const auto* managed = context.TryGet<aether::app::scripting::CSharpScriptingSubsystem>())
+			{
+				problems = managed->IsAvailable() ? "" : "The C# scripts did not load.\n";
+				for (const std::string& error: managed->ScriptErrors())
+				{
+					problems += error + "\n";
+				}
+			}
+			(void) aether::io::file_util::WriteText(m_folder / "start-check.txt", problems);
+			context.Get<aether::Window>().RequestClose();
+		}
+
+	private:
+		std::filesystem::path m_folder;
+		int m_frames = 0;
+	};
+#endif
 } // namespace
 
 int main(int argc, char** argv)
@@ -143,6 +181,24 @@ int main(int argc, char** argv)
 		setenv("AETHER_CONTROL_PORT", controlPort.c_str(), 1);
 #endif
 	}
+#ifndef AETHERCORE_EDITOR_APP
+	const std::filesystem::path startCheck = aether::app::ParseOptionArg(argc, argv, "--start-check");
+	if (!startCheck.empty())
+	{
+		// Hidden and muted, away from the player's own saves, and as if started from nowhere.
+#	ifdef _WIN32
+		_wputenv_s(L"AETHER_USER_DATA_DIR", startCheck.c_str());
+		_putenv_s("AETHER_AGENT_SESSION", "1");
+		_putenv_s("AETHER_AGENT_BACKGROUND", "1");
+		_putenv_s("AETHER_PROJECT_DIR", "");
+#	else
+		setenv("AETHER_USER_DATA_DIR", startCheck.c_str(), 1);
+		setenv("AETHER_AGENT_SESSION", "1", 1);
+		setenv("AETHER_AGENT_BACKGROUND", "1", 1);
+		unsetenv("AETHER_PROJECT_DIR");
+#	endif
+	}
+#endif
 	// mount already read - so nothing has to thread through the engine config.
 #ifdef _WIN32
 	// Normal Launcher children need the same Unicode path fidelity as agent launches.
@@ -238,6 +294,9 @@ int main(int argc, char** argv)
 		// several seconds reads as "it didn't launch", and there is nothing watching to say
 		// otherwise.
 		engineConfig.startWindowHidden = launcherHandoff || agentLaunch.background;
+#ifndef AETHERCORE_EDITOR_APP
+		engineConfig.startWindowHidden = engineConfig.startWindowHidden || !startCheck.empty();
+#endif
 		// "x,y" from the launcher: the point to centre on before the window is revealed.
 		if (const std::string center = aether::app::ParseOptionArg(argc, argv, "--window-center"); !center.empty())
 		{
@@ -299,6 +358,12 @@ int main(int argc, char** argv)
 		// World content comes from the startup scene file (engine.toml
 		// app.startupScene); behavior comes from entity scripts (ScriptComponent).
 		application.PushLayer<aether::app::ScriptedSceneLayer>();
+#ifndef AETHERCORE_EDITOR_APP
+		if (!startCheck.empty())
+		{
+			application.PushLayer<StartCheckLayer>(startCheck);
+		}
+#endif
 
 		return application.Run();
 	}
@@ -311,6 +376,14 @@ int main(int argc, char** argv)
 			aether::CrashHandler::ReportGraphicsFault("UnhandledVulkanException", exception.what());
 		}
 		AE_ERROR(category, "Unhandled exception: {}", exception.what());
+#ifndef AETHERCORE_EDITOR_APP
+		// A locked PC or a machine with no display is no fault of the package being checked.
+		if (!startCheck.empty() && (category == aether::LogCategory::Vulkan || category == aether::LogCategory::Window))
+		{
+			(void) aether::io::file_util::WriteText(startCheck / "start-check.txt", exception.what());
+			return aether::app::kExitNoDisplay;
+		}
+#endif
 		return -1;
 	}
 	catch (...)

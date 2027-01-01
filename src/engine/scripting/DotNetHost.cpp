@@ -259,6 +259,21 @@ namespace aether::scripting
 
 		void* loadAssemblyPtr = nullptr;
 		const int delRc = getDelegate(ctx, hdt_load_assembly_and_get_function_pointer, &loadAssemblyPtr);
+		if (const auto getProperty = reinterpret_cast<hostfxr_get_runtime_property_value_fn>(GetHostExport(hostfxrLib, "hostfxr_get_runtime_property_value")); getProperty != nullptr)
+		{
+			const char_t* frameworkDeps = nullptr;
+#	ifdef _WIN32
+			const int propertyRc = getProperty(ctx, L"FX_DEPS_FILE", &frameworkDeps);
+#	else
+			const int propertyRc = getProperty(ctx, "FX_DEPS_FILE", &frameworkDeps);
+#	endif
+			if (propertyRc == 0 && frameworkDeps != nullptr)
+			{
+				m_runtime.hostFxr = std::filesystem::path(hostfxrPath).parent_path();
+				m_runtime.root = m_runtime.hostFxr.parent_path().parent_path().parent_path();
+				m_runtime.runtime = std::filesystem::path(frameworkDeps).parent_path();
+			}
+		}
 		closeCtx(ctx);
 		if (delRc != 0 || loadAssemblyPtr == nullptr)
 		{

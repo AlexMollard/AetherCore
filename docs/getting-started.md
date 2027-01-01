@@ -158,8 +158,17 @@ before publishing — a published game has no editor to fall back on.
 and everything is baked in — assets packed into `project.pak`, scripts compiled, startup scene and
 autoplay written into the package's own settings.
 
-Output lands in `<project>/Builds/<platform>/<product>/`, containing the runtime executable, the
-paks and the managed assemblies. Hand someone that folder and it runs.
+Output lands in `<project>/Builds/<platform>/<product>/`, containing the game's executable, the
+paks and the managed assemblies. Hand someone that folder and it runs. A C# game carries its own
+copy of .NET, taken from the engine or from the .NET installed on your PC.
+
+- The executable and the window are named after the project. To title the window differently, set
+  `title` under `[window]` in `ProjectSettings.toml`.
+- A square PNG at `assets/icon.png` becomes the game's icon, and the browser tab's for a web build.
+- Each game keeps its own player settings and saves, named after its executable.
+- Publishing ends by starting the game, hidden and muted, for its first 60 frames. A game that
+  cannot start is not published, and the last good build stays as it was. Script errors it meets
+  are listed as warnings.
 
 Publishing uses **the editor's own build configuration** — a Debug editor publishes a Debug game.
 For anything you intend to hand out, build the editor with `vs2022-msvc-release` (Ship) or

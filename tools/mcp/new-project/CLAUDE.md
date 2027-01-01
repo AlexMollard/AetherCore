@@ -23,6 +23,8 @@ folder's absolute path as `project`.
 4. **Prove it.** `gameplay_job_start` with operation `test` runs a scene for a set number of ticks with
    scheduled key presses and checks script fields. It needs no editor. Keep each test's request in
    `tests/` so the next change can run it again.
+5. **Publish it.** `gameplay_job_start` with operation `publish` and `target` `desktop` or `web`. It starts the
+   finished game once to prove it runs, and lists script errors as warnings. A square `assets/icon.png` is its icon.
 
 ## Worth knowing
 

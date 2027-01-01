@@ -405,8 +405,9 @@ namespace aether::app::scene
 
 	std::string ScenesDirectory();
 	// Re-cook every project scene/prefab .toml to its .bin sibling (fresh cooked
-	// binaries for the shipped pak). Returns how many were written.
-	std::size_t CookProjectBinaries();
+	// binaries for the shipped pak). Returns how many were written. `failures` names the
+	// ones that could not be: an older .bin may still be beside them and must not ship.
+	std::size_t CookProjectBinaries(std::vector<std::string>* failures = nullptr);
 	bool SaveSceneFile(const std::string& sceneName, const SceneDescription& scene);
 	std::optional<SceneDescription> ReadSceneFile(const std::string& sceneName);
 	// The engine's own starter scene for `kind`, whatever the project calls its scenes. Empty

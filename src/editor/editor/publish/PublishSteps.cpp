@@ -5,10 +5,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <sstream>
 #include <string>
 #include <system_error>
 
 #include "AssetPipeline.hpp"
+#include "ProjectCli.hpp"
 #include "scripting/DotNetHost.hpp"
 #include "EngineContentPaths.hpp"
 #include "RuntimeProjectSettings.hpp"
@@ -18,6 +20,7 @@
 #include "scripting/SceneContext.hpp"
 #include "scene/World.hpp"
 #include "editor/ShaderCompiler.hpp"
+#include "editor/publish/PublishIcon.hpp"
 #include "editor/publish/PublishPlan.hpp"
 #include "editor/publish/PublishReport.hpp"
 #include "editor/publish/PublishVerify.hpp"
@@ -56,6 +59,24 @@ namespace aether::editor
 		StepResult Failed(std::string message, std::string remediation)
 		{
 			return {.ok = false, .message = std::move(message), .remediation = std::move(remediation)};
+		}
+
+		// Beside the package being made, and removed with it when publishing ends.
+		std::filesystem::path ScratchDirectory(const PublishPlan& plan)
+		{
+			return std::filesystem::absolute(plan.outputDir.parent_path() / "scratch");
+		}
+
+		std::string FirstLineWith(const std::string& text, std::string_view needle)
+		{
+			const auto at = text.find(needle);
+			if (at == std::string::npos)
+			{
+				return {};
+			}
+			const auto previous = text.rfind('\n', at);
+			const auto begin = previous == std::string::npos ? 0 : previous + 1;
+			return text.substr(begin, text.find_first_of("\r\n", at) - begin);
 		}
 
 		bool CopyOne(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
@@ -219,7 +240,17 @@ namespace aether::editor
 			}
 
 			// Cook fresh scene/prefab binaries so the pak ships the fast binary form.
-			app::scene::CookProjectBinaries();
+			std::vector<std::string> unreadable;
+			app::scene::CookProjectBinaries(&unreadable);
+			if (!unreadable.empty())
+			{
+				std::string names;
+				for (const std::string& name: unreadable)
+				{
+					names += (names.empty() ? "" : ", ") + name;
+				}
+				return Failed("Could not prepare " + names + ".", "Open each one in the editor and save it again, or delete it if the game does not use it.");
+			}
 
 			const std::filesystem::path outputPak = plan.outputDir / "data" / "project.pak";
 			if (auto dirResult = io::file_util::CreateDirectories(outputPak.parent_path()); !dirResult)
@@ -238,12 +269,15 @@ namespace aether::editor
 		// One staging step with an explicit payload list. This replaces the two divergent
 		// paths the old publisher had (a prebuilt package template, or a partial copy from
 		// the executable directory), which shipped different payloads depending on a toggle.
-		StepResult StageRuntime(const PublishPlan& plan, PublishContext&, const PublishToolchain&)
+		StepResult StageRuntime(const PublishPlan& plan, PublishContext& context, const PublishToolchain&)
 		{
 			std::string error;
+			const scripting::DotNetHost* const host = scripting::DotNetHost::Active();
+			const scripting::DotNetRuntimePaths running = host != nullptr ? host->Runtime() : scripting::DotNetRuntimePaths{};
+			const bool bundledDotNet = !VerifyBundledManagedRuntime(plan.bundleDir).has_value();
 			if (plan.language == app::GameplayLanguage::CSharp)
 			{
-				if (auto issue = VerifyBundledManagedRuntime(plan.bundleDir))
+				if (auto issue = VerifyManagedRuntimeSource(plan.bundleDir, running))
 				{
 					return Failed(std::move(issue->message), std::move(issue->remediation));
 				}
@@ -252,9 +286,21 @@ namespace aether::editor
 			{
 				return Failed(std::move(issue->message), std::move(issue->remediation));
 			}
-			if (!CopyOne(plan.bundleDir / plan.runtimeExeName, plan.outputDir / plan.runtimeExeName, error))
+			if (!CopyOne(plan.bundleDir / plan.bundleExeName, plan.outputDir / plan.runtimeExeName, error))
 			{
 				return Failed("Could not stage the game runtime: " + error, "Rebuild the editor - CMake builds the runtime alongside it.");
+			}
+			if (const auto icon = plan.projectRoot / kProjectIconPath; io::file_util::Exists(icon))
+			{
+				const auto scratch = ScratchDirectory(plan);
+				if (!ApplyExecutableIcon(plan.outputDir / plan.runtimeExeName, icon, scratch, error))
+				{
+					context.warnings.push_back("The game keeps the engine's icon: " + std::string(kProjectIconPath) + " could not be used, " + error + ".");
+				}
+			}
+			if (!plan.shippableConfig)
+			{
+				context.warnings.push_back("This is a " + plan.configName + " build, for testing. Publish from a Release build of the engine to hand the game out.");
 			}
 
 			// Native dependencies sit beside the executable. Aftermath is dev-only and
@@ -287,10 +333,16 @@ namespace aether::editor
 
 			const std::filesystem::path bundleData = plan.bundleDir / "data";
 			const std::filesystem::path packageData = plan.outputDir / "data";
-			if (plan.language == app::GameplayLanguage::CSharp && io::file_util::Exists(plan.bundleDir / "dotnet")
-			        && !CopyTree(plan.bundleDir / "dotnet", plan.outputDir / "dotnet", error))
+			if (plan.language == app::GameplayLanguage::CSharp && bundledDotNet && !CopyTree(plan.bundleDir / "dotnet", plan.outputDir / "dotnet", error))
 			{
 				return Failed("Could not stage the bundled .NET runtime: " + error, "Check the bundled runtime and output permissions, then publish again.");
+			}
+			if (plan.language == app::GameplayLanguage::CSharp && !bundledDotNet)
+			{
+				if (auto issue = StageInstalledManagedRuntime(running, plan.outputDir))
+				{
+					return Failed(std::move(issue->message), std::move(issue->remediation));
+				}
 			}
 			if (!CopyOne(bundleData / "engine.pak", packageData / "engine.pak", error)
 			        || !CopyOne(bundleData / "config" / "EngineSettings.toml", packageData / "config" / "EngineSettings.toml", error)
@@ -317,6 +369,10 @@ namespace aether::editor
 
 			// A shipped runtime has no Play button, so it must boot straight into the scene.
 			loaded.base.app.autoplay = true;
+			if (loaded.base.window.title.empty())
+			{
+				loaded.base.window.title = plan.title;
+			}
 
 			if (auto writeResult = io::file_util::WriteText(settingsPath, EngineSettingsIO::Serialize(loaded.base)); !writeResult)
 			{
@@ -377,7 +433,7 @@ namespace aether::editor
 			{
 				const std::filesystem::path publishLog = plan.projectRoot / "Builds" / "publish-scripts.log";
 				(void) io::file_util::WriteText(publishLog, diagnostics);
-				return Failed("The project's C# scripts failed to compile.", "See " + Utf8(publishLog) + " for the compiler output.");
+				return Failed("The project's C# scripts failed to compile. " + FirstLineWith(diagnostics, "error CS"), "See " + Utf8(publishLog) + " for the compiler output.");
 			}
 
 			std::string error;
@@ -422,9 +478,49 @@ namespace aether::editor
 			return {};
 		}
 
+		// Every file can be in place and the game still not open, so open it: hidden and muted,
+		// away from the player's own saves.
+		StepResult StartGame(const PublishPlan& plan, PublishContext& context, const PublishToolchain&)
+		{
+			const auto scratch = ScratchDirectory(plan);
+			const auto log = plan.projectRoot / "Builds" / "publish-start.log";
+			if (auto made = io::file_util::CreateDirectories(scratch); !made)
+			{
+				return Failed("Could not make a folder to test the game in: " + made.error().message, "Check write permissions on the Builds folder.");
+			}
+			const std::vector<std::string> arguments{"--start-check", Utf8(scratch)};
+			constexpr int kTimeoutMs = 120000;
+			const int code = io::RunProcessArguments(std::filesystem::absolute(plan.outputDir / plan.runtimeExeName), arguments, std::filesystem::absolute(plan.outputDir), log, kTimeoutMs);
+			const auto problems = io::file_util::ReadText(scratch / "start-check.txt");
+			if (code == app::kExitNoDisplay)
+			{
+				context.warnings.push_back("The game could not be tried out here: " + problems.value_or("no graphics") + ". A locked PC causes this; if yours is unlocked, run the game yourself before you share it.");
+				return {};
+			}
+			if (code != 0)
+			{
+				const std::string what = code == io::kProcessTimedOut ? "did not start within two minutes" : code == io::kProcessLaunchFailed ? "could not be launched" : "stopped while starting (exit code " + std::to_string(code) + ")";
+				return Failed("The published game " + what + ".", "See " + Utf8(log) + " for what it said.");
+			}
+			if (!problems)
+			{
+				context.warnings.emplace_back("The game closed by itself within its first second.");
+				return {};
+			}
+			std::istringstream lines(*problems);
+			for (std::string line; std::getline(lines, line);)
+			{
+				if (!line.empty())
+				{
+					context.warnings.push_back("In the game: " + line);
+				}
+			}
+			return {};
+		}
+
 		StepResult WriteReport(const PublishPlan& plan, PublishContext& context, const PublishToolchain&)
 		{
-			const PublishReport report = BuildPublishReport(plan);
+			const PublishReport report = BuildPublishReport(plan, context.warnings);
 			context.reportSummary = report.ok ? report.summary : "Published " + plan.productName + ".";
 			if (report.ok)
 			{
@@ -462,6 +558,7 @@ namespace aether::editor
 		        {"Building game scripts", &BuildScripts},
 		        {"Removing dev files", &PruneDevFiles},
 		        {"Verifying package", &VerifyPackage},
+		        {"Starting the game", &StartGame},
 		        {"Writing report", &WriteReport},
 		};
 		return kSteps;

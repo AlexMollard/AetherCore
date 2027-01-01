@@ -20,6 +20,8 @@ namespace aether::editor
 		std::string remediation; // what to do about a failure; empty on success
 		std::filesystem::path outputPath;
 		std::filesystem::path reportPath;
+		std::filesystem::path executable; // the published game; empty for the web
+		std::vector<std::string> warnings;
 	};
 
 	struct VisualStudioInstallation

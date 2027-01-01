@@ -7,6 +7,8 @@ add_executable(aether-project main.cpp ProjectPipeline.cpp DesktopGameplayRun.cp
     "${CMAKE_SOURCE_DIR}/src/editor/editor/publish/PublishSteps.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/publish/PublishReport.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/publish/PublishVerify.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/publish/PublishIcon.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/publish/PublishTransaction.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ShaderCompiler.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/materialgraph/MaterialGraph.cpp")
 target_link_libraries(aether-project PRIVATE Engine RuntimeFramework AssetPipeline)

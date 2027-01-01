@@ -10,6 +10,7 @@
 #include "io/FileUtil.hpp"
 #include "io/PlatformPaths.hpp"
 #include "RuntimeProjectSettings.hpp"
+#include "scripting/DotNetHost.hpp"
 #include "AssetPipeline.hpp"
 #include "io/PakBackend.hpp"
 #include <fstream>
@@ -160,6 +161,34 @@ TEST_CASE("Published CSharp products require a delivered runtime rather than sys
 	CHECK(issue->message.find("bundled .NET runtime") != std::string::npos);
 	CHECK(issue->message.find("system runtime fallback is unavailable") != std::string::npos);
 	CHECK_FALSE(issue->remediation.empty());
+}
+
+TEST_CASE("An installed .NET stands in for a missing bundled one, without its other versions")
+{
+	const FakePackage installed("installed_dotnet");
+	const auto dotnet = installed.root / "dotnet";
+	installed.Write("dotnet/shared/Microsoft.NETCore.App/9.0.0/System.Private.CoreLib.dll", "older");
+	const scripting::DotNetRuntimePaths running{.root = dotnet, .hostFxr = dotnet / "host/fxr/10.0.0", .runtime = dotnet / "shared/Microsoft.NETCore.App/10.0.0"};
+	const FakePackage bundle("bundle_without_dotnet");
+	const FakePackage package("package_given_dotnet");
+	for (const auto& root: {bundle.root, package.root})
+	{
+		std::filesystem::remove_all(root / "dotnet");
+		std::filesystem::remove_all(root / "notices");
+	}
+
+	CHECK(editor::VerifyManagedRuntimeSource(bundle.root, {}).has_value());
+	REQUIRE_FALSE(editor::VerifyManagedRuntimeSource(bundle.root, running).has_value());
+	REQUIRE_FALSE(editor::StageInstalledManagedRuntime(running, package.root).has_value());
+
+	CHECK_FALSE(editor::VerifyBundledManagedRuntime(package.root).has_value());
+	CHECK_FALSE(std::filesystem::exists(package.root / "dotnet/shared/Microsoft.NETCore.App/9.0.0"));
+	for (const char* notice: {"dotnet/LICENSE.txt", "dotnet/ThirdPartyNotices.txt", "notices/managed/dotnet/LICENSE.txt", "notices/managed-inventory.json"})
+	{
+		CHECK(std::filesystem::is_regular_file(package.root / notice));
+	}
+	installed.Remove("dotnet/LICENSE.txt");
+	CHECK(editor::StageInstalledManagedRuntime(running, package.root).has_value());
 }
 
 TEST_CASE("Published marker is required and a Rust game needs no managed runtime")

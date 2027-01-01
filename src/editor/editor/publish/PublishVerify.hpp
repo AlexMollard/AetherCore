@@ -5,6 +5,11 @@
 #include <string>
 #include <string_view>
 
+namespace aether::scripting
+{
+	struct DotNetRuntimePaths;
+}
+
 namespace aether::editor
 {
 	// What broke, and what to do about it. Kept separate so the UI can show the fix without
@@ -18,6 +23,13 @@ namespace aether::editor
 	// Preserve distribution terms and exact bundled dependency notices during publish.
 	[[nodiscard]] std::optional<PublishIssue> StagePublishedNotices(const std::filesystem::path& bundleDir, const std::filesystem::path& packageDir);
 	[[nodiscard]] std::optional<PublishIssue> VerifyBundledManagedRuntime(const std::filesystem::path& bundleDir);
+
+	// Whether a C# game can be given its own .NET: the one bundled with this editor, or else
+	// the installed one this process is running on.
+	[[nodiscard]] std::optional<PublishIssue> VerifyManagedRuntimeSource(const std::filesystem::path& bundleDir, const scripting::DotNetRuntimePaths& running);
+
+	// Copies just the runtime in use into the package's dotnet folder, with its licence terms.
+	[[nodiscard]] std::optional<PublishIssue> StageInstalledManagedRuntime(const scripting::DotNetRuntimePaths& running, const std::filesystem::path& packageDir);
 
 	// Build leftovers that are safe to delete from a package (the prune step removes them).
 	[[nodiscard]] bool IsPrunablePublishedFile(const std::filesystem::path& path);

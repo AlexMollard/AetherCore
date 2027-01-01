@@ -4,6 +4,7 @@
 #include <string>
 
 #include "editor/EditorProjectContext.hpp"
+#include "editor/publish/PublishIcon.hpp"
 #include "editor/publish/PublishPlan.hpp"
 
 using namespace aether;
@@ -39,7 +40,8 @@ TEST_CASE("MakePublishPlan derives the output directory from the project and pla
 
     CHECK(plan.outputDir == std::filesystem::path("D:/work/Whisper/Builds/Windows/Whisper"));
     CHECK(plan.productName == "Whisper");
-    CHECK(plan.runtimeExeName == "AetherGame.exe");
+    CHECK(plan.bundleExeName == "AetherGame.exe");
+    CHECK(plan.runtimeExeName == "Whisper.exe");
     CHECK(plan.bundleDir == std::filesystem::path("D:/build/src/app/Debug"));
 }
 
@@ -48,6 +50,17 @@ TEST_CASE("MakePublishPlan sanitises a project name that is not a valid path seg
 
     CHECK(plan.productName == "My_ Game__v2");
     CHECK(plan.outputDir.filename() == "My_ Game__v2");
+    CHECK(plan.title == "My: Game?/v2");
+    CHECK(editor::MakePublishPlan(MakeProject("Mr. Gap"), MakeEnv()).runtimeExeName == "Mr. Gap.exe");
+}
+
+TEST_CASE("ResizeIcon averages colour by opacity") {
+    // Left half opaque red, right half transparent green: the green must not show.
+    const std::vector<std::uint8_t> picture{255, 0, 0, 255, 0, 255, 0, 0, 255, 0, 0, 255, 0, 255, 0, 0};
+
+    CHECK(editor::ResizeIcon(picture, 2, 1) == std::vector<std::uint8_t>{255, 0, 0, 127});
+    CHECK(editor::ResizeIcon(picture, 2, 2) == std::vector<std::uint8_t>{255, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0});
+    CHECK(editor::ResizeIcon(picture, 2, 4).size() == 4 * 4 * 4);
 }
 
 TEST_CASE("MakePublishPlan falls back when the project name is empty or all separators") {

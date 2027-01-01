@@ -27,6 +27,7 @@
 #include "editor/EditorProjectPublisher.hpp"
 #include "editor/Notifications.hpp"
 #include "platform/Window.hpp"
+#include "editor/publish/PublishIcon.hpp"
 #include "editor/publish/PublishSteps.hpp"
 #include "editor/publish/PublishVerify.hpp"
 #include "layers/AppLayer.hpp"
@@ -64,18 +65,12 @@ namespace aether::editor
 
 		// Launch the published game detached, with its working directory set to the build
 		// folder so the runtime resolves data/ (engine.pak, project.pak, ...).
-		void LaunchGameBuild(const std::filesystem::path& packageDir, const std::string& exeName)
+		void LaunchGameBuild(const std::filesystem::path& exe)
 		{
 #ifdef _WIN32
-			if (packageDir.empty())
-			{
-				return;
-			}
-			const std::filesystem::path exe = packageDir / exeName;
-			ShellExecuteW(nullptr, L"open", exe.wstring().c_str(), nullptr, packageDir.wstring().c_str(), SW_SHOWNORMAL);
+			ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, exe.parent_path().c_str(), SW_SHOWNORMAL);
 #else
-			static_cast<void>(packageDir);
-			static_cast<void>(exeName);
+			static_cast<void>(exe);
 #endif
 		}
 
@@ -101,6 +96,8 @@ namespace aether::editor
 		m_status.remediation = result.remediation;
 		m_status.output = result.outputPath;
 		m_status.report = result.reportPath;
+		m_status.executable = result.executable;
+		m_status.warnings = result.warnings;
 	}
 
 	void BuildPanel::DrawTarget(const app::EditorProjectContext& project, const PublishPlan& plan)
@@ -154,7 +151,10 @@ namespace aether::editor
 			m_startupScene = app::ReadProjectStartupScene(project.projectFile);
 			m_startupError.clear();
 			app::ValidateProjectStartupScene(project.scenesDir, m_startupScene, m_startupError, project.root);
-			m_runtimeMissing = project.language == app::GameplayLanguage::CSharp && VerifyBundledManagedRuntime(plan.bundleDir).has_value();
+			const auto* host = scripting::DotNetHost::Active();
+			m_runtimeMissing = project.language == app::GameplayLanguage::CSharp && VerifyManagedRuntimeSource(plan.bundleDir, host != nullptr ? host->Runtime() : scripting::DotNetRuntimePaths{}).has_value();
+			std::error_code ec;
+			m_hasIcon = std::filesystem::is_regular_file(project.root / kProjectIconPath, ec);
 		}
 		const bool startup = m_startupError.empty();
 		// Publishing finds this out too, but only after it has packed the whole project.
@@ -194,9 +194,14 @@ namespace aether::editor
 			{
 				StateRow(ICON_FA_CIRCLE_XMARK, chrome::kError, ".NET runtime", "not with this editor");
 				ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
-				ImGui::TextWrapped("A published C# game carries its own .NET. Put it in a dotnet folder beside this editor, or publish from a release build of the engine.");
+				ImGui::TextWrapped("A published C# game carries its own .NET. Install the .NET 10 runtime, then reopen the project.");
 				ImGui::PopStyleColor();
 			}
+		}
+		StateRow(m_hasIcon ? kGood : ICON_FA_CIRCLE_INFO, m_hasIcon ? chrome::kSuccess : chrome::kMuted, "Icon", m_hasIcon ? "assets/icon.png" : "the engine's");
+		if (!m_hasIcon)
+		{
+			ImGui::SetItemTooltip("Save a square picture as assets/icon.png to give the game its own.");
 		}
 		if (plan.shippableConfig || plan.target == PublishTarget::Web)
 		{
@@ -335,10 +340,9 @@ namespace aether::editor
 			notice.kind = NoticeKind::Success;
 			notice.title = "Published " + m_publishedProject;
 			notice.detail = std::format("{:.1f} MB in {} s", static_cast<double>(bytes) / (1024.0 * 1024.0), seconds);
-			const std::string exeName = CurrentPublishEnvironment().runtimeExeName;
-			if (std::filesystem::exists(result.outputPath / exeName, ec))
+			if (!result.executable.empty())
 			{
-				notice.actions.push_back({"Run it", [folder = result.outputPath, exeName](app::LayerContext&) { LaunchGameBuild(folder, exeName); }});
+				notice.actions.push_back({"Run it", [exe = result.executable](app::LayerContext&) { LaunchGameBuild(exe); }});
 			}
 			notice.actions.push_back({"Open folder", [folder = result.outputPath](app::LayerContext&) { OpenFolderInShell(folder); }});
 		}
@@ -431,6 +435,10 @@ namespace aether::editor
 			{
 				ImGui::TextDisabled("%s", m_status.remediation.c_str());
 			}
+			for (const std::string& warning: m_status.warnings)
+			{
+				ImGui::TextColored(chrome::kWarning, ICON_FA_TRIANGLE_EXCLAMATION "  %s", warning.c_str());
+			}
 			if (!m_status.report.empty())
 			{
 				ImGui::TextDisabled("Verification report: %s", DisplayPath(m_status.report).c_str());
@@ -447,12 +455,11 @@ namespace aether::editor
 		const bool web = m_lastPublishPath.parent_path().filename() == "Web";
 		if (!web)
 		{
-			const std::string exeName = CurrentPublishEnvironment().runtimeExeName;
 			std::error_code ec;
-			ImGui::BeginDisabled(!std::filesystem::exists(m_lastPublishPath / exeName, ec));
+			ImGui::BeginDisabled(!std::filesystem::exists(m_status.executable, ec));
 			if (chrome::OutlineButton(ICON_FA_PLAY "  Run the game", ImVec2(half, 0.0f)))
 			{
-				LaunchGameBuild(m_lastPublishPath, exeName);
+				LaunchGameBuild(m_status.executable);
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine();

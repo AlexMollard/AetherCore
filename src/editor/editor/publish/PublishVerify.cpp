@@ -12,6 +12,7 @@
 #include "RuntimeProjectSettings.hpp"
 #include "io/PakBackend.hpp"
 #include "scene/SceneSerializer.hpp"
+#include "scripting/DotNetHost.hpp"
 #include "utils/EngineSettings.hpp"
 #include "utils/LogCategory.hpp"
 #include "utils/Logger.hpp"
@@ -198,7 +199,56 @@ namespace aether::editor
 		if (!hasVersion(bundleDir / "dotnet/host/fxr", {kHostFxr}) || !hasVersion(runtime, {kCoreClr, kHostPolicy, "System.Private.CoreLib.dll"}))
 		{
 			return PublishIssue{.message = "C# delivered products require a complete bundled .NET runtime under dotnet/host/fxr and dotnet/shared/Microsoft.NETCore.App; system runtime fallback is unavailable.",
-			        .remediation = "Use an engine distribution with its bundled runtime. In a build of your own, run once: pwsh scripts/Stage-DotnetRuntime.ps1 -SourceRoot <installed dotnet folder> -Version <its newest 10.0.x> -PayloadDir \"" + bundleDir.generic_string() + "\", then: pwsh scripts/Add-ManagedPackageNotices.ps1 -PayloadDir \"" + bundleDir.generic_string() + "\""};
+			        .remediation = "Install the .NET 10 runtime (dotnet.microsoft.com), reopen the project and publish again, or use an engine distribution that has its own."};
+		}
+		return std::nullopt;
+	}
+
+	std::optional<PublishIssue> VerifyManagedRuntimeSource(const std::filesystem::path& bundleDir, const scripting::DotNetRuntimePaths& running)
+	{
+		auto issue = VerifyBundledManagedRuntime(bundleDir);
+		return issue && !running.runtime.empty() ? std::nullopt : issue;
+	}
+
+	std::optional<PublishIssue> StageInstalledManagedRuntime(const scripting::DotNetRuntimePaths& running, const std::filesystem::path& packageDir)
+	{
+		const auto dotnet = packageDir / "dotnet";
+		const auto notices = packageDir / "notices/managed/dotnet";
+		std::error_code ec;
+		const auto copy = [&ec](const std::filesystem::path& from, const std::filesystem::path& to)
+		{
+			if (!ec)
+			{
+				std::filesystem::create_directories(to.parent_path(), ec);
+			}
+			if (!ec)
+			{
+				std::filesystem::copy(from, to, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, ec);
+			}
+		};
+		copy(running.hostFxr, dotnet / "host/fxr" / running.hostFxr.filename());
+		copy(running.runtime, dotnet / "shared/Microsoft.NETCore.App" / running.runtime.filename());
+		for (const char* terms: {"LICENSE.txt", "ThirdPartyNotices.txt"})
+		{
+			copy(running.root / terms, dotnet / terms);
+			copy(running.root / terms, notices / terms);
+		}
+		if (ec)
+		{
+			return PublishIssue{.message = "Could not copy the .NET runtime from " + running.root.generic_string() + ": " + ec.message(), .remediation = "Repair that .NET installation and check there is room on the disk, then publish again."};
+		}
+		const std::string inventory = R"({
+  "schemaVersion": 1,
+  "status": "inventory-generated-not-legal-clearance",
+  "files": [
+    { "component": "bundled-dotnet", "file": "notices/managed/dotnet/LICENSE.txt" },
+    { "component": "bundled-dotnet", "file": "notices/managed/dotnet/ThirdPartyNotices.txt" }
+  ]
+}
+)";
+		if (auto written = io::file_util::WriteText(packageDir / "notices/managed-inventory.json", inventory); !written)
+		{
+			return PublishIssue{.message = "Could not write the .NET notice list: " + written.error().message, .remediation = "Check write permissions on the Builds folder."};
 		}
 		return std::nullopt;
 	}

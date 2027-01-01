@@ -1350,9 +1350,7 @@ namespace aether::app::project
 		                               + std::string(GameplayLanguageName(language))
 		                               + "\"\n\n"
 		                                 "[paths]\nassets = \"assets\"\nscenes = \"scenes\"\nprefabs = \"assets/prefabs\"\nscripts = \"scripts\"\n\n"
-		                                 "[app]\nstartupScene = \"default\"\n\n"
-		                                 "[publish]\nplatformName = \"Windows\"\nproductName = \""
-		                               + EscapeTomlString(name) + "\"\n";
+		                                 "[app]\nstartupScene = \"default\"\n";
 		if (auto writeResult = io::file_util::WriteText(ProjectFilePath(root), descriptor); !writeResult)
 		{
 			error = "Could not write ProjectSettings.toml.";

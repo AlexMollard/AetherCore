@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 
 #include "scripting/AgentDiagnostics.hpp"
@@ -17,7 +18,7 @@ namespace aether::editor
 		std::string text;    // full report file contents
 	};
 
-	[[nodiscard]] PublishReport BuildPublishReport(const PublishPlan& plan);
+	[[nodiscard]] PublishReport BuildPublishReport(const PublishPlan& plan, std::span<const std::string> warnings = {});
 
 	// Adapts a status snapshot without altering the legacy report or inferring failure
 	// from its default false `ok` while publishing is still in progress.

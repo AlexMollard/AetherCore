@@ -73,12 +73,14 @@ namespace aether::editor
 		plan.scenesDir = project.scenesDir;
 		plan.scriptsDir = project.scriptsDir;
 		plan.bundleDir = environment.bundleDir;
-		plan.runtimeExeName = environment.runtimeExeName;
+		plan.bundleExeName = environment.runtimeExeName;
 		plan.configName = environment.configName;
 		plan.shippableConfig = environment.shippableConfig;
 		plan.language = project.language;
 		plan.platformName = SanitizePublishSegment(environment.platformName, HostPlatformName());
 		plan.productName = SanitizePublishSegment(project.name, kProductFallback);
+		plan.title = project.name.empty() ? plan.productName : project.name;
+		plan.runtimeExeName = plan.productName + std::filesystem::path(environment.runtimeExeName).extension().string();
 		plan.target = target;
 		if (target == PublishTarget::Web)
 		{

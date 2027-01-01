@@ -61,6 +61,8 @@ namespace aether::editor
 			bool ok = false;
 			std::filesystem::path output;
 			std::filesystem::path report;
+			std::filesystem::path executable;
+			std::vector<std::string> warnings;
 		};
 
 		[[nodiscard]] bool Publishing() const
@@ -97,5 +99,6 @@ namespace aether::editor
 		std::string m_startupScene;
 		std::string m_startupError;
 		bool m_runtimeMissing = false;
+		bool m_hasIcon = false;
 	};
 } // namespace aether::editor

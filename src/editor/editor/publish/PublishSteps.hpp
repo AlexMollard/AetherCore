@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace aether::editor
 {
@@ -24,6 +25,7 @@ namespace aether::editor
 	{
 		std::filesystem::path packedProjectPak;
 		std::string reportSummary;
+		std::vector<std::string> warnings; // the package is good, but its maker should know
 	};
 
 	struct StepResult

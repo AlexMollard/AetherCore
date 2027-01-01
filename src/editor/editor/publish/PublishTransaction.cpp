@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 #include "editor/publish/PublishPlan.hpp"
@@ -98,7 +99,16 @@ namespace aether::editor
 					// Until promotion or rollback completes, cleanup must never erase the backup.
 					m_preserveBackup = true;
 				}
-				std::filesystem::rename(StagingDirectory(), m_output, ec);
+				// A virus scanner may still be reading the game that was just test-started.
+				for (int attempt = 0; attempt < 20; ++attempt)
+				{
+					std::filesystem::rename(StagingDirectory(), m_output, ec);
+					if (!ec)
+					{
+						break;
+					}
+					std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				}
 				if (ec)
 				{
 					const std::string error = ec.message();

@@ -34,6 +34,9 @@ namespace aether::app
 		return {};
 	}
 
+	// A game asked for `--start-check` could not open a window or a graphics device.
+	inline constexpr int kExitNoDisplay = 4;
+
 	// A valueless boolean flag, e.g. --no-validation.
 	[[nodiscard]] inline bool HasFlagArg(int argc, char** argv, std::string_view flag)
 	{

@@ -274,13 +274,14 @@ target_sources(GameRuntime
         ${APP_RUNTIME_SOURCES}
         ${APP_RUNTIME_HEADERS})
 
-if(WIN32 AND (AETHERCORE_BUILD_EDITOR OR AETHERCORE_BUILD_LAUNCHER))
+if(WIN32)
     set(AETHERCORE_APP_ICON_RC_PATH "${CMAKE_SOURCE_DIR}/resources/branding/aethercore-app-icon.ico")
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/AetherCoreEditor.rc.in"
         "${CMAKE_CURRENT_BINARY_DIR}/AetherCoreEditor.rc"
         @ONLY
     )
+    target_sources(GameRuntime PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/AetherCoreEditor.rc")
     if(AETHERCORE_BUILD_EDITOR)
         target_sources(Editor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/AetherCoreEditor.rc")
     endif()

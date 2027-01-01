@@ -505,25 +505,20 @@ namespace aether::app::scene
 		return true;
 	}
 
-	std::size_t CookProjectBinaries()
+	std::size_t CookProjectBinaries(std::vector<std::string>* failures)
 	{
 		std::size_t cooked = 0;
-		const auto cookOne = [&cooked](const std::filesystem::path& dir, const std::string& name, std::string_view tomlSuffix, std::string_view binSuffix)
+		const auto cookOne = [&cooked, failures](const std::filesystem::path& dir, const std::string& name, std::string_view tomlSuffix, std::string_view binSuffix)
 		{
-			const std::filesystem::path tomlPath = dir / (name + std::string(tomlSuffix));
-			auto text = io::file_util::ReadText(tomlPath);
-			if (!text)
-			{
-				return;
-			}
-			auto desc = ParseToml(*text);
-			if (!desc)
-			{
-				return;
-			}
-			if (io::file_util::WriteBinary(dir / (name + std::string(binSuffix)), WriteSceneBinary(*desc)))
+			const auto text = io::file_util::ReadText(dir / (name + std::string(tomlSuffix)));
+			const auto desc = text ? ParseToml(*text) : std::nullopt;
+			if (desc && io::file_util::WriteBinary(dir / (name + std::string(binSuffix)), WriteSceneBinary(*desc)))
 			{
 				++cooked;
+			}
+			else if (failures != nullptr)
+			{
+				failures->push_back(name + std::string(tomlSuffix));
 			}
 		};
 

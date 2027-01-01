@@ -8,6 +8,14 @@
 
 namespace aether::scripting
 {
+	// Where the running .NET came from. `hostFxr` and `runtime` are version folders under `root`.
+	struct DotNetRuntimePaths
+	{
+		std::filesystem::path root;
+		std::filesystem::path hostFxr;
+		std::filesystem::path runtime;
+	};
+
 	// CoreCLR can only be initialized once per process and never shut down, so
 	class DotNetHost
 	{
@@ -40,12 +48,19 @@ namespace aether::scripting
 			return m_api;
 		}
 
+		// Empty until the host is available.
+		[[nodiscard]] const DotNetRuntimePaths& Runtime() const noexcept
+		{
+			return m_runtime;
+		}
+
 		void SetErrorHandler(std::function<void(const std::string&)> handler);
 
 	private:
 		bool m_available = false;
 		bool m_initialized = false;
 		ManagedScriptApi m_api{};
+		DotNetRuntimePaths m_runtime;
 		std::function<void(const std::string&)> m_errorHandler;
 
 		void OnManagedError(const std::string& message);

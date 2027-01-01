@@ -14,12 +14,14 @@
 #include "editor/publish/PublishPlan.hpp"
 #include "editor/publish/WebPublish.hpp"
 #include "editor/publish/PublishSteps.hpp"
+#include "editor/publish/PublishTransaction.hpp"
 #include "io/FileUtil.hpp"
 #include "io/PlatformPaths.hpp"
 #include "io/Process.hpp"
 #include "project/ProjectCommon.hpp"
 #include "project/ProjectInspection.hpp"
 #include "project/ProjectStartupScene.hpp"
+#include "scene/SceneSerializer.hpp"
 #include "scripting/DotNetHost.hpp"
 #include "scripting/GameplayPipelineRequest.hpp"
 #include "scripting/GameplayRun.hpp"
@@ -111,20 +113,35 @@ namespace aether::project_tool
 		scripting::DotNetHost managed;
 		if (descriptor->language == app::GameplayLanguage::CSharp && !managed.Initialize(io::PlatformPaths::GetExecutableDir() / "data/scripts/managed")) { throw std::runtime_error("C# publishing requires the bundled managed host"); }
 		const auto plan = editor::MakePublishPlan(*descriptor, editor::CurrentPublishEnvironment());
+		app::scene::SetProjectSceneDirectories(descriptor->scenesDir, descriptor->prefabsDir, descriptor->root);
 		editor::PublishContext context;
-		for (const auto& step: editor::PublishStepList())
+		const auto scriptLog = project / "Builds/publish-scripts.log";
+		std::error_code ignored;
+		std::filesystem::remove(scriptLog, ignored);
+		const auto outcome = editor::RunNativePublishSteps(plan, editor::PublishStepList(), context, editor::MakePublishToolchain(),
+		        [&report](float, const std::string_view step)
+		        {
+			        report.requiredChecks.push_back({std::string(step), Status::Passed});
+			        return true;
+		        });
+		for (const auto& warning: context.warnings)
 		{
-			const auto outcome = step.run(plan, context, editor::MakePublishToolchain());
-			report.requiredChecks.push_back({std::string(step.name), outcome.ok ? Status::Passed : Status::Failed});
-			if (!outcome.ok)
+			report.diagnostics.push_back({"GAMEPLAY_PUBLISH_WARNING", scripting::AgentDiagnosticSeverity::Warning, warning});
+		}
+		if (!outcome.ok)
+		{
+			if (!report.requiredChecks.empty())
 			{
-				report.status = Status::Failed;
-				report.diagnostics.push_back({"GAMEPLAY_PUBLISH", scripting::AgentDiagnosticSeverity::Error, outcome.message + " " + outcome.remediation});
-				return Serialize(report);
+				report.requiredChecks.back().status = Status::Failed;
 			}
+			report.status = Status::Failed;
+			report.diagnostics.push_back({"GAMEPLAY_PUBLISH", scripting::AgentDiagnosticSeverity::Error, outcome.message + " " + outcome.remediation});
+			ManagedDiagnostics(scriptLog, report);
+			return Serialize(report);
 		}
 		report.status = Status::Passed;
 		report.artifacts.push_back({Utf8(plan.outputDir)});
+		report.artifacts.push_back({Utf8(plan.outputDir / plan.runtimeExeName)});
 		return Serialize(report);
 	}
 

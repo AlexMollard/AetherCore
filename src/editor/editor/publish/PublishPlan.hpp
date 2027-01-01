@@ -45,7 +45,9 @@ namespace aether::editor
 		std::filesystem::path outputDir;
 		std::string productName;
 		std::string platformName;
-		std::string runtimeExeName;
+		std::string title;          // the project's name as written, for the game's window
+		std::string bundleExeName;  // the runtime as the editor ships it, e.g. "AetherGame.exe"
+		std::string runtimeExeName; // the same file in the package, e.g. "My Game.exe"
 		std::string configName;
 		bool shippableConfig = false;
 		app::GameplayLanguage language = app::GameplayLanguage::CSharp;
