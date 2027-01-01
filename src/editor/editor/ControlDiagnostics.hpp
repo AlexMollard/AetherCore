@@ -17,13 +17,12 @@ namespace aether::editor
 	// One entry of the method table, reduced to what a refusal needs.
 	struct MethodIdentity
 	{
-		std::string name; // the dotted name dispatch matches on
-		std::string tool; // the MCP alias describe advertises but dispatch ignores
+		std::string name; // the dotted name
+		std::string tool; // the MCP alias, which dispatch takes as well
 	};
 
-	// Message for a method name that does not exist. Names the MCP alias when that is
-	// what was used, otherwise suggests the closest real names and says how many methods
-	// the requested namespace holds. A shared namespace ALONE is never a suggestion - it
+	// Message for a method name that does not exist: the closest real names, and how many
+	// methods the requested namespace holds. A shared namespace ALONE is never a suggestion - it
 	// ranks every method in the namespace equally and prints the first few alphabetically.
 	[[nodiscard]] std::string DescribeUnknownMethod(std::string_view requested, const std::vector<MethodIdentity>& known);
 

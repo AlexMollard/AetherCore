@@ -33,6 +33,8 @@ namespace aether::app
 		// case worth acting on: a control drawn past the side of its panel, where nothing on
 		// screen says it is there.
 		bool clippedHorizontally = false;
+		// Drawn inside BeginDisabled, so a click on it does nothing.
+		bool disabled = false;
 	};
 
 	// Global singleton bridging ImGui's test-engine item hooks and synthetic input
@@ -53,7 +55,7 @@ namespace aether::app
 		[[nodiscard]] UiInputScript& Input() { return m_input; }
 
 		// Hook sinks (called from the ImGuiTestEngineHook_* symbols):
-		void RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped = false, bool clippedHorizontally = false);
+		void RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped = false, bool clippedHorizontally = false, bool disabled = false);
 		void RecordItemInfo(unsigned int id, const char* label);
 		[[nodiscard]] const char* DebugLabel(unsigned int id) const;
 

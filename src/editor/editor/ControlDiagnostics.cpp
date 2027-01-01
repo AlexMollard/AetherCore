@@ -63,15 +63,10 @@ namespace aether::editor
 		const std::string_view wantNamespace = NamespaceOf(requested);
 		const std::string_view wantLeaf = LeafOf(requested);
 
-		// The MCP tool alias is advertised by describe but is not what dispatch
-		// matches on, so calling by it looks like a name that does not exist.
-		for (const MethodIdentity& m: methods)
+		const auto sharedPrefix = [](std::string_view a, std::string_view b)
 		{
-			if (m.tool == requested)
-			{
-				return "unknown method: " + std::string(requested) + " ('" + std::string(requested) + "' is the MCP tool alias; call it as '" + m.name + "')";
-			}
-		}
+			return static_cast<std::size_t>(std::ranges::mismatch(a, b).in1 - a.begin());
+		};
 
 		std::vector<std::pair<int, std::string>> scored;
 		std::size_t inNamespace = 0;
@@ -86,16 +81,17 @@ namespace aether::editor
 			// Shared leading characters, so a near-miss like entity/entities or
 			// scrol/scroll ranks first. Plain subsequence matching misses both of
 			// those: neither is a subsequence of the name it was reaching for.
-			std::size_t prefix = 0;
-			while (prefix < leaf.size() && prefix < wantLeaf.size() && leaf[prefix] == wantLeaf[prefix])
-			{
-				++prefix;
-			}
+			// An undotted name was reaching for the tool alias, which dispatch takes too.
+			const std::size_t prefix = std::max(sharedPrefix(leaf, wantLeaf), wantNamespace.empty() ? sharedPrefix(m.tool, requested) : 0);
+
+			// Noun and verb the other way round: windows.list for editor.windows, play.start
+			// for engine.play.
+			const bool swapped = leaf == wantNamespace;
 
 			const auto fuzzy = FuzzyMatch(requested, m.name);
 			// Three characters, not two: "li" alone pulls in line/lights/list and turns
 			// the suggestion into noise, while every real near-miss shares more.
-			const bool similar = leaf == wantLeaf || prefix >= 3 || fuzzy.has_value();
+			const bool similar = leaf == wantLeaf || swapped || prefix >= 3 || fuzzy.has_value();
 			if (!similar)
 			{
 				continue;
@@ -103,7 +99,7 @@ namespace aether::editor
 
 			// A shared namespace alone is not a suggestion - it would rank every
 			// method in the namespace equally and print the first few alphabetically.
-			int score = static_cast<int>(prefix) * 5 + (leaf == wantLeaf ? 100 : 0) + (fuzzy ? *fuzzy / 10 : 0);
+			int score = static_cast<int>(prefix) * 5 + (leaf == wantLeaf ? 100 : 0) + (swapped ? 200 : 0) + (fuzzy ? *fuzzy / 10 : 0);
 			if (!wantNamespace.empty() && NamespaceOf(m.name) == wantNamespace)
 			{
 				score += 10;
@@ -127,7 +123,7 @@ namespace aether::editor
 		}
 		if (inNamespace > 0)
 		{
-			message += ". The '" + std::string(wantNamespace) + ".' namespace has " + std::to_string(inNamespace) + " methods";
+			message += ". The '" + std::string(wantNamespace) + ".' namespace has " + std::to_string(inNamespace) + " methods; list them with describe {\"filter\": \"" + std::string(wantNamespace) + ".\"}";
 		}
 		return message + ". Call 'describe' for the full list.";
 	}

@@ -338,11 +338,15 @@
       "tool": "pause"
     },
     {
-      "description": "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing'. The editor never blocks. Mirrors the Play button.",
+      "description": "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing', or pass wait:true to be answered once the game runs (or the build fails; still 'compiling' after 25 s means keep polling). Other requests queue behind a waiting one. The editor never blocks. Mirrors the Play button.",
       "mutates": true,
       "name": "engine.play",
       "paramsSchema": {
-        "properties": {},
+        "properties": {
+          "wait": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "tool": "play"
@@ -1476,11 +1480,22 @@
       "tool": "delete_entities"
     },
     {
-      "description": "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested.",
+      "description": "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested. A big scene is a big reply, so narrow it: 'component' keeps entities with that component (Camera, Rigid Body; names from list_component_types), 'name' keeps names containing that text in any case, and 'limit' caps the rows while 'matched' still counts them all.",
       "mutates": false,
       "name": "scene.entities",
       "paramsSchema": {
-        "properties": {},
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "tool": "list_entities"
@@ -2177,7 +2192,7 @@
       "tool": "read_tiles"
     },
     {
-      "description": "Click a widget by {window,label} or a raw {x,y} screen point. Optional 'button' ('left'|'right'), 'double', and 'ctrl'/'shift'/'alt' held for the click (multi-select and range-select). Async: the click plays over a few frames; query/screenshot afterwards to see the effect.",
+      "description": "Click a widget by {window,label} or a raw {x,y} screen point (ui.query's space, not screenshot pixels). Optional 'button' ('left'|'right'), 'double', and 'ctrl'/'shift'/'alt' held for the click (multi-select and range-select). Replies once the click has played and its effect is drawn, so the next query or screenshot shows it. A disabled widget is refused.",
       "mutates": true,
       "name": "ui.click",
       "paramsSchema": {
@@ -2293,7 +2308,7 @@
       "tool": "ui_key"
     },
     {
-      "description": "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active state, and whether the widget was clipped by its window (part of it is not visible). Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
+      "description": "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active/disabled state, and whether the widget was clipped by its window (part of it is not visible). Rects are in desktop space: a pixel (px, py) of viewport.screenshot is the point (viewport.x + px, viewport.y + py), with 'viewport' as returned here. Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
       "mutates": false,
       "name": "ui.query",
       "paramsSchema": {
@@ -2371,7 +2386,7 @@
       "tool": "list_scene_assets"
     },
     {
-      "description": "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. The step lands on the next editor frame, so read editor.undo_status afterwards to confirm it was consumed. Refused while playing or compiling, and when there is nothing to undo ('queued' comes back false).",
+      "description": "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. Replies once the step has been taken, with the depths it left ('done' is false if an open dialog held it back). Refused while playing or compiling, and when there is nothing to undo ('queued' comes back false).",
       "mutates": true,
       "name": "editor.undo",
       "paramsSchema": {
@@ -2381,7 +2396,7 @@
       "tool": "editor_undo"
     },
     {
-      "description": "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, the step lands on the next editor frame and 'queued' comes back false when the redo stack is empty.",
+      "description": "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, it replies once the step has been taken, and 'queued' comes back false when the redo stack is empty.",
       "mutates": true,
       "name": "editor.redo",
       "paramsSchema": {
@@ -2462,7 +2477,7 @@
       "tool": "list_script_types"
     },
     {
-      "description": "Press at one widget or point and release at another: {from_window,from_label} or {from_x,from_y} to {to_window,to_label} or {to_x,to_y}. This is how a node-graph link or any drag-and-drop is made. hold_frames keeps the button down at the destination longer, for dwell-triggered behaviour. Async: query or screenshot afterwards.",
+      "description": "Press at one widget or point and release at another: {from_window,from_label} or {from_x,from_y} to {to_window,to_label} or {to_x,to_y}. This is how a node-graph link or any drag-and-drop is made. hold_frames keeps the button down at the destination longer, for dwell-triggered behaviour. Replies once the drag has played and its effect is drawn.",
       "mutates": true,
       "name": "ui.drag",
       "paramsSchema": {
@@ -2585,7 +2600,51 @@
       "mutates": true,
       "name": "scene.environment",
       "paramsSchema": {
-        "properties": {},
+        "properties": {
+          "ambient": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "objectAmbient": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "objectLight0Color": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "objectLight1Color": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "sunColor": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "sunIntensity": {
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "tool": "scene_environment"

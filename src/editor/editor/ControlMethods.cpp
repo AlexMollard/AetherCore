@@ -561,19 +561,48 @@ namespace aether::editor
 
 		methods.push_back({"scene.entities",
 		        "list_entities",
-		        "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested.",
+		        "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested. "
+		        "A big scene is a big reply, so narrow it: 'component' keeps entities with that component (Camera, Rigid Body; names from list_component_types), 'name' keeps names containing that text in any case, and 'limit' caps the rows while 'matched' still counts them all.",
 		        false,
-		        Obj(),
-		        [](const json&, MethodContext& ctx) -> json
+		        Obj({{"component", StrProp()}, {"name", StrProp()}, {"limit", json{{"type", "integer"}, {"minimum", 1}}}}),
+		        [](const json& p, MethodContext& ctx) -> json
 		        {
+			        const std::string component = p.value("component", std::string{});
+			        const auto* reflected = reflect::FindComponentType(component);
+			        const auto* entry = FindComponent(component);
+			        if (!component.empty() && reflected == nullptr && entry == nullptr)
+			        {
+				        return json{{"error", "unknown component '" + component + "' (names come from list_component_types)"}};
+			        }
+			        const auto lower = [](std::string text)
+			        {
+				        std::ranges::transform(text, text.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				        return text;
+			        };
+			        const std::string wanted = lower(p.value("name", std::string{}));
+			        const std::size_t limit = p.contains("limit") ? static_cast<std::size_t>(std::max(1, p["limit"].get<int>())) : std::numeric_limits<std::size_t>::max();
+
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
 			        json arr = json::array();
+			        std::size_t matched = 0;
 			        if (scenes != nullptr)
 			        {
 				        World& world = scenes->GetWorld();
 				        for (auto enttEntity: world.View<NameComponent>())
 				        {
 					        const Entity entity = World::FromEntt(enttEntity);
+					        if (!component.empty() && !(reflected != nullptr ? reflected->tryGetRawConst(world, entity) != nullptr : entry->has(world, entity)))
+					        {
+						        continue;
+					        }
+					        if (!wanted.empty() && !lower(world.Get<NameComponent>(entity).name).contains(wanted))
+					        {
+						        continue;
+					        }
+					        if (++matched > limit)
+					        {
+						        continue;
+					        }
 					        json e{{"id", entity.id}, {"name", world.Get<NameComponent>(entity).name}};
 					        if (const auto* t = world.TryGet<TransformComponent>(entity))
 					        {
@@ -587,7 +616,7 @@ namespace aether::editor
 					        arr.push_back(std::move(e));
 				        }
 			        }
-			        return json{{"entities", arr}};
+			        return json{{"entities", std::move(arr)}, {"matched", matched}};
 		        }});
 
 		methods.push_back({"ui.layout",
@@ -1814,28 +1843,47 @@ namespace aether::editor
 					ok = TogglePlaySession(lc);
 				}
 				const auto* playState = ctx.services.TryGet<app::PlayState>();
-				const char* state = "editing";
-				bool paused = false;
-				double elapsed = 0.0;
-				std::uint64_t frames = 0;
-				float speed = 1.0f;
-				if (playState != nullptr)
+				const auto report = [playState, ok]() -> json
 				{
-					paused = playState->IsPaused();
-					state = playState->IsPlaying() ? (paused ? "paused" : "playing") : (playState->IsCompiling() ? "compiling" : "editing");
-					elapsed = playState->PlayElapsedSeconds();
-					frames = playState->PlayFrameCount();
-					speed = playState->TimeScale();
+					const char* state = "editing";
+					bool paused = false;
+					double elapsed = 0.0;
+					std::uint64_t frames = 0;
+					float speed = 1.0f;
+					if (playState != nullptr)
+					{
+						paused = playState->IsPaused();
+						state = playState->IsPlaying() ? (paused ? "paused" : "playing") : (playState->IsCompiling() ? "compiling" : "editing");
+						elapsed = playState->PlayElapsedSeconds();
+						frames = playState->PlayFrameCount();
+						speed = playState->TimeScale();
+					}
+					return json{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+				};
+				if (w == "play" && ok && playState != nullptr && params.value("wait", false))
+				{
+					// Shorter than aether-ctl's own 30 s, so a long build is answered, not timed out.
+					ctx.later = [playState, report, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25)]() -> std::optional<json>
+					{
+						if (playState->IsCompiling() && std::chrono::steady_clock::now() < deadline)
+						{
+							return std::nullopt;
+						}
+						if (!playState->IsPlaying() && !playState->IsCompiling())
+						{
+							return json{{"error", "Play did not start; read console.logs with minimumLevel 'error' for the reason"}};
+						}
+						return report();
+					};
 				}
-				// the C# build runs on a worker thread. Poll `info`.playState until it
-				return json{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+				return report();
 			};
 		};
 		methods.push_back({"engine.play",
 		        "play",
-		        "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing'. The editor never blocks. Mirrors the Play button.",
+		        "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing', or pass wait:true to be answered once the game runs (or the build fails; still 'compiling' after 25 s means keep polling). Other requests queue behind a waiting one. The editor never blocks. Mirrors the Play button.",
 		        true,
-		        Obj(),
+		        Obj({{"wait", BoolProp()}}),
 		        playHandler("play")});
 		methods.push_back({"engine.stop", "stop", "Exit Play mode and restore the pre-play scene snapshot.", true, Obj(), playHandler("stop")});
 		methods.push_back({"engine.toggle_play", "toggle_play", "Toggle Play/Stop.", true, Obj(), playHandler("toggle")});
@@ -2170,7 +2218,7 @@ namespace aether::editor
 		        "pass any of sunColor, sunIntensity, ambient, objectAmbient, objectLight0Color, objectLight1Color as [r,g,b] (sunIntensity a number) "
 		        "to change them live. Returns the current values. Save the scene to keep them.",
 		        true,
-		        Obj(),
+		        Obj({{"sunColor", kVec3}, {"sunIntensity", NumProp()}, {"ambient", kVec3}, {"objectAmbient", kVec3}, {"objectLight0Color", kVec3}, {"objectLight1Color", kVec3}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* renderer = ctx.services.TryGet<Renderer>();
@@ -2770,7 +2818,17 @@ namespace aether::editor
 					return json{{"queued", false}, {"reason", redo ? "nothing to redo" : "nothing to undo"}};
 				}
 				actions->historyStep(redo);
-				return json{{"queued", true}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
+				// The step is taken while the next frame draws. An open dialog can hold it back.
+				ctx.later = [undo, redo, depth, frames = 10]() mutable -> std::optional<json>
+				{
+					const bool done = static_cast<int>(redo ? undo->RedoDepth() : undo->UndoDepth()) != depth;
+					if (!done && frames-- > 0)
+					{
+						return std::nullopt;
+					}
+					return json{{"queued", true}, {"done", done}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
+				};
+				return {};
 			};
 		};
 
@@ -2779,7 +2837,7 @@ namespace aether::editor
 		        // methods sharing one alias meant the MCP manifest, which is keyed by
 		        // alias, kept whichever was registered last and dropped the other.
 		        "editor_undo",
-		        "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. The step lands on the next editor frame, so read editor.undo_status afterwards to confirm it was consumed. Refused while playing or "
+		        "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. Replies once the step has been taken, with the depths it left ('done' is false if an open dialog held it back). Refused while playing or "
 		        "compiling, and when there is nothing to undo ('queued' comes back false).",
 		        true,
 		        Obj(),
@@ -2787,7 +2845,7 @@ namespace aether::editor
 
 		methods.push_back({"editor.redo",
 		        "editor_redo",
-		        "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, the step lands on the next editor frame and 'queued' comes back false when the redo stack is empty.",
+		        "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, it replies once the step has been taken, and 'queued' comes back false when the redo stack is empty.",
 		        true,
 		        Obj(),
 		        historyStep(true)});

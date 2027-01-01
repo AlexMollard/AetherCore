@@ -14,10 +14,10 @@ namespace aether::app
 		return instance;
 	}
 
-	void UiAutomation::RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped, bool clippedHorizontally)
+	void UiAutomation::RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped, bool clippedHorizontally, bool disabled)
 	{
 		m_buildingIndex[id] = m_building.size();
-		m_building.push_back(UiItem{id, std::string{}, window != nullptr ? window : "", x, y, w, h, clipped, clippedHorizontally});
+		m_building.push_back(UiItem{id, std::string{}, window != nullptr ? window : "", x, y, w, h, clipped, clippedHorizontally, disabled});
 	}
 
 	void UiAutomation::RecordItemInfo(unsigned int id, const char* label)
@@ -131,7 +131,7 @@ namespace aether::app
 // Required by imgui.cpp when IMGUI_ENABLE_TEST_ENGINE is defined. Forward every
 // item into the singleton registry. Signatures must match imgui_internal.h.
 
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData*)
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData* item)
 {
 	const ImGuiWindow* current = (ctx != nullptr) ? ctx->CurrentWindow : nullptr;
 	const char* window = (current != nullptr) ? current->Name : "";
@@ -140,7 +140,8 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
 	// view, which is ordinary and would drown the genuinely half-drawn ones in noise.
 	const bool clipped = current != nullptr && current->ClipRect.Overlaps(bb) && !current->ClipRect.Contains(bb);
 	const bool clippedHorizontally = clipped && (bb.Max.x > current->ClipRect.Max.x || bb.Min.x < current->ClipRect.Min.x);
-	aether::app::UiAutomation::Get().RecordItemAdd(static_cast<unsigned int>(id), bb.Min.x, bb.Min.y, bb.Max.x - bb.Min.x, bb.Max.y - bb.Min.y, window, clipped, clippedHorizontally);
+	const bool disabled = item != nullptr && (item->ItemFlags & ImGuiItemFlags_Disabled) != 0;
+	aether::app::UiAutomation::Get().RecordItemAdd(static_cast<unsigned int>(id), bb.Min.x, bb.Min.y, bb.Max.x - bb.Min.x, bb.Max.y - bb.Min.y, window, clipped, clippedHorizontally, disabled);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID id, const char* label, ImGuiItemStatusFlags)

@@ -1,5 +1,7 @@
 #include "imgui/UiAutomationMethods.hpp"
 
+#include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 #include <algorithm>
@@ -34,7 +36,9 @@ namespace aether::editor
 		json BoolProp() { return json{{"type", "boolean"}}; }
 
 		// Resolve a target to a screen-space centre: explicit {x,y}, else {window,label}.
-		bool ResolveTarget(const json& p, float& cx, float& cy, std::string& err)
+		// A disabled widget is refused unless the caller only wants to hover it: ImGui drops the
+		// click without a word, which reads as success.
+		bool ResolveTarget(const json& p, float& cx, float& cy, std::string& err, bool allowDisabled = false)
 		{
 			if (p.contains("x") && p.contains("y"))
 			{
@@ -54,9 +58,34 @@ namespace aether::editor
 			{
 				return false;
 			}
+			if (item->disabled && !allowDisabled)
+			{
+				err = "'" + item->label + "' in '" + item->window + "' is disabled, so nothing would happen. While a game plays and owns the input (info.gameOwnsInput), most panels are disabled: call engine.pause or engine.stop first";
+				return false;
+			}
 			cx = item->x + item->w * 0.5f;
 			cy = item->y + item->h * 0.5f;
 			return true;
+		}
+
+		// Reply once the queued input has played and ImGui has drawn its effect, so the
+		// caller's next query or screenshot sees it.
+		std::function<std::optional<json>()> ReplyWhenPlayed(json reply)
+		{
+			return [reply = std::move(reply), settle = 3, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10)]() mutable -> std::optional<json>
+			{
+				if (std::chrono::steady_clock::now() >= deadline)
+				{
+					reply["status"] = "queued";
+					return reply;
+				}
+				if (app::UiAutomation::Get().Input().Busy() || settle-- > 0)
+				{
+					return std::nullopt;
+				}
+				reply["status"] = "done";
+				return reply;
+			};
 		}
 
 		int KeyFromName(const std::string& name)
@@ -105,7 +134,7 @@ namespace aether::editor
 	{
 		methods.push_back({"ui.query",
 		        "ui_query",
-		        "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active state, and whether the widget was clipped by its window (part of it is not visible). Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
+		        "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active/disabled state, and whether the widget was clipped by its window (part of it is not visible). Rects are in desktop space: a pixel (px, py) of viewport.screenshot is the point (viewport.x + px, viewport.y + py), with 'viewport' as returned here. Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
 		        false,
 		        Obj({{"window", StrProp()}, {"label", StrProp()}}),
 		        [](const json& params, MethodContext&) -> json
@@ -124,18 +153,19 @@ namespace aether::editor
 				        {
 					        continue;
 				        }
-				        items.push_back(json{{"window", item.window}, {"label", item.label}, {"x", item.x}, {"y", item.y}, {"w", item.w}, {"h", item.h}, {"hovered", g != nullptr && g->HoveredId == item.id}, {"active", g != nullptr && g->ActiveId == item.id}, {"clipped", item.clipped}, {"clippedHorizontally", item.clippedHorizontally}});
+				        items.push_back(json{{"window", item.window}, {"label", item.label}, {"x", item.x}, {"y", item.y}, {"w", item.w}, {"h", item.h}, {"hovered", g != nullptr && g->HoveredId == item.id}, {"active", g != nullptr && g->ActiveId == item.id}, {"clipped", item.clipped}, {"clippedHorizontally", item.clippedHorizontally}, {"disabled", item.disabled}});
 			        }
-			        return json{{"items", std::move(items)}};
+			        const ImGuiViewport* view = ImGui::GetMainViewport();
+			        return json{{"items", std::move(items)}, {"viewport", json{{"x", view->Pos.x}, {"y", view->Pos.y}, {"w", view->Size.x}, {"h", view->Size.y}}}};
 		        }});
 
 		methods.push_back({"ui.click",
 		        "ui_click",
-		        "Click a widget by {window,label} or a raw {x,y} screen point. Optional 'button' ('left'|'right'), 'double', and 'ctrl'/'shift'/'alt' held for the click (multi-select and range-select). Async: the click plays over a few frames; query/screenshot afterwards to see the effect.",
+		        "Click a widget by {window,label} or a raw {x,y} screen point (ui.query's space, not screenshot pixels). Optional 'button' ('left'|'right'), 'double', and 'ctrl'/'shift'/'alt' held for the click (multi-select and range-select). Replies once the click has played and its effect is drawn, so the next query or screenshot shows it. A disabled widget is refused.",
 		        true,
 		        Obj({{"x", NumProp()}, {"y", NumProp()}, {"window", StrProp()}, {"label", StrProp()}, {"button", StrProp()}, {"double", BoolProp()},
 		                {"ctrl", BoolProp()}, {"shift", BoolProp()}, {"alt", BoolProp()}}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        float cx = 0.0f;
 			        float cy = 0.0f;
@@ -146,17 +176,18 @@ namespace aether::editor
 			        }
 			        const int button = params.value("button", std::string{"left"}) == "right" ? 1 : 0;
 			        app::UiAutomation::Get().Input().QueueClick(cx, cy, button, params.value("double", false), params.value("ctrl", false), params.value("shift", false), params.value("alt", false));
-			        return json{{"status", "queued"}, {"target", json{{"x", cx}, {"y", cy}}}};
+			        ctx.later = ReplyWhenPlayed(json{{"target", json{{"x", cx}, {"y", cy}}}});
+			        return {};
 		        }});
 
 		methods.push_back({"ui.drag",
 		        "ui_drag",
-		        "Press at one widget or point and release at another: {from_window,from_label} or {from_x,from_y} to {to_window,to_label} or {to_x,to_y}. This is how a node-graph link or any drag-and-drop is made. hold_frames keeps the button down at the destination longer, for dwell-triggered behaviour. Async: query or screenshot afterwards.",
+		        "Press at one widget or point and release at another: {from_window,from_label} or {from_x,from_y} to {to_window,to_label} or {to_x,to_y}. This is how a node-graph link or any drag-and-drop is made. hold_frames keeps the button down at the destination longer, for dwell-triggered behaviour. Replies once the drag has played and its effect is drawn.",
 		        true,
 		        Obj({{"from_x", NumProp()}, {"from_y", NumProp()}, {"from_window", StrProp()}, {"from_label", StrProp()},
 		                {"to_x", NumProp()}, {"to_y", NumProp()}, {"to_window", StrProp()}, {"to_label", StrProp()}, {"button", StrProp()},
 		                {"hold_frames", NumProp()}}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        // Both ends go through the same resolver as ui_click, by renaming the
 			        // prefixed keys onto the ones it expects.
@@ -187,7 +218,8 @@ namespace aether::editor
 			        const int button = params.value("button", std::string{"left"}) == "right" ? 1 : 0;
 			        const int holdFrames = params.value("hold_frames", 0);
 			        app::UiAutomation::Get().Input().QueueDrag(fromX, fromY, toX, toY, button, holdFrames);
-			        return json{{"status", "queued"}, {"from", json{{"x", fromX}, {"y", fromY}}}, {"to", json{{"x", toX}, {"y", toY}}}};
+			        ctx.later = ReplyWhenPlayed(json{{"from", json{{"x", fromX}, {"y", fromY}}}, {"to", json{{"x", toX}, {"y", toY}}}});
+			        return {};
 		        }});
 
 		methods.push_back({"ui.hover",
@@ -195,17 +227,18 @@ namespace aether::editor
 		        "Hold the mouse over a widget ({window,label}) or {x,y}. Reveals hover-only UI (tooltips, hover buttons) and sets up a subsequent ui_click on a context-menu item. Held until the next action.",
 		        true,
 		        Obj({{"x", NumProp()}, {"y", NumProp()}, {"window", StrProp()}, {"label", StrProp()}}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        float cx = 0.0f;
 			        float cy = 0.0f;
 			        std::string err;
-			        if (!ResolveTarget(params, cx, cy, err))
+			        if (!ResolveTarget(params, cx, cy, err, true))
 			        {
 				        return json{{"error", err}};
 			        }
 			        app::UiAutomation::Get().Input().QueueHover(cx, cy);
-			        return json{{"status", "queued"}, {"target", json{{"x", cx}, {"y", cy}}}};
+			        ctx.later = ReplyWhenPlayed(json{{"target", json{{"x", cx}, {"y", cy}}}});
+			        return {};
 		        }});
 
 		methods.push_back({"ui.input_text",
@@ -213,7 +246,7 @@ namespace aether::editor
 		        "Focus a text field ({window,label} or {x,y}) and replace its contents with 'text' (select-all, delete, then type).",
 		        true,
 		        Obj({{"x", NumProp()}, {"y", NumProp()}, {"window", StrProp()}, {"label", StrProp()}, {"text", StrProp()}}, {"text"}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        float cx = 0.0f;
 			        float cy = 0.0f;
@@ -225,7 +258,8 @@ namespace aether::editor
 			        app::UiAutomation& a = app::UiAutomation::Get();
 			        a.Input().QueueClick(cx, cy, 0, false);
 			        a.Input().QueueText(params.value("text", std::string{}));
-			        return json{{"status", "queued"}};
+			        ctx.later = ReplyWhenPlayed(json::object());
+			        return {};
 		        }});
 
 		methods.push_back({"ui.key",
@@ -233,7 +267,7 @@ namespace aether::editor
 		        "Press a key, optionally with modifiers: enter, escape, tab, backspace, delete, space, left, right, up, down, home, end, f1-f12, or any single letter or digit. Set ctrl/shift/alt to send an editor shortcut such as ctrl+z.",
 		        true,
 		        Obj({{"key", StrProp()}, {"ctrl", json{{"type", "boolean"}}}, {"shift", json{{"type", "boolean"}}}, {"alt", json{{"type", "boolean"}}}}, {"key"}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        const std::string name = params.value("key", std::string{});
 			        const int key = KeyFromName(name);
@@ -245,7 +279,8 @@ namespace aether::editor
 			        const bool shift = params.value("shift", false);
 			        const bool alt = params.value("alt", false);
 			        app::UiAutomation::Get().Input().QueueKeyChord(key, ctrl, shift, alt);
-			        return json{{"status", "queued"}, {"key", name}, {"ctrl", ctrl}, {"shift", shift}, {"alt", alt}};
+			        ctx.later = ReplyWhenPlayed(json{{"key", name}, {"ctrl", ctrl}, {"shift", shift}, {"alt", alt}});
+			        return {};
 		        }});
 
 		methods.push_back({"ui.scroll",
@@ -261,7 +296,7 @@ namespace aether::editor
 		                {"dy", json{{"type", "number"}}},
 		                {"to", StrProp()}},
 		                {"window"}),
-		        [](const json& params, MethodContext&) -> json
+		        [](const json& params, MethodContext& ctx) -> json
 		        {
 			        const std::string name = params.value("window", std::string{});
 			        ImGuiWindow* window = ImGui::FindWindowByName(name.c_str());
@@ -296,14 +331,13 @@ namespace aether::editor
 			        ImGui::SetScrollX(window, targetX);
 			        ImGui::SetScrollY(window, targetY);
 
-			        // imgui applies a scroll target on the window's next Begin, so these are
-			        // where it is going, not where it is now - query again to see the result.
-			        return json{{"window", name},
-			                {"status", "queued"},
+			        // imgui applies a scroll target on the window's next Begin.
+			        ctx.later = ReplyWhenPlayed(json{{"window", name},
 			                {"scrollX", targetX},
 			                {"scrollY", targetY},
 			                {"scrollMaxX", window->ScrollMax.x},
-			                {"scrollMaxY", window->ScrollMax.y}};
+			                {"scrollMaxY", window->ScrollMax.y}});
+			        return {};
 		        }});
 	}
 } // namespace aether::editor
