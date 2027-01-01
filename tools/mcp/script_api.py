@@ -1,6 +1,7 @@
 """Outline of the public C# gameplay SDK, read from its source, so it is never out of date."""
 
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 _TYPE = re.compile(r'^(?:public|protected)\s+(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe|new)\s+)*(class|struct|interface|enum|record|delegate)\b')
@@ -95,6 +96,19 @@ def _load(sdk: Path) -> dict:
     return types
 
 
+def hints(sdk: Path, text: str) -> dict:
+    """For compiler errors about a member that is not there: the type's closest real ones."""
+    missing = {match.groups() for match in re.finditer(r"CS(?:0117|1061): '(\w+)' does not contain a definition for '(\w+)'", text)}
+    types = _load(sdk) if missing else {}
+    found = {}
+    for name, wanted in sorted(missing):
+        members = types.get(name, {}).get('members', [])
+        likeness = lambda member: max((SequenceMatcher(None, wanted.lower(), word.lower()).ratio() for word in re.findall(r'\w+', re.split(r'\(|\{|  //', member)[0])[-1:]), default=0)
+        if members:
+            found[f'{name}.{wanted}'] = sorted(members, key=likeness, reverse=True)[:5]
+    return found
+
+
 def lookup(sdk: Path, query: str = '') -> dict:
     types = _load(sdk)
     if not types:
@@ -110,7 +124,8 @@ def lookup(sdk: Path, query: str = '') -> dict:
                              'note': f"Comments are cut to one sentence. For a member's full text, add its name: '{name} {{member}}'"}
         return {'result': {'type': name, **entry}}
     matches = []
-    for name, entry in types.items():
+    # A type whose own name holds the words comes before one that only mentions them.
+    for name, entry in sorted(types.items(), key=lambda each: not all(word in each[0].lower() for word in words)):
         if all(word in (name + ' ' + entry['summary']).lower() for word in words):
             matches.append(f"{entry['declaration']}  // {entry['summary']}")
         matches += [f'{name}: {member}' for member in entry['members'] if all(word in f'{name} {member}'.lower() for word in words)]

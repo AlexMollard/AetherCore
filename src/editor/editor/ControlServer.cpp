@@ -15,11 +15,17 @@
 #include "editor/ControlDiagnostics.hpp"
 #include "editor/ControlMethods.hpp"
 #include "net/EnetInit.hpp"
+#include "scene/Components.hpp"
+#include "scene/SceneSubsystem.hpp"
+#include "scene/World.hpp"
 #include "utils/Logger.hpp"
 #include "utils/ServiceContainer.hpp"
 
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace aether::editor
@@ -38,6 +44,32 @@ namespace aether::editor
 		// is a flood (or a dump of a hostile packet) and is refused before parsing,
 		// where the parse itself is the cost being attacked.
 		constexpr std::size_t kMaxRequestBytes = 256 * 1024;
+
+		// A streaming request has an id of its own.
+		bool TakesEntities(const ControlMethod& method)
+		{
+			return !method.name.starts_with("streaming.");
+		}
+
+		// Looks names up in one pass over the scene, made only if a request holds a name.
+		std::function<std::vector<std::uint32_t>(const std::string&)> EntitiesByName(ServiceContainer& services)
+		{
+			return [&services, ids = std::optional<std::unordered_map<std::string, std::vector<std::uint32_t>>>{}](const std::string& name) mutable
+			{
+				if (!ids.has_value())
+				{
+					ids.emplace();
+					if (auto* scenes = services.TryGet<SceneSubsystem>())
+					{
+						for (auto&& [entity, component]: scenes->GetWorld().GetRegistry().view<NameComponent>().each())
+						{
+							(*ids)[component.name].push_back(World::FromEntt(entity).id);
+						}
+					}
+				}
+				return (*ids)[name];
+			};
+		}
 	} // namespace
 
 	struct ControlServer::Impl
@@ -413,7 +445,12 @@ namespace aether::editor
 				{
 					continue;
 				}
-				arr.push_back(json{{"name", m.name}, {"tool", m.tool}, {"description", m.description}, {"mutates", m.mutates}, {"paramsSchema", m.paramsSchema}});
+				json schema = m.paramsSchema;
+				if (TakesEntities(m))
+				{
+					AdvertiseEntityNames(schema);
+				}
+				arr.push_back(json{{"name", m.name}, {"tool", m.tool}, {"description", m.description}, {"mutates", m.mutates}, {"paramsSchema", std::move(schema)}});
 			}
 			return json{{"methods", arr}}.dump();
 		}
@@ -425,7 +462,12 @@ namespace aether::editor
 				// Check the whole request before the handler runs. A handler reads declared fields with a
 				// plain p["key"], which asserts when the key is absent, and a name it does not know it
 				// drops in silence - so the caller reads a success for something that did not happen.
-				if (std::string problem = DescribeParameterProblem(params, m.paramsSchema, m.name); !problem.empty())
+				std::string problem = TakesEntities(m) ? ResolveEntityNames(params, m.paramsSchema, EntitiesByName(m_services)) : std::string{};
+				if (problem.empty())
+				{
+					problem = DescribeParameterProblem(params, m.paramsSchema, m.name);
+				}
+				if (!problem.empty())
 				{
 					return json{{"error", std::move(problem)}}.dump();
 				}

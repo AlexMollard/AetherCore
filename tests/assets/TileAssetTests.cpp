@@ -190,6 +190,36 @@ TEST_CASE("TileAssetStore caches and invalidates")
 	CHECK((*third)->name == "Cache");
 }
 
+TEST_CASE("Tiles the game changed come back when its level is loaded again")
+{
+	const auto mapPath = (TempDir() / "play.atlm").generic_string();
+	aether::TileMapAsset seed;
+	seed.layers.emplace_back();
+	seed.SetCell(0, {2, 3}, aether::tilecell::Make(0));
+	seed.SetCell(0, {4, 3}, aether::tilecell::Make(0));
+	aether::TileAssetStore store;
+	REQUIRE(store.SaveTileMap(mapPath, seed).has_value());
+
+	store.EditTileMapInPlay(mapPath)->SetCell(0, {2, 3}, aether::tilecell::kEmpty);
+	store.EditTileMapInPlay(mapPath)->SetCell(0, {4, 3}, aether::tilecell::kEmpty);
+	store.EditTileMapInPlay(mapPath)->SetCell(0, {5, 3}, aether::tilecell::Make(0));
+	const std::uint32_t drawn = (*store.LoadTileMap(mapPath))->layers[0].chunks.at({0, 0}).revision;
+
+	store.RevertPlayEdits();
+	const aether::TileMapAsset& back = **store.LoadTileMap(mapPath);
+	CHECK(back.GetCell(0, {2, 3}) != aether::tilecell::kEmpty);
+	CHECK(back.GetCell(0, {4, 3}) != aether::tilecell::kEmpty);
+	CHECK(back.GetCell(0, {5, 3}) == aether::tilecell::kEmpty);
+	CHECK_FALSE(store.AnyTileMapDirty());
+
+	// The same number of edits again must not look like what is already drawn.
+	for (const int x: {2, 4, 5})
+	{
+		store.EditTileMapInPlay(mapPath)->SetCell(0, {x, 9}, aether::tilecell::Make(0));
+	}
+	CHECK(back.layers[0].chunks.at({0, 0}).revision != drawn);
+}
+
 TEST_CASE("FlushDirtyTileMaps persists in-memory tile edits to disk")
 {
 	const auto mapPath = (TempDir() / "flush.atlm").generic_string();

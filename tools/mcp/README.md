@@ -137,7 +137,7 @@ needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 | `list_layouts` / `apply_layout` | yes | The named dock-layout presets, and switching to one. |
 | Prefab tools | yes | `add_prefab_instance`, `apply_prefab_instance`, `revert_prefab_instance`, `unpack_prefab_instance`, `save_prefab` — save an entity as a new prefab, place a linked instance and manage its overrides. |
 | Script tools | yes | `add_script`, `remove_script`, `list_scripts`, `set_script` — attach C# scripts, read their property values (live while the game runs) and change them. |
-| Tile authoring | yes | `create_tile_assets`, `paint_tiles`, `fill_tiles`, `read_tiles`, `add_tile_layer`, `get_tile_map` — chunked tilemap editing that joins the editor's undo stack. |
+| Tile authoring | yes | `create_tile_assets`, `paint_tiles`, `fill_tiles`, `read_tiles`, `add_tile_layer`, `get_tile_map` — chunked tilemap editing that joins the editor's undo stack. `paint_tiles` and `read_tiles` can also use text, one character per tile. `set_tile_collision` makes tiles solid or not; it is saved at once and is not an undo step. |
 | Sprite / atlas tools | yes | `slice_atlas`, `get_atlas`, `create_sprite_animation`, `list_assets` — build atlases and animations from textures. |
 | Pixel-art tools | yes | `pixel_new`, `pixel_set`, `pixel_line`, `pixel_fill_rect`, `pixel_bucket`, `pixel_clear`, `pixel_set_color`, `pixel_get`, `pixel_info`, `pixel_open`, `pixel_save` — author a PNG canvas in the editor. |
 | UI automation | yes | `ui_query`, `ui_click`, `ui_drag`, `ui_hover`, `ui_input_text`, `ui_key`, `ui_scroll`, `ui_layout` — drive the editor's own interface, including panels scrolled out of view. |

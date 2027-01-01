@@ -45,6 +45,11 @@ namespace aether
 		[[nodiscard]] std::unordered_map<std::string, TileMapAsset> SnapshotTileMaps() const;
 		void RestoreTileMaps(std::unordered_map<std::string, TileMapAsset> snapshot);
 
+		// A map for the running game to change. The first call keeps the map as it was, and
+		// RevertPlayEdits puts it back, so a level that is loaded again starts whole.
+		[[nodiscard]] TileMapAsset* EditTileMapInPlay(std::string_view path);
+		void RevertPlayEdits();
+
 		void Invalidate(std::string_view path);
 		// Drops edits the user chose not to save; those maps reload from disk on next access.
 		void DiscardUnsavedTileMaps();
@@ -58,6 +63,7 @@ namespace aether
 	private:
 		std::unordered_map<std::string, TileSetAsset> m_tileSets;
 		std::unordered_map<std::string, TileMapAsset> m_tileMaps;
+		std::unordered_map<std::string, TileMapAsset> m_beforePlayEdits;
 		std::unordered_map<std::string, std::uint32_t> m_tileSetGenerations;
 	};
 } // namespace aether

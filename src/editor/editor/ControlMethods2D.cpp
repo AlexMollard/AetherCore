@@ -5,8 +5,10 @@
 // undo stack.
 #include "editor/ControlMethods.hpp"
 #include "editor/ControlSchema.hpp"
+#include "editor/TileText.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -138,6 +140,25 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			}
 			result.tileSet = *tileSet;
 			return result;
+		}
+
+		// Returns what is wrong with the indices, with nothing changed, or empty.
+		std::string SetTileCollision(TileSetAsset& tileSet, const json& indices, TileCollisionKind collision, TileOneWay oneWay)
+		{
+			for (const json& index: indices)
+			{
+				if (index.get<std::int64_t>() < 0 || index.get<std::size_t>() >= tileSet.tiles.size())
+				{
+					return "there is no tile " + index.dump() + "; the tileset has 0 to " + std::to_string(tileSet.tiles.size() - 1);
+				}
+			}
+			for (const json& index: indices)
+			{
+				TileDefinition& tile = tileSet.tiles[index.get<std::size_t>()];
+				tile.collision = collision;
+				tile.oneWay = oneWay;
+			}
+			return {};
 		}
 
 		// Tileset tile index -> encoded cell value, appending to the palette on
@@ -400,7 +421,7 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 		        "create_tile_assets",
 		        "Create a tileset (every atlas sprite becomes a paintable tile) plus an empty tilemap, and bind the tilemap to an entity's Tile Map component when 'id' is given. 'cellSize' is in world units and must be greater than 0. Returns tileset/tilemap paths and the paintable tile list.",
 		        true,
-		        Obj({{"atlas", StrProp()}, {"id", IntProp()}, {"name", StrProp()}, {"directory", StrProp()}, {"cellSize", NumProp()}, {"solid", json{{"type", "boolean"}, {"description", "give every tile Full collision (default false)"}}}},
+		        Obj({{"atlas", StrProp()}, {"id", IntProp()}, {"name", StrProp()}, {"directory", StrProp()}, {"cellSize", NumProp()}, {"solid", json{{"type", "boolean"}, {"description", "give every tile Full collision (default false)"}}}, {"solidTiles", json{{"type", "array"}, {"items", IntProp()}, {"description", "sprite indices of the tiles that are solid, such as walls; set_tile_collision changes them later"}}}},
 		                {"atlas"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
@@ -460,6 +481,14 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 				        tileList.push_back(json{{"index", tileList.size()}, {"name", region.name}});
 			        }
 
+			        if (p.contains("solidTiles"))
+			        {
+				        if (const std::string problem = SetTileCollision(tileSet, p["solidTiles"], TileCollisionKind::Full, TileOneWay::None); !problem.empty())
+				        {
+					        return json{{"error", problem}};
+				        }
+			        }
+
 			        TileMapAsset map;
 			        const std::string setPath = directory + name + ".tileset.toml";
 			        const std::string mapPath = directory + name + ".tilemap";
@@ -517,6 +546,41 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 				        }
 			        }
 			        return result;
+		        }});
+
+		methods.push_back({"tiles.set_collision",
+		        "set_tile_collision",
+		        "Make tiles of an entity's tileset solid or not, for every map that uses it. 'oneWay' names the only side a solid tile stops things from: 'up' is a platform you can jump up through. Saved to the tileset at once; like the Tile Palette panel, not an undo step.",
+		        true,
+		        Obj({{"id", IntProp()},
+		                    {"tiles", json{{"type", "array"}, {"items", IntProp()}, {"minItems", 1}, {"description", "tileset tile indices, from get_tile_map"}}},
+		                    {"solid", BoolProp()},
+		                    {"oneWay", json{{"type", "string"}, {"enum", json::array({"none", "up", "down", "left", "right"})}}}},
+		                {"id", "tiles", "solid"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        TileContext tc = ResolveTileContext(p, ctx);
+			        if (!tc.error.is_null())
+			        {
+				        return tc.error;
+			        }
+			        const std::string side = p.value("oneWay", std::string{"none"});
+			        constexpr std::array<std::pair<std::string_view, TileOneWay>, 5> kSides{{{"none", TileOneWay::None}, {"up", TileOneWay::Up}, {"down", TileOneWay::Down}, {"left", TileOneWay::Left}, {"right", TileOneWay::Right}}};
+			        const auto oneWay = std::ranges::find(kSides, std::string_view(side), &std::pair<std::string_view, TileOneWay>::first);
+			        if (oneWay == kSides.end())
+			        {
+				        return json{{"error", "'oneWay' must be none, up, down, left or right"}};
+			        }
+			        TileSetAsset changed = *tc.tileSet;
+			        if (const std::string problem = SetTileCollision(changed, p["tiles"], p["solid"].get<bool>() ? TileCollisionKind::Full : TileCollisionKind::None, oneWay->second); !problem.empty())
+			        {
+				        return json{{"error", problem}};
+			        }
+			        if (const auto saved = tc.tiles->SaveTileSet(tc.map->tileSetPath, std::move(changed)); !saved.has_value())
+			        {
+				        return json{{"error", saved.error().ToString()}};
+			        }
+			        return json{{"tileset", tc.map->tileSetPath}, {"changed", p["tiles"].size()}};
 		        }});
 
 		methods.push_back({"tiles.info",
@@ -589,14 +653,17 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 
 		methods.push_back({"tiles.paint",
 		        "paint_tiles",
-		        "Paint tilemap cells. Each cell is {x, y, tile?, flipX?, flipY?} where 'tile' is a tileset tile index (get_tile_map lists them); omit 'tile' to erase. Cells beyond what the physics engine can carry collision for are refused, and every cell is checked before any is painted. Edits join the editor's undo stack. 'save' (default true) persists the tilemap "
+		        "Paint tilemap cells. Draw a level as text with 'rows' (top row first, a space leaves its cell alone), 'legend' and 'topLeft', or list 'cells': each is {x, y, tile?, flipX?, flipY?} where 'tile' is a tileset tile index (get_tile_map lists them); omit 'tile' to erase. Cells beyond what the physics engine can carry collision for are refused, and every cell is checked before any is painted. Edits join the editor's undo stack. 'save' (default true) persists the tilemap "
 		        "asset.",
 		        true,
 		        Obj({{"id", IntProp()},
 		                    {"layer", IntProp()},
 		                    {"cells", json{{"type", "array"}, {"minItems", 1}, {"maxItems", kMaxPaintCells}, {"items", Obj({{"x", IntProp()}, {"y", IntProp()}, {"tile", IntProp()}, {"flipX", BoolProp()}, {"flipY", BoolProp()}}, {"x", "y"})}}},
+		                    {"rows", json{{"type", "array"}, {"minItems", 1}, {"maxItems", kMaxPaintCells}, {"items", StrProp()}}},
+		                    {"legend", json{{"type", "object"}, {"description", "character to tile index, or null to erase, such as {\"#\": 1, \".\": 0}"}}},
+		                    {"topLeft", json{{"type", "array"}, {"items", IntProp()}, {"minItems", 2}, {"maxItems", 2}, {"description", "cell [x, y] of the first character"}}},
 		                    {"save", BoolProp()}},
-		                {"id", "cells"}),
+		                {"id"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        TileContext tc = ResolveTileContext(p, ctx);
@@ -609,7 +676,15 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        {
 				        return json{{"error", "layer out of range"}};
 			        }
-			        const json& cells = p.value("cells", json::array());
+			        if (p.contains("rows") == p.contains("cells") || (p.contains("rows") && (!p.contains("legend") || !p.contains("topLeft"))))
+			        {
+				        return json{{"error", "give either 'cells', or 'rows' with a 'legend' and 'topLeft'"}};
+			        }
+			        const json cells = p.contains("rows") ? TileCellsFromRows(p["rows"], p["legend"], p["topLeft"][0].get<int>(), p["topLeft"][1].get<int>()) : p["cells"];
+			        if (cells.is_object())
+			        {
+				        return cells;
+			        }
 			        if (!cells.is_array() || cells.empty() || cells.size() > kMaxPaintCells)
 			        {
 				        return json{{"error", "'cells' must contain between 1 and " + std::to_string(kMaxPaintCells) + " entries"}};
@@ -620,6 +695,10 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        const std::int32_t cellLimit = MaxAuthorableCell(tc.map->cellSize);
 			        for (const json& cell: cells)
 			        {
+				        if (json error; !EncodeCell(*tc.map, *tc.tileSet, cell.contains("tile") ? cell["tile"] : json{}, false, false, error).has_value())
+				        {
+					        return error;
+				        }
 				        const glm::ivec2 at{cell.value("x", 0), cell.value("y", 0)};
 				        if (std::abs(at.x) >= cellLimit || std::abs(at.y) >= cellLimit)
 				        {
@@ -726,9 +805,9 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 
 		methods.push_back({"tiles.read",
 		        "read_tiles",
-		        "Read the non-empty cells of an inclusive cell rect [x0, y0, x1, y1] back as {x, y, tile, flipX, flipY} with 'tile' as a tileset index. Large rects are capped - check 'truncated'.",
+		        "Read the non-empty cells of an inclusive cell rect [x0, y0, x1, y1] back as {x, y, tile, flipX, flipY} with 'tile' as a tileset index. Large rects are capped - check 'truncated'. rows:true answers with the rows, legend and topLeft paint_tiles takes instead, which is shorter and shows the shape of the level.",
 		        false,
-		        Obj({{"id", IntProp()}, {"layer", IntProp()}, {"rect", RectProp()}}, {"id", "rect"}),
+		        Obj({{"id", IntProp()}, {"layer", IntProp()}, {"rect", RectProp()}, {"rows", BoolProp()}}, {"id", "rect"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        TileContext tc = ResolveTileContext(p, ctx);
@@ -756,6 +835,11 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        		return CellRangeError(corner, cellLimit);
 			        	}
 			        }
+			        const bool asRows = p.value("rows", false);
+			        if (asRows && (static_cast<std::int64_t>(hi.x) - lo.x + 1) * (static_cast<std::int64_t>(hi.y) - lo.y + 1) > static_cast<std::int64_t>(kMaxReadCells))
+			        {
+				        return json{{"error", "rows covers at most " + std::to_string(kMaxReadCells) + " cells at a time"}};
+			        }
 			        json cells = json::array();
 			        bool truncated = false;
 			        for (std::int32_t y = lo.y; y <= hi.y && !truncated; ++y)
@@ -774,6 +858,10 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 					        }
 					        cells.push_back(json{{"x", x}, {"y", y}, {"tile", TileSetIndexOf(*tc.map, *tc.tileSet, tilecell::PaletteIndex(cell))}, {"flipX", (cell & tilecell::kFlipX) != 0u}, {"flipY", (cell & tilecell::kFlipY) != 0u}});
 				        }
+			        }
+			        if (asRows)
+			        {
+				        return TileRowsFromCells(cells, lo.x, lo.y, hi.x, hi.y);
 			        }
 			        return json{{"cells", std::move(cells)}, {"truncated", truncated}};
 		        }});

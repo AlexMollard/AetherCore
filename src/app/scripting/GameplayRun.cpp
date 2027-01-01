@@ -130,7 +130,7 @@ namespace aether::app::scripting
 					const bool common = key == "tick" || key == "type";
 					const bool position = type == "mouse-position" && (key == "x" || key == "y");
 					const bool button = type != "mouse-position" && (key == "down" || key == (type == "key" ? "key" : "button"));
-					Require(common || position || button, "Unknown or conflicting input field: " + key);
+					Require(common || position || button, "Unknown or conflicting input field: " + key + ". A " + type + " event takes tick, type and " + (type == "mouse-position" ? "x, y" : type == "key" ? "key, down" : "button, down"));
 				}
 				if (type == "mouse-position")
 				{

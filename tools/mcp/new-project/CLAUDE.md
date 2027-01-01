@@ -28,12 +28,16 @@ folder's absolute path as `project`.
 
 - Save the scene with the editor before running a job: jobs read the files on disk.
 - Scene transforms are world-space, also for children. 2D is the XY plane, Y up, with positions still `[x, y, z]`.
-- A 2D body that should fall or be pushed needs `body_type: dynamic`. Move it with `Physics2D`, not `Self.Position`.
+- A `Collider 2D` alone is a static wall, or a pickup with `is_trigger`. What should fall or be pushed also needs a
+  `Rigid Body 2D` with `body_type: dynamic`. Move it with `Physics2D`, not `Self.Position`.
 - In 3D, writing `Self.Position` teleports a dynamic body. A kinematic one travels there, so it pushes and carries
   what it touches: use that for moving platforms and doors.
+- 2D colliders call `OnTriggerEnter2D` and `OnCollisionEnter2D`; the names without `2D` are for 3D colliders.
+- A tile level: `slice_atlas`, `create_tile_assets` with `solidTiles` for the walls, then `paint_tiles` with the level
+  drawn as text in `rows`. Scripts change it with `Tiles`, for breakable walls and doors.
 - A 3D collider is added by its shape: `Box Collider`, `Sphere Collider`, `Capsule Collider` or `Cylinder Collider`.
 - A 2D collider's `size` is multiplied by the entity's scale, so a scaled sprite keeps a size of 1.
-- UI needs a `UI Canvas` entity with the `UI Rect` elements as its children.
+- UI needs a `UI Canvas` entity with the `UI Rect` elements as its children. Its y runs down: anchor `[0, 0]` is the top left.
 - Public script fields show in the Inspector and save with the scene. Tests can read them too.
 - Use the headless test profile for logic, and `native-desktop-2d-v1` when the scene has UI or audio.
   Both run faster than real time, so a test may cover a long stretch of play.

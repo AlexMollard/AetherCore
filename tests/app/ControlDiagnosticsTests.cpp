@@ -7,6 +7,7 @@
 
 #include "editor/ControlDiagnostics.hpp"
 #include "editor/ControlMethods.hpp"
+#include "editor/TileText.hpp"
 
 using aether::editor::DescribeUnknownMethod;
 using aether::editor::JsonMatchesDeclaredType;
@@ -53,6 +54,43 @@ TEST_CASE("A wrong parameter is named at the place it stands, however deep")
 	CHECK(problem({{"items", {{{"position", {1, 2, 3}}}}}}).contains("name"));
 	CHECK(problem({{"items", "a"}}).contains("items"));
 	CHECK_FALSE(problem(json::object()).empty());
+}
+
+TEST_CASE("An entity name stands in for an id wherever a method takes one")
+{
+	const json id{{"type", "integer"}};
+	const json item{{"type", "object"}, {"properties", {{"id", id}, {"type", {{"type", "string"}}}}}};
+	json schema{{"type", "object"}, {"properties", {{"id", id}, {"layer", id}, {"ids", {{"type", "array"}, {"items", id}}}, {"items", {{"type", "array"}, {"items", item}}}}}};
+	const auto find = [](const std::string& name) { return name == "Door" ? std::vector<std::uint32_t>{7} : name == "Coin" ? std::vector<std::uint32_t>{1, 2} : std::vector<std::uint32_t>{}; };
+	const auto resolve = [&](json params) { const std::string problem = aether::editor::ResolveEntityNames(params, schema, find); return problem.empty() ? params : json(problem); };
+
+	CHECK(resolve({{"id", "Door"}, {"layer", "Door"}}) == json{{"id", 7}, {"layer", "Door"}});
+	CHECK(resolve({{"ids", {"Door", 3}}}) == json{{"ids", {7, 3}}});
+	CHECK(resolve({{"items", {{{"id", "Door"}, {"type", "Door"}}}}}) == json{{"items", {{{"id", 7}, {"type", "Door"}}}}});
+	CHECK(resolve({{"id", "Coin"}}).get<std::string>().contains("2 entities"));
+	CHECK(resolve({{"items", {{{"id", "Gone"}}}}}).get<std::string>().contains("\"Gone\""));
+	CHECK(resolve({{"id", 4}}) == json{{"id", 4}});
+
+	aether::editor::AdvertiseEntityNames(schema);
+	CHECK(schema["properties"]["items"]["items"]["properties"]["id"]["type"] == json{"integer", "string"});
+	CHECK(schema["properties"]["layer"] == id);
+}
+
+TEST_CASE("A level drawn as text becomes cells and comes back the same")
+{
+	const json legend{{"1", 1}, {"0", 0}};
+	const json cells = aether::editor::TileCellsFromRows({"111", "1 0"}, legend, -2, 5);
+	REQUIRE(cells.size() == 5);
+	CHECK(cells[0] == json{{"x", -2}, {"y", 5}, {"tile", 1}});
+	CHECK(cells[4] == json{{"x", 0}, {"y", 4}, {"tile", 0}});
+	const json back = aether::editor::TileRowsFromCells(cells, -2, 4, 0, 5);
+	CHECK(back["rows"] == json{"111", "1 0"});
+	CHECK(back["legend"] == legend);
+	CHECK(back["topLeft"] == json{-2, 5});
+
+	CHECK_FALSE(aether::editor::TileCellsFromRows({"."}, {{".", nullptr}}, 0, 0)[0].contains("tile"));
+	CHECK(aether::editor::TileCellsFromRows({"#"}, legend, 0, 0)["error"].get<std::string>().contains("rows[0] column 0"));
+	CHECK(aether::editor::TileCellsFromRows({"1"}, {{"ab", 1}}, 0, 0).contains("error"));
 }
 
 TEST_CASE("DescribeUnknownMethod suggests a near miss the caller can act on")

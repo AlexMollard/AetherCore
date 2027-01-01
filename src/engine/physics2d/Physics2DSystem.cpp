@@ -470,6 +470,21 @@ namespace aether
 	void Physics2DSystem::Update(World& world, float dt)
 	{
 		AE_PROFILE_ZONE_N("Physics2D.Update");
+		// A collider with no rigid body is part of the level: walls, pickups, zones. Given here and
+		// not in FlushPendingOnly, which also runs while editing and would put it in the saved scene.
+		std::vector<Entity> bodiless;
+		for (const auto& [enttEntity, collider, transform]: world.View<Collider2DComponent, TransformComponent>().each())
+		{
+			const Entity entity = World::FromEntt(enttEntity);
+			if (!world.Has<RigidBody2DComponent>(entity) && !physics_gate::EntityHas3DPhysics(world, entity))
+			{
+				bodiless.push_back(entity);
+			}
+		}
+		for (const Entity entity: bodiless)
+		{
+			world.Emplace<RigidBody2DComponent>(entity, RigidBody2DComponent{.bodyType = Body2DType::Static});
+		}
 		FlushPendingBodies(world);
 		FlushPendingJoints(world);
 		SyncTileMapCollision(world);
