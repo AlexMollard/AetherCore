@@ -1,9 +1,9 @@
 #include "debug/SettingsPanel.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cfloat>
-#include <cstdio>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -11,7 +11,9 @@
 #include <imgui.h>
 
 #include "debug/EditorChrome.hpp"
-#include "debug/SettingLabel.hpp"
+#include "debug/InspectorWidgets.hpp"
+#include "debug/SettingGroups.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include "Icons.hpp"
 #include "layers/AppLayer.hpp"
 #include "utils/EngineSettings.hpp"
@@ -32,47 +34,40 @@ namespace aether::editor
 			const bool bounded = info.minValue != info.maxValue;
 			if constexpr (std::is_same_v<T, bool>)
 			{
-				return ImGui::Checkbox(label, &field);
+				return iw::PropCheckbox(label, &field);
 			}
 			else if constexpr (std::is_same_v<T, int>)
 			{
-				if (bounded)
+				const int lo = bounded ? static_cast<int>(info.minValue) : 0;
+				const int hi = bounded ? static_cast<int>(info.maxValue) : 0;
+				const bool changed = iw::PropInt(label, &field, bounded ? std::max(0.05f, static_cast<float>(hi - lo) / 400.0f) : 1.0f, lo, hi);
+				if (changed && bounded)
 				{
-					const int lo = static_cast<int>(info.minValue);
-					const int hi = static_cast<int>(info.maxValue);
-					if (ImGui::SliderInt(label, &field, lo, hi))
-					{
-						field = std::clamp(field, lo, hi); // Ctrl+click types a raw value past the ends
-						return true;
-					}
-					return false;
+					field = std::clamp(field, lo, hi); // Ctrl+click types a raw value past the ends
 				}
-				return ImGui::InputInt(label, &field);
+				return changed;
 			}
 			else if constexpr (std::is_same_v<T, float>)
 			{
-				if (bounded)
+				const float lo = bounded ? static_cast<float>(info.minValue) : 0.0f;
+				const float hi = bounded ? static_cast<float>(info.maxValue) : 0.0f;
+				const bool changed = iw::PropFloat(label, &field, bounded ? (hi - lo) / 400.0f : 0.05f, lo, hi);
+				if (changed && bounded)
 				{
-					const auto lo = static_cast<float>(info.minValue);
-					const auto hi = static_cast<float>(info.maxValue);
-					if (ImGui::SliderFloat(label, &field, lo, hi))
-					{
-						field = std::clamp(field, lo, hi);
-						return true;
-					}
-					return false;
+					field = std::clamp(field, lo, hi);
 				}
-				return ImGui::InputFloat(label, &field);
+				return changed;
 			}
 			else if constexpr (std::is_same_v<T, std::string>)
 			{
-				// A closed value set is a combo, not free text. Typed into a text box, a
-				// misspelt window mode parsed as nothing and fell back to windowed, with
-				// the wrong word still showing in the field.
+				// A closed set gets a list. A misspelt window mode parsed as nothing and fell
+				// back to windowed, with the wrong word still showing in the field.
 				if (!info.choices.empty())
 				{
 					bool changed = false;
-					if (ImGui::BeginCombo(label, field.c_str()))
+					ImGui::PushID(label);
+					iw::PropLabel(label);
+					if (ImGui::BeginCombo("##choice", field.c_str()))
 					{
 						for (const std::string_view choice: info.choices)
 						{
@@ -90,16 +85,10 @@ namespace aether::editor
 						}
 						ImGui::EndCombo();
 					}
+					ImGui::PopID();
 					return changed;
 				}
-				char buffer[256];
-				std::snprintf(buffer, sizeof(buffer), "%s", field.c_str());
-				if (ImGui::InputText(label, buffer, sizeof(buffer)))
-				{
-					field = buffer;
-					return true;
-				}
-				return false;
+				return iw::PropInputText(label, field);
 			}
 			else
 			{
@@ -125,9 +114,222 @@ namespace aether::editor
 			const std::string needle = lower(std::string(filter));
 			return lower(std::string(key)).find(needle) != std::string::npos
 			        || lower(SettingLabel(key.substr(key.rfind('.') + 1))).find(needle) != std::string::npos
+			        || lower(kSettingGroups[SettingGroupOf(key)].name).find(needle) != std::string::npos
 			        || lower(std::string(description)).find(needle) != std::string::npos;
 		}
+
+		template<class T>
+		bool IsModified(const std::string_view key, const T& field)
+		{
+			T defaultValue{};
+			return DefaultSettingValue<T>(key, defaultValue) && field != defaultValue;
+		}
+
+		void Commit(SettingsService& settings, const std::string_view key)
+		{
+			if (key.starts_with("streaming."))
+			{
+				EngineSettingsIO::Sanitize(settings.Values());
+			}
+			settings.ApplyField(key);
+			settings.MarkDirty();
+		}
 	} // namespace
+
+	void SettingsPanel::DrawGroupList(SettingsService& settings)
+	{
+		std::array<int, kSettingGroups.size()> changed{};
+		std::array<bool, kSettingGroups.size()> used{};
+		ForEachSettingField(settings.Values(),
+		        [&](std::string_view key, auto& field)
+		        {
+			        const std::size_t group = SettingGroupOf(key);
+			        used[group] = true;
+			        changed[group] += IsModified(key, field) ? 1 : 0;
+		        });
+
+		const float font = ImGui::GetFontSize();
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float height = font + 11.0f;
+		const bool searching = m_filter[0] != '\0' || m_onlyModified;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		for (std::size_t i = 0; i < kSettingGroups.size(); ++i)
+		{
+			if (!used[i])
+			{
+				continue;
+			}
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton(kSettingGroups[i].name, ImVec2(width, height)))
+			{
+				m_group = i;
+				m_filter[0] = '\0';
+				m_onlyModified = false;
+			}
+			const bool chosen = i == m_group && !searching;
+			const bool hovered = ImGui::IsItemHovered();
+			if (chosen || hovered)
+			{
+				drawList->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), chrome::U32(chrome::WithAlpha(chrome::kAccent, chosen ? 0.30f : 0.12f)));
+			}
+			if (chosen)
+			{
+				drawList->AddRectFilled(pos, ImVec2(pos.x + 3.0f, pos.y + height), chrome::U32(chrome::kAccent));
+			}
+			const float y = pos.y + (height - font) * 0.5f;
+			const ImVec4& color = chosen || hovered ? chrome::kText : chrome::kMuted;
+			drawList->AddText(ImVec2(pos.x + 19.0f - ImGui::CalcTextSize(kSettingGroups[i].icon).x * 0.5f, y), chrome::U32(chosen ? chrome::kAccentHi : chrome::kMuted), kSettingGroups[i].icon);
+			drawList->AddText(ImVec2(pos.x + 34.0f, y), chrome::U32(color), kSettingGroups[i].name);
+			if (changed[i] > 0)
+			{
+				const std::string count = std::to_string(changed[i]);
+				drawList->AddText(ImVec2(pos.x + width - 8.0f - ImGui::CalcTextSize(count.c_str()).x, y), chrome::U32(color), count.c_str());
+			}
+		}
+		ImGui::PopStyleVar();
+	}
+
+	void SettingsPanel::DrawGroup(SettingsService& settings, const std::size_t group)
+	{
+		const bool searching = m_filter[0] != '\0' || m_onlyModified;
+		bool started = false;
+		bool anyModified = false;
+		ForEachSettingField(settings.Values(),
+		        [&](std::string_view key, auto& field)
+		        {
+			        if (SettingGroupOf(key) != group)
+			        {
+				        return;
+			        }
+			        const SettingInfo& info = SettingMetadata(key);
+			        const bool modified = IsModified(key, field);
+			        if (!MatchesFilter(key, info.description, m_filter) || (m_onlyModified && !modified))
+			        {
+				        return;
+			        }
+			        if (!started)
+			        {
+				        started = true;
+				        ImGui::TextUnformatted(kSettingGroups[group].name);
+				        ImGui::Dummy(ImVec2(0.0f, 2.0f));
+			        }
+			        anyModified |= modified;
+
+			        const std::string id(key);
+			        ImGui::PushID(id.c_str());
+			        const float reset = ImGui::GetFrameHeight();
+			        // The widgets fill what room there is, and the arrow's column is kept free.
+			        if (ImGui::BeginTable("##row", 2, ImGuiTableFlags_NoPadOuterX))
+			        {
+				        ImGui::TableSetupColumn("setting", ImGuiTableColumnFlags_WidthStretch);
+				        ImGui::TableSetupColumn("reset", ImGuiTableColumnFlags_WidthFixed, reset);
+				        ImGui::TableNextColumn();
+				        const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+				        // A changed setting is the one that ends up in a file and the one to
+				        // suspect when a build looks wrong, so it reads at full strength.
+				        if (modified)
+				        {
+					        ImGui::PushStyleColor(ImGuiCol_TextDisabled, chrome::kText);
+				        }
+				        const bool changed = DrawSettingWidget(SettingLabelInGroup(key).c_str(), field, info);
+				        if (modified)
+				        {
+					        ImGui::PopStyleColor();
+				        }
+				        if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rowMin, ImVec2(rowMin.x + iw::LabelWidth(), rowMin.y + reset)) && ImGui::BeginTooltip())
+				        {
+					        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+					        if (!info.description.empty())
+					        {
+						        ImGui::TextUnformatted(std::string(info.description).c_str());
+						        ImGui::Spacing();
+					        }
+					        ImGui::TextColored(chrome::kMuted, "%s",
+					                SettingsHomeFor(key) == SettingsHome::Project ? "Saved with the project, so it ships with the game."
+					                                                              : "Saved for this computer only.");
+					        if (info.restartRequired)
+					        {
+						        ImGui::TextColored(chrome::kWarning, "Takes effect the next time the editor starts.");
+					        }
+					        ImGui::TextColored(chrome::kFaint, "%s", id.c_str());
+					        ImGui::PopTextWrapPos();
+					        ImGui::EndTooltip();
+				        }
+				        ImGui::TableNextColumn();
+				        bool wasReset = false;
+				        if (modified)
+				        {
+					        wasReset = chrome::GhostIconButton(ICON_FA_ROTATE_LEFT, "##reset", ImVec2(reset, reset), chrome::kAccent);
+					        ImGui::SetItemTooltip("Back to the engine's value");
+				        }
+				        if (wasReset)
+				        {
+					        std::decay_t<decltype(field)> value{};
+					        DefaultSettingValue(key, value);
+					        field = value;
+				        }
+				        ImGui::EndTable();
+				        if (changed || wasReset)
+				        {
+					        Commit(settings, key);
+				        }
+			        }
+			        ImGui::PopID();
+		        });
+		if (!started)
+		{
+			return;
+		}
+		ImGui::Dummy(ImVec2(0.0f, 6.0f));
+		if (anyModified && !searching)
+		{
+			ImGui::Separator();
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+			ImGui::TextColored(chrome::kAccent, ICON_FA_ROTATE_LEFT);
+			ImGui::SameLine();
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+			ImGui::TextWrapped("You changed these. Click an arrow to go back to the engine's value.");
+			ImGui::PopStyleColor();
+		}
+	}
+
+	void SettingsPanel::DrawFooter(SettingsService& settings)
+	{
+		const std::string& error = settings.LastSaveError();
+		const bool dirty = settings.IsDirty();
+		ImGui::Separator();
+		ImGui::AlignTextToFramePadding();
+		if (!error.empty())
+		{
+			ImGui::TextColored(chrome::kError, ICON_FA_TRIANGLE_EXCLAMATION "  %s", error.c_str());
+			ImGui::SetItemTooltip("%s", error.c_str());
+		}
+		else if (dirty)
+		{
+			ImGui::TextColored(chrome::kWarning, ICON_FA_CIRCLE_EXCLAMATION "  Not saved yet");
+		}
+		else
+		{
+			ImGui::TextColored(chrome::kSuccess, ICON_FA_CIRCLE_CHECK);
+			ImGui::SameLine();
+			ImGui::TextDisabled("Saved");
+		}
+		if (settings.ProjectFile().empty())
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("for this computer only, as no project is open");
+		}
+		if (dirty)
+		{
+			const float width = chrome::ButtonWidth("Save") + 20.0f;
+			ImGui::SameLine(std::max(0.0f, ImGui::GetContentRegionMax().x - width));
+			if (chrome::PrimaryButton("Save", ImVec2(width, 0.0f)))
+			{
+				settings.Save();
+			}
+		}
+	}
 
 	void SettingsPanel::OnImGui(app::LayerContext& context)
 	{
@@ -137,203 +339,61 @@ namespace aether::editor
 		// what a sensible size for one is. FirstUseEver so a resized window stays resized.
 		ImGui::SetNextWindowSize(ImVec2(560.0f, 720.0f), ImGuiCond_FirstUseEver);
 		ImGui::SetNextWindowSizeConstraints(ImVec2(360.0f, 240.0f), ImVec2(FLT_MAX, FLT_MAX));
-		ImGui::Begin("Settings", VisiblePtr());
+		BeginWindow();
 
-		auto* settingsService = context.TryGet<aether::SettingsService>();
-		if (settingsService == nullptr)
+		auto* settings = context.TryGet<SettingsService>();
+		if (settings == nullptr)
 		{
 			ImGui::TextUnformatted("Settings service unavailable.");
 			ImGui::End();
 			return;
 		}
 
-
-		const bool hasProject = !settingsService->ProjectFile().empty();
-
-		// One row of chrome, not four. Save and its state sit together because they are one
-		// thought; the filter and the only-changed toggle share the next line because they
-		// are the other. What the two homes mean lives behind the hint icon rather than
-		// spending a permanent line to say something you need told once.
+		const char* toggle = ICON_FA_ROTATE_LEFT "  Changed";
+		const float toggleWidth = chrome::ButtonWidth(toggle);
+		viewportui::SearchInput("##settingsFilter", "Search settings", m_filter, sizeof(m_filter), ImGui::GetContentRegionAvail().x - toggleWidth - 6.0f);
+		ImGui::SameLine(0.0f, 6.0f);
+		const bool only = m_onlyModified;
+		if (only ? chrome::PrimaryButton(toggle, ImVec2(toggleWidth, 0.0f)) : chrome::OutlineButton(toggle, ImVec2(toggleWidth, 0.0f)))
 		{
-			const bool dirty = settingsService->IsDirty();
-			ImGui::BeginDisabled(!dirty);
-			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
-			{
-				settingsService->Save();
-			}
-			ImGui::EndDisabled();
-
-			ImGui::SameLine();
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(dirty ? chrome::kWarning : chrome::kMuted, dirty ? "Unsaved" : "Saved");
-
-			ImGui::SameLine();
-			ImGui::TextColored(chrome::kMuted, ICON_FA_CIRCLE_INFO);
-			if (ImGui::IsItemHovered() && ImGui::BeginTooltip())
-			{
-				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-				ImGui::TextUnformatted(hasProject
-				        ? ICON_FA_BOX " marks a setting saved with the project, so it ships with the game. Everything else is saved for this machine only."
-				        : "No project is open, so every change is saved for this machine only and none of it will ship.");
-				ImGui::PopTextWrapPos();
-				ImGui::EndTooltip();
-			}
-
-			const std::string& saveError = settingsService->LastSaveError();
-			if (!saveError.empty())
-			{
-				ImGui::TextColored(chrome::kWarning, ICON_FA_TRIANGLE_EXCLAMATION "  %s", saveError.c_str());
-			}
+			m_onlyModified = !m_onlyModified;
 		}
+		ImGui::SetItemTooltip("Only what you changed from the engine's values, in every group");
 
-		const float toggleWidth = ImGui::CalcTextSize("Only changed").x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x * 2.0f;
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - toggleWidth);
-		ImGui::InputTextWithHint("##settingsFilter", ICON_FA_MAGNIFYING_GLASS "  Filter...", m_filter, sizeof(m_filter));
-		ImGui::SameLine();
-		ImGui::Checkbox("Only changed", &m_onlyModified);
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::SetTooltip("Show only settings that differ from their default - which is exactly what gets written to a file.");
-		}
-		ImGui::Separator();
-
-		ImGui::BeginChild("##settingsList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-
-		std::string currentSection;
-		bool sectionOpen = true;
-		bool tableOpen = false;
-		int shown = 0;
-
-		// A table, so the controls line up in a column and the eye runs down one edge
-		// instead of tracking a ragged one. Ends and restarts around each section header,
-		// because a header inside a table row cannot span it cleanly.
-		const auto closeTable = [&]()
-		{
-			if (tableOpen)
-			{
-				ImGui::EndTable();
-				tableOpen = false;
-			}
-		};
-
-		ForEachSettingField(settingsService->Values(),
-		        [&](std::string_view key, auto& field)
-		        {
-			        const SettingInfo& info = SettingMetadata(key);
-
-			        using FieldType = std::decay_t<decltype(field)>;
-			        FieldType defaultValue{};
-			        const bool hasDefault = DefaultSettingValue<FieldType>(key, defaultValue);
-			        const bool modified = hasDefault && field != defaultValue;
-
-			        if (!MatchesFilter(key, info.description, m_filter) || (m_onlyModified && !modified))
-			        {
-				        return;
-			        }
-
-			        const auto [section, name] = SplitSettingKey(key);
-			        const std::string sectionLabel(section);
-			        if (sectionLabel != currentSection)
-			        {
-				        closeTable();
-				        currentSection = sectionLabel;
-				        sectionOpen = chrome::Section((SettingLabel(currentSection) + "###" + currentSection).c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-			        }
-			        if (!sectionOpen)
-			        {
-				        return;
-			        }
-
-			        if (!tableOpen)
-			        {
-				        if (!ImGui::BeginTable(("##rows" + currentSection).c_str(), 3, ImGuiTableFlags_SizingFixedFit))
-				        {
-					        return;
-				        }
-				        tableOpen = true;
-				        ImGui::TableSetupColumn("n", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x * 0.44f);
-				        ImGui::TableSetupColumn("c", ImGuiTableColumnFlags_WidthStretch);
-				        ImGui::TableSetupColumn("m", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 1.6f);
-			        }
-			        ++shown;
-
-			        ImGui::TableNextRow();
-			        ImGui::PushID(std::string(name).c_str());
-
-			        ImGui::TableSetColumnIndex(0);
-			        ImGui::AlignTextToFramePadding();
-			        // A changed setting is the one that ends up in a file and the one to
-			        // suspect when a build looks wrong, so it reads at full strength and
-			        // everything still at its default recedes.
-			        ImGui::TextColored(modified ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : chrome::kMuted, "%s", SettingLabel(name).c_str());
-
-			        const bool project = aether::SettingsHomeFor(key) == aether::SettingsHome::Project;
-			        if (ImGui::IsItemHovered() && ImGui::BeginTooltip())
-			        {
-				        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
-				        if (!info.description.empty())
-				        {
-					        ImGui::TextUnformatted(std::string(info.description).c_str());
-					        ImGui::Spacing();
-				        }
-				        ImGui::TextColored(chrome::kFaint, "%s", std::string(key).c_str());
-				        ImGui::TextColored(chrome::kMuted, "%s",
-				                project ? "Saved with the project - ships with the game."
-				                        : "Saved for this machine only - not published.");
-				        if (info.restartRequired)
-				        {
-					        ImGui::TextColored(chrome::kWarning, "Takes effect on the next launch.");
-				        }
-				        ImGui::PopTextWrapPos();
-				        ImGui::EndTooltip();
-			        }
-
-			        ImGui::TableSetColumnIndex(1);
-			        ImGui::SetNextItemWidth(-FLT_MIN);
-			        const bool changed = DrawSettingWidget("##v", field, info);
-
-			        // One marker column. Only project-homed settings are badged: "ships with
-			        // the game" is the surprising half, and drawing a glyph on every row for
-			        // the ordinary case is most of what made this list noisy. Restart lives
-			        // in the tooltip for the same reason.
-			        ImGui::TableSetColumnIndex(2);
-			        if (modified)
-			        {
-				        if (chrome::GhostIconButton(ICON_FA_ROTATE_LEFT, "##reset", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
-				        {
-					        field = defaultValue;
-					        if (key.starts_with("streaming.")) EngineSettingsIO::Sanitize(settingsService->Values());
-					        settingsService->ApplyField(key);
-					        settingsService->MarkDirty();
-				        }
-				        if (ImGui::IsItemHovered())
-				        {
-					        ImGui::SetTooltip("Reset to the default");
-				        }
-			        }
-			        else if (project)
-			        {
-				        ImGui::AlignTextToFramePadding();
-				        ImGui::TextColored(chrome::kMuted, ICON_FA_BOX);
-			        }
-
-			        ImGui::PopID();
-			        if (changed)
-			        {
-				        if (key.starts_with("streaming.")) EngineSettingsIO::Sanitize(settingsService->Values());
-				        settingsService->ApplyField(key);
-				        settingsService->MarkDirty();
-			        }
-		        });
-
-		closeTable();
-
-		if (shown == 0)
-		{
-			ImGui::TextColored(chrome::kMuted, "Nothing matches that filter.");
-		}
-
+		const float font = ImGui::GetFontSize();
+		const float footer = ImGui::GetFrameHeight() + 10.0f;
+		const float list = std::min(font * 9.6f, ImGui::GetContentRegionAvail().x * 0.36f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 4.0f));
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::kPanel);
+		ImGui::BeginChild("##groups", ImVec2(list, -footer), ImGuiChildFlags_AlwaysUseWindowPadding);
+		DrawGroupList(*settings);
 		ImGui::EndChild();
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+
+		ImGui::SameLine(0.0f, 0.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 6.0f));
+		ImGui::BeginChild("##settings", ImVec2(0.0f, -footer), ImGuiChildFlags_AlwaysUseWindowPadding);
+		ImGui::PopStyleVar();
+		if (m_filter[0] == '\0' && !m_onlyModified)
+		{
+			DrawGroup(*settings, m_group);
+		}
+		else
+		{
+			const float before = ImGui::GetCursorPosY();
+			for (std::size_t group = 0; group < kSettingGroups.size(); ++group)
+			{
+				DrawGroup(*settings, group);
+			}
+			if (ImGui::GetCursorPosY() == before)
+			{
+				ImGui::TextDisabled("%s", m_filter[0] != '\0' ? "Nothing matches." : "Everything is at the engine's values.");
+			}
+		}
+		ImGui::EndChild();
+
+		DrawFooter(*settings);
 		ImGui::End();
 	}
 } // namespace aether::editor

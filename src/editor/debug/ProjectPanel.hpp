@@ -29,13 +29,18 @@ namespace aether::editor
 
 	private:
 		void Refresh(const app::EditorProjectContext& project);
-		void EnsureStandardFolders(const app::EditorProjectContext& project);
-		void LoadProjectSettings(const app::EditorProjectContext& project);
-		void DrawFolderRow(app::LayerContext& context, const std::filesystem::path& root, const char* label, const std::filesystem::path& path, bool required);
+		void CreateMissingFolders(const app::EditorProjectContext& project);
+		void DrawPath(const app::EditorProjectContext& project);
+		void DrawJobs(app::LayerContext& context);
+		void DrawScenes(app::LayerContext& context);
+		void DrawFolders(const app::EditorProjectContext& project);
 
 		std::filesystem::path m_lastRoot;
+		double m_refreshAt = 0.0;
 		std::vector<std::string> m_sceneNames;
 		std::string m_startupScene;
-		std::string m_status;
+		// The folders a project cannot work without that are not there, relative to its root.
+		std::vector<std::string> m_missingFolders;
+		std::string m_error;
 	};
 } // namespace aether::editor

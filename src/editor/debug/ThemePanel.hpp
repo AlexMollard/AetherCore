@@ -21,10 +21,8 @@ namespace aether::editor
 	private:
 		void Apply();
 		void Persist() const;
-		bool LoadPersisted();
 
 		chrome::EditorTheme m_theme = chrome::NightAmberTheme();
-		bool m_loaded = false;
 	};
 
 	// Reads the user's persisted theme (Theme panel > save) into out. Returns false when

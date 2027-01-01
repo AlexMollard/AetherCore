@@ -6,6 +6,8 @@
 
 namespace aether::editor
 {
+	class ControlServer;
+
 	class ControlServerPanel final : public DebugPanel
 	{
 	public:
@@ -25,6 +27,9 @@ namespace aether::editor
 		void SaveSettings(TomlConfig& config, app::LayerContext& context) const override;
 
 	private:
+		void DrawRequests(ControlServer& server);
+
+		bool m_failedOnly = false;
 		int m_port = 8787;
 		bool m_autoStart = false;
 		bool m_didAutoStart = false;

@@ -4,9 +4,9 @@
 #include "debug/InspectorWidgets.hpp"
 
 #include <algorithm>
-#include <cfloat>
+#include <cmath>
 #include <chrono>
-#include <ranges>
+#include <format>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -24,7 +24,11 @@
 #include "io/PlatformPaths.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "editor/EditorProjectPublisher.hpp"
+#include "editor/publish/PublishSteps.hpp"
+#include "editor/publish/PublishVerify.hpp"
 #include "layers/AppLayer.hpp"
+#include "project/ProjectStartupScene.hpp"
+#include "scripting/CSharpScriptingSubsystem.hpp"
 #include "utils/Profiler.hpp"
 
 namespace aether::editor
@@ -72,30 +76,7 @@ namespace aether::editor
 #endif
 		}
 
-		struct ButtonRow
-		{
-			float rightEdge = 0.0f;
-			bool started = false;
-
-			ButtonRow()
-			{
-				rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-			}
-
-			void Item(const char* label)
-			{
-				const float width = ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-				if (started)
-				{
-					const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
-					if (nextX + width <= rightEdge)
-					{
-						ImGui::SameLine();
-					}
-				}
-				started = true;
-			}
-		};
+		using chrome::StateRow;
 	} // namespace
 
 	BuildPanel::~BuildPanel()
@@ -119,164 +100,139 @@ namespace aether::editor
 		m_status.report = result.reportPath;
 	}
 
-	void BuildPanel::DrawConfigBanner(const app::EditorProjectContext& project)
+	void BuildPanel::DrawTarget(const app::EditorProjectContext& project, const PublishPlan& plan)
 	{
-		const PublishPlan plan = PlanPublish(project, m_publish_target == 1 ? PublishTarget::Web : PublishTarget::Desktop);
-		if (!plan.shippableConfig)
+		ImGui::BeginDisabled(Publishing());
+		const std::string targets = std::format("Desktop, {}", plan.platformName.empty() || m_publish_target == 1 ? "Windows" : plan.platformName);
+		const char* names[] = {targets.c_str(), "Web, 2D games in the browser"};
+		iw::PropLabel("Target");
+		if (ImGui::BeginCombo("##target", names[m_publish_target]))
 		{
-			ImGui::PushTextWrapPos(0.0f);
-			ImGui::TextColored(chrome::kWarning, "%s build - for testing, not for shipping.", plan.configName.c_str());
-			ImGui::PopTextWrapPos();
-		}
-		else
-		{
-			ImGui::TextColored(chrome::kSuccess, "%s build.", plan.configName.c_str());
-		}
-		ImGui::PushTextWrapPos(0.0f);
-		// Inside the project the short path says enough; the tooltip has the whole of it.
-		const std::filesystem::path shortDir = plan.outputDir.lexically_relative(project.root);
-		const bool inside = !shortDir.empty() && *shortDir.begin() != "..";
-		ImGui::TextDisabled("Publishes to %s", inside ? shortDir.generic_string().c_str() : DisplayPath(plan.outputDir).c_str());
-		ImGui::SetItemTooltip("%s", DisplayPath(plan.outputDir).c_str());
-		ImGui::PopTextWrapPos();
-	}
-
-	void BuildPanel::DrawScriptDebuggerRow(app::LayerContext& context)
-	{
-		auto* actions = context.TryGet<EditorProjectActions>();
-		if (actions == nullptr)
-		{
-			return;
-		}
-
-		const auto& visualStudios = actions->visualStudioInstallations;
-		const auto selected = std::ranges::find(visualStudios, m_visualStudioInstall, &VisualStudioInstallation::installPath);
-		if (selected == visualStudios.end() && !visualStudios.empty())
-		{
-			const auto compatible = std::ranges::find_if(visualStudios, [](const VisualStudioInstallation& installation) { return installation.supportsDotNet10 && installation.hasDebuggerAutomation; });
-			m_visualStudioInstall = (compatible != visualStudios.end() ? compatible : visualStudios.begin())->installPath;
-		}
-		const auto current = std::ranges::find(visualStudios, m_visualStudioInstall, &VisualStudioInstallation::installPath);
-
-		// Every entry in this list is a Visual Studio, so the words "Visual Studio" are the
-		// least informative part of each name and the first to cost the edition and year their
-		// room. The full name is still used in messages, where there is space for it.
-		const auto shortName = [](const std::string& name) -> std::string
-		{
-			constexpr std::string_view kPrefix = "Visual Studio ";
-			return name.starts_with(kPrefix) ? name.substr(kPrefix.size()) : name;
-		};
-
-		ImGui::SeparatorText("Scripting");
-		iw::LabelColumn("C# Debugger");
-		const char* debugLabel = ICON_FA_BUG " Debug C#";
-		const float debugWidth = ImGui::CalcTextSize(debugLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-		ImGui::SetNextItemWidth(-(debugWidth + ImGui::GetStyle().ItemSpacing.x));
-		const std::string preview = current != visualStudios.end() ? shortName(current->displayName) : std::string("No Visual Studio IDE found");
-		if (ImGui::BeginCombo("##scriptDebugger", preview.c_str()))
-		{
-			for (const VisualStudioInstallation& installation: visualStudios)
+			for (int i = 0; i < 2; ++i)
 			{
-				const bool isSelected = installation.installPath == m_visualStudioInstall;
-				const std::string label = shortName(installation.displayName) + (installation.supportsDotNet10 ? "" : " (.NET 10 unsupported)") + (installation.hasDebuggerAutomation ? "" : " (debugger automation unavailable)");
-				if (ImGui::Selectable(label.c_str(), isSelected))
+				if (ImGui::Selectable(names[i], i == m_publish_target))
 				{
-					m_visualStudioInstall = installation.installPath;
-				}
-				if (isSelected)
-				{
-					ImGui::SetItemDefaultFocus();
+					m_publish_target = i;
 				}
 			}
 			ImGui::EndCombo();
 		}
-		// The install path used to be part of the name, which is what made it too long to
-		// read. It still matters when two installs share a product name, so it lives here.
-		if (current != visualStudios.end())
+		ImGui::EndDisabled();
+
+		// Inside the project the short path says enough; the tooltip has the whole of it.
+		const std::filesystem::path shortDir = plan.outputDir.lexically_relative(project.root);
+		const bool inside = !shortDir.empty() && *shortDir.begin() != "..";
+		std::string output = inside ? shortDir.generic_string() : DisplayPath(plan.outputDir);
+		const float square = ImGui::GetFrameHeight();
+		iw::LabelColumn("Output");
+		ImGui::SetNextItemWidth(-(square + 6.0f));
+		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+		ImGui::InputText("##output", output.data(), output.size() + 1, ImGuiInputTextFlags_ReadOnly);
+		ImGui::PopStyleColor();
+		ImGui::SetItemTooltip("%s", DisplayPath(plan.outputDir).c_str());
+		ImGui::SameLine(0.0f, 6.0f);
+		const bool exists = FolderExists(plan.outputDir);
+		ImGui::BeginDisabled(!exists);
+		if (chrome::GhostIconButton(ICON_FA_FOLDER_OPEN, "##openOutput", ImVec2(square, square)))
 		{
-			ImGui::SetItemTooltip("%s", current->installPath.string().c_str());
-		}
-		ImGui::SameLine();
-		const bool canDebugScripts = actions->debugScripts && current != visualStudios.end() && current->supportsDotNet10 && current->hasDebuggerAutomation;
-		ImGui::BeginDisabled(!canDebugScripts);
-		if (chrome::PrimaryButton(debugLabel))
-		{
-			SetStatus(actions->debugScripts(m_visualStudioInstall));
+			OpenFolderInShell(plan.outputDir);
 		}
 		ImGui::EndDisabled();
+		ImGui::SetItemTooltip("%s", exists ? "Open this folder" : "Made by the first publish");
 	}
 
-	void BuildPanel::DrawActionRow(app::LayerContext& context, const app::EditorProjectContext& project)
+	bool BuildPanel::DrawChecks(app::LayerContext& context, const app::EditorProjectContext& project, const PublishPlan& plan)
 	{
-		auto* actions = context.TryGet<EditorProjectActions>();
-		if (actions == nullptr)
+		// The project file can change under the editor, but not sixty times a second.
+		if (ImGui::GetTime() >= m_checkAgain || m_checkedProject != project.projectFile)
 		{
-			return;
+			m_checkAgain = ImGui::GetTime() + 1.0;
+			m_checkedProject = project.projectFile;
+			m_startupScene = app::ReadProjectStartupScene(project.projectFile);
+			m_startupError.clear();
+			app::ValidateProjectStartupScene(project.scenesDir, m_startupScene, m_startupError, project.root);
+			m_runtimeMissing = project.language == app::GameplayLanguage::CSharp && VerifyBundledManagedRuntime(plan.bundleDir).has_value();
+		}
+		const bool startup = m_startupError.empty();
+		// Publishing finds this out too, but only after it has packed the whole project.
+		const bool runtime = !m_runtimeMissing || plan.target == PublishTarget::Web;
+		if (!iw::SectionHeader(ICON_FA_LIST_CHECK "  Ready to publish?", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return startup && runtime;
 		}
 
-		ImGui::SeparatorText("Build");
-		ImGui::BeginDisabled(m_publishFuture.valid());
-		iw::PropComboStr("Publish target", &m_publish_target, "Desktop\0Web (WebGPU 2D)\0");
-		ImGui::EndDisabled();
-		const bool publishing = m_publishFuture.valid();
-		ButtonRow row;
-
-		const char* packLabel = ICON_FA_BOX_OPEN " Pack Project";
-		row.Item(packLabel);
-		ImGui::BeginDisabled(!actions->packProject || publishing);
-		if (chrome::GhostButton(packLabel))
+		constexpr const char* kGood = ICON_FA_CIRCLE_CHECK;
+		constexpr const char* kCareful = ICON_FA_TRIANGLE_EXCLAMATION;
+		StateRow(startup ? kGood : ICON_FA_CIRCLE_XMARK, startup ? chrome::kSuccess : chrome::kError, "Startup scene", startup ? m_startupScene : m_startupScene.empty() ? "not set" : m_startupScene + " is missing");
+		if (!startup)
 		{
-			SetStatus(actions->packProject(project));
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+			ImGui::TextWrapped("Choose one in the Project window, or with the star in the Scenes list.");
+			ImGui::PopStyleColor();
 		}
-		ImGui::EndDisabled();
 
-		if (actions->rebuildEnginePak)
+		if (project.language == app::GameplayLanguage::CSharp)
 		{
-			const char* label = ICON_FA_GEAR " Rebuild Engine Pak";
-			row.Item(label);
-			ImGui::BeginDisabled(publishing);
-			if (chrome::GhostButton(label))
+			const auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>();
+			if (scripting != nullptr && scripting->IsBuilding())
 			{
-				SetStatus(actions->rebuildEnginePak());
+				StateRow(ICON_FA_ARROWS_ROTATE, chrome::kAccentHi, "C# scripts", "building");
 			}
-			ImGui::EndDisabled();
-		}
-
-		if (actions->recompileShaders)
-		{
-			const char* label = ICON_FA_BOLT " Recompile Shaders";
-			row.Item(label);
-			ImGui::BeginDisabled(publishing);
-			if (chrome::GhostButton(label))
+			else if (scripting != nullptr && !scripting->ScriptErrors().empty())
 			{
-				SetStatus(actions->recompileShaders());
+				StateRow(kCareful, chrome::kWarning, "C# scripts", "errors, see the Console");
 			}
-			ImGui::EndDisabled();
+			else
+			{
+				const std::size_t count = scripting != nullptr ? scripting->GetScriptTypeNames().size() : 0;
+				StateRow(kGood, chrome::kSuccess, "C# scripts", count == 0 ? "none" : "built");
+			}
+			if (!runtime)
+			{
+				StateRow(ICON_FA_CIRCLE_XMARK, chrome::kError, ".NET runtime", "not with this editor");
+				ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+				ImGui::TextWrapped("A published C# game carries its own .NET. Put it in a dotnet folder beside this editor, or publish from a release build of the engine.");
+				ImGui::PopStyleColor();
+			}
 		}
-
-		const char* publishLabel = ICON_FA_ROCKET " Publish";
-		row.Item(publishLabel);
-		ImGui::BeginDisabled(!(m_publish_target == 1 ? actions->publishWebProject : actions->publishProject) || publishing);
-		if (chrome::PrimaryButton(publishLabel))
+		if (plan.shippableConfig || plan.target == PublishTarget::Web)
 		{
-			m_status = {};
-			m_publishTask = std::make_shared<PublishTask>();
-			const auto publishAction = m_publish_target == 1 ? actions->publishWebProject : actions->publishProject;
-			const app::EditorProjectContext projectCopy = project;
-			const std::shared_ptr<PublishTask> task = m_publishTask;
-			m_publishFuture = std::async(std::launch::async,
-			        [publishAction, projectCopy, task]()
-			        {
-				        return publishAction(projectCopy,
-				                [task](const float completion, const std::string_view stage)
-				                {
-					                task->completion.store(completion, std::memory_order_release);
-					                const std::scoped_lock lock(task->mutex);
-					                task->stage = std::string(stage);
-				                });
-			        });
+			StateRow(kGood, chrome::kSuccess, "Build type", plan.target == PublishTarget::Web ? "Release" : plan.configName);
 		}
-		ImGui::EndDisabled();
+		else
+		{
+			StateRow(kCareful, chrome::kWarning, "Build type", plan.configName + ", for testing");
+		}
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+		return startup && runtime;
+	}
+
+	void BuildPanel::StartPublish(const EditorProjectActions& actions, const app::EditorProjectContext& project)
+	{
+		m_status = {};
+		m_steps.clear();
+		m_step = 0;
+		m_lastPublishPath.clear();
+		if (m_publish_target == 0)
+		{
+			for (const PublishStep& step: PublishStepList())
+			{
+				m_steps.emplace_back(step.name);
+			}
+		}
+		m_publishTask = std::make_shared<PublishTask>();
+		const auto publishAction = m_publish_target == 1 ? actions.publishWebProject : actions.publishProject;
+		m_publishFuture = std::async(std::launch::async,
+		        [publishAction, projectCopy = project, task = m_publishTask]()
+		        {
+			        return publishAction(projectCopy,
+			                [task](const float completion, const std::string_view stage)
+			                {
+				                task->completion.store(completion, std::memory_order_release);
+				                const std::scoped_lock lock(task->mutex);
+				                task->stage = std::string(stage);
+			                });
+		        });
 	}
 
 	void BuildPanel::DrawPublishProgress()
@@ -290,9 +246,60 @@ namespace aether::editor
 			const std::scoped_lock lock(m_publishTask->mutex);
 			stage = m_publishTask->stage;
 		}
-		ImGui::Dummy(ImVec2(0.0f, 4.0f));
-		ImGui::TextDisabled("%s", stage.empty() ? "Publishing..." : stage.c_str());
-		ImGui::ProgressBar(m_publishTask->completion.load(std::memory_order_acquire), ImVec2(-FLT_MIN, 0.0f));
+		const float completion = m_publishTask->completion.load(std::memory_order_acquire);
+		const bool running = Publishing();
+		if (running)
+		{
+			m_step = static_cast<std::size_t>(std::lround(completion * static_cast<float>(m_steps.size())));
+		}
+
+		const ImVec2 header = ImGui::GetCursorScreenPos();
+		const float width = ImGui::GetContentRegionAvail().x;
+		const bool open = iw::SectionHeader(running ? ICON_FA_CLOCK "  Publishing###publishing" : m_status.ok ? ICON_FA_CIRCLE_CHECK "  Published###publishing" : ICON_FA_CIRCLE_XMARK "  Could not publish###publishing", ImGuiTreeNodeFlags_DefaultOpen);
+		if (!m_steps.empty() && running)
+		{
+			const float font = ImGui::GetFontSize() * 0.9f;
+			const std::string count = std::format("{} of {}", std::min(m_step + 1, m_steps.size()), m_steps.size());
+			const ImVec2 size = chrome::MeasureSized(font, count.c_str());
+			chrome::TextSized(ImGui::GetWindowDrawList(), font, ImVec2(header.x + width - size.x - 4.0f, header.y + (ImGui::GetItemRectSize().y - size.y) * 0.5f), chrome::kMuted, count.c_str());
+		}
+		if (!open)
+		{
+			return;
+		}
+
+		if (running)
+		{
+			const ImVec2 bar = ImGui::GetCursorScreenPos();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(bar, ImVec2(bar.x + width, bar.y + 7.0f), chrome::U32(chrome::kPanelHi), 3.0f);
+			drawList->AddRectFilled(bar, ImVec2(bar.x + width * std::max(completion, 0.03f), bar.y + 7.0f), chrome::U32(chrome::kAccent), 3.0f);
+			ImGui::Dummy(ImVec2(width, 9.0f));
+			if (m_steps.empty())
+			{
+				StateRow(ICON_FA_ARROWS_ROTATE, chrome::kAccentHi, stage.empty() ? "Starting" : stage.c_str(), "Working");
+			}
+		}
+		for (std::size_t i = 0; i < m_steps.size(); ++i)
+		{
+			if (i < m_step || (!running && m_status.ok))
+			{
+				StateRow(ICON_FA_CIRCLE_CHECK, chrome::kSuccess, m_steps[i].c_str(), "Done");
+			}
+			else if (i > m_step)
+			{
+				StateRow(std::to_string(i + 1).c_str(), chrome::kMuted, m_steps[i].c_str(), "", chrome::kMuted);
+			}
+			else if (running)
+			{
+				StateRow(ICON_FA_ARROWS_ROTATE, chrome::kAccentHi, m_steps[i].c_str(), "Working");
+			}
+			else
+			{
+				StateRow(ICON_FA_CIRCLE_XMARK, chrome::kError, m_steps[i].c_str(), "Failed");
+			}
+		}
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
 	}
 
 	void BuildPanel::PollPublish(app::LayerContext& context)
@@ -312,6 +319,8 @@ namespace aether::editor
 		{
 			return;
 		}
+		// The last step to report before a failure is the one that failed.
+		m_step = static_cast<std::size_t>(std::lround(m_publishTask->completion.load(std::memory_order_acquire) * static_cast<float>(m_steps.size())));
 		EditorProjectActionResult result;
 		try
 		{
@@ -321,9 +330,7 @@ namespace aether::editor
 		{
 			result = {.succeeded = false, .message = std::string("Publishing failed: ") + ex.what()};
 		}
-		m_publishTask.reset();
 		SetStatus(result);
-		m_lastPublishSucceeded = result.succeeded;
 		if (result.succeeded)
 		{
 			m_lastPublishPath = result.outputPath;
@@ -334,7 +341,6 @@ namespace aether::editor
 	{
 		if (!m_status.message.empty())
 		{
-			ImGui::Dummy(ImVec2(0.0f, 4.0f));
 			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextColored(m_status.ok ? chrome::kSuccess : chrome::kError, "%s", m_status.message.c_str());
 			if (!m_status.remediation.empty())
@@ -346,62 +352,116 @@ namespace aether::editor
 				ImGui::TextDisabled("Verification report: %s", DisplayPath(m_status.report).c_str());
 			}
 			ImGui::PopTextWrapPos();
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+		}
+		if (m_lastPublishPath.empty())
+		{
+			return;
 		}
 
-		if (m_lastPublishSucceeded && !m_lastPublishPath.empty())
+		const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+		const bool web = m_lastPublishPath.parent_path().filename() == "Web";
+		if (!web)
 		{
-			ImGui::Dummy(ImVec2(0.0f, 4.0f));
-			ImGui::BeginDisabled(!FolderExists(m_lastPublishPath));
-			if (chrome::GhostButton(ICON_FA_FOLDER_OPEN " Open Build"))
-			{
-				OpenFolderInShell(m_lastPublishPath);
-			}
-			ImGui::EndDisabled();
-
-			if (m_lastPublishPath.parent_path().filename() == "Web")
-			{
-				ImGui::TextWrapped("Upload the ZIP to a game host, or serve this folder over HTTPS or localhost. Browser games cannot run from file://.");
-				return;
-			}
-			ImGui::SameLine();
 			const std::string exeName = CurrentPublishEnvironment().runtimeExeName;
 			std::error_code ec;
-			const bool exeReady = std::filesystem::exists(m_lastPublishPath / exeName, ec);
-			ImGui::BeginDisabled(!exeReady);
-			if (chrome::GhostButton(ICON_FA_PLAY " Run Build", ImVec2(0.0f, 0.0f), chrome::kAccentHi))
+			ImGui::BeginDisabled(!std::filesystem::exists(m_lastPublishPath / exeName, ec));
+			if (chrome::OutlineButton(ICON_FA_PLAY "  Run the game", ImVec2(half, 0.0f)))
 			{
 				LaunchGameBuild(m_lastPublishPath, exeName);
 			}
 			ImGui::EndDisabled();
-			ImGui::SetItemTooltip("Launch the published game (working dir = build folder)");
-
-			ImGui::PushTextWrapPos(0.0f);
-			ImGui::TextDisabled("%s", DisplayPath(m_lastPublishPath).c_str());
-			ImGui::PopTextWrapPos();
+			ImGui::SameLine();
 		}
+		ImGui::BeginDisabled(!FolderExists(m_lastPublishPath));
+		if (chrome::OutlineButton(ICON_FA_FOLDER_OPEN "  Open folder", ImVec2(half, 0.0f)))
+		{
+			OpenFolderInShell(m_lastPublishPath);
+		}
+		ImGui::EndDisabled();
+		if (web)
+		{
+			ImGui::TextWrapped("Upload the ZIP to a game host, or serve this folder over HTTPS or localhost. Browser games cannot run from file://.");
+		}
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	}
+
+	void BuildPanel::DrawRepairs(const EditorProjectActions& actions, const app::EditorProjectContext& project)
+	{
+		if (!iw::SectionHeader(ICON_FA_GEAR "  Repair and rebuild", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		const auto row = [this](const char* icon, const char* name, const char* when, const auto& run)
+		{
+			if (!run)
+			{
+				return;
+			}
+			const float font = ImGui::GetFontSize();
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const float width = ImGui::GetContentRegionAvail().x;
+			const float height = font * 2.1f + 8.0f;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddText(ImVec2(pos.x + 4.0f, pos.y + (height - font) * 0.5f), chrome::U32(chrome::kMuted), icon);
+			drawList->AddText(ImVec2(pos.x + font * 1.8f, pos.y + 3.0f), chrome::U32(chrome::kText), name);
+			chrome::TextSized(drawList, font * 0.88f, ImVec2(pos.x + font * 1.8f, pos.y + 4.0f + font * 1.1f), chrome::kMuted, when);
+			const float button = chrome::ButtonWidth("Run") + 8.0f;
+			ImGui::SetCursorScreenPos(ImVec2(pos.x + width - button, pos.y + (height - ImGui::GetFrameHeight()) * 0.5f));
+			ImGui::PushID(name);
+			if (chrome::OutlineButton("Run", ImVec2(button, 0.0f)))
+			{
+				// Whatever the last publish said is no longer the news.
+				m_publishTask.reset();
+				m_lastPublishPath.clear();
+				SetStatus(run());
+			}
+			ImGui::PopID();
+			ImGui::SetCursorScreenPos(pos);
+			ImGui::Dummy(ImVec2(width, height));
+		};
+		using Run = std::function<EditorProjectActionResult()>;
+		ImGui::BeginDisabled(Publishing());
+		row(ICON_FA_CUBES, "Rebuild engine pak", "When engine files look out of date", actions.rebuildEnginePak);
+		row(ICON_FA_BOLT, "Recompile shaders", "When materials look wrong", actions.recompileShaders);
+		row(ICON_FA_FOLDER, "Pack project only", "Without building the game", actions.packProject ? Run([&] { return actions.packProject(project); }) : Run{});
+		ImGui::EndDisabled();
 	}
 
 	void BuildPanel::OnImGui(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
 
-		ImGui::Begin("Build", VisiblePtr());
+		BeginWindow();
 
 		const auto* project = context.TryGet<app::EditorProjectContext>();
-		if (project == nullptr || !project->IsLoaded())
+		const auto* actions = context.TryGet<EditorProjectActions>();
+		if (project == nullptr || !project->IsLoaded() || actions == nullptr)
 		{
 			chrome::EmptyState(ICON_FA_CUBE, "No project open");
 			ImGui::End();
 			return;
 		}
 
-		DrawConfigBanner(*project);
-		DrawScriptDebuggerRow(context);
-		DrawActionRow(context, *project);
 		PollPublish(context);
+		const PublishPlan plan = PlanPublish(*project, m_publish_target == 1 ? PublishTarget::Web : PublishTarget::Desktop);
+		chrome::PanelHeader(("Publish " + project->name).c_str(), nullptr, ICON_FA_ROCKET);
+		DrawTarget(*project, plan);
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+
+		const bool ready = DrawChecks(context, *project, plan);
+		const bool canPublish = static_cast<bool>(m_publish_target == 1 ? actions->publishWebProject : actions->publishProject);
+		ImGui::BeginDisabled(!ready || !canPublish || Publishing());
+		if (chrome::PrimaryButton(ICON_FA_ROCKET "  Publish", ImVec2(-FLT_MIN, ImGui::GetFrameHeight() * 1.35f)))
+		{
+			StartPublish(*actions, *project);
+		}
+		ImGui::EndDisabled();
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+
 		DrawPublishProgress();
 		DrawStatus();
-
+		DrawRepairs(*actions, *project);
 		ImGui::End();
 	}
 } // namespace aether::editor

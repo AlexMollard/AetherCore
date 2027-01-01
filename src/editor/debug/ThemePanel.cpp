@@ -1,5 +1,6 @@
 #include "debug/ThemePanel.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -8,6 +9,7 @@
 
 #include <imgui.h>
 
+#include "debug/InspectorWidgets.hpp"
 #include "Icons.hpp"
 #include "io/PlatformPaths.hpp"
 #include "layers/AppLayer.hpp"
@@ -120,14 +122,102 @@ namespace aether::editor
 			        {"Graphite", GraphitePreset()},
 			}};
 		}
+
+		// Compared as they are saved, so a preset is still the chosen one after a restart.
+		bool SameColors(const EditorTheme& a, const EditorTheme& b)
+		{
+			constexpr ImVec4 EditorTheme::* kColors[] = {&EditorTheme::background, &EditorTheme::surface, &EditorTheme::surfaceElevated, &EditorTheme::border, &EditorTheme::accent, &EditorTheme::accentHover, &EditorTheme::accentActive, &EditorTheme::onAccent, &EditorTheme::textPrimary, &EditorTheme::textSecondary, &EditorTheme::textFaint, &EditorTheme::success, &EditorTheme::warning, &EditorTheme::error};
+			return std::ranges::all_of(kColors, [&](const auto color) { return ToHex(a.*color) == ToHex(b.*color); });
+		}
+
+		// A theme drawn in its own colours, with its name under them.
+		bool PresetCard(const char* name, const EditorTheme& theme, const bool chosen, const float width)
+		{
+			const float font = ImGui::GetFontSize();
+			const float strip = font * 1.8f;
+			const ImVec2 size(width, strip + font + 12.0f);
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const bool pressed = ImGui::InvisibleButton(name, size);
+			const bool hovered = ImGui::IsItemHovered();
+			const ImVec2 max(pos.x + size.x, pos.y + size.y);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(pos, max, chrome::U32(theme.background), 3.0f);
+			const std::array bands{theme.surfaceElevated, theme.accent, theme.textPrimary};
+			const float band = std::floor(width * 0.18f);
+			float x = max.x - band * static_cast<float>(bands.size());
+			for (const ImVec4& color: bands)
+			{
+				drawList->AddRectFilled(ImVec2(x, pos.y), ImVec2(x + band, pos.y + strip), chrome::U32(color));
+				x += band;
+			}
+			const float textY = pos.y + strip + 5.0f;
+			drawList->PushClipRect(pos, max, true);
+			drawList->AddText(ImVec2(pos.x + 8.0f, textY), chrome::U32(theme.textPrimary), name);
+			if (chosen)
+			{
+				drawList->AddText(ImVec2(max.x - 8.0f - ImGui::CalcTextSize(ICON_FA_CHECK).x, textY), chrome::U32(theme.accent), ICON_FA_CHECK);
+			}
+			drawList->PopClipRect();
+			drawList->AddRect(pos, max, chrome::U32(chosen ? chrome::kAccent : hovered ? chrome::WithAlpha(chrome::kAccent, 0.6f) : chrome::kStroke), 3.0f);
+			return pressed;
+		}
+
+		// The pieces every window is made of, so a colour can be judged where it is used.
+		void DrawPreview()
+		{
+			const float font = ImGui::GetFontSize();
+			const float row = font + 8.0f;
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 0.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+			ImGui::BeginChild("##preview", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar);
+			ImGui::PopStyleVar(2);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImVec2 frame = ImGui::GetWindowPos();
+			const float width = ImGui::GetWindowWidth();
+
+			// Tabs, the first of them open.
+			const float tab = ImGui::CalcTextSize(ICON_FA_CUBE "  Panel").x + 20.0f;
+			drawList->AddRectFilled(ImVec2(frame.x + 1.0f, frame.y + 1.0f), ImVec2(frame.x + width - 1.0f, frame.y + row), chrome::U32(chrome::kPanelHi));
+			drawList->AddRectFilled(ImVec2(frame.x + 1.0f, frame.y + 1.0f), ImVec2(frame.x + tab, frame.y + row), chrome::U32(chrome::kBg));
+			drawList->AddText(ImVec2(frame.x + 10.0f, frame.y + 4.0f), chrome::U32(chrome::kText), ICON_FA_CUBE "  Panel");
+			drawList->AddText(ImVec2(frame.x + tab + 12.0f, frame.y + 4.0f), chrome::U32(chrome::kMuted), ICON_FA_ELLIPSIS "  Other");
+			ImGui::Dummy(ImVec2(0.0f, row));
+
+			const ImVec2 selected = ImGui::GetCursorScreenPos();
+			drawList->AddRectFilled(ImVec2(frame.x + 1.0f, selected.y), ImVec2(frame.x + width - 1.0f, selected.y + row), chrome::U32(chrome::kSelectionBg));
+			drawList->AddRectFilled(ImVec2(frame.x + 1.0f, selected.y), ImVec2(frame.x + 4.0f, selected.y + row), chrome::U32(chrome::kSelectionBar));
+			drawList->AddText(ImVec2(selected.x, selected.y + 4.0f), chrome::U32(chrome::kAccentHi), ICON_FA_LIGHTBULB);
+			drawList->AddText(ImVec2(selected.x + font * 1.6f, selected.y + 4.0f), chrome::U32(chrome::kText), "Selected row");
+			ImGui::Dummy(ImVec2(0.0f, row - ImGui::GetStyle().ItemSpacing.y));
+
+			const ImVec2 normal = ImGui::GetCursorScreenPos();
+			drawList->AddText(ImVec2(normal.x, normal.y + 4.0f), chrome::U32(chrome::kMuted), ICON_FA_CUBE);
+			drawList->AddText(ImVec2(normal.x + font * 1.6f, normal.y + 4.0f), chrome::U32(chrome::kText), "Normal row");
+			drawList->AddText(ImVec2(normal.x + font * 2.3f + ImGui::CalcTextSize("Normal row").x, normal.y + 4.0f), chrome::U32(chrome::kFaint), "faint detail");
+			ImGui::Dummy(ImVec2(0.0f, row - 2.0f));
+
+			static float amount = 0.4f;
+			iw::PropFloat("Slider", &amount, 0.005f, 0.0f, 1.0f);
+			chrome::PrimaryButton(ICON_FA_CHECK "  Primary");
+			ImGui::SameLine();
+			chrome::OutlineButton("Outline");
+			const float icon = font * 1.5f;
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - icon * 3.0f);
+			ImGui::AlignTextToFramePadding();
+			const ImVec2 state = ImGui::GetCursorScreenPos();
+			const float y = state.y + ImGui::GetStyle().FramePadding.y;
+			drawList->AddText(ImVec2(state.x, y), chrome::U32(chrome::kSuccess), ICON_FA_CIRCLE_CHECK);
+			drawList->AddText(ImVec2(state.x + icon, y), chrome::U32(chrome::kWarning), ICON_FA_TRIANGLE_EXCLAMATION);
+			drawList->AddText(ImVec2(state.x + icon * 2.0f, y), chrome::U32(chrome::kError), ICON_FA_CIRCLE_EXCLAMATION);
+			ImGui::Dummy(ImVec2(icon * 2.9f, ImGui::GetFrameHeight()));
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+			ImGui::EndChild();
+		}
 	} // namespace
 
 	void ThemePanel::OnAttach(app::LayerContext& /*context*/)
 	{
-		if (LoadPersisted())
-		{
-			m_loaded = true;
-		}
+		LoadPersistedEditorTheme(m_theme);
 		Apply();
 	}
 
@@ -165,11 +255,6 @@ namespace aether::editor
 		return true;
 	}
 
-	bool ThemePanel::LoadPersisted()
-	{
-		return LoadPersistedEditorTheme(m_theme);
-	}
-
 	void ThemePanel::Persist() const
 	{
 		TomlConfig cfg;
@@ -198,97 +283,80 @@ namespace aether::editor
 	void ThemePanel::OnImGui(app::LayerContext& /*context*/)
 	{
 		AE_PROFILE_ZONE();
-		ImGui::Begin(GetName().data(), VisiblePtr());
+		BeginWindow();
 
-		ImGui::SeparatorText("Presets");
-		ImGui::Spacing();
+		const auto presets = Presets();
+		constexpr int kPerRow = 3;
+		constexpr float kGap = 6.0f;
+		const float cardWidth = std::floor((ImGui::GetContentRegionAvail().x - kGap * (kPerRow - 1)) / kPerRow);
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(kGap, kGap));
+		for (std::size_t i = 0; i < presets.size(); ++i)
 		{
-			const auto presets = Presets();
-			const float avail = ImGui::GetContentRegionAvail().x;
-			const int perRow = 3;
-			const float btnW = (avail - ImGui::GetStyle().ItemSpacing.x * (perRow - 1)) / static_cast<float>(perRow);
-			for (std::size_t i = 0; i < presets.size(); ++i)
+			if (i % kPerRow != 0)
 			{
-				if (i % perRow != 0)
-				{
-					ImGui::SameLine();
-				}
-				if (chrome::GhostButton(presets[i].name, ImVec2(btnW, 0.0f)))
-				{
-					m_theme = presets[i].theme;
-					m_loaded = std::string(presets[i].name) != "Night Amber";
-					Apply();
-					Persist();
-				}
+				ImGui::SameLine();
+			}
+			if (PresetCard(presets[i].name, presets[i].theme, SameColors(presets[i].theme, m_theme), cardWidth))
+			{
+				m_theme = presets[i].theme;
+				Apply();
+				Persist();
 			}
 		}
-		ImGui::Spacing();
+		ImGui::PopStyleVar();
 
-		// is finished - never per frame (see the no-per-frame-save-spam project rule).
+		if (iw::SectionHeader(ICON_FA_EYE "  Preview", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			DrawPreview();
+		}
+
+		const bool open = iw::SectionHeader(ICON_FA_PALETTE "  Colours", ImGuiTreeNodeFlags_DefaultOpen);
+		if (!SameColors(m_theme, chrome::NightAmberTheme()))
+		{
+			if (iw::SectionButton(ICON_FA_ROTATE_LEFT "  Reset"))
+			{
+				m_theme = chrome::NightAmberTheme();
+				Apply();
+				std::error_code ec;
+				std::filesystem::remove(ThemePath(), ec);
+			}
+			ImGui::SetItemTooltip("Back to Night Amber");
+		}
+
+		// Saved when a pick is finished, never on every frame of a drag.
 		bool changed = false;
 		bool commit = false;
 		const auto swatch = [&](const char* label, ImVec4& color)
 		{
-			if (ImGui::ColorEdit3(label, &color.x, ImGuiColorEditFlags_NoInputs))
-			{
-				changed = true;
-			}
-			if (ImGui::IsItemDeactivatedAfterEdit())
-			{
-				commit = true;
-			}
+			ImGui::TableNextColumn();
+			changed |= ImGui::ColorEdit3(label, &color.x, ImGuiColorEditFlags_NoInputs);
+			commit |= ImGui::IsItemDeactivatedAfterEdit();
 		};
-
-		ImGui::Spacing();
-		ImGui::SeparatorText("Accent");
-		ImGui::Spacing();
-		swatch("Accent (Primary)", m_theme.accent);
-		swatch("Accent Hover", m_theme.accentHover);
-		swatch("Accent Active", m_theme.accentActive);
-		swatch("On Accent (text on fills)", m_theme.onAccent);
-
-		ImGui::Spacing();
-		ImGui::SeparatorText("Surfaces");
-		ImGui::Spacing();
-		swatch("Background", m_theme.background);
-		swatch("Surface (panels)", m_theme.surface);
-		swatch("Surface Elevated", m_theme.surfaceElevated);
-		swatch("Border / hairline", m_theme.border);
-
-		ImGui::Spacing();
-		ImGui::SeparatorText("Text");
-		ImGui::Spacing();
-		swatch("Primary", m_theme.textPrimary);
-		swatch("Secondary", m_theme.textSecondary);
-		swatch("Faint", m_theme.textFaint);
-
-		ImGui::Spacing();
-		ImGui::SeparatorText("Semantic");
-		ImGui::Spacing();
-		swatch("Success", m_theme.success);
-		swatch("Warning", m_theme.warning);
-		swatch("Error", m_theme.error);
-
+		if (open && ImGui::BeginTable("##colours", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoPadOuterX))
+		{
+			swatch("Accent", m_theme.accent);
+			swatch("Background", m_theme.background);
+			swatch("Accent hover", m_theme.accentHover);
+			swatch("Panels", m_theme.surface);
+			swatch("Accent pressed", m_theme.accentActive);
+			swatch("Raised", m_theme.surfaceElevated);
+			swatch("Text on accent", m_theme.onAccent);
+			swatch("Borders", m_theme.border);
+			swatch("Text", m_theme.textPrimary);
+			swatch("Success", m_theme.success);
+			swatch("Secondary text", m_theme.textSecondary);
+			swatch("Warning", m_theme.warning);
+			swatch("Faint text", m_theme.textFaint);
+			swatch("Error", m_theme.error);
+			ImGui::EndTable();
+		}
 		if (changed)
 		{
-			m_loaded = true;
 			Apply();
 		}
 		if (commit)
 		{
 			Persist();
-		}
-
-		ImGui::Spacing();
-		chrome::AccentHairline(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, 0.22f);
-		ImGui::Dummy(ImVec2(0.0f, 6.0f));
-		if (chrome::OutlineButton(ICON_FA_ROTATE " Reset to Night Amber"))
-		{
-			m_theme = chrome::NightAmberTheme();
-			m_loaded = false;
-			Apply();
-			std::error_code ec;
-			std::filesystem::remove(ThemePath(), ec);
 		}
 
 		ImGui::End();

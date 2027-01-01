@@ -22,6 +22,8 @@ namespace aether::editor
 		void SaveSettings(TomlConfig& config, app::LayerContext& context) const override;
 
 	private:
+		void DrawOverlays();
+
 		// Light gizmos were their own "Lighting" window, which held three read-only counters
 		// and these toggles - and depended on the debug overlay switch that lives here.
 		LightGizmoSettings m_lightGizmos;

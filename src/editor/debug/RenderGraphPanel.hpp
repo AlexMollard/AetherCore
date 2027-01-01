@@ -3,6 +3,7 @@
 #include <array>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "debug/DebugPanel.hpp"
 #include "rendering/RenderGraph.hpp"
@@ -18,55 +19,31 @@ namespace aether::editor
 		}
 
 		void OnImGui(app::LayerContext& context) override;
-		void LoadSettings(TomlConfig& config, app::LayerContext& context) override;
-		void SaveSettings(TomlConfig& config, app::LayerContext& context) const override;
 
 	private:
-		static constexpr std::size_t kRenderBenchmarkSampleCount = 240;
+		static constexpr std::size_t kCpuSamples = 240;
 
-		struct RenderPassBenchmark
+		struct PassHistory
 		{
-			std::array<float, kRenderBenchmarkSampleCount> samples{};
+			std::array<float, kCpuSamples> cpuMs{};
 			std::size_t head = 0;
 			std::size_t count = 0;
+			float gpuMs = -1.0f; // smoothed, so the numbers can be read
+			float shownMs = 0.0f; // the same, taken once a second, so rows keep still
 		};
 
-		struct BenchmarkStats
-		{
-			float avg = 0.0f;
-			float min = 0.0f;
-			float max = 0.0f;
-		};
+		void Measure(const std::vector<RenderGraph::PassInfo>& passes);
+		void DrawFigures(const RenderGraph& graph, const std::vector<RenderGraph::PassInfo>& passes) const;
+		void DrawPasses(RenderGraph& graph, const std::vector<RenderGraph::PassInfo>& passes);
+		void DrawRow(RenderGraph& graph, const RenderGraph::PassInfo& pass, float longestMs, float nameWidth);
+		void DrawPicked(app::LayerContext& context, const std::vector<RenderGraph::PassInfo>& passes);
+		void DrawAllocation(app::LayerContext& context, const RenderGraph& graph, const std::vector<RenderGraph::PassInfo>& passes) const;
 
-		template<typename T>
-		BenchmarkStats ComputeBenchmarkStats(const T& benchmark)
-		{
-			if (benchmark.count == 0)
-			{
-				return {};
-			}
-
-			float total = 0.0f;
-			float minValue = benchmark.samples[0];
-			float maxValue = benchmark.samples[0];
-			for (std::size_t i = 0; i < benchmark.count; ++i)
-			{
-				const std::size_t idx = (benchmark.head + benchmark.samples.size() - benchmark.count + i) % benchmark.samples.size();
-				const float value = benchmark.samples[idx];
-				total += value;
-				minValue = std::min(minValue, value);
-				maxValue = std::max(maxValue, value);
-			}
-			return {.avg = total / static_cast<float>(benchmark.count), .min = minValue, .max = maxValue};
-		}
-
-		void DrawRenderGraphDebugger(app::LayerContext& context, RenderGraph& graph);
-
-		std::unordered_map<std::string, RenderPassBenchmark> m_renderPassBenchmarks;
-		std::string m_selectedRenderPass;
-		char m_renderGraphFilter[96] = {};
-		bool m_renderGraphShowDisabled = true;
-		bool m_renderGraphShowCulled = true;
-		bool m_renderGraphAutoSelectHotPass = false;
+		std::unordered_map<std::string, PassHistory> m_history;
+		double m_orderAt = 0.0;
+		std::string m_picked;
+		char m_search[96] = {};
+		int m_sort = 0; // cost, order, name
+		bool m_showSmall = false;
 	};
 } // namespace aether::editor

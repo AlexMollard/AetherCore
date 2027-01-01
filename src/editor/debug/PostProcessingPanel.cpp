@@ -3,13 +3,19 @@
 #include "debug/InspectorWidgets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <imgui.h>
 
 #include "Color.hpp"
+#include "Icons.hpp"
 #include "layers/AppLayer.hpp"
 #include "passes/TonemapDefs.hpp"
 #include "rendering/RenderingSubsystem.hpp"
@@ -20,6 +26,83 @@ namespace aether::editor
 {
 	namespace
 	{
+		using Keys = std::initializer_list<std::string_view>;
+		constexpr Keys kExposureKeys{"graphics.tonemap", "graphics.autoExposure", "graphics.exposure", "graphics.exposureKey", "graphics.exposureSpeed"};
+		constexpr Keys kColourKeys{"graphics.gradeContrast", "graphics.gradeSaturation", "graphics.gradeTemperature", "graphics.gradeTint"};
+		constexpr Keys kBloomKeys{"graphics.bloomStrength", "graphics.bloomRadius"};
+		constexpr Keys kLensKeys{"graphics.vignetteIntensity", "graphics.vignetteRoundness", "graphics.chromaticAberration", "graphics.filmGrain", "graphics.sharpness"};
+
+		// Calls `body(key, field, default)` for each of `keys` that is not at its default.
+		template<typename Body>
+		void ForEachChanged(SettingsService& settings, const Keys keys, Body&& body)
+		{
+			ForEachSettingField(settings.Values(),
+			        [&](const std::string_view key, auto& field)
+			        {
+				        std::decay_t<decltype(field)> original{};
+				        if (std::ranges::find(keys, key) != keys.end() && DefaultSettingValue(key, original) && field != original)
+				        {
+					        body(key, field, original);
+				        }
+			        });
+		}
+
+		int CountChanged(SettingsService& settings, const Keys keys)
+		{
+			int count = 0;
+			ForEachChanged(settings, keys, [&](auto, auto&, const auto&) { ++count; });
+			return count;
+		}
+
+		void ResetAll(SettingsService& settings, const Keys keys)
+		{
+			std::vector<std::string_view> reset;
+			ForEachChanged(settings, keys,
+			        [&](const std::string_view key, auto& field, const auto& original)
+			        {
+				        field = original;
+				        reset.push_back(key);
+			        });
+			for (const std::string_view key: reset)
+			{
+				settings.ApplyField(key);
+				settings.MarkDirty();
+			}
+		}
+
+		// A section whose heading can put everything in it back, once something differs.
+		bool LookSection(SettingsService& settings, const char* label, const Keys keys)
+		{
+			const bool open = iw::SectionHeader(label, ImGuiTreeNodeFlags_DefaultOpen);
+			if (CountChanged(settings, keys) > 0)
+			{
+				const ImVec2 min = ImGui::GetItemRectMin();
+				const ImVec2 max = ImGui::GetItemRectMax();
+				const ImVec2 after = ImGui::GetCursorScreenPos();
+				const float edge = ImGui::GetFrameHeight();
+				ImGui::SetCursorScreenPos(ImVec2(max.x - edge - 2.0f, min.y + (max.y - min.y - edge) * 0.5f));
+				ImGui::PushID(label);
+				if (chrome::GhostIconButton(ICON_FA_ROTATE_LEFT, "##reset", ImVec2(edge, edge), chrome::kAccent))
+				{
+					ResetAll(settings, keys);
+				}
+				ImGui::SetItemTooltip("Reset these");
+				ImGui::PopID();
+				ImGui::SetCursorScreenPos(after);
+			}
+			return open;
+		}
+
+		// A value of the settings, applied and marked for saving as it moves. Written through the
+		// settings because a resize rebuilds the picture from them.
+		void Row(SettingsService& settings, const char* key, const char* label, float& value, float speed, float min, float max, const char* fmt, const char* tooltip)
+		{
+			if (iw::PropFloat(label, &value, speed, min, max, fmt, tooltip))
+			{
+				settings.ApplyField(key);
+				settings.MarkDirty();
+			}
+		}
 
 		float Reinhard(float x)
 		{
@@ -30,11 +113,6 @@ namespace aether::editor
 		// survives the AP1 matrices untouched - their rows each sum to one - so on the
 		// achromatic axis the whole transform reduces to this fit alone, which is exactly
 		// what a one-dimensional curve plot and a grey probe need.
-		//
-		// This used to be the Narkowicz curve the shader deliberately replaced, so the
-		// plot and the HDR probe were reporting a different operator than the one being
-		// rendered: 0.267 against 0.106 at mid grey, and triple the correct value down in
-		// the shadows. A diagnostic that lies is worse than no diagnostic.
 		float AcesFilmic(float x)
 		{
 			const float v = (std::max) (x, 0.0f);
@@ -120,7 +198,7 @@ namespace aether::editor
 			return std::pow(y, 2.2f);
 		}
 
-		float TonemapByIndex(std::uint32_t idx, float x)
+		float TonemapByIndex(std::size_t idx, float x)
 		{
 			switch (idx)
 			{
@@ -151,7 +229,8 @@ namespace aether::editor
 			}
 		}
 
-		constexpr ImU32 kCurveColors[] = {
+		// The strips of the side-by-side view carry the same colours.
+		constexpr std::array<ImU32, kTonemapCount> kCurveColors{
 		        IM_COL32(200, 100, 100, 220),
 		        IM_COL32(100, 200, 100, 220),
 		        IM_COL32(100, 100, 200, 220),
@@ -165,490 +244,337 @@ namespace aether::editor
 		        IM_COL32(150, 120, 200, 220),
 		};
 
+		// How much of the picture sits at each brightness, dark at the left.
+		void Histogram(const char* id, const float* bins, std::uint32_t binCount, float height, const char* left, const char* right)
+		{
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const ImVec2 size((std::max) (ImGui::GetContentRegionAvail().x, 1.0f), height);
+			ImGui::InvisibleButton(id, size);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImVec2 max(pos.x + size.x, pos.y + size.y);
+			drawList->AddRectFilled(pos, max, chrome::U32(chrome::kBg), 2.0f);
+
+			// Merged into bars wide enough to read, each as tall as the fullest level in it.
+			const std::uint32_t bars = std::clamp(static_cast<std::uint32_t>(size.x / 7.0f), 1u, binCount);
+			const float step = (size.x - 8.0f) / static_cast<float>(bars);
+			for (std::uint32_t bar = 0; bar < bars; ++bar)
+			{
+				float level = 0.0f;
+				for (std::uint32_t bin = bar * binCount / bars; bin < (bar + 1) * binCount / bars; ++bin)
+				{
+					level = (std::max) (level, bins[bin]);
+				}
+				const float tall = std::sqrt(std::clamp(level, 0.0f, 1.0f)) * (size.y - 8.0f);
+				if (tall >= 0.5f)
+				{
+					const float x = pos.x + 4.0f + static_cast<float>(bar) * step;
+					drawList->AddRectFilled(ImVec2(x, max.y - 4.0f - tall), ImVec2(x + (std::max) (1.0f, step - 1.5f), max.y - 4.0f), chrome::U32(chrome::kMuted));
+				}
+			}
+			drawList->AddRect(pos, max, chrome::U32(chrome::kStroke), 2.0f);
+
+			const float small = ImGui::GetFontSize() * 0.86f;
+			const ImVec2 under = ImGui::GetCursorScreenPos();
+			chrome::TextSized(drawList, small, under, chrome::kMuted, left);
+			chrome::TextSized(drawList, small, ImVec2(max.x - chrome::MeasureSized(small, right).x, under.y), chrome::kMuted, right);
+			ImGui::Dummy(ImVec2(size.x, small));
+		}
+
+		void CurvePlot()
+		{
+			// Measured from the widest name, so a new operator cannot end up cut off.
+			float nameWidth = 0.0f;
+			for (const TonemapDef& def: kTonemapDefs)
+			{
+				nameWidth = (std::max) (nameWidth, ImGui::CalcTextSize(def.name).x);
+			}
+			const float avail = ImGui::GetContentRegionAvail().x;
+			const float rowHeight = ImGui::GetTextLineHeight() + 3.0f;
+			const ImVec2 size((std::max) (avail - nameWidth - 26.0f, avail * 0.5f), rowHeight * static_cast<float>(kTonemapCount) + 4.0f);
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 max(min.x + size.x, min.y + size.y);
+			ImGui::Dummy(ImVec2(avail, size.y));
+
+			constexpr std::size_t kSamples = 256;
+			constexpr float kBrightest = 10.0f;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(min, max, chrome::U32(chrome::kBg), 2.0f);
+			for (int i = 1; i < 10; ++i)
+			{
+				const float along = static_cast<float>(i) / 10.0f;
+				drawList->AddLine(ImVec2(min.x + along * size.x, min.y), ImVec2(min.x + along * size.x, max.y), chrome::U32(chrome::WithAlpha(chrome::kStroke, 0.5f)));
+				drawList->AddLine(ImVec2(min.x, min.y + along * size.y), ImVec2(max.x, min.y + along * size.y), chrome::U32(chrome::WithAlpha(chrome::kStroke, 0.5f)));
+			}
+
+			// Clipped rather than clamped: a curve that leaves the top is one that exceeds 1.0,
+			// which is what Vanilla does and worth being able to see.
+			drawList->PushClipRect(min, max, true);
+			for (std::size_t mode = 0; mode < kTonemapCount; ++mode)
+			{
+				std::array<ImVec2, kSamples> points;
+				for (std::size_t s = 0; s < kSamples; ++s)
+				{
+					const float along = static_cast<float>(s) / static_cast<float>(kSamples - 1);
+					const float output = std::clamp(TonemapByIndex(mode, along * kBrightest), -1.0f, 2.0f);
+					points[s] = ImVec2(min.x + along * size.x, max.y - output * size.y);
+				}
+				drawList->AddPolyline(points.data(), static_cast<int>(kSamples), kCurveColors[mode], ImDrawFlags_None, 2.0f);
+			}
+			drawList->PopClipRect();
+			drawList->AddRect(min, max, chrome::U32(chrome::kStroke), 2.0f);
+
+			for (std::size_t mode = 0; mode < kTonemapCount; ++mode)
+			{
+				const float y = min.y + 2.0f + static_cast<float>(mode) * rowHeight;
+				const float swatch = ImGui::GetFontSize() * 0.6f;
+				const float middle = y + (ImGui::GetTextLineHeight() - swatch) * 0.5f;
+				drawList->AddRectFilled(ImVec2(max.x + 8.0f, middle), ImVec2(max.x + 8.0f + swatch, middle + swatch), kCurveColors[mode], 1.0f);
+				drawList->AddText(ImVec2(max.x + 14.0f + swatch, y), chrome::U32(chrome::kMuted), kTonemapDefs[mode].name);
+			}
+		}
 	} // namespace
+
+	void PostProcessingPanel::EndCompare(PostProcessStack& stack)
+	{
+		if (!m_before.has_value())
+		{
+			return;
+		}
+		stack.SetGrade(m_before->contrast, m_before->saturation, m_before->temperature, m_before->tint);
+		stack.SetVignette(m_before->vignette, m_before->roundness);
+		stack.SetChromaticAberration(m_before->fringing);
+		stack.SetFilmGrain(m_before->grain);
+		stack.SetSharpness(m_before->sharpness);
+		stack.SetBloomStrength(m_before->bloom);
+		m_before.reset();
+	}
+
+	void PostProcessingPanel::OnDetach(app::LayerContext& context)
+	{
+		if (auto* rendering = context.TryGet<RenderingSubsystem>())
+		{
+			EndCompare(rendering->GetPostProcessStack());
+		}
+	}
+
+	void PostProcessingPanel::OnUpdate(app::LayerContext& context)
+	{
+		// Closed or behind another tab: nothing here needs the readback, and a held button is let go.
+		if (m_drawnFrame >= 0 && ImGui::GetFrameCount() > m_drawnFrame + 1)
+		{
+			if (auto* rendering = context.TryGet<RenderingSubsystem>())
+			{
+				PostProcessStack& stack = rendering->GetPostProcessStack();
+				EndCompare(stack);
+				stack.SetHistogramCaptureEnabled(false);
+			}
+			m_drawnFrame = -1;
+		}
+	}
 
 	void PostProcessingPanel::OnImGui(app::LayerContext& context)
 	{
-		auto& rendering = context.Get<RenderingSubsystem>();
-		PostProcessStack& stack = rendering.GetPostProcessStack();
-
-		if (!ImGui::Begin(GetName().data(), VisiblePtr()))
+		if (!BeginWindow())
 		{
-			stack.SetHistogramCaptureEnabled(false);
 			ImGui::End();
 			return;
 		}
+		auto* settings = context.TryGet<SettingsService>();
+		if (settings == nullptr)
+		{
+			chrome::EmptyState(ICON_FA_SUN, "Nothing to adjust", "The settings are not loaded.");
+			ImGui::End();
+			return;
+		}
+		m_drawnFrame = ImGui::GetFrameCount();
+		PostProcessStack& stack = context.Get<RenderingSubsystem>().GetPostProcessStack();
 		stack.SetHistogramCaptureEnabled(true);
-		ImGui::SeparatorText("Tonemap");
 
-		const char* preview = kTonemapDefs[static_cast<std::size_t>(stack.GetTonemapMode())].name;
-		iw::PropLabel("Operator");
-		if (ImGui::BeginCombo("##operator", preview))
+		DrawTop(stack, *settings);
+		DrawSections(stack, *settings);
+		if (iw::SectionHeader(ICON_FA_WAVE_SQUARE "  Tonemap curves and HDR probe"))
 		{
-			for (std::size_t i = 0; i < kTonemapCount; ++i)
-			{
-				const bool selected = static_cast<std::uint32_t>(stack.GetTonemapMode()) == i;
-				if (ImGui::Selectable(kTonemapDefs[i].name, selected))
-				{
-					// Write through the setting where there is one, so this panel and the
-					// settings file cannot end up disagreeing about which operator is
-					// selected - and so the choice survives a restart. Falling back to the
-					// stack directly keeps the panel working in a build with no settings
-					// service, which is what the preview tools run as.
-					if (auto* settings = context.TryGet<aether::SettingsService>())
-					{
-						settings->Values().graphics.tonemap = kTonemapDefs[i].name;
-						settings->ApplyField("graphics.tonemap");
-						settings->MarkDirty();
-					}
-					else
-					{
-						stack.SetTonemapMode(kTonemapDefs[i].mode);
-					}
-				}
-				if (selected)
-				{
-					ImGui::SetItemDefaultFocus();
-				}
-			}
-			ImGui::EndCombo();
+			DrawAdvanced(stack);
 		}
+		ImGui::End();
+	}
 
-		// These values are SETTINGS. Writing them straight to the stack made this window and
-		// the Settings window disagree, and a viewport resize rebuilds the stack from the
-		// settings - so a change made here vanished the next time the window was resized.
-		auto* settings = context.TryGet<aether::SettingsService>();
-		const auto commit = [&](const char* key, auto&& store, auto&& applyDirect)
+	void PostProcessingPanel::DrawTop(PostProcessStack& stack, SettingsService& settings)
+	{
+		chrome::OutlineButton(ICON_FA_EYE "  Hold to see without");
+		const bool held = ImGui::IsItemActive();
+		ImGui::SetItemTooltip("Shows the picture without bloom, colour or lens effects.\nThe tonemap and exposure stay.");
+		if (held)
 		{
-			if (settings != nullptr)
+			if (!m_before.has_value())
 			{
-				store(settings->Values().graphics);
-				settings->ApplyField(key);
-				settings->MarkDirty();
+				m_before = Look{stack.GetGradeContrast(), stack.GetGradeSaturation(), stack.GetGradeTemperature(), stack.GetGradeTint(), stack.GetVignetteIntensity(), stack.GetVignetteRoundness(), stack.GetChromaticAberration(), stack.GetFilmGrain(), stack.GetSharpness(), stack.GetBloomStrength()};
 			}
-			else
-			{
-				applyDirect();
-			}
-		};
-
-		bool autoExposure = stack.IsAutoExposureEnabled();
-		if (iw::PropCheckbox("Auto exposure", &autoExposure))
-		{
-			commit(
-			        "graphics.autoExposure", [&](auto& g) { g.autoExposure = autoExposure; }, [&] { stack.SetAutoExposureEnabled(autoExposure); });
-		}
-
-		float exposure = stack.GetExposure();
-		if (iw::PropSlider(autoExposure ? "Compensation" : "Exposure", &exposure, 0.01f, 10.0f, "%.2f"))
-		{
-			commit(
-			        "graphics.exposure", [&](auto& g) { g.exposure = exposure; }, [&] { stack.SetExposure(exposure); });
-		}
-
-		if (autoExposure)
-		{
-			float key = stack.GetAutoExposureKey();
-			if (iw::PropSlider("Key", &key, 0.02f, 0.6f, "%.3f"))
-			{
-				commit(
-				        "graphics.exposureKey", [&](auto& g) { g.exposureKey = key; }, [&] { stack.SetAutoExposureKey(key); });
-			}
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Middle grey the scene average is driven toward. Higher is a brighter image.");
-			}
-			float speed = stack.GetAutoExposureSpeed();
-			if (iw::PropSlider("Adaptation", &speed, 0.05f, 8.0f, "%.2f"))
-			{
-				commit(
-				        "graphics.exposureSpeed", [&](auto& g) { g.exposureSpeed = speed; }, [&] { stack.SetAutoExposureSpeed(speed); });
-			}
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("How quickly the eye adapts, in e-folds per second. Low is a slow, cinematic adjust.");
-			}
-			ImGui::Text("Adapted: %.3fx  (final %.3fx)", stack.GetAutoExposureValue(), stack.GetAutoExposureValue() * exposure);
-		}
-
-		ImGui::SeparatorText("Bloom");
-		float bloomStrength = stack.GetBloomStrength();
-		if (iw::PropSlider("Strength", &bloomStrength, 0.0f, 0.5f, "%.3f"))
-		{
-			commit(
-			        "graphics.bloomStrength", [&](auto& g) { g.bloomStrength = bloomStrength; }, [&] { stack.SetBloomStrength(bloomStrength); });
-		}
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::SetTooltip("How far the image is blended toward the blurred chain. 0 disables bloom.");
-		}
-		float bloomRadius = stack.GetBloomFilterRadius();
-		if (iw::PropSlider("Radius", &bloomRadius, 0.5f, 4.0f, "%.2f"))
-		{
-			commit(
-			        "graphics.bloomRadius", [&](auto& g) { g.bloomRadius = bloomRadius; }, [&] { stack.SetBloomFilterRadius(bloomRadius); });
-		}
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::SetTooltip("Width of the tent filter on the way back up the chain, in source texels. Wider spreads the glow further at the same cost.");
-		}
-		// Only offered when there is a settings service to write through. The grade lives
-		// entirely in the settings, so without one there is nothing to edit or persist -
-		// and the preview tools run exactly that way, which is why the operator selector
-		// above carries a fallback.
-		if (auto* settings = context.TryGet<aether::SettingsService>())
-		{
-			ImGui::SeparatorText("Colour grade");
-			// Written through the settings service for the same reason the operator above
-			// is: the grade is a persisted setting, so editing it here and leaving the
-			// settings file behind would make the two disagree and the change vanish on
-			// restart. Each slider pushes all four values, because SetGrade takes the
-			// transform whole.
-			auto& g = settings->Values().graphics;
-
-			bool changed = false;
-			changed |= iw::PropSlider("Contrast", &g.gradeContrast, 0.25f, 2.5f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Contrast about middle grey, in linear light before the tonemap curve. 1 leaves the image untouched.");
-			}
-			changed |= iw::PropSlider("Saturation", &g.gradeSaturation, 0.0f, 2.5f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("0 is greyscale, 1 is untouched, above 1 pushes further from grey.");
-			}
-			changed |= iw::PropSlider("Temperature", &g.gradeTemperature, -1.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Warm/cool white balance. Luminance is held constant, so this does not double as an exposure control.");
-			}
-			changed |= iw::PropSlider("Tint", &g.gradeTint, -1.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Green/magenta white balance.");
-			}
-
-			ImGui::SeparatorText("Vignette");
-			changed |= iw::PropSlider("Amount", &g.vignetteIntensity, 0.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Lens falloff toward the edge of frame, in linear light so corner highlights roll off rather than just dimming. 0 is off.");
-			}
-			changed |= iw::PropSlider("Roundness", &g.vignetteRoundness, 0.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("1 is circular on screen; 0 follows the aspect ratio, darkening the sides of a wide frame rather than only the corners.");
-			}
-
-			ImGui::SeparatorText("Chromatic aberration");
-			changed |= iw::PropSlider("Fringing", &g.chromaticAberration, 0.0f, 16.0f, "%.2f px");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Red/blue separation at the corner of frame, in pixels. Zero at the centre and strongest at the edges, as on a real lens. 0 is off.");
-			}
-
-			ImGui::SeparatorText("Film grain");
-			changed |= iw::PropSlider("Grain", &g.filmGrain, 0.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Animated grain, strongest in the midtones and fading out of the blacks and highlights. 0 is off.");
-			}
-
-			ImGui::SeparatorText("Sharpening");
-			changed |= iw::PropSlider("Sharpness", &g.sharpness, 0.0f, 1.0f, "%.2f");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Contrast-adaptive sharpening after antialiasing, to recover the detail FXAA softens. 0 is off.");
-			}
-
-			if (ImGui::Button("Reset grade"))
-			{
-				g.gradeContrast = 1.0f;
-				g.gradeSaturation = 1.0f;
-				g.gradeTemperature = 0.0f;
-				g.gradeTint = 0.0f;
-				g.vignetteIntensity = 0.0f;
-				g.vignetteRoundness = 1.0f;
-				g.chromaticAberration = 0.0f;
-				g.sharpness = 0.0f;
-				g.filmGrain = 0.0f;
-				changed = true;
-			}
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Back to the identity transform - the image the renderer produces with no grade at all.");
-			}
-
-			if (changed)
-			{
-				// Both keys, because the grade and the vignette are pushed by separate
-				// setters - applying only one would leave the other stale until something
-				// else happened to touch it.
-				settings->ApplyField("graphics.gradeContrast");
-				settings->ApplyField("graphics.vignetteIntensity");
-				settings->MarkDirty();
-			}
-		}
-
-		ImGui::Separator();
-
-		bool debugCompare = stack.IsDebugCompareEnabled();
-		if (ImGui::Checkbox("Side-by-side comparison", &debugCompare))
-		{
-			stack.SetDebugCompare(debugCompare);
-			stack.SetDebugModeCount(debugCompare ? static_cast<std::uint32_t>(kTonemapCount) : 0u);
-		}
-		if (debugCompare)
-		{
-			ImGui::SameLine();
-			ImGui::TextDisabled("(?)");
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Screen is split into %zu vertical strips, each using a different operator.\nA colored bar at the top identifies each strip.", kTonemapCount);
-			}
-			ImGui::Indent();
-			int modeCount = static_cast<int>(stack.GetDebugModeCount());
-			iw::PropLabel("Visible modes");
-			if (ImGui::SliderInt("##modes", &modeCount, 1, static_cast<int>(kTonemapCount)))
-			{
-				stack.SetDebugModeCount(static_cast<std::uint32_t>(modeCount));
-			}
-
-			ImGui::Separator();
-			ImGui::TextUnformatted("Strip legend");
-			if (ImGui::BeginTable("##stripLegend", 2, ImGuiTableFlags_RowBg))
-			{
-				ImGui::TableSetupColumn("Bar");
-				ImGui::TableSetupColumn("Operator");
-				ImGui::TableHeadersRow();
-				for (std::size_t i = 0; i < kTonemapCount && i < static_cast<std::size_t>(modeCount); ++i)
-				{
-					ImGui::TableNextRow();
-					ImGui::TableSetColumnIndex(0);
-					const ImVec2 barMin = ImGui::GetCursorScreenPos();
-					const ImVec2 barMax = ImVec2(barMin.x + 24, barMin.y + 14);
-					ImGui::GetWindowDrawList()->AddRectFilled(barMin, barMax, kCurveColors[i]);
-					ImGui::Dummy(ImVec2(28, 14));
-					ImGui::TableSetColumnIndex(1);
-					ImGui::TextUnformatted(kTonemapDefs[i].name);
-				}
-				ImGui::EndTable();
-			}
-
-			ImGui::Unindent();
-		}
-
-		ImGui::Separator();
-
-		{
-			// The legend sits to the right of the plot, so the plot cannot have the full
-			// content width or the legend lands outside the window and is clipped away -
-			// which left the curves unlabelled. Measure the widest operator name rather
-			// than guessing a column width, so adding an operator cannot silently
-			// truncate it.
-			float legendTextW = 0.0f;
-			for (const TonemapDef& def: kTonemapDefs)
-			{
-				legendTextW = (std::max) (legendTextW, ImGui::CalcTextSize(def.name).x);
-			}
-			const float legendW = legendTextW + 26.0f; // swatch + gap
-			const float avail = ImGui::GetContentRegionAvail().x;
-			const float plotW = (std::max) (avail - legendW, avail * 0.5f);
-			const float plotH = 220.0f;
-			const ImVec2 plotPos = ImGui::GetCursorScreenPos();
-			const ImVec2 plotSize(plotW, plotH);
-			const ImVec2 plotMin = plotPos;
-			const ImVec2 plotMax(plotPos.x + plotSize.x, plotPos.y + plotSize.y);
-
-			ImGui::InvisibleButton("##curvePlot", ImVec2(avail, plotH));
-
-			ImDrawList* dl = ImGui::GetWindowDrawList();
-
-			constexpr std::size_t kSamples = 256;
-			constexpr float kXMax = 10.0f;
-
-			dl->AddRectFilled(plotPos, ImVec2(plotPos.x + plotSize.x, plotPos.y + plotSize.y), IM_COL32(20, 20, 25, 220));
-
-			for (int i = 0; i <= 10; ++i)
-			{
-				const float x = plotPos.x + (static_cast<float>(i) / 10.0f) * plotSize.x;
-				dl->AddLine(ImVec2(x, plotPos.y), ImVec2(x, plotPos.y + plotSize.y), IM_COL32(50, 50, 60, 180));
-			}
-			for (int i = 0; i <= 10; ++i)
-			{
-				const float y = plotPos.y + plotSize.y - (static_cast<float>(i) / 10.0f) * plotSize.y;
-				dl->AddLine(ImVec2(plotPos.x, y), ImVec2(plotPos.x + plotSize.x, y), IM_COL32(50, 50, 60, 180));
-			}
-
-			dl->AddText(ImVec2(plotPos.x + 2, plotPos.y + 2), IM_COL32(180, 180, 180, 200), "1.0");
-			dl->AddText(ImVec2(plotPos.x + plotSize.x - 30, plotPos.y + plotSize.y - 14), IM_COL32(180, 180, 180, 200), "10");
-
-			// Clip the curves to the plot box. Not every operator lands inside it: Vanilla
-			// is the identity, so at the right-hand edge of the graph it returns 10 and its
-			// point sits nine plot-heights above the top. The draw list clips to the WINDOW,
-			// not to this rectangle, so without pushing one that line streaked up across the
-			// whole panel and over the tab bar. Clipping rather than clamping keeps the plot
-			// honest - a curve that leaves the top is one that exceeds 1.0, which is exactly
-			// what Vanilla does and worth being able to see.
-			dl->PushClipRect(plotMin, plotMax, true);
-			for (std::size_t m = 0; m < kTonemapCount; ++m)
-			{
-				ImVec2 pts[kSamples];
-				for (std::size_t s = 0; s < kSamples; ++s)
-				{
-					const float input = (static_cast<float>(s) / static_cast<float>(kSamples - 1)) * kXMax;
-					const float output = TonemapByIndex(static_cast<std::uint32_t>(m), input);
-					pts[s].x = plotPos.x + (input / kXMax) * plotSize.x;
-					// Keep the coordinate finite and near the box even for an operator that
-					// runs far off it; the clip decides what is actually visible.
-					const float clamped = (std::min) ((std::max) (output, -1.0f), 2.0f);
-					pts[s].y = plotPos.y + plotSize.y - (clamped * plotSize.y);
-				}
-				dl->AddPolyline(pts, kSamples, kCurveColors[m], ImDrawFlags_None, 2.0f);
-			}
-			dl->PopClipRect();
-
-			for (std::size_t m = 0; m < kTonemapCount; ++m)
-			{
-				const float legendX = plotMax.x + 8.0f;
-				const float legendY = plotPos.y + 4.0f + static_cast<float>(m) * 18.0f;
-				dl->AddRectFilled(ImVec2(legendX, legendY), ImVec2(legendX + 10, legendY + 10), kCurveColors[m]);
-				dl->AddText(ImVec2(legendX + 14, legendY - 2), IM_COL32(200, 200, 200, 220), kTonemapDefs[m].name);
-			}
-		}
-
-		ImGui::Dummy(ImVec2(0.0f, 4.0f));
-
-		{
-			ImGui::TextUnformatted("HDR Probe");
-			ImGui::Separator();
-
-			static float s_probeValue = 1.0f;
-			ImGui::SetNextItemWidth(100.0f);
-			ImGui::InputFloat("HDR", &s_probeValue, 0.1f, 1.0f, "%.3f");
-
-			if (ImGui::BeginTable("##probeTable", 2, ImGuiTableFlags_RowBg))
-			{
-				ImGui::TableSetupColumn("Operator");
-				ImGui::TableSetupColumn("Mapped");
-				ImGui::TableHeadersRow();
-
-				for (std::size_t i = 0; i < kTonemapCount; ++i)
-				{
-					ImGui::TableNextRow();
-					ImGui::TableSetColumnIndex(0);
-					ImGui::TextUnformatted(kTonemapDefs[i].name);
-					ImGui::TableSetColumnIndex(1);
-					const float mapped = TonemapByIndex(static_cast<std::uint32_t>(i), s_probeValue);
-					const bool clipped = mapped >= 0.999f || mapped <= 0.001f;
-					const ImVec4 color = clipped ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f) : ImVec4(0.5f, 1.0f, 0.5f, 1.0f);
-					ImGui::TextColored(color, "%.4f", mapped);
-				}
-				ImGui::EndTable();
-			}
-		}
-
-		ImGui::Separator();
-
-		{
-			int updatePeriod = static_cast<int>(stack.GetHistogramUpdatePeriod());
-			ImGui::SetNextItemWidth(120.0f);
-			iw::PropLabel("Histogram period");
-			if (ImGui::SliderInt("##period", &updatePeriod, 1, 30))
-			{
-				stack.SetHistogramUpdatePeriod(static_cast<std::uint32_t>(updatePeriod));
-			}
-
-			int sampleStride = static_cast<int>(stack.GetHistogramSampleStride());
-			ImGui::SetNextItemWidth(120.0f);
-			iw::PropLabel("Histogram stride");
-			if (ImGui::SliderInt("##stride", &sampleStride, 1, 16))
-			{
-				stack.SetHistogramSampleStride(static_cast<std::uint32_t>(sampleStride));
-			}
-		}
-
-		enum class HistogramAxis
-		{
-			HdrLog,
-			LdrLinear,
-		};
-
-		auto drawHistogram = [](const char* label, const float* bins, std::uint32_t binCount, ImU32 color, HistogramAxis axis)
-		{
-			const float plotW = (std::max) (ImGui::GetContentRegionAvail().x, 1.0f);
-			const float plotH = 80.0f;
-			const ImVec2 plotPos = ImGui::GetCursorScreenPos();
-
-			ImGui::TextUnformatted(label);
-			ImGui::PushID(label);
-			ImGui::InvisibleButton("##hist", ImVec2(plotW, plotH));
-			ImGui::PopID();
-
-			ImDrawList* dl = ImGui::GetWindowDrawList();
-			dl->AddRectFilled(plotPos, ImVec2(plotPos.x + plotW, plotPos.y + plotH), IM_COL32(20, 20, 25, 220));
-
-			const float barW = plotW / static_cast<float>(binCount);
-			for (std::uint32_t i = 0; i < binCount; ++i)
-			{
-				const float h = std::sqrt((std::min) ((std::max) (bins[i], 0.0f), 1.0f)) * plotH;
-				if (h > 0.0f)
-				{
-					const float x0 = plotPos.x + static_cast<float>(i) * barW;
-					const float y0 = plotPos.y + plotH - h;
-					dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + barW + 1.0f, plotPos.y + plotH), color);
-				}
-			}
-
-			auto markerX = [&](float luminance)
-			{
-				float t = luminance;
-				if (axis == HistogramAxis::HdrLog)
-				{
-					const float logMin = PostProcessStack::GetHistogramLogMin();
-					const float logMax = PostProcessStack::GetHistogramLogMax();
-					t = (std::log2(luminance) - logMin) / (logMax - logMin);
-				}
-				return plotPos.x + (std::min) ((std::max) (t, 0.0f), 1.0f) * plotW;
-			};
-
-			auto drawMarker = [&](float luminance, const char* text)
-			{
-				const float x = markerX(luminance);
-				dl->AddLine(ImVec2(x, plotPos.y), ImVec2(x, plotPos.y + plotH), IM_COL32(70, 70, 80, 180));
-				const ImVec2 textSize = ImGui::CalcTextSize(text);
-				const float textX = (std::min) ((std::max) (x - textSize.x * 0.5f, plotPos.x + 2.0f), plotPos.x + plotW - textSize.x - 2.0f);
-				dl->AddText(ImVec2(textX, plotPos.y + plotH - 14.0f), IM_COL32(140, 140, 140, 200), text);
-			};
-
-			if (axis == HistogramAxis::HdrLog)
-			{
-				drawMarker(0.001f, "0.001");
-				drawMarker(1.0f, "1");
-				drawMarker(1000.0f, "~1000");
-			}
-			else
-			{
-				drawMarker(0.0f, "0");
-				drawMarker(0.5f, "0.5");
-				drawMarker(1.0f, "1");
-			}
-		};
-
-		if (stack.IsHistogramValid())
-		{
-			constexpr std::uint32_t kBinCount = PostProcessStack::GetHistogramBinCount();
-			drawHistogram("HDR log luminance (pre-tonemap)", stack.GetHdrHistogramBins(), kBinCount, IM_COL32(100, 200, 255, 160), HistogramAxis::HdrLog);
-			drawHistogram("LDR luminance 0..1 (post-tonemap)", stack.GetLdrHistogramBins(), kBinCount, IM_COL32(255, 180, 100, 160), HistogramAxis::LdrLinear);
+			stack.SetGrade(1.0f, 1.0f, 0.0f, 0.0f);
+			stack.SetVignette(0.0f, 1.0f);
+			stack.SetChromaticAberration(0.0f);
+			stack.SetFilmGrain(0.0f);
+			stack.SetSharpness(0.0f);
+			stack.SetBloomStrength(0.0f);
 		}
 		else
 		{
-			ImGui::TextUnformatted("Luminance Histogram");
-			ImGui::SameLine();
-			ImGui::TextDisabled("(collecting...)");
+			EndCompare(stack);
 		}
 
-		ImGui::End();
+		const int changed = CountChanged(settings, kExposureKeys) + CountChanged(settings, kColourKeys) + CountChanged(settings, kBloomKeys) + CountChanged(settings, kLensKeys);
+		if (changed > 0)
+		{
+			const std::string count = std::to_string(changed) + " changed";
+			const char* reset = ICON_FA_ROTATE_LEFT "  Reset all";
+			const float width = ImGui::CalcTextSize(count.c_str()).x + chrome::ButtonWidth(reset) + ImGui::GetStyle().ItemSpacing.x;
+			chrome::SameLineOrWrap(width);
+			ImGui::SetCursorPosX((std::max) (ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - width));
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%s", count.c_str());
+			ImGui::SameLine();
+			if (chrome::GhostButton(reset))
+			{
+				for (const Keys keys: {kExposureKeys, kColourKeys, kBloomKeys, kLensKeys})
+				{
+					ResetAll(settings, keys);
+				}
+			}
+		}
+
+		const float height = ImGui::GetFontSize() * 4.4f;
+		if (stack.IsHistogramValid())
+		{
+			Histogram("##brightness", stack.GetLdrHistogramBins(), PostProcessStack::GetHistogramBinCount(), height, "Dark", "Bright");
+		}
+		else
+		{
+			static constexpr std::array<float, 1> kNone{};
+			Histogram("##brightness", kNone.data(), 1u, height, "Dark", "Bright");
+		}
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
+	}
+
+	void PostProcessingPanel::DrawSections(PostProcessStack& stack, SettingsService& settings)
+	{
+		auto& graphics = settings.Values().graphics;
+		const auto row = [&](const char* key, const char* label, float& value, float speed, float min, float max, const char* fmt, const char* tooltip) { Row(settings, key, label, value, speed, min, max, fmt, tooltip); };
+
+		if (LookSection(settings, ICON_FA_SUN "  Exposure", kExposureKeys))
+		{
+			iw::PropLabel("Tonemap");
+			if (ImGui::BeginCombo("##operator", kTonemapDefs[static_cast<std::size_t>(stack.GetTonemapMode())].name))
+			{
+				for (const TonemapDef& def: kTonemapDefs)
+				{
+					const bool selected = stack.GetTonemapMode() == def.mode;
+					if (ImGui::Selectable(def.name, selected))
+					{
+						graphics.tonemap = def.name;
+						settings.ApplyField("graphics.tonemap");
+						settings.MarkDirty();
+					}
+					if (selected)
+					{
+						ImGui::SetItemDefaultFocus();
+					}
+				}
+				ImGui::EndCombo();
+			}
+			if (iw::PropCheckbox("Auto exposure", &graphics.autoExposure, "Follows the scene's brightness, as an eye does"))
+			{
+				settings.ApplyField("graphics.autoExposure");
+				settings.MarkDirty();
+			}
+			row("graphics.exposure", graphics.autoExposure ? "Compensation" : "Exposure", graphics.exposure, 0.01f, 0.01f, 10.0f, "%.2f", "Higher is brighter");
+			if (graphics.autoExposure)
+			{
+				row("graphics.exposureKey", "Target", graphics.exposureKey, 0.002f, 0.02f, 0.6f, "%.3f", "The average brightness it aims for. Higher is a brighter picture.");
+				row("graphics.exposureSpeed", "Adaptation", graphics.exposureSpeed, 0.02f, 0.05f, 8.0f, "%.2f", "How quickly it adjusts. Low is slow and cinematic.");
+				iw::PropText("Now", "%.2fx", static_cast<double>(stack.GetAutoExposureValue() * graphics.exposure));
+			}
+		}
+
+		if (LookSection(settings, ICON_FA_PALETTE "  Colour", kColourKeys))
+		{
+			row("graphics.gradeContrast", "Contrast", graphics.gradeContrast, 0.005f, 0.25f, 2.5f, "%.2f", "1 leaves the picture as it is");
+			row("graphics.gradeSaturation", "Saturation", graphics.gradeSaturation, 0.005f, 0.0f, 2.5f, "%.2f", "0 is greyscale, 1 leaves the picture as it is");
+			row("graphics.gradeTemperature", "Temperature", graphics.gradeTemperature, 0.005f, -1.0f, 1.0f, "%.2f", "Below 0 is cooler, above 0 is warmer. Brightness stays the same.");
+			row("graphics.gradeTint", "Tint", graphics.gradeTint, 0.005f, -1.0f, 1.0f, "%.2f", "Green one way, magenta the other");
+		}
+
+		if (LookSection(settings, ICON_FA_WAND_MAGIC_SPARKLES "  Bloom", kBloomKeys))
+		{
+			row("graphics.bloomStrength", "Strength", graphics.bloomStrength, 0.001f, 0.0f, 0.5f, "%.3f", "How much bright parts glow. 0 is off.");
+			ImGui::BeginDisabled(graphics.bloomStrength <= 0.0f);
+			row("graphics.bloomRadius", "Radius", graphics.bloomRadius, 0.01f, 0.5f, 4.0f, "%.2f", "How far the glow spreads, at no extra cost");
+			ImGui::EndDisabled();
+		}
+
+		if (LookSection(settings, ICON_FA_VIDEO "  Lens", kLensKeys))
+		{
+			row("graphics.vignetteIntensity", "Vignette", graphics.vignetteIntensity, 0.004f, 0.0f, 1.0f, "%.2f", "Darkens towards the edges. 0 is off.");
+			ImGui::BeginDisabled(graphics.vignetteIntensity <= 0.0f);
+			row("graphics.vignetteRoundness", "Roundness", graphics.vignetteRoundness, 0.004f, 0.0f, 1.0f, "%.2f", "1 is a circle, 0 follows the shape of the screen");
+			ImGui::EndDisabled();
+			row("graphics.chromaticAberration", "Fringing", graphics.chromaticAberration, 0.03f, 0.0f, 16.0f, "%.2f px", "Splits red from blue towards the edges. 0 is off.");
+			row("graphics.filmGrain", "Film grain", graphics.filmGrain, 0.004f, 0.0f, 1.0f, "%.2f", "Moving grain, strongest in the midtones. 0 is off.");
+			row("graphics.sharpness", "Sharpness", graphics.sharpness, 0.004f, 0.0f, 1.0f, "%.2f", "Brings back detail that antialiasing softens. 0 is off.");
+		}
+	}
+
+	void PostProcessingPanel::DrawAdvanced(PostProcessStack& stack)
+	{
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		CurvePlot();
+
+		bool sideBySide = stack.IsDebugCompareEnabled();
+		if (iw::PropCheckbox("Side by side", &sideBySide, "Splits the view into strips, one tonemap each. The bar on top of a strip is its colour here."))
+		{
+			stack.SetDebugCompare(sideBySide);
+			stack.SetDebugModeCount(sideBySide ? static_cast<std::uint32_t>(kTonemapCount) : 0u);
+		}
+		if (sideBySide)
+		{
+			int strips = static_cast<int>(stack.GetDebugModeCount());
+			if (iw::PropInt("Strips", &strips, 0.1f, 1, static_cast<int>(kTonemapCount)))
+			{
+				stack.SetDebugModeCount(static_cast<std::uint32_t>(std::clamp(strips, 1, static_cast<int>(kTonemapCount))));
+			}
+		}
+
+		iw::PropFloat("Light value", &m_probe, 0.02f, 0.0f, 100.0f, "%.3f", "What each tonemap makes of this much light");
+		if (ImGui::BeginTable("##probeTable", 2, ImGuiTableFlags_RowBg))
+		{
+			for (std::size_t i = 0; i < kTonemapCount; ++i)
+			{
+				const float mapped = TonemapByIndex(i, m_probe);
+				const bool clipped = mapped >= 0.999f || mapped <= 0.001f;
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::TextUnformatted(kTonemapDefs[i].name);
+				ImGui::TableSetColumnIndex(1);
+				ImGui::TextColored(clipped ? chrome::kWarning : chrome::kMuted, clipped ? "%.4f  clipped" : "%.4f", static_cast<double>(mapped));
+			}
+			ImGui::EndTable();
+		}
+
+		if (stack.IsHistogramValid())
+		{
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+			ImGui::TextDisabled("Light before the tonemap");
+			Histogram("##light", stack.GetHdrHistogramBins(), PostProcessStack::GetHistogramBinCount(), ImGui::GetFontSize() * 4.0f, "0.001", "1000");
+		}
+		int period = static_cast<int>(stack.GetHistogramUpdatePeriod());
+		if (iw::PropInt("Update every", &period, 0.1f, 1, 30, "Frames between two readings of the charts"))
+		{
+			stack.SetHistogramUpdatePeriod(static_cast<std::uint32_t>(std::clamp(period, 1, 30)));
+		}
+		int stride = static_cast<int>(stack.GetHistogramSampleStride());
+		if (iw::PropInt("Sample step", &stride, 0.1f, 1, 16, "Higher reads fewer pixels"))
+		{
+			stack.SetHistogramSampleStride(static_cast<std::uint32_t>(std::clamp(stride, 1, 16)));
+		}
 	}
 
 } // namespace aether::editor

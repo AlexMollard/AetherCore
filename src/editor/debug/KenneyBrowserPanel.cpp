@@ -13,6 +13,8 @@
 #include "Color.hpp"
 #include "debug/DebugPanel.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/InspectorWidgets.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include "Icons.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "layers/AppLayer.hpp"
@@ -67,6 +69,37 @@ namespace aether::editor
 			const std::size_t len = std::min(text.size(), N - 1);
 			std::memcpy(buffer, text.data(), len);
 			buffer[len] = '\0';
+		}
+
+		struct PackLook
+		{
+			const char* icon;
+			const char* contents;
+		};
+
+		// The manifest names a folder of models or, for everything else, nothing.
+		PackLook DescribePack(const kenney::PackInfo& pack)
+		{
+			if (!pack.modelDir.empty())
+			{
+				return {ICON_FA_CUBES, "Models"};
+			}
+			return ContainsCaseInsensitive(pack.name, "texture") ? PackLook{ICON_FA_IMAGE, "Textures"} : PackLook{ICON_FA_KEYBOARD, "Sprites and fonts"};
+		}
+
+		// What the download tool's exit code means for the person waiting on it.
+		const char* PlainReason(const std::string_view error)
+		{
+			const auto exited = [&](const std::string_view code) { return error.find("exit " + std::string(code) + ")") != std::string_view::npos; };
+			if (exited("22"))
+			{
+				return "The download link is no longer valid.";
+			}
+			if (exited("6") || exited("7"))
+			{
+				return "kenney.nl could not be reached. Check the internet connection.";
+			}
+			return exited("28") ? "The download took too long." : "The pack could not be read. Copy the details to see why.";
 		}
 
 		void DrawMetricRowFormatted(const char* label, const std::string& value)
@@ -323,36 +356,126 @@ namespace aether::editor
 
 	void KenneyBrowserPanel::DrawPackList()
 	{
-		if (!ImGui::BeginTable("##kenneyPackList", 3, ImGuiTableFlags_RowBg))
+		const float font = ImGui::GetFontSize();
+		const float segments = ImGui::CalcTextSize("AllModels2D").x + 66.0f;
+		viewportui::SearchInput("##packFilter", "Search packs", m_packFilter, sizeof(m_packFilter), std::max(font * 6.0f, ImGui::GetContentRegionAvail().x - segments - 6.0f));
+		ImGui::SameLine(0.0f, 6.0f);
+		viewportui::Segments("##packKind", {"All", "Models", "2D"}, m_packKind);
+
+		const bool allFree = std::ranges::all_of(m_packs, [](const kenney::PackInfo& pack) { return pack.license.starts_with("CC0"); });
+		if (allFree)
 		{
-			return;
+			ImGui::TextColored(chrome::kSuccess, ICON_FA_CIRCLE_CHECK);
+			ImGui::SameLine();
+			ImGui::TextDisabled("Every pack is CC0: free to use, no credit needed");
 		}
-		ImGui::TableSetupColumn("Pack", ImGuiTableColumnFlags_WidthStretch);
-		ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthFixed);
-		ImGui::TableSetupColumn("Licence", ImGuiTableColumnFlags_WidthFixed);
-		ImGui::TableHeadersRow();
+		ImGui::Separator();
+
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f));
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		bool any = false;
 		for (const kenney::PackInfo& pack: m_packs)
 		{
+			const bool models = !pack.modelDir.empty();
+			if ((m_packKind == 1 && !models) || (m_packKind == 2 && models) || !ContainsCaseInsensitive(pack.name, m_packFilter))
+			{
+				continue;
+			}
+			any = true;
+			const PackLook look = DescribePack(pack);
 			const bool selected = pack.slug == m_selectedSlug;
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn();
-			if (ImGui::Selectable(pack.name.c_str(), selected, ImGuiSelectableFlags_SpanAllColumns))
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const ImVec2 size(ImGui::GetContentRegionAvail().x, font * 2.0f + 16.0f);
+			if (ImGui::InvisibleButton(pack.slug.c_str(), size))
 			{
 				SelectPack(pack.slug);
 			}
-			ImGui::TableNextColumn();
-			ImGui::TextDisabled("%s", pack.version.c_str());
-			ImGui::TableNextColumn();
-			ImGui::TextDisabled("%s", pack.license.c_str());
+			const bool hovered = ImGui::IsItemHovered();
+			const ImVec2 max(pos.x + size.x, pos.y + size.y);
+			if (selected || hovered)
+			{
+				drawList->AddRectFilled(pos, max, chrome::U32(selected ? chrome::kSelectionBg : chrome::kHoverBg));
+			}
+			if (selected)
+			{
+				drawList->AddRectFilled(pos, ImVec2(pos.x + 3.0f, max.y), chrome::U32(chrome::kSelectionBar));
+			}
+			const ImVec2 tile(pos.x + 10.0f, pos.y + 6.0f);
+			const float edge = size.y - 12.0f;
+			drawList->AddRectFilled(tile, ImVec2(tile.x + edge, tile.y + edge), chrome::U32(chrome::kPanelHi), 3.0f);
+			const ImVec2 glyph = ImGui::CalcTextSize(look.icon);
+			drawList->AddText(ImVec2(tile.x + (edge - glyph.x) * 0.5f, tile.y + (edge - glyph.y) * 0.5f), chrome::U32(chrome::kAccentHi), look.icon);
+
+			const auto loaded = m_packModels.find(pack.slug);
+			const bool loading = m_packLoad && m_packLoad->slug == pack.slug;
+			const bool failed = loaded != m_packModels.end() && !loaded->second.ok;
+			const char* state = failed ? ICON_FA_TRIANGLE_EXCLAMATION : loading ? "Downloading" : selected ? "" : "Browse";
+			const float stateWidth = ImGui::CalcTextSize(state).x;
+			drawList->AddText(ImVec2(max.x - stateWidth - 10.0f, pos.y + (size.y - font) * 0.5f), chrome::U32(failed ? chrome::kWarning : hovered ? chrome::kText : chrome::kMuted), state);
+
+			const float textX = tile.x + edge + 10.0f;
+			drawList->PushClipRect(pos, ImVec2(max.x - stateWidth - 16.0f, max.y), true);
+			drawList->AddText(ImVec2(textX, pos.y + 6.0f), chrome::U32(chrome::kText), pack.name.c_str());
+			const std::string detail = std::string(look.contents) + ", version " + pack.version + (allFree ? "" : ", " + pack.license);
+			chrome::TextSized(drawList, font * 0.88f, ImVec2(textX, pos.y + 8.0f + font * 1.05f), chrome::kMuted, detail.c_str());
+			drawList->PopClipRect();
 		}
-		ImGui::EndTable();
+		ImGui::PopStyleVar();
+		if (!any)
+		{
+			ImGui::TextDisabled("No pack matches.");
+		}
+	}
+
+	void KenneyBrowserPanel::DrawLoadFailure(const kenney::PackInfo& pack, const std::string& error)
+	{
+		const float font = ImGui::GetFontSize();
+		ImGui::Dummy(ImVec2(0.0f, 4.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, chrome::kPanel);
+		ImGui::BeginChild("##loadFailure", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(2);
+		ImGui::TextColored(chrome::kWarning, ICON_FA_TRIANGLE_EXCLAMATION);
+		ImGui::SameLine(0.0f, font * 0.5f);
+		ImGui::TextWrapped("%s could not be downloaded", pack.name.c_str());
+		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+		ImGui::TextWrapped("%s", PlainReason(error));
+		ImGui::PopStyleColor();
+		ImGui::SetItemTooltip("%s", error.c_str());
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+
+		ImGui::BeginDisabled(pack.pageUrl.empty());
+		if (chrome::PrimaryButton(ICON_FA_GLOBE "  Open pack page"))
+		{
+			OpenUrlInOS(pack.pageUrl);
+		}
+		ImGui::EndDisabled();
+		const char* again = ICON_FA_ROTATE "  Try again";
+		const char* copy = ICON_FA_COPY "  Copy details";
+		chrome::SameLineOrWrap(chrome::ButtonWidth(again));
+		const bool retry = chrome::OutlineButton(again);
+		chrome::SameLineOrWrap(chrome::ButtonWidth(copy));
+		if (chrome::GhostButton(copy))
+		{
+			ImGui::SetClipboardText(error.c_str());
+		}
+		ImGui::EndChild();
+		if (retry)
+		{
+			m_packModels.erase(pack.slug); // `error` lived in there
+		}
 	}
 
 	void KenneyBrowserPanel::DrawModelList(app::LayerContext& context, const kenney::PackInfo& pack, const PackModelsResult& loaded)
 	{
-		ImGui::SeparatorText("Models");
-		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputTextWithHint("##kenneyModelFilter", ICON_FA_MAGNIFYING_GLASS "  Filter models", m_modelFilter, sizeof(m_modelFilter));
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+		if (!iw::SectionHeader(ICON_FA_CUBES "  Models", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		viewportui::SearchInput("##kenneyModelFilter", "Search models", m_modelFilter, sizeof(m_modelFilter), -1.0f);
 
 		std::vector<const kenney::PackEntry*> filtered;
 		filtered.reserve(loaded.models.size());
@@ -375,7 +498,7 @@ namespace aether::editor
 			}
 		}
 		ImGui::EndChild();
-		ImGui::TextDisabled("%zu / %zu models", filtered.size(), loaded.models.size());
+		ImGui::TextDisabled("%zu of %zu models", filtered.size(), loaded.models.size());
 
 		// Bulk import operates on exactly this filtered set - "import the whole pack" is
 		// just an empty filter, never a separate code path, so the count shown here is
@@ -384,7 +507,7 @@ namespace aether::editor
 		const bool hasProject = project != nullptr && project->IsLoaded();
 		const bool bulking = m_bulking.has_value();
 		ImGui::BeginDisabled(!hasProject || filtered.empty() || bulking);
-		const std::string bulkLabel = std::format(ICON_FA_LAYER_GROUP "  Bulk Import {} Model{}...", filtered.size(), filtered.size() == 1 ? "" : "s");
+		const std::string bulkLabel = std::format(ICON_FA_LAYER_GROUP "  Import {} model{}...", filtered.size(), filtered.size() == 1 ? "" : "s");
 		if (chrome::OutlineButton(bulkLabel.c_str()))
 		{
 			CopyToBuffer(m_bulkCategoryBuf, kenney::SuggestCategory(pack.slug));
@@ -444,14 +567,16 @@ namespace aether::editor
 
 	void KenneyBrowserPanel::DrawImportForm(app::LayerContext& context, const kenney::PackInfo& pack)
 	{
-		ImGui::SeparatorText("Import");
-		ImGui::Text("Model: %s", m_selectedFileName.c_str());
-
-		ImGui::InputText("Category", m_categoryBuf, sizeof(m_categoryBuf));
-		ImGui::InputText("Prop Name", m_propNameBuf, sizeof(m_propNameBuf));
-		ImGui::InputText("Display Name", m_displayNameBuf, sizeof(m_displayNameBuf));
-		ImGui::InputFloat("Mass", &m_mass);
-		ImGui::Checkbox("Register in spawn catalogue (PropSpawner.cs)", &m_registerInCatalog);
+		const std::string title = ICON_FA_DOWNLOAD "  Import " + m_selectedFileName + "###kenneyImport";
+		if (!iw::SectionHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		iw::PropInputText("Category", m_categoryBuf, sizeof(m_categoryBuf));
+		iw::PropInputText("Prop name", m_propNameBuf, sizeof(m_propNameBuf));
+		iw::PropInputText("Display name", m_displayNameBuf, sizeof(m_displayNameBuf));
+		iw::PropFloat("Mass", &m_mass, 0.05f);
+		iw::PropCheckbox("Spawn list", &m_registerInCatalog, "Also add it to PropSpawner.cs, so the game can spawn it by name");
 
 		const auto* project = context.TryGet<app::EditorProjectContext>();
 		const bool hasProject = project != nullptr && project->IsLoaded();
@@ -568,20 +693,19 @@ namespace aether::editor
 
 	void KenneyBrowserPanel::DrawPackDetail(app::LayerContext& context, const kenney::PackInfo& pack)
 	{
-		ImGui::SeparatorText(pack.name.c_str());
-		if (ImGui::BeginTable("KenneyPackInfo", 2, ImGuiTableFlags_SizingStretchProp))
+		if (pack.modelDir.empty())
 		{
-			DrawMetricRow("Version", pack.version.c_str());
-			DrawMetricRow("License", pack.license.c_str());
-			DrawMetricRow("Author", pack.author.c_str());
-			ImGui::EndTable();
+			// Only models can be listed and imported, so there is nothing to download it for.
+			ImGui::Dummy(ImVec2(0.0f, 4.0f));
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+			ImGui::TextWrapped("This browser imports models. Get these files from the pack's page and drop them into the Files window.");
+			ImGui::PopStyleColor();
+			if (chrome::OutlineButton(ICON_FA_GLOBE "  Open pack page"))
+			{
+				OpenUrlInOS(pack.pageUrl);
+			}
+			return;
 		}
-		ImGui::BeginDisabled(pack.pageUrl.empty());
-		if (chrome::OutlineButton(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open Pack Page"))
-		{
-			OpenUrlInOS(pack.pageUrl);
-		}
-		ImGui::EndDisabled();
 
 		StartPackLoadIfNeeded(pack);
 
@@ -589,19 +713,17 @@ namespace aether::editor
 		const auto it = m_packModels.find(pack.slug);
 		if (loadingThisPack)
 		{
-			ImGui::TextDisabled("Fetching pack (download + list models)...");
+			ImGui::TextDisabled("Downloading %s...", pack.name.c_str());
 			return;
 		}
 		if (it == m_packModels.end())
 		{
-			ImGui::TextDisabled("Waiting for the current pack fetch to finish...");
+			ImGui::TextDisabled("Waiting for the other pack to finish downloading...");
 			return;
 		}
 		if (!it->second.ok)
 		{
-			ImGui::PushTextWrapPos(0.0f);
-			ImGui::TextColored(chrome::kError, "%s", it->second.error.c_str());
-			ImGui::PopTextWrapPos();
+			DrawLoadFailure(pack, it->second.error);
 			return;
 		}
 
@@ -615,7 +737,7 @@ namespace aether::editor
 
 	void KenneyBrowserPanel::OnImGui(app::LayerContext& context)
 	{
-		ImGui::Begin("Kenney Browser", VisiblePtr());
+		BeginWindow();
 
 		EnsureManifestLoaded();
 
@@ -642,7 +764,7 @@ namespace aether::editor
 		}
 		else
 		{
-			chrome::EmptyState(ICON_FA_CUBES, "No pack selected", "Pick one above to see its models, sprites and fonts.");
+			chrome::EmptyState(ICON_FA_CUBES, "No pack selected", "Pick one above to see what is in it.");
 		}
 
 		DrawImportResult();

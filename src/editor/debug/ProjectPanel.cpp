@@ -1,28 +1,17 @@
 #include "debug/ProjectPanel.hpp"
 #include "debug/EditorChrome.hpp"
-#include "SceneSelection.hpp"
-#include "utils/LogCategory.hpp"
-#include "utils/Logger.hpp"
+#include "debug/EditorWindowActions.hpp"
 #include "debug/InspectorWidgets.hpp"
+#include "debug/StartupScene.hpp"
+#include "debug/ViewportWidgets.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cfloat>
-#include <cstdint>
-#include <cstdio>
-#include <exception>
 #include <filesystem>
-#include <iterator>
-#include <future>
-#include <mutex>
-#include <sstream>
 #include <string>
-#include <thread>
-#include <string_view>
 #include <system_error>
 
 #include <imgui.h>
-#include <misc/cpp/imgui_stdlib.h>
 
 #ifdef _WIN32
 #	include <Windows.h>
@@ -30,23 +19,13 @@
 #endif
 
 #include "Icons.hpp"
-#include "io/PlatformPaths.hpp"
 #include "PlayState.hpp"
-#include "assets/AssetManager.hpp"
-#include "assets/TileAssetStore.hpp"
-#include "editor/EditorProjectActions.hpp"
 #include "io/FileUtil.hpp"
-#include "editor/EditorProjectContext.hpp"
-#include "project/ProjectStartupScene.hpp"
-#include "editor/EditorProjectPublisher.hpp"
+#include "io/PlatformPaths.hpp"
 #include "layers/AppLayer.hpp"
-#include "rendering/Renderer.hpp"
+#include "scene/SceneSerializer.hpp"
 #include "scene/SceneSubsystem.hpp"
-#include "scene/SceneWorkflow.hpp"
-#include "scene/World.hpp"
 #include "utils/Profiler.hpp"
-#include "utils/TextIni.hpp"
-#include "utils/TomlConfig.hpp"
 
 namespace aether::editor
 {
@@ -57,400 +36,284 @@ namespace aether::editor
 			return io::PlatformPaths::PathToUtf8(path.lexically_normal());
 		}
 
-		// The part of a project folder's path that actually differs between rows.
-		std::string ProjectRelative(const std::filesystem::path& path, const std::filesystem::path& root)
-		{
-			if (path.empty() || root.empty())
-			{
-				return DisplayPath(path);
-			}
-			std::error_code ec;
-			const std::filesystem::path rel = std::filesystem::relative(path, root, ec);
-			if (ec || rel.empty() || rel.generic_string().starts_with(".."))
-			{
-				return DisplayPath(path);
-			}
-			return rel.generic_string();
-		}
-
-		std::filesystem::path SettingsPath(const app::EditorProjectContext& project)
-		{
-			return project.projectFile;
-		}
-
-		std::string SceneNameFromPath(const std::filesystem::path& path)
-		{
-			std::string filename = path.filename().generic_string();
-			constexpr std::string_view suffix = ".scene.toml";
-			if (filename.ends_with(suffix))
-			{
-				filename.resize(filename.size() - suffix.size());
-			}
-			return filename;
-		}
-
-		bool FolderExists(const std::filesystem::path& path)
-		{
-			std::error_code ec;
-			return std::filesystem::is_directory(path, ec);
-		}
-
 		void OpenFolderInShell(const std::filesystem::path& path)
 		{
 #ifdef _WIN32
-			if (path.empty())
-			{
-				return;
-			}
 			ShellExecuteW(nullptr, L"open", path.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
 			static_cast<void>(path);
 #endif
 		}
 
-		void MutedWrapped(const std::string& text)
+		// The end of a path is the part that says which folder it is, so folders are dropped
+		// from the front until the rest fits.
+		std::string ShortenPath(const std::string& path, const float width)
 		{
-			if (text.empty())
+			std::string shown = path;
+			std::size_t cut = 0;
+			while (ImGui::CalcTextSize(shown.c_str()).x > width)
 			{
-				return;
-			}
-			ImGui::PushTextWrapPos(0.0f);
-			ImGui::TextDisabled("%s", text.c_str());
-			ImGui::PopTextWrapPos();
-		}
-
-		struct ButtonRow
-		{
-			float rightEdge = 0.0f;
-			bool started = false;
-
-			ButtonRow()
-			{
-				rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-			}
-
-			void Item(const char* label)
-			{
-				const float width = ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-				if (started)
+				cut = path.find_first_of("\\/", cut + 1);
+				if (cut == std::string::npos)
 				{
-					const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
-					if (nextX + width <= rightEdge)
-					{
-						ImGui::SameLine();
-					}
+					break;
 				}
-				started = true;
+				shown = "..." + path.substr(cut);
 			}
-		};
+			return shown;
+		}
 	} // namespace
 
 	void ProjectPanel::Refresh(const app::EditorProjectContext& project)
 	{
-		m_lastRoot = project.root;
-		m_sceneNames.clear();
-		m_status.clear();
-		LoadProjectSettings(project);
-
-		std::error_code ec;
-		if (std::filesystem::is_directory(project.scenesDir, ec))
+		if (project.root != m_lastRoot)
 		{
-			for (const auto& entry: std::filesystem::directory_iterator(project.scenesDir, ec))
+			m_error.clear();
+		}
+		m_lastRoot = project.root;
+		m_refreshAt = ImGui::GetTime() + 1.0;
+		m_sceneNames = app::scene::ListSceneFiles();
+		std::ranges::sort(m_sceneNames);
+		m_startupScene = app::ReadProjectStartupScene(project.projectFile);
+		m_missingFolders.clear();
+		// Only these are a problem when absent. Folders for models, prefabs and the like are
+		// made when there is something to put in them.
+		for (const std::filesystem::path& path: {project.assetsDir, project.scenesDir, project.scriptsDir})
+		{
+			std::error_code ec;
+			if (!std::filesystem::is_directory(path, ec))
 			{
-				if (ec || !entry.is_regular_file(ec))
-				{
-					continue;
-				}
-				// SceneNameFromPath returns the filename unchanged when it is not a scene, so
-				// filter on the suffix rather than on an empty result.
-				if (!entry.path().filename().generic_string().ends_with(".scene.toml"))
-				{
-					continue;
-				}
-				m_sceneNames.push_back(SceneNameFromPath(entry.path()));
+				m_missingFolders.push_back(path.lexically_relative(project.root).generic_string());
 			}
 		}
-		std::ranges::sort(m_sceneNames);
 	}
 
-	void ProjectPanel::EnsureStandardFolders(const app::EditorProjectContext& project)
+	void ProjectPanel::CreateMissingFolders(const app::EditorProjectContext& project)
 	{
-		for (const std::filesystem::path& path:
-		        {project.assetsDir, project.assetsDir / "models", project.assetsDir / "materials", project.assetsDir / "textures", project.assetsDir / "animations", project.prefabsDir, project.root / "data", project.scenesDir, project.scriptsDir})
+		m_error.clear();
+		for (const std::filesystem::path& path: {project.assetsDir, project.scenesDir, project.scriptsDir})
 		{
 			if (auto result = io::file_util::CreateDirectories(path); !result)
 			{
-				m_status = "Could not create " + DisplayPath(path) + ": " + result.error().message;
-				return;
+				m_error = "Could not create " + DisplayPath(path) + ": " + result.error().message;
+				break;
 			}
 		}
-		m_status = "Project folders are ready.";
 		Refresh(project);
 	}
 
-	void ProjectPanel::LoadProjectSettings(const app::EditorProjectContext& project)
+	void ProjectPanel::DrawPath(const app::EditorProjectContext& project)
 	{
-		m_startupScene = app::ReadProjectStartupScene(SettingsPath(project));
+		const std::string path = DisplayPath(project.root);
+		const float square = ImGui::GetFrameHeight();
+		const float buttons = square * 2.0f + 6.0f;
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("%s", ShortenPath(path, ImGui::GetContentRegionAvail().x - buttons - 12.0f).c_str());
+		ImGui::SetItemTooltip("%s", path.c_str());
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttons);
+		if (chrome::GhostIconButton(ICON_FA_COPY, "##copyPath", ImVec2(square, square)))
+		{
+			ImGui::SetClipboardText(path.c_str());
+		}
+		ImGui::SetItemTooltip("Copy the path");
+		ImGui::SameLine(0.0f, 6.0f);
+		if (chrome::GhostIconButton(ICON_FA_FOLDER_OPEN, "##openRoot", ImVec2(square, square)))
+		{
+			OpenFolderInShell(project.root);
+		}
+		ImGui::SetItemTooltip("Open this folder");
 	}
 
-	void ProjectPanel::DrawFolderRow(app::LayerContext& context, const std::filesystem::path& root, const char* label, const std::filesystem::path& path, const bool required)
+	void ProjectPanel::DrawJobs(app::LayerContext& context)
 	{
-		const bool exists = FolderExists(path);
-		ImGui::TableNextRow();
-		ImGui::TableSetColumnIndex(0);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(label);
-		ImGui::TableSetColumnIndex(1);
-		// Only the folders a project cannot work without are a problem when absent. The
-		// content folders are absent because that content has not been made yet - a 2D
-		// game has no models and never will, and flagging three permanent amber warnings
-		// at it just teaches you to stop reading the column.
-		if (exists)
+		const auto* actions = context.TryGet<EditorProjectActions>();
+		const auto* windows = context.TryGet<EditorWindowActions>();
+		const float gap = 6.0f;
+		const ImVec2 size((ImGui::GetContentRegionAvail().x - gap) * 0.5f, ImGui::GetFontSize() + 16.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+		if (chrome::TileButton(ICON_FA_FILE_CODE, "Open scripts", size) && windows != nullptr && windows->openScripts)
 		{
-			// Healthy folders say nothing. Nine rows all reading "Ready" is nine rows of
-			// noise that bury the one row that is not.
-			ImGui::TextDisabled("-");
+			windows->openScripts();
 		}
-		else if (required)
+		ImGui::SameLine();
+		if (chrome::TileButton(ICON_FA_ROTATE, "Reload project", size) && actions != nullptr && actions->reloadProject)
 		{
-			ImGui::TextColored(chrome::kWarning, "Missing");
+			actions->reloadProject();
+			m_refreshAt = 0.0;
 		}
-		else
+		if (chrome::TileButton(ICON_FA_GEAR, "Settings", size) && windows != nullptr && windows->focusWindow)
 		{
-			ImGui::TextDisabled("Unused");
-			if (ImGui::IsItemHovered())
+			windows->focusWindow("Settings");
+		}
+		ImGui::SameLine();
+		if (chrome::TileButton(ICON_FA_TABLE_CELLS_LARGE, "Back to launcher", size) && actions != nullptr && actions->openLauncher)
+		{
+			actions->openLauncher();
+		}
+		ImGui::PopStyleVar();
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	}
+
+	void ProjectPanel::DrawScenes(app::LayerContext& context)
+	{
+		const auto* windows = context.TryGet<EditorWindowActions>();
+		const auto* playState = context.TryGet<app::PlayState>();
+		const bool editable = windows != nullptr && (playState == nullptr || playState->GetMode() == app::PlayState::Mode::Editing);
+
+		const bool open = iw::SectionHeader(ICON_FA_CUBE "  Scenes", ImGuiTreeNodeFlags_DefaultOpen);
+		ImGui::BeginDisabled(!editable);
+		const bool pressed = iw::SectionButton(ICON_FA_PLUS "  New");
+		const bool menu = viewportui::BeginMenu("##newScene", pressed);
+		if (menu)
+		{
+			if (viewportui::MenuRow(ICON_FA_CUBES, "3D Scene"))
 			{
-				ImGui::SetTooltip("No %s in this project yet. Created when you add some.", label);
+				windows->newScene(false);
+			}
+			if (viewportui::MenuRow(ICON_FA_IMAGE, "2D Scene"))
+			{
+				windows->newScene(true);
 			}
 		}
-		ImGui::TableSetColumnIndex(2);
-		// Relative to the project. Every one of these lives under the project root, which is
-		// already printed above, so the absolute path spent the column repeating the same
-		// prefix nine times and clipping the part that differs.
-		ImGui::TextDisabled("%s", ProjectRelative(path, root).c_str());
-		ImGui::SetItemTooltip("%s", DisplayPath(path).c_str());
-		ImGui::TableSetColumnIndex(3);
-		ImGui::PushID(label);
-		ImGui::BeginDisabled(!exists);
-		// Distinct per row: nine buttons sharing one id string are indistinguishable to
-		// anything addressing the UI by name, even though PushID keeps ImGui itself happy.
-		char openId[48];
-		std::snprintf(openId, sizeof(openId), "##open_%s", label);
-		if (chrome::GhostIconButton(ICON_FA_FOLDER_OPEN, openId, ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
-		{
-			// Shows the folder in the editor's own browser rather than launching the OS file
-			// manager. Two browsers side by side was the duplication; this makes the folder
-			// list a way INTO the one that can actually do something with an asset.
-			if (auto* selection = context.TryGet<SceneSelection>())
-			{
-				selection->RequestReveal(DisplayPath(path));
-			}
-		}
-		ImGui::SetItemTooltip("Show in the File Explorer");
+		viewportui::EndMenu(menu);
 		ImGui::EndDisabled();
-		ImGui::PopID();
+		if (!open)
+		{
+			return;
+		}
+		if (m_sceneNames.empty())
+		{
+			ImGui::TextDisabled("No scenes yet. Save one and it appears here.");
+			return;
+		}
+
+		const auto* scenes = context.TryGet<SceneSubsystem>();
+		const std::string current = scenes != nullptr ? scenes->GetCurrentScene() : std::string{};
+		const float font = ImGui::GetFontSize();
+		const float rowHeight = font + 10.0f;
+		constexpr std::size_t kMostRows = 10;
+		ImGui::BeginChild("##scenes", ImVec2(0.0f, rowHeight * static_cast<float>(std::min(m_sceneNames.size(), kMostRows))));
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		for (const std::string& name: m_sceneNames)
+		{
+			const bool isOpen = name == current;
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const float width = ImGui::GetContentRegionAvail().x;
+			ImGui::PushID(name.c_str());
+			if (ImGui::InvisibleButton("##scene", ImVec2(width, rowHeight)) && !isOpen && editable)
+			{
+				windows->openScene(name);
+			}
+			ImGui::PopID();
+			const bool hovered = ImGui::IsItemHovered() && !isOpen && editable;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			if (hovered)
+			{
+				drawList->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + rowHeight), ImGui::GetColorU32(chrome::WithAlpha(chrome::kAccent, 0.12f)), 3.0f);
+			}
+			const float y = pos.y + 5.0f;
+			drawList->AddText(ImVec2(pos.x + 4.0f, y), ImGui::GetColorU32(isOpen ? chrome::kAccent : chrome::kMuted), ICON_FA_CUBE);
+			drawList->AddText(ImVec2(pos.x + font * 1.8f, y), ImGui::GetColorU32(chrome::kText), name.c_str());
+			if (name == m_startupScene)
+			{
+				chrome::TextSized(drawList, font * 0.9f, ImVec2(pos.x + font * 2.4f + ImGui::CalcTextSize(name.c_str()).x, y + font * 0.05f), chrome::kMuted, "starts here");
+			}
+			const char* state = isOpen ? "Open now" : hovered ? "Open" : "";
+			chrome::TextSized(drawList, font * 0.9f, ImVec2(pos.x + width - chrome::MeasureSized(font * 0.9f, state).x - 4.0f, y + font * 0.05f), chrome::kMuted, state);
+		}
+		ImGui::PopStyleVar();
+		ImGui::EndChild();
+
+		iw::PropLabel("Startup scene");
+		if (ImGui::BeginCombo("##startupScene", m_startupScene.empty() ? "Choose one" : m_startupScene.c_str()))
+		{
+			for (const std::string& name: m_sceneNames)
+			{
+				const bool selected = name == m_startupScene;
+				if (ImGui::Selectable(name.c_str(), selected))
+				{
+					m_error.clear();
+					SetStartupScene(context, name, m_error);
+					m_refreshAt = 0.0;
+				}
+				if (selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::SetItemTooltip("The scene a published game starts in");
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	}
+
+	void ProjectPanel::DrawFolders(const app::EditorProjectContext& project)
+	{
+		const bool healthy = m_missingFolders.empty();
+		if (!healthy)
+		{
+			ImGui::SetNextItemOpen(true);
+		}
+		const bool open = iw::SectionHeader(ICON_FA_FOLDER "  Folders", ImGuiTreeNodeFlags_DefaultOpen);
+		if (!healthy && iw::SectionButton("Repair"))
+		{
+			CreateMissingFolders(project);
+			return;
+		}
+		if (!open)
+		{
+			return;
+		}
+		if (healthy)
+		{
+			chrome::StateRow(ICON_FA_CIRCLE_CHECK, chrome::kSuccess, "All project folders are present");
+		}
+		for (const std::string& folder: m_missingFolders)
+		{
+			chrome::StateRow(ICON_FA_TRIANGLE_EXCLAMATION, chrome::kWarning, folder.c_str(), "missing");
+		}
 	}
 
 	void ProjectPanel::OnImGui(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
 
-		ImGui::Begin("Project", VisiblePtr());
+		BeginWindow();
 
 		const auto* project = context.TryGet<app::EditorProjectContext>();
-		auto* actions = context.TryGet<EditorProjectActions>();
-
 		if (project == nullptr || !project->IsLoaded())
 		{
-			const char* icon = ICON_FA_CUBE;
-			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.32f));
-			ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(icon).x) * 0.5f);
-			ImGui::TextDisabled("%s", icon);
-			const char* message = "No project is open.";
-			ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(message).x) * 0.5f);
-			ImGui::TextDisabled("%s", message);
-
+			chrome::EmptyState(ICON_FA_CUBE, "No project is open");
+			const auto* actions = context.TryGet<EditorProjectActions>();
 			if (actions != nullptr && actions->openLauncher)
 			{
-				const char* button = ICON_FA_CUBE " Open Launcher";
-				const float width = ImGui::CalcTextSize(button).x + ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
-				ImGui::Dummy(ImVec2(0.0f, 4.0f));
-				ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - width) * 0.5f);
+				const char* button = "Open launcher";
+				const float width = chrome::ButtonWidth(button) + 16.0f;
+				ImGui::SetCursorPosX((ImGui::GetWindowWidth() - width) * 0.5f);
 				if (chrome::OutlineButton(button, ImVec2(width, 0.0f)))
 				{
 					actions->openLauncher();
 				}
 			}
-
 			ImGui::End();
 			return;
 		}
-
-		if (project->root != m_lastRoot)
+		if (project->root != m_lastRoot || ImGui::GetTime() >= m_refreshAt)
 		{
 			Refresh(*project);
 		}
 
-		ImGui::TextUnformatted(project->name.c_str());
-		MutedWrapped(DisplayPath(project->root));
-		if (!m_status.empty())
+		chrome::PanelHeader(project->name.c_str(), nullptr, ICON_FA_CUBE);
+		DrawPath(*project);
+		DrawJobs(context);
+		if (!m_error.empty())
 		{
-			MutedWrapped(m_status);
-		}
-		ImGui::Dummy(ImVec2(0.0f, 4.0f));
-
-		{
-			ButtonRow toolbar;
-			if (actions != nullptr && actions->openLauncher)
-			{
-				const char* label = ICON_FA_CUBE " Launcher";
-				toolbar.Item(label);
-				if (chrome::GhostButton(label))
-				{
-					actions->openLauncher();
-				}
-			}
-			if (actions != nullptr && actions->reloadProject)
-			{
-				const char* label = ICON_FA_ROTATE " Reload";
-				toolbar.Item(label);
-				if (chrome::GhostButton(label))
-				{
-					actions->reloadProject();
-					Refresh(*project);
-				}
-			}
-			{
-				const char* label = ICON_FA_FOLDER_OPEN " Open Root";
-				toolbar.Item(label);
-				if (chrome::GhostButton(label))
-				{
-					OpenFolderInShell(project->root);
-				}
-			}
-		}
-
-		// The scene a published game boots. Browsing scenes is the Hierarchy panel's job;
-		// this is the one setting, so it is a combo rather than a second scene list.
-		ImGui::SeparatorText("Startup Scene");
-		if (m_sceneNames.empty())
-		{
-			ImGui::TextDisabled("No scenes found in %s", DisplayPath(project->scenesDir).c_str());
-		}
-		else
-		{
-			iw::LabelColumn("Boots");
-			const std::string current = m_startupScene.empty() ? std::string("(none)") : m_startupScene;
-			ImGui::SetNextItemWidth(-FLT_MIN);
-			if (ImGui::BeginCombo("##startupScene", current.c_str()))
-			{
-				for (const std::string& name: m_sceneNames)
-				{
-					const bool selected = name == m_startupScene;
-					if (ImGui::Selectable(name.c_str(), selected))
-					{
-						std::string error;
-						if (app::WriteProjectStartupScene(project->projectFile, name, error))
-						{
-							m_startupScene = name;
-							m_status = "Startup scene set to '" + name + "'.";
-						}
-						else
-						{
-							m_status = error;
-						}
-					}
-					if (selected)
-					{
-						ImGui::SetItemDefaultFocus();
-					}
-				}
-				ImGui::EndCombo();
-			}
-			ImGui::SetItemTooltip("The scene a published game boots. Also settable with the star in the Scenes list.");
-		}
-
-		// Nine rows of folder plumbing sat permanently above everything else in this panel,
-		// and eight or nine of them say the same thing every time. Collapsed to a one-line
-		// summary when the project is healthy, and opened for you when it is not - which is
-		// the only time the list has something to tell you.
-		const std::filesystem::path folderPaths[] = {
-		        project->assetsDir,
-		        project->assetsDir / "models",
-		        project->assetsDir / "materials",
-		        project->assetsDir / "textures",
-		        project->assetsDir / "animations",
-		        project->scenesDir,
-		        project->prefabsDir,
-		        project->root / "data",
-		        project->scriptsDir,
-		};
-		const bool requiredFolder[] = {true, false, false, false, false, true, false, false, true};
-		int missing = 0;
-		for (std::size_t i = 0; i < std::size(folderPaths); ++i)
-		{
-			if (requiredFolder[i] && !FolderExists(folderPaths[i]))
-			{
-				++missing;
-			}
-		}
-
-		char foldersLabel[64];
-		if (missing > 0)
-		{
-			std::snprintf(foldersLabel, sizeof(foldersLabel), "Folders  -  %d missing###projectFolders", missing);
-		}
-		else
-		{
-			std::snprintf(foldersLabel, sizeof(foldersLabel), "Folders###projectFolders");
-		}
-		// Opened only for a problem: a healthy project should not have to be re-collapsed
-		// every session, and a broken one should not have to be hunted for.
-		if (missing > 0)
-		{
-			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-		}
-		if (missing > 0)
-		{
-			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kWarning);
-		}
-		const bool foldersOpen = chrome::Section(foldersLabel);
-		if (missing > 0)
-		{
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kError);
+			ImGui::TextWrapped("%s", m_error.c_str());
 			ImGui::PopStyleColor();
 		}
-		if (!foldersOpen)
-		{
-			if (chrome::GhostButton(ICON_FA_FOLDER_OPEN " Repair Folders"))
-			{
-				EnsureStandardFolders(*project);
-			}
-			ImGui::End();
-			return;
-		}
-
-		if (ImGui::BeginTable("##projectFolderTable", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
-		{
-			ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 82.0f);
-			ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, 64.0f);
-			ImGui::TableSetupColumn("Path");
-			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() + 4.0f);
-			DrawFolderRow(context, project->root, "Assets", project->assetsDir, true);
-			DrawFolderRow(context, project->root, "Models", project->assetsDir / "models", false);
-			DrawFolderRow(context, project->root, "Materials", project->assetsDir / "materials", false);
-			DrawFolderRow(context, project->root, "Textures", project->assetsDir / "textures", false);
-			DrawFolderRow(context, project->root, "Animations", project->assetsDir / "animations", false);
-			DrawFolderRow(context, project->root, "Scenes", project->scenesDir, true);
-			DrawFolderRow(context, project->root, "Prefabs", project->prefabsDir, false);
-			DrawFolderRow(context, project->root, "Data", project->root / "data", false);
-			DrawFolderRow(context, project->root, "Scripts", project->scriptsDir, true);
-			ImGui::EndTable();
-		}
-		ImGui::Dummy(ImVec2(0.0f, 4.0f));
-		if (chrome::GhostButton(ICON_FA_FOLDER_OPEN " Repair Folders"))
-		{
-			EnsureStandardFolders(*project);
-		}
+		DrawScenes(context);
+		DrawFolders(*project);
 
 		ImGui::End();
 	}

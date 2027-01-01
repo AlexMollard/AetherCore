@@ -5,111 +5,49 @@
 #include <array>
 #include <cctype>
 #include <format>
-#include <ranges>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 
 #include <imgui.h>
-#include <implot.h>
 
-#include "Color.hpp"
-#include "debug/DebugPanel.hpp"
+#include "Icons.hpp"
+#include "debug/EditorWindowActions.hpp"
+#include "debug/FieldLabel.hpp"
+#include "debug/InspectorWidgets.hpp"
+#include "debug/OpenInEditor.hpp"
+#include "debug/TextureInspectorPanel.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include "imgui/ImguiSubsystem.hpp"
 #include "layers/AppLayer.hpp"
 #include "rendering/RenderGraph.hpp"
 #include "utils/Profiler.hpp"
-#include "utils/TomlConfig.hpp"
 #include "vulkan/RenderGraphStorage.hpp"
 
 namespace aether::editor
 {
 	namespace
 	{
-		std::string LowerCopy(std::string_view text)
+		using PassInfo = RenderGraph::PassInfo;
+
+		constexpr ImVec4 kGraphicsColor{0.37f, 0.51f, 0.69f, 1.0f};
+		constexpr ImVec4 kComputeColor{0.49f, 0.62f, 0.31f, 1.0f};
+		// Below this a pass is not worth a row of its own until asked for.
+		constexpr float kSmallMs = 0.1f;
+
+		bool ContainsText(std::string_view text, std::string_view wanted)
 		{
-			std::string out(text);
-			std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return out;
+			return !std::ranges::search(text, wanted, [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }).empty();
 		}
 
-		ImVec4 PassBadgeColor(const RenderGraph::PassInfo& pass)
+		bool Matches(const PassInfo& pass, std::string_view wanted)
 		{
-			if (pass.isDebugDisabled)
-			{
-				return chrome::kMuted;
-			}
-			if (pass.isCulled)
-			{
-				return chrome::kWarning;
-			}
-			if (pass.isAsyncCompute)
-			{
-				return {0.42f, 0.70f, 0.95f, 1.0f};
-			}
-			if (pass.isCompute)
-			{
-				return {0.64f, 0.58f, 0.92f, 1.0f};
-			}
-			return chrome::kSuccess;
-		}
-
-		bool PassMatchesFilter(const RenderGraph::PassInfo& pass, std::string_view lowerFilter)
-		{
-			if (lowerFilter.empty())
+			if (wanted.empty() || ContainsText(pass.name, wanted) || ContainsText(pass.declaredFile, wanted) || ContainsText(pass.sideEffectReason, wanted))
 			{
 				return true;
 			}
-			if (LowerCopy(pass.name).contains(lowerFilter))
+			for (const auto* names: {&pass.logicalDependencies, &pass.producedDrawLists, &pass.consumedDrawLists, &pass.producedFrameProducts, &pass.consumedFrameProducts, &pass.contractWarnings})
 			{
-				return true;
-			}
-			if (LowerCopy(pass.declaredFile).contains(lowerFilter))
-			{
-				return true;
-			}
-			if (LowerCopy(pass.sideEffectReason).contains(lowerFilter))
-			{
-				return true;
-			}
-			for (const std::string& dependency: pass.logicalDependencies)
-			{
-				if (LowerCopy(dependency).contains(lowerFilter))
-				{
-					return true;
-				}
-			}
-			for (const std::string& drawList: pass.producedDrawLists)
-			{
-				if (LowerCopy(drawList).contains(lowerFilter))
-				{
-					return true;
-				}
-			}
-			for (const std::string& drawList: pass.consumedDrawLists)
-			{
-				if (LowerCopy(drawList).contains(lowerFilter))
-				{
-					return true;
-				}
-			}
-			for (const std::string& product: pass.producedFrameProducts)
-			{
-				if (LowerCopy(product).contains(lowerFilter))
-				{
-					return true;
-				}
-			}
-			for (const std::string& product: pass.consumedFrameProducts)
-			{
-				if (LowerCopy(product).contains(lowerFilter))
-				{
-					return true;
-				}
-			}
-			for (const std::string& warning: pass.contractWarnings)
-			{
-				if (LowerCopy(warning).contains(lowerFilter))
+				if (std::ranges::any_of(*names, [&](const std::string& name) { return ContainsText(name, wanted); }))
 				{
 					return true;
 				}
@@ -117,615 +55,534 @@ namespace aether::editor
 			return false;
 		}
 
-		std::string JoinStrings(const std::vector<std::string>& values)
+		std::string Joined(const std::vector<std::string>& values)
 		{
 			std::string joined;
 			for (const std::string& value: values)
 			{
-				if (!joined.empty())
-				{
-					joined += ", ";
-				}
-				joined += value;
+				joined += (joined.empty() ? "" : ", ") + value;
 			}
 			return joined;
 		}
 
-		const char* ResourceKindName(RenderGraph::PassInfo::ResourceAccessInfo::Kind kind) noexcept
+		// "struct aether::FrameTextureProduct:SceneDepth" reads as "Scene Depth".
+		std::string DataLabel(std::string_view name)
 		{
-			switch (kind)
+			return FieldLabel(name.substr(name.rfind(':') + 1));
+		}
+
+		double Megabytes(std::uint64_t bytes)
+		{
+			return static_cast<double>(bytes) / (1024.0 * 1024.0);
+		}
+
+		void Figure(ImVec2 pos, float width, const char* caption, const std::string& value, const std::string& note)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const float font = ImGui::GetFontSize();
+			drawList->PushClipRect(pos, ImVec2(pos.x + width - 6.0f, pos.y + font * 4.0f), true);
+			chrome::TextSized(drawList, font * 0.86f, pos, chrome::kMuted, caption);
+			chrome::TextSized(drawList, font * 1.3f, ImVec2(pos.x, pos.y + font * 1.05f), chrome::kText, value.c_str());
+			chrome::TextSized(drawList, font * 0.86f, ImVec2(pos.x, pos.y + font * 2.5f), chrome::kMuted, note.c_str());
+			drawList->PopClipRect();
+		}
+
+		void Legend(const char* label, const ImVec4& color)
+		{
+			const float font = ImGui::GetFontSize();
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const float box = font * 0.62f;
+			const float top = pos.y + (font - box) * 0.5f;
+			ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, top), ImVec2(pos.x + box, top + box), chrome::U32(color));
+			ImGui::Dummy(ImVec2(box, font));
+			ImGui::SameLine(0.0f, 6.0f);
+			ImGui::TextDisabled("%s", label);
+		}
+
+		// Chips that go on to the next line when the row is full.
+		class ChipRow
+		{
+		public:
+			explicit ChipRow(const char* caption) : m_caption(caption)
 			{
-				case RenderGraph::PassInfo::ResourceAccessInfo::Kind::Image:
-					return "Image";
-				case RenderGraph::PassInfo::ResourceAccessInfo::Kind::Buffer:
-					return "Buffer";
 			}
-			return "Resource";
-		}
 
-		const char* ProductSourceName(FrameBlackboard::ProductSource source) noexcept
-		{
-			switch (source)
+			bool Add(const char* icon, const std::string& name, const char* tooltip)
 			{
-				case FrameBlackboard::ProductSource::Imported:
-					return "Imported";
-				case FrameBlackboard::ProductSource::FrameSetup:
-					return "FrameSetup";
-				case FrameBlackboard::ProductSource::GraphPass:
-					return "GraphPass";
+				if (std::ranges::contains(m_added, name))
+				{
+					return false;
+				}
+				const std::string label = std::string(icon) + "  " + name;
+				if (m_added.empty())
+				{
+					ImGui::TextDisabled("%s", m_caption);
+				}
+				else
+				{
+					chrome::SameLineOrWrap(chrome::MeasureSized(ImGui::GetFontSize() * 0.86f, label.c_str()).x + 14.0f, 6.0f);
+				}
+				m_added.push_back(name);
+				ImGui::PushID(m_caption);
+				const bool clicked = viewportui::Chip(label.c_str(), chrome::kText, tooltip != nullptr);
+				ImGui::PopID();
+				ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), chrome::U32(chrome::kStroke), 3.0f);
+				if (tooltip != nullptr)
+				{
+					ImGui::SetItemTooltip("%s", tooltip);
+				}
+				return clicked;
 			}
-			return "Unknown";
-		}
 
-		template<std::size_t N, typename... Args>
-		void FormatToBuffer(std::array<char, N>& buffer, std::format_string<Args...> fmt, Args&&... args)
-		{
-			const auto result = std::format_to_n(buffer.begin(), buffer.size() - 1, fmt, std::forward<Args>(args)...);
-			*result.out = '\0';
-		}
-
-		template<typename... Args>
-		void DrawMetricRowFormat(const char* label, std::format_string<Args...> fmt, Args&&... args)
-		{
-			std::array<char, 256> buffer{};
-			FormatToBuffer(buffer, fmt, std::forward<Args>(args)...);
-			DrawMetricRow(label, buffer.data());
-		}
-
-		template<typename... Args>
-		void DrawMetricRowFormat(const char* label, ImVec4 color, std::format_string<Args...> fmt, Args&&... args)
-		{
-			std::array<char, 256> buffer{};
-			FormatToBuffer(buffer, fmt, std::forward<Args>(args)...);
-			DrawMetricRow(label, buffer.data(), color);
-		}
+		private:
+			const char* m_caption;
+			std::vector<std::string> m_added;
+		};
 	} // namespace
 
 	void RenderGraphPanel::OnImGui(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
 
-		if (!ImGui::Begin("Render Graph", VisiblePtr()))
+		if (!BeginWindow())
 		{
 			ImGui::End();
 			return;
 		}
-
-
-		if (auto* rg = context.TryGet<aether::RenderGraph>())
+		auto* graph = context.TryGet<RenderGraph>();
+		if (graph == nullptr)
 		{
-			DrawRenderGraphDebugger(context, *rg);
+			chrome::EmptyState(ICON_FA_DIAGRAM_PROJECT, "No render graph", "Nothing is being drawn.");
+			ImGui::End();
+			return;
 		}
 
+		const std::vector<PassInfo> passes = graph->GetPasses();
+		Measure(passes);
+		DrawFigures(*graph, passes);
+		DrawPasses(*graph, passes);
+		DrawPicked(context, passes);
+		if (iw::SectionHeader(ICON_FA_GAUGE_HIGH "  Allocation and cache"))
+		{
+			DrawAllocation(context, *graph, passes);
+		}
 		ImGui::End();
 	}
 
-	void RenderGraphPanel::LoadSettings(TomlConfig& config, app::LayerContext& /*context*/)
+	void RenderGraphPanel::Measure(const std::vector<PassInfo>& passes)
 	{
-		m_renderGraphAutoSelectHotPass = config.GetBool("debug.rendergraphautoselecthotpass", false);
-		m_renderGraphShowDisabled = config.GetBool("debug.rendergraphshowdisabled", true);
-		m_renderGraphShowCulled = config.GetBool("debug.rendergraphshowculled", true);
+		const bool reorder = ImGui::GetTime() >= m_orderAt;
+		if (reorder)
+		{
+			m_orderAt = ImGui::GetTime() + 1.0;
+		}
+		for (const PassInfo& pass: passes)
+		{
+			PassHistory& history = m_history[pass.name];
+			history.cpuMs[history.head] = pass.lastCpuTimeMs;
+			history.head = (history.head + 1) % history.cpuMs.size();
+			history.count = std::min(history.count + 1, history.cpuMs.size());
+			const float gpuMs = pass.isCulled || pass.isDebugDisabled ? 0.0f : pass.lastGpuTimeMs;
+			const bool first = history.gpuMs < 0.0f;
+			history.gpuMs = first ? gpuMs : history.gpuMs + (gpuMs - history.gpuMs) * 0.1f;
+			if (first || reorder)
+			{
+				history.shownMs = history.gpuMs;
+			}
+		}
 	}
 
-	void RenderGraphPanel::SaveSettings(TomlConfig& config, app::LayerContext& /*context*/) const
+	void RenderGraphPanel::DrawFigures(const RenderGraph& graph, const std::vector<PassInfo>& passes) const
 	{
-		config.Set("debug.rendergraphautoselecthotpass", m_renderGraphAutoSelectHotPass);
-		config.Set("debug.rendergraphshowdisabled", m_renderGraphShowDisabled);
-		config.Set("debug.rendergraphshowculled", m_renderGraphShowCulled);
+		float total = 0.0f;
+		float biggest = 0.0f;
+		std::string biggestName = "-";
+		for (const PassInfo& pass: passes)
+		{
+			const float ms = m_history.at(pass.name).shownMs;
+			total += ms;
+			if (ms > biggest)
+			{
+				biggest = ms;
+				biggestName = ShortRenderPassName(pass.name);
+			}
+		}
+		// Copied once: the render thread rewrites these while the window draws.
+		const FrameStats stats = graph.GetFrameStats();
+		const auto saved = stats.transientLogicalBytes > stats.transientPhysicalBytes ? stats.transientLogicalBytes - stats.transientPhysicalBytes : 0;
+
+		const ImVec2 pos = ImGui::GetCursorScreenPos();
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float column = width / 3.0f;
+		Figure(pos, column, "GPU, all passes", std::format("{:.1f} ms", total), std::format("{} passes", passes.size()));
+		Figure(ImVec2(pos.x + column, pos.y), column, "Biggest", std::format("{:.1f} ms", biggest), biggestName);
+		Figure(ImVec2(pos.x + column * 2.0f, pos.y), column, "Memory", std::format("{:.0f} MB", Megabytes(stats.transientPhysicalBytes)), std::format("reuse saves {:.0f} MB", Megabytes(saved)));
+		ImGui::Dummy(ImVec2(width, ImGui::GetFontSize() * 3.6f));
 	}
 
-	void RenderGraphPanel::DrawRenderGraphDebugger(app::LayerContext& context, RenderGraph& graph)
+	void RenderGraphPanel::DrawPasses(RenderGraph& graph, const std::vector<PassInfo>& passes)
 	{
-		AE_PROFILE_ZONE();
+		const float font = ImGui::GetFontSize();
+		const float sortWidth = font * 7.0f;
+		const bool sources = std::ranges::any_of(passes, [](const PassInfo& pass) { return !pass.declaredFile.empty(); });
+		viewportui::SearchInput("##passes", sources ? "Search passes or source files" : "Search passes", m_search, sizeof(m_search), std::max(font * 6.0f, ImGui::GetContentRegionAvail().x - sortWidth - 6.0f));
+		ImGui::SameLine(0.0f, 6.0f);
+		ImGui::SetNextItemWidth(sortWidth);
+		ImGui::Combo("##sort", &m_sort, "By cost\0By order\0By name\0");
 
-		auto passes = graph.GetPasses();
-		const auto products = graph.GetBlackboard().GetProducts();
-		// The render thread rewrites these every frame. GetPasses() already hands back
-		// a copy taken under the graph's m_debugStateMutex; GetFrameStats() and
-		// GetLastFrameContext() hand out live references with no lock, so read each
-		// ONCE into a local copy rather than holding a reference that is re-read
-		// field-by-field across the whole draw while it is being rewritten - one frame's
-		// numbers per draw instead of a mix. (A tear-free read needs the render graph
-		// itself to publish these under the mutex; out of this slice's reach.)
-		const auto frameStats = graph.GetFrameStats();
-		const auto frame = graph.GetLastFrameContext();
-		const float imguiCpuMs = context.TryGet<ImguiSubsystem>() != nullptr ? context.Get<ImguiSubsystem>().GetLastRenderCpuTimeMs() : 0.0f;
-
-		float graphCpuMs = 0.0f;
-		float hottestMs = imguiCpuMs;
-		std::string hottestName = "ImGui";
-		std::size_t compiledCount = 0;
-		std::size_t culledCount = 0;
-		std::size_t disabledCount = 0;
-		for (const auto& pass: passes)
-		{
-			graphCpuMs += pass.lastCpuTimeMs;
-			compiledCount += pass.isCompiled ? 1u : 0u;
-			culledCount += pass.isCulled ? 1u : 0u;
-			disabledCount += pass.isDebugDisabled ? 1u : 0u;
-			if (pass.lastCpuTimeMs > hottestMs)
-			{
-				hottestMs = pass.lastCpuTimeMs;
-				hottestName = ShortRenderPassName(pass.name);
-			}
-
-			auto& history = m_renderPassBenchmarks[pass.name];
-			history.samples[history.head] = pass.lastCpuTimeMs;
-			history.head = (history.head + 1) % history.samples.size();
-			history.count = std::min(history.count + 1, history.samples.size());
-		}
-
-		constexpr std::string_view kImguiPassName = "ImGui";
-		auto& imguiHistory = m_renderPassBenchmarks[std::string(kImguiPassName)];
-		imguiHistory.samples[imguiHistory.head] = imguiCpuMs;
-		imguiHistory.head = (imguiHistory.head + 1) % imguiHistory.samples.size();
-		imguiHistory.count = std::min(imguiHistory.count + 1, imguiHistory.samples.size());
-
-		if (m_selectedRenderPass.empty() || m_renderGraphAutoSelectHotPass)
-		{
-			const auto hottestGraphPass = std::ranges::max_element(passes, {}, &RenderGraph::PassInfo::lastCpuTimeMs);
-			m_selectedRenderPass = (hottestGraphPass != passes.end() && hottestGraphPass->lastCpuTimeMs >= imguiCpuMs) ? hottestGraphPass->name : std::string(kImguiPassName);
-		}
-
-		if (ImGui::BeginTable("RenderGraphSummary", 2, ImGuiTableFlags_SizingStretchProp))
-		{
-			ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-			DrawMetricRowFormat("Registered", "{}", passes.size());
-			DrawMetricRowFormat("Compiled", "{}", compiledCount);
-			DrawMetricRowFormat("Products", "{}", products.size());
-			if (frame.swapchainImageIndex == UINT32_MAX)
-			{
-				DrawMetricRowFormat("Frame", "{} / slot {} / image -", frame.frameIndex, frame.frameSlot);
-			}
-			else
-			{
-				DrawMetricRowFormat("Frame", "{} / slot {} / image {}", frame.frameIndex, frame.frameSlot, frame.swapchainImageIndex);
-			}
-			DrawMetricRowFormat("Extent", "{} x {}", frame.extent.width, frame.extent.height);
-			DrawMetricRowFormat("Disabled", disabledCount == 0 ? chrome::kSuccess : chrome::kWarning, "{}", disabledCount);
-			DrawMetricRowFormat(
-			        "Culled", culledCount == 0 ? chrome::kMuted : chrome::kWarning, "{}", culledCount);
-			DrawMetricRowFormat("Graph CPU", MsColor(graphCpuMs), "{:.3f} ms", graphCpuMs);
-			DrawMetricRowFormat("ImGui CPU", MsColor(imguiCpuMs), "{:.3f} ms", imguiCpuMs);
-			DrawMetricRowFormat("Hottest", MsColor(hottestMs), "{} ({:.3f} ms)", hottestName, hottestMs);
-			DrawMetricRowFormat("Barriers", "{}", frameStats.barrierCount);
-			DrawMetricRowFormat("Transient heap", "{:.1f}/{:.1f} MB", static_cast<double>(frameStats.heapUsed) / (1024.0 * 1024.0), static_cast<double>(frameStats.heapCapacity) / (1024.0 * 1024.0));
-			DrawMetricRowFormat("Pooled", "{} images, {} buffers", frameStats.aliasedImageCount, frameStats.aliasedBufferCount);
-			DrawMetricRowFormat("Transient VRAM",
-			        "{:.1f} MB for {:.1f} MB of resources",
-			        static_cast<double>(frameStats.transientPhysicalBytes) / (1024.0 * 1024.0),
-			        static_cast<double>(frameStats.transientLogicalBytes) / (1024.0 * 1024.0));
-			DrawMetricRowFormat("Cache (total)",
-			        frameStats.transientCacheMiss == 0 ? chrome::kSuccess : chrome::kWarning,
-			        "{} hit, {} miss, {} kept",
-			        frameStats.transientCacheHit,
-			        frameStats.transientCacheMiss,
-			        frameStats.cacheSize);
-			ImGui::EndTable();
-		}
-
-		// Where the frame's GPU time actually goes, sorted, before the table of everything.
-		// The table has the same numbers, but a column of 50 floats does not tell you that
-		// two passes are the frame - a sorted bar chart does it at a glance.
-		{
-			struct PassCost
-			{
-				const std::string* name;
-				float gpuMs;
-			};
-			std::vector<PassCost> costs;
-			costs.reserve(passes.size());
-			float totalGpuMs = 0.0f;
-			for (const auto& pass: passes)
-			{
-				if (pass.isCulled || pass.isDebugDisabled)
-				{
-					continue;
-				}
-				totalGpuMs += pass.lastGpuTimeMs;
-				costs.push_back({&pass.name, pass.lastGpuTimeMs});
-			}
-			std::ranges::sort(costs, std::ranges::greater{}, &PassCost::gpuMs);
-
-			// A long tail of sub-microsecond passes is noise on a chart; the table still has
-			// every one of them.
-			constexpr std::size_t kMaxBars = 12;
-			if (costs.size() > kMaxBars)
-			{
-				costs.resize(kMaxBars);
-			}
-
-			if (!costs.empty() && totalGpuMs > 0.0f)
-			{
-				ImGui::SeparatorText("GPU cost by pass");
-				std::vector<double> values;
-				std::vector<double> ticks;
-				std::vector<std::string> labelStorage;
-				std::vector<const char*> labels;
-				values.reserve(costs.size());
-				labelStorage.reserve(costs.size());
-				for (std::size_t i = 0; i < costs.size(); ++i)
-				{
-					// Drawn top-down: the highest bar belongs at the top, and the y axis
-					// grows upward, so the first entry takes the largest coordinate.
-					values.push_back(static_cast<double>(costs[i].gpuMs));
-					ticks.push_back(static_cast<double>(costs.size() - 1 - i));
-					labelStorage.push_back(ShortRenderPassName(*costs[i].name));
-				}
-				for (const std::string& label: labelStorage)
-				{
-					labels.push_back(label.c_str());
-				}
-
-				const float chartHeight = 22.0f * static_cast<float>(costs.size()) + 40.0f;
-				if (ImPlot::BeginPlot("##passcost", ImVec2(-1.0f, chartHeight), ImPlotFlags_NoTitle | ImPlotFlags_NoLegend | ImPlotFlags_NoMouseText))
-				{
-					ImPlot::SetupAxes("ms", nullptr, ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_NoGridLines);
-					ImPlot::SetupAxisTicks(ImAxis_Y1, ticks.data(), static_cast<int>(ticks.size()), labels.data());
-					ImPlot::SetupAxisLimits(ImAxis_Y1, -0.75, static_cast<double>(costs.size()) - 0.25, ImPlotCond_Always);
-
-					std::vector<double> ys = ticks;
-					ImPlotSpec bars;
-					bars.Flags = ImPlotBarsFlags_Horizontal;
-					bars.FillAlpha = 0.85f;
-					ImPlot::PlotBars("GPU", values.data(), ys.data(), static_cast<int>(values.size()), 0.62, bars);
-					ImPlot::EndPlot();
-				}
-				ImGui::TextDisabled("%.3f ms total across %zu live passes", static_cast<double>(totalGpuMs), passes.size());
-			}
-		}
-
-		ImGui::InputTextWithHint("##RenderGraphFilter", "Filter passes or source files", m_renderGraphFilter, sizeof(m_renderGraphFilter));
+		Legend("Graphics", kGraphicsColor);
+		ImGui::SameLine(0.0f, 14.0f);
+		Legend("Compute", kComputeColor);
+		const auto skipped = std::ranges::count_if(passes, &PassInfo::isDebugDisabled);
+		const std::string note = skipped == 0 ? "Untick to skip a pass" : std::format("{} skipped, turn on", skipped);
+		const float noteWidth = ImGui::CalcTextSize(note.c_str()).x;
 		ImGui::SameLine();
-		if (ImGui::Button("Reset samples"))
+		if (ImGui::GetContentRegionAvail().x >= noteWidth)
 		{
-			m_renderPassBenchmarks.clear();
+			ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - noteWidth);
 		}
-		chrome::SameLineOrWrap(chrome::ButtonWidth("Enable all"));
-		if (ImGui::Button("Enable all"))
+		else
 		{
-			graph.ClearDebugDisabledPasses();
+			ImGui::NewLine();
 		}
-		ImGui::Checkbox("Show disabled", &m_renderGraphShowDisabled);
-		ImGui::SameLine();
-		ImGui::Checkbox("Show culled", &m_renderGraphShowCulled);
-		ImGui::SameLine();
-		ImGui::Checkbox("Track hottest", &m_renderGraphAutoSelectHotPass);
-
-		const std::string filterLower = LowerCopy(m_renderGraphFilter);
-		if (ImGui::BeginTable("RenderGraphPassTable", 10, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 340.0f)))
+		ImGui::TextColored(skipped == 0 ? chrome::kMuted : chrome::kAccentHi, "%s", note.c_str());
+		if (skipped > 0)
 		{
-			// Pass and what comes before it stay put while the measurements scroll sideways.
-			ImGui::TableSetupScrollFreeze(3, 1);
-			const bool anySource = std::ranges::any_of(passes, [](const auto& pass) { return !pass.declaredFile.empty(); });
-			ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 34.0f);
-			ImGui::TableSetupColumn("Queue", ImGuiTableColumnFlags_WidthFixed, 78.0f);
-			ImGui::TableSetupColumn("Pass", ImGuiTableColumnFlags_WidthFixed, 190.0f);
-			ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed | (anySource ? 0 : ImGuiTableColumnFlags_Disabled), 132.0f);
-			ImGui::TableSetupColumn("Contract", ImGuiTableColumnFlags_WidthFixed, 150.0f);
-			ImGui::TableSetupColumn("Last", ImGuiTableColumnFlags_WidthFixed, 74.0f);
-			ImGui::TableSetupColumn("Avg", ImGuiTableColumnFlags_WidthFixed, 74.0f);
-			ImGui::TableSetupColumn("Max", ImGuiTableColumnFlags_WidthFixed, 74.0f);
-			ImGui::TableSetupColumn("Barriers", ImGuiTableColumnFlags_WidthFixed, 62.0f);
-			ImGui::TableSetupColumn("Resources", ImGuiTableColumnFlags_WidthFixed, 74.0f);
-			ImGui::TableHeadersRow();
-
-			for (const auto& pass: passes)
+			ImGui::SetItemTooltip("Turn every pass back on");
+			ImGui::SetMouseCursor(ImGui::IsItemHovered() ? ImGuiMouseCursor_Hand : ImGui::GetMouseCursor());
+			if (ImGui::IsItemClicked())
 			{
-				if ((!m_renderGraphShowDisabled && pass.isDebugDisabled) || (!m_renderGraphShowCulled && pass.isCulled) || !PassMatchesFilter(pass, filterLower))
-				{
-					continue;
-				}
-
-				auto& history = m_renderPassBenchmarks[pass.name];
-				const BenchmarkStats stats = ComputeBenchmarkStats(history);
-				const bool selected = m_selectedRenderPass == pass.name;
-				ImGui::PushID(pass.name.c_str());
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0);
-				bool enabled = !pass.isDebugDisabled;
-				if (ImGui::Checkbox("##enabled", &enabled))
-				{
-					graph.SetPassDebugDisabled(pass.name, !enabled);
-				}
-				ImGui::TableSetColumnIndex(1);
-				ImGui::TextColored(PassBadgeColor(pass), "%s", pass.isAsyncCompute ? "Async" : pass.isCompute ? "Compute" : "Graphics");
-				ImGui::TableSetColumnIndex(2);
-				if (ImGui::Selectable(ShortRenderPassName(pass.name).c_str(), selected, ImGuiSelectableFlags_SpanAllColumns))
-				{
-					m_selectedRenderPass = pass.name;
-					m_renderGraphAutoSelectHotPass = false;
-				}
-				if (pass.isCulled)
-				{
-					ImGui::SameLine();
-					ImGui::TextDisabled("culled");
-				}
-				ImGui::TableSetColumnIndex(3);
-				ImGui::TextDisabled("%s:%u", pass.declaredFile.empty() ? "-" : pass.declaredFile.c_str(), pass.declaredLine);
-				ImGui::TableSetColumnIndex(4);
-				if (pass.hasSideEffects)
-				{
-					ImGui::TextColored(chrome::kWarning, "Effect");
-				}
-				else
-				{
-					ImGui::TextDisabled("-");
-				}
-				if (!pass.logicalDependencies.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ImVec4{0.42f, 0.70f, 0.95f, 1.0f}, "+Dep");
-				}
-				if (!pass.producedDrawLists.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ImVec4{0.52f, 0.86f, 0.62f, 1.0f}, "DL+");
-				}
-				if (!pass.consumedDrawLists.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ImVec4{0.42f, 0.70f, 0.95f, 1.0f}, "DL-");
-				}
-				if (!pass.producedFrameProducts.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ImVec4{0.52f, 0.86f, 0.62f, 1.0f}, "FP+");
-				}
-				if (!pass.consumedFrameProducts.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ImVec4{0.42f, 0.70f, 0.95f, 1.0f}, "FP-");
-				}
-				if (!pass.contractWarnings.empty())
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(chrome::kWarning, "Warn");
-				}
-				ImGui::TableSetColumnIndex(5);
-				ImGui::TextColored(MsColor(pass.lastCpuTimeMs), "%.3f", pass.lastCpuTimeMs);
-				ImGui::TableSetColumnIndex(6);
-				ImGui::TextColored(MsColor(stats.avg), "%.3f", stats.avg);
-				ImGui::TableSetColumnIndex(7);
-				ImGui::TextColored(MsColor(stats.max), "%.3f", stats.max);
-				ImGui::TableSetColumnIndex(8);
-				ImGui::Text("%u", pass.preBarrierCount + pass.bufferBarrierCount + pass.signalBarrierCount);
-				ImGui::TableSetColumnIndex(9);
-				ImGui::Text("%zu", pass.resources.size());
-				ImGui::PopID();
+				graph.ClearDebugDisabledPasses();
 			}
-
-			RenderGraph::PassInfo imguiPass;
-			imguiPass.name = std::string(kImguiPassName);
-			imguiPass.declaredFile = "ImguiSubsystem.cpp";
-			if (PassMatchesFilter(imguiPass, filterLower))
-			{
-				const BenchmarkStats stats = ComputeBenchmarkStats(imguiHistory);
-				const bool selected = m_selectedRenderPass == kImguiPassName;
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0);
-				ImGui::TextDisabled("-");
-				ImGui::TableSetColumnIndex(1);
-				ImGui::TextColored(ImVec4{0.95f, 0.45f, 0.15f, 1.0f}, "External");
-				ImGui::TableSetColumnIndex(2);
-				if (ImGui::Selectable("ImGui", selected, ImGuiSelectableFlags_SpanAllColumns))
-				{
-					m_selectedRenderPass = std::string(kImguiPassName);
-					m_renderGraphAutoSelectHotPass = false;
-				}
-				ImGui::SameLine();
-				ImGui::TextDisabled("after graph");
-				ImGui::TableSetColumnIndex(3);
-				ImGui::TextDisabled("src/app/imgui");
-				ImGui::TableSetColumnIndex(4);
-				ImGui::TextDisabled("External");
-				ImGui::TableSetColumnIndex(5);
-				ImGui::TextColored(MsColor(imguiCpuMs), "%.3f", imguiCpuMs);
-				ImGui::TableSetColumnIndex(6);
-				ImGui::TextColored(MsColor(stats.avg), "%.3f", stats.avg);
-				ImGui::TableSetColumnIndex(7);
-				ImGui::TextColored(MsColor(stats.max), "%.3f", stats.max);
-				ImGui::TableSetColumnIndex(8);
-				ImGui::TextDisabled("-");
-				ImGui::TableSetColumnIndex(9);
-				ImGui::TextDisabled("-");
-			}
-			ImGui::EndTable();
 		}
 
-		ImGui::SeparatorText("Pass Inspector");
-		if (m_selectedRenderPass.empty())
+		const auto shownMs = [this](const PassInfo* pass) { return m_history.at(pass->name).shownMs; };
+		std::vector<const PassInfo*> rows;
+		float longest = 0.001f;
+		float nameWidth = 0.0f;
+		for (const PassInfo& pass: passes)
 		{
-			ImGui::TextDisabled("Select a pass");
+			longest = std::max(longest, shownMs(&pass));
+			if (Matches(pass, m_search))
+			{
+				rows.push_back(&pass);
+				nameWidth = std::max(nameWidth, ImGui::CalcTextSize(ShortRenderPassName(pass.name).c_str()).x);
+			}
+		}
+		nameWidth = std::min(nameWidth, ImGui::GetContentRegionAvail().x * 0.45f);
+		if (m_sort == 0)
+		{
+			std::ranges::stable_sort(rows, [&](const PassInfo* a, const PassInfo* b) { return shownMs(a) > shownMs(b); });
+		}
+		else if (m_sort == 2)
+		{
+			std::ranges::stable_sort(rows, {}, &PassInfo::name);
+		}
+		if (m_picked.empty() && !passes.empty())
+		{
+			m_picked = std::ranges::max_element(passes, {}, [&](const PassInfo& pass) { return shownMs(&pass); })->name;
+		}
+
+		// Searching shows every match; otherwise the many tiny passes wait behind one line.
+		const auto small = [&](const PassInfo* pass) { return m_search[0] == '\0' && !pass->isDebugDisabled && shownMs(pass) < kSmallMs; };
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+		for (const PassInfo* pass: rows)
+		{
+			if (!small(pass))
+			{
+				DrawRow(graph, *pass, longest, nameWidth);
+			}
+		}
+		if (rows.empty())
+		{
+			ImGui::TextDisabled("No pass matches.");
+		}
+		if (const auto hidden = std::ranges::count_if(rows, small); hidden > 0)
+		{
+			const std::string more = std::format("{}   {} more {}, each under 0.1 ms###small", m_showSmall ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT, hidden, hidden == 1 ? "pass" : "passes");
+			if (chrome::GhostButton(more.c_str()))
+			{
+				m_showSmall = !m_showSmall;
+			}
+			for (const PassInfo* pass: rows)
+			{
+				if (m_showSmall && small(pass))
+				{
+					DrawRow(graph, *pass, longest, nameWidth);
+				}
+			}
+		}
+		ImGui::PopStyleVar();
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	}
+
+	void RenderGraphPanel::DrawRow(RenderGraph& graph, const PassInfo& pass, const float longestMs, const float nameWidth)
+	{
+		const float font = ImGui::GetFontSize();
+		const float height = std::floor(font * 1.75f);
+		const float box = std::floor(font * 1.15f);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + ImGui::GetContentRegionAvail().x, min.y + height);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImGui::PushID(pass.name.c_str());
+
+		ImGui::SetNextItemAllowOverlap();
+		if (ImGui::InvisibleButton("##row", ImVec2(max.x - min.x, height)))
+		{
+			m_picked = pass.name;
+		}
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+		if (m_picked == pass.name)
+		{
+			drawList->AddRectFilled(min, max, chrome::U32(chrome::kSelectionBg));
+			drawList->AddRectFilled(min, ImVec2(min.x + 3.0f, max.y), chrome::U32(chrome::kSelectionBar));
+		}
+		else if (ImGui::IsItemHovered())
+		{
+			drawList->AddRectFilled(min, max, chrome::U32(chrome::kHoverBg));
+		}
+
+		ImGui::SetCursorScreenPos(ImVec2(min.x + 8.0f, min.y + std::floor((height - box) * 0.5f)));
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, (box - font) * 0.5f));
+		bool on = !pass.isDebugDisabled;
+		if (ImGui::Checkbox("##on", &on))
+		{
+			graph.SetPassDebugDisabled(pass.name, !on);
+		}
+		ImGui::PopStyleVar();
+
+		const float textY = min.y + (height - font) * 0.5f;
+		const float nameX = min.x + 8.0f + box + 8.0f;
+		const ImVec4& ink = on && !pass.isCulled ? chrome::kText : chrome::kFaint;
+		drawList->PushClipRect(ImVec2(nameX, min.y), ImVec2(nameX + nameWidth, max.y), true);
+		drawList->AddText(ImVec2(nameX, textY), chrome::U32(ink), ShortRenderPassName(pass.name).c_str());
+		drawList->PopClipRect();
+
+		const float ms = m_history.at(pass.name).shownMs;
+		const std::string cost = !on ? "skipped" : pass.isCulled ? "unused" : ms >= 0.0995f ? std::format("{:.1f} ms", ms) : std::format("{:.3f} ms", ms);
+		const float costWidth = ImGui::CalcTextSize("00.000 ms").x;
+		drawList->AddText(ImVec2(max.x - 4.0f - ImGui::CalcTextSize(cost.c_str()).x, textY), chrome::U32(ink), cost.c_str());
+
+		const float barLeft = nameX + nameWidth + 12.0f;
+		const float barRight = max.x - costWidth - 10.0f;
+		if (barRight > barLeft + 8.0f)
+		{
+			const float thick = std::floor(font * 0.6f);
+			const float top = min.y + std::floor((height - thick) * 0.5f);
+			drawList->AddRectFilled(ImVec2(barLeft, top), ImVec2(barRight, top + thick), chrome::U32(chrome::kPanelHi));
+			if (on && ms > 0.0f)
+			{
+				const float length = std::max(1.0f, (barRight - barLeft) * std::min(1.0f, ms / longestMs));
+				drawList->AddRectFilled(ImVec2(barLeft, top), ImVec2(barLeft + length, top + thick), chrome::U32(pass.isCompute ? kComputeColor : kGraphicsColor));
+			}
+		}
+		ImGui::PopID();
+		ImGui::SetCursorScreenPos(after);
+	}
+
+	void RenderGraphPanel::DrawPicked(app::LayerContext& context, const std::vector<PassInfo>& passes)
+	{
+		const auto picked = std::ranges::find(passes, m_picked, &PassInfo::name);
+		if (picked == passes.end())
+		{
+			return;
+		}
+		const PassInfo& pass = *picked;
+		const std::string header = std::string(ICON_FA_LINK "  ") + ShortRenderPassName(pass.name) + "###picked";
+		const bool open = iw::SectionHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+		const char* kind = pass.isAsyncCompute ? "Async compute" : pass.isCompute ? "Compute" : "Graphics";
+		const float small = ImGui::GetFontSize() * 0.86f;
+		const ImVec2 kindSize = chrome::MeasureSized(small, kind);
+		const ImVec2 headerMin = ImGui::GetItemRectMin();
+		const ImVec2 headerMax = ImGui::GetItemRectMax();
+		chrome::TextSized(ImGui::GetWindowDrawList(), small, ImVec2(headerMax.x - kindSize.x - 6.0f, (headerMin.y + headerMax.y - kindSize.y) * 0.5f), chrome::kMuted, kind);
+		if (!open)
+		{
 			return;
 		}
 
-		auto historyIt = m_renderPassBenchmarks.find(m_selectedRenderPass);
-		if (historyIt != m_renderPassBenchmarks.end())
+		const auto show = [&](const std::uint32_t transient)
 		{
-			std::array<float, kRenderBenchmarkSampleCount> ordered{};
-			const auto& history = historyIt->second;
+			TextureInspectorPanel::ShowRequest() = std::format("RenderGraph.Transient.Aliased[{}]", transient);
+			if (const auto* windows = context.TryGet<EditorWindowActions>(); windows != nullptr && windows->focusWindow)
+			{
+				windows->focusWindow("Textures");
+			}
+		};
+
+		ChipRow reads("Reads");
+		const bool named = !pass.consumedFrameProducts.empty() || !pass.consumedDrawLists.empty();
+		for (const auto names: {&PassInfo::consumedFrameProducts, &PassInfo::consumedDrawLists})
+		{
+			const auto made = names == &PassInfo::consumedFrameProducts ? &PassInfo::producedFrameProducts : &PassInfo::producedDrawLists;
+			for (const std::string& name: pass.*names)
+			{
+				const auto maker = std::ranges::find_if(passes, [&](const PassInfo& other) { return std::ranges::contains(other.*made, name); });
+				const std::string tip = maker != passes.end() ? "Made by " + ShortRenderPassName(maker->name) + ", click to go there" : "Made outside the graph";
+				if (reads.Add(ICON_FA_EYE, DataLabel(name), tip.c_str()) && maker != passes.end())
+				{
+					m_picked = maker->name;
+				}
+			}
+		}
+		for (const auto& resource: pass.resources)
+		{
+			// The named data above is made of these same resources.
+			if (resource.writes || named)
+			{
+				continue;
+			}
+			// The pass that filled it last before this one says more than the number it goes by.
+			const PassInfo* writer = nullptr;
+			for (auto it = passes.begin(); it != picked; ++it)
+			{
+				if (std::ranges::any_of(it->resources, [&](const auto& other) { return other.writes && other.kind == resource.kind && other.id == resource.id; }))
+				{
+					writer = &*it;
+				}
+			}
+			if (writer != nullptr && reads.Add(ICON_FA_EYE, "from " + ShortRenderPassName(writer->name), "Go to this pass"))
+			{
+				m_picked = writer->name;
+			}
+		}
+
+		ChipRow writes("Writes");
+		for (const auto* names: {&pass.producedFrameProducts, &pass.producedDrawLists})
+		{
+			for (const std::string& name: *names)
+			{
+				writes.Add(ICON_FA_PENCIL, DataLabel(name), nullptr);
+			}
+		}
+		std::optional<std::uint32_t> output;
+		int colours = 0;
+		for (const auto& resource: pass.resources)
+		{
+			if (!resource.writes)
+			{
+				continue;
+			}
+			// A multisampled picture cannot be shown, but what it resolves into can.
+			if (!output.has_value() || (resource.usage == "Resolve" && resource.transientImage.has_value()))
+			{
+				output = resource.transientImage;
+			}
+			std::string name = resource.kind == PassInfo::ResourceAccessInfo::Kind::Buffer ? "Buffer" : resource.usage == "Depth write" ? "Depth" : resource.usage == "Resolve" ? "Resolved colour" : "Image";
+			if (resource.usage == "Color write")
+			{
+				name = ++colours == 1 ? "Colour" : std::format("Colour {}", colours);
+			}
+			if (writes.Add(ICON_FA_PENCIL, name, resource.transientImage.has_value() ? "Show in Textures" : nullptr))
+			{
+				show(*resource.transientImage);
+			}
+		}
+
+		for (const std::string& warning: pass.contractWarnings)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kWarning);
+			ImGui::TextWrapped("%s", warning.c_str());
+			ImGui::PopStyleColor();
+		}
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		if (output.has_value() && chrome::OutlineButton(ICON_FA_IMAGE "  Show its output"))
+		{
+			show(*output);
+		}
+		if (!pass.declaredFile.empty())
+		{
+			if (output.has_value())
+			{
+				chrome::SameLineOrWrap(chrome::ButtonWidth(ICON_FA_FILE_CODE "  Open source"));
+			}
+			if (chrome::GhostButton(ICON_FA_FILE_CODE "  Open source"))
+			{
+				OpenInEditor(pass.declaredFile, static_cast<int>(pass.declaredLine));
+			}
+			ImGui::SetItemTooltip("%s:%u", pass.declaredFile.c_str(), static_cast<unsigned>(pass.declaredLine));
+		}
+		ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	}
+
+	void RenderGraphPanel::DrawAllocation(app::LayerContext& context, const RenderGraph& graph, const std::vector<PassInfo>& passes) const
+	{
+		const FrameStats stats = graph.GetFrameStats();
+		const FrameResourceContext frame = graph.GetLastFrameContext();
+		float cpuMs = 0.0f;
+		for (const PassInfo& pass: passes)
+		{
+			cpuMs += pass.lastCpuTimeMs;
+		}
+		iw::PropText("Heap", "%.1f of %.1f MB", Megabytes(stats.heapUsed), Megabytes(stats.heapCapacity));
+		iw::PropText("Without reuse", "%.1f MB", Megabytes(stats.transientLogicalBytes));
+		iw::PropText("Sharing memory", "%u images, %u buffers", static_cast<unsigned>(stats.aliasedImageCount), static_cast<unsigned>(stats.aliasedBufferCount));
+		iw::PropText("Cache", "%llu hits, %llu misses, %llu kept", static_cast<unsigned long long>(stats.transientCacheHit), static_cast<unsigned long long>(stats.transientCacheMiss), static_cast<unsigned long long>(stats.cacheSize));
+		iw::PropText("Barriers", "%u", static_cast<unsigned>(stats.barrierCount));
+		iw::PropText("Drawn at", "%u x %u", frame.extent.width, frame.extent.height);
+		iw::PropText("CPU, passes", "%.2f ms", static_cast<double>(cpuMs));
+		if (const auto* imgui = context.TryGet<ImguiSubsystem>())
+		{
+			iw::PropText("CPU, editor", "%.2f ms", static_cast<double>(imgui->GetLastRenderCpuTimeMs()));
+		}
+
+		if (const auto picked = std::ranges::find(passes, m_picked, &PassInfo::name); picked != passes.end())
+		{
+			const PassInfo& pass = *picked;
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+			ImGui::TextDisabled("%s", ShortRenderPassName(pass.name).c_str());
+			const PassHistory& history = m_history.at(pass.name);
+			std::array<float, kCpuSamples> ordered{};
 			for (std::size_t i = 0; i < history.count; ++i)
 			{
-				const std::size_t idx = (history.head + history.samples.size() - history.count + i) % history.samples.size();
-				ordered[i] = history.samples[idx];
+				ordered[i] = history.cpuMs[(history.head + history.cpuMs.size() - history.count + i) % history.cpuMs.size()];
 			}
-			ImGui::PlotLines("CPU history", ordered.data(), static_cast<int>(history.count), 0, "ms", 0.0f, std::max(2.0f, ComputeBenchmarkStats(history).max * 1.25f), ImVec2(-1.0f, 110.0f));
-		}
-
-		if (m_selectedRenderPass == kImguiPassName)
-		{
-			ImGui::TextUnformatted("ImGui is rendered after RenderGraph::Execute on the swapchain color target.");
-			if (ImGui::BeginTable("ImguiPassDetails", 2, ImGuiTableFlags_SizingStretchProp))
-			{
-				DrawMetricRow("Queue", "Graphics");
-				DrawMetricRow("Attachment", "Swapchain color");
-				DrawMetricRow("Load", "Load");
-				DrawMetricRow("Store", "Store");
-				DrawMetricRow("Source", "src/app/imgui/ImguiSubsystem.cpp");
-				ImGui::EndTable();
-			}
-			return;
-		}
-
-		const auto selectedPass = std::ranges::find_if(passes, [&](const RenderGraph::PassInfo& pass) { return pass.name == m_selectedRenderPass; });
-		if (selectedPass == passes.end())
-		{
-			ImGui::TextDisabled("Selected pass no longer exists");
-			return;
-		}
-
-		const RenderGraph::PassInfo& pass = *selectedPass;
-		if (ImGui::BeginTable("SelectedRenderPassDetails", 2, ImGuiTableFlags_SizingStretchProp))
-		{
-			DrawMetricRow("Name", pass.name.c_str());
-			DrawMetricRow("Queue", pass.isAsyncCompute ? "Async compute" : "Graphics");
-			DrawMetricRow("Kind", pass.isCompute ? "Compute" : "Graphics");
-			DrawMetricRow("Compiled", pass.isCompiled ? "Yes" : "No");
-			DrawMetricRow("Culled",
-			        pass.isCulled ? "Yes" : "No",
-			        pass.isCulled ? chrome::kWarning : chrome::kMuted);
-			DrawMetricRow(
-			        "Disabled", pass.isDebugDisabled ? "Yes" : "No", pass.isDebugDisabled ? chrome::kWarning : chrome::kSuccess);
-			DrawMetricRow("Side effects",
-			        pass.hasSideEffects ? (pass.sideEffectReason.empty() ? "Yes" : pass.sideEffectReason.c_str()) : "No",
-			        pass.hasSideEffects ? chrome::kWarning : chrome::kMuted);
-			const std::string dependencies = JoinStrings(pass.logicalDependencies);
-			const std::string producedDrawLists = JoinStrings(pass.producedDrawLists);
-			const std::string consumedDrawLists = JoinStrings(pass.consumedDrawLists);
-			const std::string producedProducts = JoinStrings(pass.producedFrameProducts);
-			const std::string consumedProducts = JoinStrings(pass.consumedFrameProducts);
-			const std::string contractWarnings = JoinStrings(pass.contractWarnings);
-			DrawMetricRow("Warnings",
-			        contractWarnings.empty() ? "None" : contractWarnings.c_str(),
-			        contractWarnings.empty() ? chrome::kSuccess : chrome::kWarning);
-			DrawMetricRow("Dependencies", dependencies.empty() ? "None" : dependencies.c_str());
-			DrawMetricRow("Draw lists out", producedDrawLists.empty() ? "None" : producedDrawLists.c_str());
-			DrawMetricRow("Draw lists in", consumedDrawLists.empty() ? "None" : consumedDrawLists.c_str());
-			DrawMetricRow("Products out", producedProducts.empty() ? "None" : producedProducts.c_str());
-			DrawMetricRow("Products in", consumedProducts.empty() ? "None" : consumedProducts.c_str());
-			DrawMetricRowFormat("Barriers", "{} image, {} buffer, {} signal, {} wait groups", pass.preBarrierCount, pass.bufferBarrierCount, pass.signalBarrierCount, pass.waitCount);
-			DrawMetricRowFormat("Writes", "{} color, depth {}", pass.colorWriteCount, pass.hasDepthWrite ? "yes" : "no");
-			DrawMetricRowFormat("Reads/accesses", "{} images, {} buffers", pass.imageAccessCount, pass.bufferAccessCount);
+			const float most = *std::ranges::max_element(ordered);
+			const std::string overlay = std::format("CPU {:.3f} ms, at most {:.3f}", pass.lastCpuTimeMs, most);
+			ImGui::PlotLines("##cpu", ordered.data(), static_cast<int>(history.count), 0, overlay.c_str(), 0.0f, std::max(0.05f, most * 1.25f), ImVec2(-1.0f, ImGui::GetFontSize() * 4.0f));
+			iw::PropText("Its barriers", "%u image, %u buffer, %u signal", pass.preBarrierCount, pass.bufferBarrierCount, pass.signalBarrierCount);
 			if (pass.extentOverride.has_value())
 			{
-				DrawMetricRowFormat("Extent", "{} x {}", pass.extentOverride->width, pass.extentOverride->height);
+				iw::PropText("Its size", "%u x %u", pass.extentOverride->width, pass.extentOverride->height);
 			}
-			else
+			if (!pass.logicalDependencies.empty())
 			{
-				DrawMetricRow("Extent", "Frame target");
+				iw::PropText("Runs after", "%s", Joined(pass.logicalDependencies).c_str());
 			}
-			if (!pass.declaredFile.empty())
+			if (pass.hasSideEffects)
 			{
-				DrawMetricRowFormat("Declared", "{}:{}", pass.declaredFile, pass.declaredLine);
+				iw::PropText("Always runs", "%s", pass.sideEffectReason.empty() ? "Yes" : pass.sideEffectReason.c_str());
 			}
-			ImGui::EndTable();
 		}
 
-		if (!products.empty() && chrome::Section("Frame Products", ImGuiTreeNodeFlags_DefaultOpen))
+		const auto products = graph.GetBlackboard().GetProducts();
+		if (!products.empty())
 		{
-			if (ImGui::BeginTable("RenderGraphFrameProducts", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+			if (ImGui::BeginTable("##products", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_Resizable))
 			{
-				ImGui::TableSetupColumn("Name");
-				ImGui::TableSetupColumn("Type");
-				ImGui::TableSetupColumn("Source");
-				ImGui::TableSetupColumn("Producer");
-				ImGui::TableSetupColumn("Consumers");
-				ImGui::TableSetupColumn("Metadata");
+				ImGui::TableSetupColumn("Shared data");
+				ImGui::TableSetupColumn("From");
+				ImGui::TableSetupColumn("Used by");
 				ImGui::TableHeadersRow();
 				for (const auto& product: products)
 				{
+					const std::string users = Joined(product.consumerPasses);
 					ImGui::TableNextRow();
 					ImGui::TableSetColumnIndex(0);
 					ImGui::TextUnformatted(product.name.c_str());
+					ImGui::SetItemTooltip("%s", product.typeName.c_str());
 					ImGui::TableSetColumnIndex(1);
-					ImGui::TextDisabled("%s", product.typeName.c_str());
+					ImGui::TextDisabled("%s", product.producerPass.empty() ? "outside the graph" : product.producerPass.c_str());
 					ImGui::TableSetColumnIndex(2);
-					ImGui::TextDisabled("%s", ProductSourceName(product.metadata.source));
-					ImGui::TableSetColumnIndex(3);
-					if (product.producerPass.empty())
+					ImGui::TextDisabled("%s", users.empty() ? "nothing" : users.c_str());
+					if (!users.empty())
 					{
-						ImGui::TextColored(chrome::kWarning, "Missing");
+						ImGui::SetItemTooltip("%s", users.c_str());
 					}
-					else
-					{
-						ImGui::TextUnformatted(product.producerPass.c_str());
-					}
-					ImGui::TableSetColumnIndex(4);
-					const std::string consumers = JoinStrings(product.consumerPasses);
-					if (consumers.empty())
-					{
-						ImGui::TextColored(chrome::kWarning, "None");
-					}
-					else
-					{
-						ImGui::TextUnformatted(consumers.c_str());
-					}
-					ImGui::TableSetColumnIndex(5);
-					std::array<char, 96> metadata{};
-					if (product.metadata.extent.has_value())
-					{
-						if (product.metadata.frameSlot == UINT32_MAX && product.metadata.bindlessSlot == UINT32_MAX)
-						{
-							FormatToBuffer(metadata, "slot -, extent {}x{}, bindless -", product.metadata.extent->width, product.metadata.extent->height);
-						}
-						else if (product.metadata.frameSlot == UINT32_MAX)
-						{
-							FormatToBuffer(metadata, "slot -, extent {}x{}, bindless {}", product.metadata.extent->width, product.metadata.extent->height, product.metadata.bindlessSlot);
-						}
-						else if (product.metadata.bindlessSlot == UINT32_MAX)
-						{
-							FormatToBuffer(metadata, "slot {}, extent {}x{}, bindless -", product.metadata.frameSlot, product.metadata.extent->width, product.metadata.extent->height);
-						}
-						else
-						{
-							FormatToBuffer(metadata, "slot {}, extent {}x{}, bindless {}", product.metadata.frameSlot, product.metadata.extent->width, product.metadata.extent->height, product.metadata.bindlessSlot);
-						}
-					}
-					else if (product.metadata.frameSlot == UINT32_MAX && product.metadata.bindlessSlot == UINT32_MAX)
-					{
-						FormatToBuffer(metadata, "slot -, extent -, bindless -");
-					}
-					else if (product.metadata.frameSlot == UINT32_MAX)
-					{
-						FormatToBuffer(metadata, "slot -, extent -, bindless {}", product.metadata.bindlessSlot);
-					}
-					else if (product.metadata.bindlessSlot == UINT32_MAX)
-					{
-						FormatToBuffer(metadata, "slot {}, extent -, bindless -", product.metadata.frameSlot);
-					}
-					else
-					{
-						FormatToBuffer(metadata, "slot {}, extent -, bindless {}", product.metadata.frameSlot, product.metadata.bindlessSlot);
-					}
-					ImGui::TextDisabled("%s", metadata.data());
 				}
 				ImGui::EndTable();
 			}
-		}
-
-		if (ImGui::BeginTable("SelectedRenderPassResources", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
-		{
-			ImGui::TableSetupColumn("Type");
-			ImGui::TableSetupColumn("ID");
-			ImGui::TableSetupColumn("Access");
-			ImGui::TableSetupColumn("Mode");
-			ImGui::TableHeadersRow();
-			for (const auto& resource: pass.resources)
-			{
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0);
-				ImGui::TextUnformatted(ResourceKindName(resource.kind));
-				ImGui::TableSetColumnIndex(1);
-				ImGui::Text("%u", resource.id);
-				ImGui::TableSetColumnIndex(2);
-				ImGui::TextUnformatted(resource.usage.c_str());
-				ImGui::TableSetColumnIndex(3);
-				ImGui::TextColored(
-				        resource.writes ? chrome::kWarning : chrome::kSuccess, "%s", resource.writes ? "Write" : "Read");
-			}
-			ImGui::EndTable();
 		}
 	}
 } // namespace aether::editor

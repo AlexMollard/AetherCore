@@ -90,6 +90,7 @@ namespace aether::editor
 		void PollImport(app::LayerContext& context);
 		void PollBulkImport(app::LayerContext& context);
 		void DrawPackList();
+		void DrawLoadFailure(const kenney::PackInfo& pack, const std::string& error);
 		void DrawPackDetail(app::LayerContext& context, const kenney::PackInfo& pack);
 		void DrawModelList(app::LayerContext& context, const kenney::PackInfo& pack, const PackModelsResult& loaded);
 		void DrawBulkImportConfirmPopup(const kenney::PackInfo& pack, const std::filesystem::path& projectRoot, int matchCount, const std::string& filter);
@@ -104,6 +105,8 @@ namespace aether::editor
 		std::unordered_map<std::string, PackModelsResult> m_packModels;
 		std::optional<PendingPackLoad> m_packLoad;
 
+		char m_packFilter[64] = {};
+		int m_packKind = 0;
 		char m_modelFilter[128] = {};
 		std::string m_selectedZipMemberPath;
 		std::string m_selectedFileName;

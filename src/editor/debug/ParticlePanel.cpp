@@ -4,6 +4,8 @@
 #include "debug/EditorCommand.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cfloat>
 #include <cmath>
 #include <utility>
 
@@ -25,9 +27,7 @@
 namespace aether::editor
 {
 	using iw::PropCheckbox;
-	using iw::PropColor4;
 	using iw::PropComboStr;
-	using iw::PropDrag2;
 	using iw::PropFloat;
 	using iw::PropInt;
 	using iw::PropLabel;
@@ -37,6 +37,21 @@ namespace aether::editor
 	{
 		constexpr const char* kDot = "project://assets/textures/particles/dot_soft.png";
 		constexpr const char* kSpark = "project://assets/textures/particles/spark.png";
+
+		struct PresetLook
+		{
+			const char* name;
+			const char* icon;
+		};
+		constexpr std::array<PresetLook, 7> kPresets{{
+		        {"Fountain", ICON_FA_CARET_UP},
+		        {"Explosion", ICON_FA_BOLT},
+		        {"Fire", ICON_FA_FIRE},
+		        {"Smoke", ICON_FA_SMOG},
+		        {"Sparkle", ICON_FA_WAND_MAGIC_SPARKLES},
+		        {"Rain", ICON_FA_CARET_DOWN},
+		        {"Confetti", ICON_FA_OBJECT_GROUP},
+		}};
 
 		ParticleEmitterComponent Preset(std::string_view name)
 		{
@@ -184,117 +199,204 @@ namespace aether::editor
 			return {0.0f, 3.0f};
 		}
 
-		// Min/max pair on one row via ImGui's range drag.
-		bool RangeRow(const char* label, float* lo, float* hi, float speed, float min, float max, const char* fmt)
+		bool PresetButton(const PresetLook& look, bool chosen)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Button, chosen ? chrome::WithAlpha(chrome::kAccent, 0.16f) : chrome::kPanelHi);
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, chrome::WithAlpha(chrome::kAccent, 0.22f));
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, chrome::WithAlpha(chrome::kAccent, 0.34f));
+			ImGui::PushStyleColor(ImGuiCol_Border, chosen ? chrome::kAccent : chrome::kStroke);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+			const std::string label = std::string(look.icon) + "  " + look.name;
+			const bool pressed = ImGui::Button(label.c_str());
+			// The icon again on top, in its own colour.
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 padding = ImGui::GetStyle().FramePadding;
+			ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + padding.x, min.y + padding.y), chrome::U32(chosen ? chrome::kAccentHi : chrome::kMuted), look.icon);
+			ImGui::PopStyleVar(2);
+			ImGui::PopStyleColor(4);
+			return pressed;
+		}
+
+		// Two values of one thing: "0.50 s to 0.90 s". `ordered` keeps the first at or below the second.
+		void PairRow(const char* label, float* first, float* second, float speed, float min, float max, const char* fmt, bool ordered, const char* tooltip)
 		{
 			ImGui::PushID(label);
-			PropLabel(label);
-			const bool changed = ImGui::DragFloatRange2("##range", lo, hi, speed, min, max, fmt, fmt, ImGuiSliderFlags_AlwaysClamp);
+			iw::LabelColumn(label);
+			const float gap = 5.0f;
+			const float word = ImGui::CalcTextSize("to").x;
+			const float width = std::max(1.0f, (ImGui::GetContentRegionAvail().x - word - gap * 2.0f) * 0.5f);
+			ImGui::SetNextItemWidth(width);
+			if (ImGui::DragFloat("##first", first, speed, min, max, fmt, ImGuiSliderFlags_AlwaysClamp) && ordered)
+			{
+				*second = std::max(*first, *second);
+			}
+			ImGui::SetItemTooltip("%s", tooltip);
+			ImGui::SameLine(0.0f, gap);
+			ImGui::TextDisabled("to");
+			ImGui::SameLine(0.0f, gap);
+			ImGui::SetNextItemWidth(width);
+			if (ImGui::DragFloat("##second", second, speed, min, max, fmt, ImGuiSliderFlags_AlwaysClamp) && ordered)
+			{
+				*first = std::min(*first, *second);
+			}
+			ImGui::SetItemTooltip("%s", tooltip);
 			ImGui::PopID();
-			return changed;
 		}
 
-		// Draggable emission dial: grab anywhere in the circle to aim; the wedge
-		// shows the spread cone.
-		bool DirectionDial(float* directionDeg, float spreadDeg)
+		bool CountRow(const char* label, std::uint32_t& value, float speed, float min, const char* tooltip)
 		{
-			const float size = 84.0f;
-			ImGui::PushID("dial");
-			const ImVec2 p = ImGui::GetCursorScreenPos();
-			ImGui::InvisibleButton("##dial", ImVec2(size, size));
-			const bool active = ImGui::IsItemActive();
-			const ImVec2 c{p.x + size * 0.5f, p.y + size * 0.5f};
-			const float r = size * 0.5f - 4.0f;
-			ImDrawList* dl = ImGui::GetWindowDrawList();
-			dl->AddCircleFilled(c, r, IM_COL32(26, 28, 36, 255), 40);
-			dl->AddCircle(c, r, IM_COL32(92, 98, 116, 255), 40, 1.5f);
-
-			// Spread wedge (screen Y is down, so negate the sin term).
-			const float a0 = glm::radians(*directionDeg - spreadDeg);
-			const float a1 = glm::radians(*directionDeg + spreadDeg);
-			dl->PathClear();
-			dl->PathLineTo(c);
-			const int seg = 24;
-			for (int i = 0; i <= seg; ++i)
+			float shown = static_cast<float>(value);
+			if (!PropFloat(label, &shown, speed, min, 2000.0f, "%.0f", tooltip))
 			{
-				const float a = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(seg);
-				dl->PathLineTo(ImVec2(c.x + std::cos(a) * r, c.y - std::sin(a) * r));
+				return false;
 			}
-			dl->PathFillConvex(IM_COL32(255, 176, 64, 55));
+			value = static_cast<std::uint32_t>(std::clamp(shown, min, 100000.0f));
+			return true;
+		}
 
-			const float rad = glm::radians(*directionDeg);
-			const ImVec2 tip{c.x + std::cos(rad) * r, c.y - std::sin(rad) * r};
-			dl->AddLine(c, tip, IM_COL32(255, 200, 90, 255), 2.0f);
-			dl->AddCircleFilled(tip, 4.5f, IM_COL32(255, 222, 130, 255));
+		// The colour over a particle's life. Each half opens the colour at its end.
+		void ColorRamp(const char* label, glm::vec4& start, glm::vec4& end)
+		{
+			ImGui::PushID(label);
+			iw::LabelColumn(label);
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 size(std::max(2.0f, ImGui::GetContentRegionAvail().x), ImGui::GetFrameHeight());
+			const ImVec2 max(min.x + size.x, min.y + size.y);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(min, max, chrome::U32(chrome::kBg));
+			const ImU32 from = ToU32(start);
+			const ImU32 to = ToU32(end);
+			drawList->AddRectFilledMultiColor(min, max, from, to, to, from);
+			drawList->AddRect(min, max, chrome::U32(chrome::kStroke), 2.0f);
 
-			bool changed = false;
-			if (active)
+			const auto half = [&](const char* id, const char* name, glm::vec4& color, float x)
 			{
-				const ImVec2 m = ImGui::GetIO().MousePos;
-				float deg = glm::degrees(std::atan2(-(m.y - c.y), m.x - c.x));
-				if (deg < 0.0f)
+				ImGui::SetCursorScreenPos(ImVec2(x, min.y));
+				ImGui::PushID(id);
+				if (ImGui::InvisibleButton("##half", ImVec2(size.x * 0.5f, size.y)))
 				{
-					deg += 360.0f;
+					ImGui::OpenPopup("##pick");
 				}
-				*directionDeg = deg;
-				changed = true;
-			}
+				if (ImGui::IsItemHovered())
+				{
+					drawList->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), chrome::U32(chrome::kAccent), 2.0f);
+				}
+				ImGui::SetItemTooltip("%s", name);
+				if (ImGui::BeginPopup("##pick"))
+				{
+					ImGui::TextDisabled("%s", name);
+					ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 12.0f);
+					ImGui::ColorPicker4("##color", &color.x, ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
+					ImGui::EndPopup();
+				}
+				ImGui::PopID();
+			};
+			half("start", "Color when it appears", start, min.x);
+			half("end", "Color when it fades", end, min.x + size.x * 0.5f);
+			ImGui::SetCursorScreenPos(min);
+			ImGui::Dummy(size);
 			ImGui::PopID();
-			return changed;
 		}
 
-		// Horizontal bar showing the start->end colour interpolation.
-		void GradientBar(const glm::vec4& a, const glm::vec4& b, float height)
+		void TextureRow(std::string& path)
 		{
-			const ImVec2 p = ImGui::GetCursorScreenPos();
-			const float w = ImGui::GetContentRegionAvail().x;
-			ImGui::Dummy(ImVec2(w, height));
-			ImDrawList* dl = ImGui::GetWindowDrawList();
-			// Checker under the alpha so transparency reads.
-			const ImU32 c1 = IM_COL32(60, 60, 66, 255);
-			const ImU32 c2 = IM_COL32(44, 44, 50, 255);
-			const float cs = 6.0f;
-			for (float y = 0; y < height; y += cs)
+			struct Choice
 			{
-				for (float x = 0; x < w; x += cs)
+				const char* name;
+				const char* path;
+			};
+			constexpr std::array<Choice, 3> kChoices{{{"Soft dot", kDot}, {"Spark", kSpark}, {"Plain dot", ""}}};
+			const auto chosen = std::ranges::find_if(kChoices, [&](const Choice& choice) { return path == choice.path; });
+			const std::string preview = chosen != kChoices.end() ? chosen->name : path.substr(path.find_last_of("/\\") + 1);
+			PropLabel("Texture");
+			if (!ImGui::BeginCombo("##texture", preview.c_str()))
+			{
+				return;
+			}
+			for (const Choice& choice: kChoices)
+			{
+				if (ImGui::Selectable(choice.name, path == choice.path))
 				{
-					const bool alt = (static_cast<int>(x / cs) + static_cast<int>(y / cs)) % 2 == 0;
-					dl->AddRectFilled(ImVec2(p.x + x, p.y + y), ImVec2(p.x + std::min(x + cs, w), p.y + std::min(y + cs, height)), alt ? c1 : c2);
+					path = choice.path;
 				}
 			}
-			const ImU32 ca = ToU32(a);
-			const ImU32 cb = ToU32(b);
-			dl->AddRectFilledMultiColor(p, ImVec2(p.x + w, p.y + height), ca, cb, cb, ca);
-			dl->AddRect(p, ImVec2(p.x + w, p.y + height), IM_COL32(90, 94, 108, 255), 3.0f);
+			ImGui::Separator();
+			ImGui::TextDisabled("Another picture");
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			ImGui::InputTextWithHint("##path", "project://assets/...", &path);
+			ImGui::EndCombo();
 		}
 
-		void DrawPreviewCanvas(const ParticleEmitterComponent& sim, bool darkBg)
+		struct Framing
 		{
-			const float w = ImGui::GetContentRegionAvail().x;
-			const float h = 180.0f;
+			glm::vec2 min{0.0f};
+			glm::vec2 max{0.0f};
+		};
+
+		// How far the fastest particles of this emitter reach, in world units around it.
+		Framing Reach(const ParticleEmitterComponent& emitter)
+		{
+			Framing reach;
+			for (int ray = -4; ray <= 4; ++ray)
+			{
+				const float angle = glm::radians(emitter.directionDeg + emitter.spreadDeg * static_cast<float>(ray) / 4.0f);
+				const glm::vec2 velocity = glm::vec2(std::cos(angle), std::sin(angle)) * emitter.speedMax;
+				for (int step = 1; step <= 8; ++step)
+				{
+					const float time = emitter.lifetimeMax * static_cast<float>(step) / 8.0f;
+					const glm::vec2 at = velocity * time + emitter.gravity * (0.5f * time * time);
+					reach.min = glm::min(reach.min, at);
+					reach.max = glm::max(reach.max, at);
+				}
+			}
+			const float margin = std::max(emitter.startSize, emitter.endSize) * 0.5f;
+			reach.min -= margin;
+			reach.max += margin;
+			return reach;
+		}
+
+		// Returns whether a drag in it aimed the emitter.
+		bool DrawPreviewCanvas(const ParticleEmitterComponent& sim, float& directionDeg, const ImVec2 size)
+		{
 			const ImVec2 p0 = ImGui::GetCursorScreenPos();
-			const ImVec2 p1{p0.x + w, p0.y + h};
-			ImGui::InvisibleButton("##preview", ImVec2(w, h));
+			const ImVec2 p1{p0.x + size.x, p0.y + size.y};
+			ImGui::SetNextItemAllowOverlap();
+			ImGui::InvisibleButton("##preview", size);
 			ImDrawList* dl = ImGui::GetWindowDrawList();
-			dl->AddRectFilled(p0, p1, darkBg ? IM_COL32(16, 17, 23, 255) : IM_COL32(150, 160, 175, 255), 6.0f);
-			dl->AddRect(p0, p1, IM_COL32(80, 84, 96, 255), 6.0f, 0, 1.5f);
+			// Multiply darkens what is behind it, so on black there would be nothing to see.
+			const bool light = sim.blendMode == SpriteBlendMode::Multiply;
+			dl->AddRectFilled(p0, p1, light ? chrome::U32(chrome::kPictureBacking) : chrome::U32(chrome::kBg), 3.0f);
 			dl->PushClipRect(p0, p1, true);
 
-			const ImVec2 origin{(p0.x + p1.x) * 0.5f, p0.y + h * 0.62f};
-			constexpr float scale = 17.0f; // px per world unit
+			// Sized so the whole effect fits, within reason: rain falls a very long way.
+			const Framing reach = Reach(sim);
+			const glm::vec2 extent = glm::max(reach.max - reach.min, glm::vec2(0.1f));
+			const float pad = 14.0f;
+			const float scale = std::clamp(std::min((size.x - pad * 2.0f) / extent.x, (size.y - pad * 2.0f) / extent.y), 14.0f, 90.0f);
+			const float centerX = (reach.min.x + reach.max.x) * 0.5f;
+			const ImVec2 origin{
+			        std::clamp((p0.x + p1.x) * 0.5f - centerX * scale, p0.x + pad, p1.x - pad),
+			        std::clamp(p0.y + pad + reach.max.y * scale + std::max(0.0f, size.y - pad * 2.0f - extent.y * scale) * 0.5f, p0.y + pad, p1.y - pad)};
 
-			// Emitter marker + aim.
-			dl->AddCircleFilled(origin, 3.0f, IM_COL32(120, 130, 150, 200));
-			const float rad = glm::radians(sim.directionDeg);
-			dl->AddLine(origin, ImVec2(origin.x + std::cos(rad) * 16.0f, origin.y - std::sin(rad) * 16.0f), IM_COL32(120, 130, 150, 140), 1.0f);
+			bool aimed = false;
+			if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+			{
+				const ImVec2 mouse = ImGui::GetIO().MousePos;
+				const float degrees = glm::degrees(std::atan2(origin.y - mouse.y, mouse.x - origin.x));
+				directionDeg = degrees < 0.0f ? degrees + 360.0f : degrees;
+				dl->AddLine(origin, mouse, chrome::U32(chrome::kAccent), 1.5f);
+				aimed = true;
+			}
+			ImGui::SetItemTooltip("Drag to aim");
 
 			for (const Particle& pt: sim.particles)
 			{
 				const float t = std::clamp(pt.age / pt.lifetime, 0.0f, 1.0f);
-				const float size = std::max(0.0f, glm::mix(sim.startSize, sim.endSize, t)) * pt.sizeJitter;
+				const float edge = std::max(0.0f, glm::mix(sim.startSize, sim.endSize, t)) * pt.sizeJitter;
 				const glm::vec4 col = glm::mix(sim.startColor, sim.endColor, t);
 				const ImVec2 sp{origin.x + pt.position.x * scale, origin.y - pt.position.y * scale};
-				const float pr = std::max(1.0f, size * scale * 0.5f);
+				const float pr = std::max(1.0f, edge * scale * 0.5f);
 				if (sp.x < p0.x - pr || sp.x > p1.x + pr || sp.y < p0.y - pr || sp.y > p1.y + pr)
 				{
 					continue;
@@ -306,16 +408,22 @@ namespace aether::editor
 				dl->AddCircleFilled(sp, pr, ToU32(col), 12);
 			}
 			dl->PopClipRect();
+			dl->AddRect(p0, p1, chrome::U32(chrome::kStroke), 3.0f);
 
-			// Live count, bottom-left. Sat on the font's height rather than a fixed 18px: at
-			// the 1.5x content scale of a high-DPI display the text is taller than that, so it
-			// overran the preview frame and the frame clipped its top off.
-			char meta[32];
-			std::snprintf(meta, sizeof(meta), "%zu particles", sim.particles.size());
-			const float inset = ImGui::GetStyle().ItemInnerSpacing.y;
-			dl->AddText(ImVec2(p0.x + 8.0f, p1.y - ImGui::GetTextLineHeight() - inset), IM_COL32(150, 156, 170, 200), meta);
+			char meta[64];
+			std::snprintf(meta, sizeof(meta), "%zu of %u particles", sim.particles.size(), sim.maxParticles);
+			const float small = ImGui::GetFontSize() * 0.88f;
+			const ImVec2 text = chrome::MeasureSized(small, meta);
+			chrome::TextSized(dl, small, ImVec2(p1.x - text.x - 10.0f, p1.y - text.y - 9.0f), chrome::kMuted, meta);
+			return aimed;
 		}
 	} // namespace
+
+	// Opens on something that moves rather than on an empty box.
+	ParticlePanel::ParticlePanel()
+	    : m_config(Preset(kPresets[0].name))
+	{
+	}
 
 	void ParticlePanel::SyncPreview()
 	{
@@ -332,6 +440,15 @@ namespace aether::editor
 		m_preview.rngState = rng;
 		m_preview.started = started;
 		m_preview.pendingBurst = pending;
+	}
+
+	void ParticlePanel::RestartPreview()
+	{
+		m_preview.particles.clear();
+		m_preview.spawnAccumulator = 0.0f;
+		m_preview.started = false;
+		m_preview.pendingBurst = 0;
+		m_emptyFor = 0.0f;
 	}
 
 	void ParticlePanel::OnImGui(app::LayerContext& context)
@@ -351,224 +468,213 @@ namespace aether::editor
 				engine->RequestActivity();
 			}
 			ParticleSystem::StepStandalone(m_preview, ImGui::GetIO().DeltaTime, glm::vec2(0.0f));
+
+			// A burst is over in a moment, so here it goes off again.
+			m_emptyFor = m_preview.particles.empty() ? m_emptyFor + ImGui::GetIO().DeltaTime : 0.0f;
+			if (m_emptyFor > 0.5f && m_config.rate <= 0.0f && m_config.burstCount > 0)
+			{
+				ParticleSystem::QueueBurst(m_preview, m_config.burstCount);
+				m_emptyFor = 0.0f;
+			}
 		}
 
-		if (ImGui::Begin("Particles", VisiblePtr()))
+		if (BeginWindow())
 		{
+			DrawPreview();
+			DrawPresets();
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
 
-			// ── Live preview ──────────────────────────────────────────────────
-			DrawPreviewCanvas(m_preview, m_darkBg);
-			ImGui::Spacing();
-			if (chrome::GhostIconButton(m_playing ? ICON_FA_STOP : ICON_FA_PLAY, "##play", ImVec2(30.0f, 0.0f)))
-			{
-				m_playing = !m_playing;
-			}
-			ImGui::SetItemTooltip(m_playing ? "Pause preview" : "Play preview");
-			ImGui::SameLine();
-			if (chrome::GhostIconButton(ICON_FA_ROTATE, "##restart", ImVec2(30.0f, 0.0f)))
-			{
-				m_preview.particles.clear();
-				m_preview.spawnAccumulator = 0.0f;
-				m_preview.started = false;
-				m_preview.pendingBurst = 0;
-			}
-			ImGui::SetItemTooltip("Restart preview");
-			ImGui::SameLine();
-			if (chrome::GhostIconButton(ICON_FA_BOLT, "##burst", ImVec2(30.0f, 0.0f)))
-			{
-				ParticleSystem::QueueBurst(m_preview, m_config.burstCount > 0 ? m_config.burstCount : 20u);
-			}
-			ImGui::SetItemTooltip("Fire a one-shot burst");
-			ImGui::SameLine();
-			ImGui::Checkbox("Dark background", &m_darkBg);
+			const float footer = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y * 2.0f + 6.0f;
+			ImGui::BeginChild("##settings", ImVec2(0.0f, std::max(80.0f, ImGui::GetContentRegionAvail().y - footer)));
+			DrawSettings();
+			ImGui::EndChild();
 
-			// ── Presets ───────────────────────────────────────────────────────
-			ImGui::Spacing();
-			ImGui::SeparatorText("Presets");
-			ImGui::Spacing();
-			static constexpr const char* kPresets[] = {"Fountain", "Explosion", "Fire", "Smoke", "Sparkle", "Rain", "Confetti"};
-			const float avail = ImGui::GetContentRegionAvail().x;
-			float rowX = 0.0f;
-			for (const char* preset: kPresets)
-			{
-				const float bw = ImGui::CalcTextSize(preset).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-				if (rowX > 0.0f && rowX + bw + ImGui::GetStyle().ItemSpacing.x > avail)
-				{
-					rowX = 0.0f;
-				}
-				else if (rowX > 0.0f)
-				{
-					ImGui::SameLine();
-				}
-				if (chrome::OutlineButton(preset))
-				{
-					m_config = Preset(preset);
-					m_preview.particles.clear();
-					m_preview.started = false;
-					m_status = std::string("Loaded '") + preset + "' preset.";
-					m_statusError = false;
-				}
-				rowX += bw + ImGui::GetStyle().ItemSpacing.x;
-			}
-
-			// ── Parameters ────────────────────────────────────────────────────
-			ImGui::Spacing();
-			if (SectionHeader(ICON_FA_BOLT "  Emission", ImGuiTreeNodeFlags_DefaultOpen))
-			{
-				PropFloat("Rate (/s)", &m_config.rate, 0.5f, 0.0f, 2000.0f, "%.0f", "Continuous particles per second (0 = burst only)");
-				int burst = static_cast<int>(m_config.burstCount);
-				if (PropInt("Burst count", &burst, 1.0f, 0, 100000))
-				{
-					m_config.burstCount = static_cast<std::uint32_t>(std::max(0, burst));
-				}
-				PropCheckbox("Emit on start", &m_config.emitOnStart, "Fire the burst once when the emitter appears");
-				// One row each. PropCheckbox draws a whole row - label column and all - so
-				// putting a second one on the same line re-based its column from the current
-				// cursor and pushed its checkbox to the panel edge, far from the value column
-				// every other one sits in, leaving neither box clearly attached to a label.
-				PropCheckbox("Emitting", &m_config.emitting, "Spawn new particles at the rate above");
-				PropCheckbox("Auto-destroy when done", &m_config.autoDestroyWhenDone, "One-shot effect entities retire themselves");
-				int maxP = static_cast<int>(m_config.maxParticles);
-				if (PropInt("Max particles", &maxP, 4.0f, 1, 100000))
-				{
-					m_config.maxParticles = static_cast<std::uint32_t>(std::max(1, maxP));
-				}
-			}
-
-			if (SectionHeader(ICON_FA_UP_DOWN_LEFT_RIGHT "  Shape & motion", ImGuiTreeNodeFlags_DefaultOpen))
-			{
-				// Dial on the left, direction/spread numerics on the right.
-				const ImVec2 dialTop = ImGui::GetCursorPos();
-				DirectionDial(&m_config.directionDeg, m_config.spreadDeg);
-				ImGui::SameLine();
-				ImGui::BeginGroup();
-				ImGui::SetNextItemWidth(-FLT_MIN);
-				ImGui::SliderFloat("##dir", &m_config.directionDeg, 0.0f, 360.0f, "dir %.0f\xc2\xb0");
-				ImGui::SetNextItemWidth(-FLT_MIN);
-				ImGui::SliderFloat("##spread", &m_config.spreadDeg, 0.0f, 180.0f, "spread %.0f\xc2\xb0");
-				ImGui::EndGroup();
-				(void) dialTop;
-
-				RangeRow("Lifetime (s)", &m_config.lifetimeMin, &m_config.lifetimeMax, 0.02f, 0.01f, 60.0f, "%.2f");
-				RangeRow("Speed", &m_config.speedMin, &m_config.speedMax, 0.1f, 0.0f, 100.0f, "%.2f");
-				PropDrag2("Gravity", &m_config.gravity.x, 0.1f, -100.0f, 100.0f, "%.1f");
-			}
-
-			if (SectionHeader(ICON_FA_PALETTE "  Appearance", ImGuiTreeNodeFlags_DefaultOpen))
-			{
-				iw::PropInputText("Texture", m_config.texturePath, "empty = white dot");
-				if (chrome::OutlineButton("Dot"))
-				{
-					m_config.texturePath = kDot;
-				}
-				ImGui::SameLine();
-				if (chrome::OutlineButton("Spark"))
-				{
-					m_config.texturePath = kSpark;
-				}
-				ImGui::SameLine();
-				if (chrome::OutlineButton("None"))
-				{
-					m_config.texturePath.clear();
-				}
-
-				RangeRow("Size (start-end)", &m_config.startSize, &m_config.endSize, 0.02f, 0.0f, 20.0f, "%.2f");
-
-				PropColor4("Start color", &m_config.startColor.x);
-				PropColor4("End color", &m_config.endColor.x);
-				PropLabel("Ramp");
-				GradientBar(m_config.startColor, m_config.endColor, 16.0f);
-
-				int blend = static_cast<int>(m_config.blendMode);
-				if (PropComboStr("Blend", &blend, "Alpha\0Additive\0Multiply\0Opaque\0"))
-				{
-					m_config.blendMode = static_cast<SpriteBlendMode>(std::clamp(blend, 0, 3));
-				}
-				PropInt("Sorting layer", &m_config.sortingLayer, 1.0f, -100000, 100000);
-			}
-
-			if (SectionHeader(ICON_FA_WEIGHT_HANGING "  Collision"))
-			{
-				PropCheckbox("World", &m_config.collideWorld, "Bounce off physics colliders (in-scene only)");
-				PropCheckbox("Each other", &m_config.collideParticles, "Particles bounce off one another");
-				PropFloat("Bounce", &m_config.bounce, 0.02f, 0.0f, 1.0f, "%.2f");
-				PropFloat("Damping", &m_config.collisionDamping, 0.02f, 0.0f, 1.0f, "%.2f", "Tangential speed lost on a world hit");
-				PropFloat("Collision radius", &m_config.collisionRadius, 0.01f, 0.0f, 10.0f, "%.2f", "0 = derive from particle size");
-				ImGui::TextColored(chrome::kMuted, "World collision only runs in a live scene, not this preview.");
-			}
-
-			// ── Commit ────────────────────────────────────────────────────────
-			ImGui::Spacing();
 			ImGui::Separator();
-			ImGui::Spacing();
-			const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			if (chrome::PrimaryButton(ICON_FA_PLUS "  Create Entity", ImVec2(half, 0.0f)))
-			{
-				const glm::vec2 focus = CameraFocus(world);
-				const Entity e = world.Create();
-				world.Emplace<NameComponent>(e, NameComponent{.name = "Particle Emitter"});
-				TransformComponent tc;
-				tc.localToWorld = glm::translate(glm::mat4(1.0f), glm::vec3(focus.x, focus.y, 0.0f));
-				world.Emplace<TransformComponent>(e, tc);
-				world.Emplace<ParticleEmitterComponent>(e, m_config);
-				context.Get<SceneSelection>().Select(e);
-				// An entity appearing in the scene is an edit like any other; without this the
-				// next Ctrl+Z reached past it.
-				if (auto* undo = context.services.TryGet<UndoStack>())
-				{
-					if (auto command = SubtreeLifetimeCommand::Capture(world, context.services, {e}, /*createdByThisEdit=*/true, "Create Emitter"))
-					{
-						undo->Record(std::move(command));
-					}
-				}
-				m_status = "Created emitter entity at the view centre.";
-				m_statusError = false;
-			}
-			ImGui::SameLine();
-			auto& selection = context.Get<SceneSelection>();
-			const Entity selected = selection.Primary();
-			const bool hasSelection = selected.IsValid() && world.GetRegistry().valid(World::ToEntt(selected));
-			ImGui::BeginDisabled(!hasSelection);
-			if (chrome::OutlineButton(ICON_FA_LINK "  Apply to Selected", ImVec2(half, 0.0f)) && hasSelection)
-			{
-				// Overwrites whatever the entity's emitter held, so the previous config has to
-				// be recoverable - as an add when there was no emitter, or a before/after pair
-				// when there was.
-				auto* applyUndo = context.services.TryGet<UndoStack>();
-				const bool hadEmitter = world.Has<ParticleEmitterComponent>(selected);
-				nlohmann::json emitterBefore;
-				bool emitterReflected = false;
-				if (hadEmitter && applyUndo != nullptr)
-				{
-					CaptureComponentFields(world, selected, "Particle Emitter", context.services, emitterBefore, emitterReflected);
-				}
-				world.EmplaceOrReplace<ParticleEmitterComponent>(selected, m_config);
-				if (applyUndo != nullptr)
-				{
-					if (!hadEmitter)
-					{
-						applyUndo->Record(std::make_unique<AddComponentCommand>(selected.id, "Particle Emitter"));
-					}
-					else
-					{
-						nlohmann::json emitterAfter;
-						bool afterReflected = false;
-						if (CaptureComponentFields(world, selected, "Particle Emitter", context.services, emitterAfter, afterReflected) && emitterAfter != emitterBefore)
-						{
-							applyUndo->Record(std::make_unique<SetComponentCommand>(selected.id, "Particle Emitter", std::move(emitterBefore), std::move(emitterAfter), afterReflected));
-						}
-					}
-				}
-				m_status = "Applied config to the selected entity.";
-				m_statusError = false;
-			}
-			ImGui::EndDisabled();
-
-			if (!m_status.empty())
-			{
-				ImGui::TextColored(m_statusError ? ImVec4(1.0f, 0.5f, 0.4f, 1.0f) : chrome::kMuted, "%s", m_status.c_str());
-			}
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+			DrawCommit(context, world);
 		}
 		ImGui::End();
+	}
+
+	void ParticlePanel::DrawPreview()
+	{
+		const ImVec2 top = ImGui::GetCursorScreenPos();
+		const ImVec2 size(std::max(1.0f, ImGui::GetContentRegionAvail().x), std::max(150.0f, ImGui::GetFontSize() * 11.5f));
+		if (DrawPreviewCanvas(m_preview, m_config.directionDeg, size))
+		{
+			m_playing = true;
+		}
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+
+		const ImVec2 button(ImGui::GetFrameHeight() + 4.0f, ImGui::GetFrameHeight());
+		ImGui::SetCursorScreenPos(ImVec2(top.x + 8.0f, top.y + size.y - button.y - 7.0f));
+		if (chrome::GhostIconButton(m_playing ? ICON_FA_PAUSE : ICON_FA_PLAY, "##play", button))
+		{
+			m_playing = !m_playing;
+		}
+		ImGui::SetItemTooltip("%s", m_playing ? "Pause" : "Play");
+		ImGui::SameLine(0.0f, 2.0f);
+		if (chrome::GhostIconButton(ICON_FA_ROTATE, "##restart", button))
+		{
+			RestartPreview();
+			m_playing = true;
+		}
+		ImGui::SetItemTooltip("Start again");
+		ImGui::SameLine(0.0f, 2.0f);
+		if (chrome::GhostIconButton(ICON_FA_BURST, "##burst", button))
+		{
+			ParticleSystem::QueueBurst(m_preview, m_config.burstCount > 0 ? m_config.burstCount : 20u);
+			m_playing = true;
+		}
+		ImGui::SetItemTooltip("Fire one burst");
+		ImGui::SetCursorScreenPos(after);
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+	}
+
+	void ParticlePanel::DrawPresets()
+	{
+		for (std::size_t i = 0; i < kPresets.size(); ++i)
+		{
+			if (i > 0)
+			{
+				const std::string label = std::string(kPresets[i].icon) + "  " + kPresets[i].name;
+				chrome::SameLineOrWrap(chrome::ButtonWidth(label.c_str()), 6.0f);
+			}
+			if (PresetButton(kPresets[i], m_preset == static_cast<int>(i)))
+			{
+				m_preset = static_cast<int>(i);
+				m_config = Preset(kPresets[i].name);
+				RestartPreview();
+				m_playing = true;
+			}
+		}
+	}
+
+	void ParticlePanel::DrawSettings()
+	{
+		if (SectionHeader(ICON_FA_BOLT "  Emission", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			PropFloat("Per second", &m_config.rate, 0.5f, 0.0f, 2000.0f, "%.0f", "A steady stream. 0 leaves only the burst.");
+			CountRow("Burst", m_config.burstCount, 1.0f, 0.0f, "How many come out at once, at the start or when a script asks");
+			CountRow("At most", m_config.maxParticles, 4.0f, 1.0f, "No more than this many at a time");
+
+			const float column = ImGui::GetCursorPosX() + iw::LabelWidth();
+			iw::LabelColumn("On start");
+			ImGui::Checkbox("##onStart", &m_config.emitOnStart);
+			ImGui::SetItemTooltip("Fire the burst when the emitter appears");
+			const char* remove = "Remove when done";
+			iw::SameLineOrWrap(ImGui::CalcTextSize(remove).x + ImGui::GetFrameHeight() + 20.0f, column);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%s", remove);
+			ImGui::SameLine();
+			ImGui::Checkbox("##removeWhenDone", &m_config.autoDestroyWhenDone);
+			ImGui::SetItemTooltip("Delete the entity once its last particle is gone");
+		}
+
+		if (SectionHeader(ICON_FA_UP_DOWN_LEFT_RIGHT "  Motion", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			PropFloat("Direction", &m_config.directionDeg, 1.0f, 0.0f, 360.0f, "%.0f\xc2\xb0", "90 is straight up. Dragging in the preview aims it too.");
+			PropFloat("Spread", &m_config.spreadDeg, 0.5f, 0.0f, 180.0f, "%.0f\xc2\xb0", "How far either side of the direction");
+			PairRow("Lifetime", &m_config.lifetimeMin, &m_config.lifetimeMax, 0.02f, 0.01f, 60.0f, "%.2f s", true, "Each particle lasts somewhere between these");
+			PairRow("Speed", &m_config.speedMin, &m_config.speedMax, 0.1f, 0.0f, 100.0f, "%.2f", true, "Each particle starts somewhere between these");
+			PropFloat("Gravity", &m_config.gravity.y, 0.1f, -20.0f, 20.0f, "%.1f", "Below 0 pulls down, above 0 lifts");
+			PropFloat("Wind", &m_config.gravity.x, 0.1f, -20.0f, 20.0f, "%.1f", "Below 0 pushes left, above 0 pushes right");
+		}
+
+		if (SectionHeader(ICON_FA_PALETTE "  Look", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			ColorRamp("Color", m_config.startColor, m_config.endColor);
+			PairRow("Size", &m_config.startSize, &m_config.endSize, 0.02f, 0.0f, 20.0f, "%.2f", false, "From when it appears to when it fades");
+			TextureRow(m_config.texturePath);
+			int blend = static_cast<int>(m_config.blendMode);
+			if (PropComboStr("Blend", &blend, "Alpha\0Additive\0Multiply\0Opaque\0"))
+			{
+				m_config.blendMode = static_cast<SpriteBlendMode>(std::clamp(blend, 0, 3));
+			}
+		}
+
+		if (SectionHeader(ICON_FA_WEIGHT_HANGING "  Collision and sorting"))
+		{
+			PropCheckbox("Hit the world", &m_config.collideWorld, "Bounce off colliders. Only in the scene, not in this preview.");
+			PropCheckbox("Hit each other", &m_config.collideParticles, "Particles bounce off one another");
+			ImGui::BeginDisabled(!m_config.collideWorld && !m_config.collideParticles);
+			PropFloat("Bounce", &m_config.bounce, 0.02f, 0.0f, 1.0f, "%.2f");
+			PropFloat("Damping", &m_config.collisionDamping, 0.02f, 0.0f, 1.0f, "%.2f", "Sliding speed lost on a hit");
+			PropFloat("Radius", &m_config.collisionRadius, 0.01f, 0.0f, 10.0f, "%.2f", "0 follows the particle's size");
+			ImGui::EndDisabled();
+			PropInt("Sorting layer", &m_config.sortingLayer, 1.0f, -100000, 100000, "Higher draws in front");
+		}
+	}
+
+	void ParticlePanel::DrawCommit(app::LayerContext& context, World& world)
+	{
+		const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+		if (chrome::PrimaryButton(ICON_FA_PLUS "  Add to scene", ImVec2(half, 0.0f)))
+		{
+			const glm::vec2 focus = CameraFocus(world);
+			const Entity e = world.Create();
+			world.Emplace<NameComponent>(e, NameComponent{.name = "Particle Emitter"});
+			TransformComponent tc;
+			tc.localToWorld = glm::translate(glm::mat4(1.0f), glm::vec3(focus.x, focus.y, 0.0f));
+			world.Emplace<TransformComponent>(e, tc);
+			world.Emplace<ParticleEmitterComponent>(e, m_config);
+			context.Get<SceneSelection>().Select(e);
+			// An entity appearing in the scene is an edit like any other; without this the
+			// next Ctrl+Z reached past it.
+			if (auto* undo = context.services.TryGet<UndoStack>())
+			{
+				if (auto command = SubtreeLifetimeCommand::Capture(world, context.services, {e}, /*createdByThisEdit=*/true, "Create Emitter"))
+				{
+					undo->Record(std::move(command));
+				}
+			}
+		}
+		ImGui::SameLine();
+		const Entity selected = context.Get<SceneSelection>().Primary();
+		const bool hasSelection = selected.IsValid() && world.GetRegistry().valid(World::ToEntt(selected));
+		if (selected != m_appliedTo)
+		{
+			m_appliedTo = {};
+		}
+		const bool applied = m_appliedTo.IsValid() && ImGui::GetTime() < m_appliedUntil;
+		ImGui::BeginDisabled(!hasSelection);
+		if (chrome::OutlineButton(applied ? ICON_FA_CHECK "  Applied###apply" : ICON_FA_LINK "  Apply to selected###apply", ImVec2(half, 0.0f)) && hasSelection)
+		{
+			// Overwrites whatever the entity's emitter held, so the previous config has to
+			// be recoverable - as an add when there was no emitter, or a before/after pair
+			// when there was.
+			auto* applyUndo = context.services.TryGet<UndoStack>();
+			const bool hadEmitter = world.Has<ParticleEmitterComponent>(selected);
+			nlohmann::json emitterBefore;
+			bool emitterReflected = false;
+			if (hadEmitter && applyUndo != nullptr)
+			{
+				CaptureComponentFields(world, selected, "Particle Emitter", context.services, emitterBefore, emitterReflected);
+			}
+			world.EmplaceOrReplace<ParticleEmitterComponent>(selected, m_config);
+			if (applyUndo != nullptr)
+			{
+				if (!hadEmitter)
+				{
+					applyUndo->Record(std::make_unique<AddComponentCommand>(selected.id, "Particle Emitter"));
+				}
+				else
+				{
+					nlohmann::json emitterAfter;
+					bool afterReflected = false;
+					if (CaptureComponentFields(world, selected, "Particle Emitter", context.services, emitterAfter, afterReflected) && emitterAfter != emitterBefore)
+					{
+						applyUndo->Record(std::make_unique<SetComponentCommand>(selected.id, "Particle Emitter", std::move(emitterBefore), std::move(emitterAfter), afterReflected));
+					}
+				}
+			}
+			m_appliedTo = selected;
+			m_appliedUntil = ImGui::GetTime() + 1.5;
+		}
+		ImGui::EndDisabled();
+		if (!hasSelection && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			ImGui::SetTooltip("Select something in the scene first");
+		}
 	}
 } // namespace aether::editor
