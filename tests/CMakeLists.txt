@@ -53,6 +53,7 @@ add_executable(EngineTests
     "${CMAKE_SOURCE_DIR}/src/editor/editor/UndoStack.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/Notifications.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ScriptProblems.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/SelectionEdits.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/debug/EditorCommand.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentCatalog.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentFields.cpp"

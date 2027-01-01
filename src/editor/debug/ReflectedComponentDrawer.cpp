@@ -20,6 +20,7 @@
 #include "editor/UndoStack.hpp"
 #include "editor/ComponentFields.hpp"
 #include "editor/ReflectionJson.hpp"
+#include "editor/SelectionEdits.hpp"
 #include "scene/Entity.hpp"
 #include "scene/TagSlots.hpp"
 #include "scene/World.hpp"
@@ -368,9 +369,10 @@ namespace aether::editor
 					// primary's number, so without this a field where the selection disagrees
 					// looks unanimous and one drag silently overwrites the rest.
 					bool mixed = false;
+					reflect::FieldValue mine;
 					if (propagate)
 					{
-						const reflect::FieldValue mine = f.get(comp);
+						mine = f.get(comp);
 						for (const Entity other: selection->All())
 						{
 							if (other == entity || !world.GetRegistry().valid(World::ToEntt(other)))
@@ -413,7 +415,7 @@ namespace aether::editor
 						{
 							continue;
 						}
-						f.set(otherComp, edited);
+						f.set(otherComp, MergeFieldEdit(mine, edited, f.get(otherComp)));
 						if (rt.postSet)
 						{
 							rt.postSet(world, other);
@@ -507,18 +509,18 @@ namespace aether::editor
 		}
 	}
 
-	std::vector<ScriptEntry> CaptureScripts(World& world, Entity entity)
+	std::optional<std::vector<ScriptEntry>> CaptureScripts(World& world, Entity entity)
 	{
 		const auto* sc = world.TryGet<ScriptComponent>(entity);
-		return sc != nullptr ? sc->scripts : std::vector<ScriptEntry>{};
+		return sc != nullptr ? std::optional(sc->scripts) : std::nullopt;
 	}
 
-	void RecordScriptEdits(UndoStack& undo, World& world, Entity entity, const std::vector<ScriptEntry>& before)
+	void RecordScriptEdits(UndoStack& undo, World& world, Entity entity, const std::optional<std::vector<ScriptEntry>>& before)
 	{
-		const std::vector<ScriptEntry> after = CaptureScripts(world, entity);
-		if (!ScriptListsEqual(before, after))
+		const std::optional<std::vector<ScriptEntry>> after = CaptureScripts(world, entity);
+		if (before.has_value() != after.has_value() || (before.has_value() && !ScriptListsEqual(*before, *after)))
 		{
-			undo.Record(std::make_unique<SetScriptsCommand>(entity.id, before, after));
+			undo.RecordScriptEdit(entity.id, before, after);
 		}
 	}
 
@@ -536,12 +538,40 @@ namespace aether::editor
 		return tags;
 	}
 
-	void RecordTagEdits(UndoStack& undo, World& world, Entity entity, const std::vector<std::uint32_t>& before)
+	void RecordTagEdits(UndoStack& undo, World& world, Entity entity, std::span<const Entity> targets, const std::vector<std::uint32_t>& before)
 	{
 		const std::vector<std::uint32_t> after = CaptureTags(world, entity);
-		if (before != after)
+		if (before == after)
 		{
-			undo.Record(std::make_unique<SetTagsCommand>(entity.id, before, after));
+			return;
+		}
+		undo.Record(std::make_unique<SetTagsCommand>(entity.id, before, after));
+		for (const Entity target: targets)
+		{
+			if (target == entity || !world.GetRegistry().valid(World::ToEntt(target)))
+			{
+				continue;
+			}
+			const std::vector<std::uint32_t> theirs = CaptureTags(world, target);
+			for (const std::uint32_t tag: after)
+			{
+				if (std::ranges::find(before, tag) == before.end())
+				{
+					TagAdd(&world, target.id, tag);
+				}
+			}
+			for (const std::uint32_t tag: before)
+			{
+				if (std::ranges::find(after, tag) == after.end())
+				{
+					TagRemove(&world, target.id, tag);
+				}
+			}
+			std::vector<std::uint32_t> now = CaptureTags(world, target);
+			if (now != theirs)
+			{
+				undo.Record(std::make_unique<SetTagsCommand>(target.id, theirs, std::move(now)));
+			}
 		}
 	}
 

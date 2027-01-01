@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -250,6 +251,12 @@ namespace aether::editor
 			handle = runner->GetInstanceHandle(entity.id, static_cast<std::uint32_t>(scriptIndex));
 		}
 
+		std::vector<Entity> others;
+		if (const auto* selection = context.TryGet<SceneSelection>(); selection != nullptr && selection->Contains(entity))
+		{
+			std::ranges::copy_if(selection->All(), std::back_inserter(others), [&](const Entity other) { return other != entity && world.GetRegistry().valid(World::ToEntt(other)); });
+		}
+
 		ImGui::SeparatorText("Properties");
 		std::vector<int> propertyOrder;
 		propertyOrder.reserve(props.size());
@@ -293,6 +300,37 @@ namespace aether::editor
 			{
 				continue;
 			}
+			// Bit per axis where another selected entity has a different value.
+			unsigned mixed = 0;
+			for (const Entity other: others)
+			{
+				const auto* theirs = world.TryGet<ScriptComponent>(other);
+				if (theirs == nullptr)
+				{
+					continue;
+				}
+				for (const ScriptEntry& entry: theirs->scripts)
+				{
+					ScriptPropertyValue theirValue;
+					if (entry.path != script.path)
+					{
+						continue;
+					}
+					if (const auto it = entry.properties.find(info.name); it != entry.properties.end())
+					{
+						theirValue = it->second;
+					}
+					else if (!gameplay->GetDefaultPropertyValue(script.path, i, theirValue))
+					{
+						continue;
+					}
+					for (int axis = 0; axis < 3; ++axis)
+					{
+						mixed |= theirValue.f4[axis] != value.f4[axis] ? 1u << axis : 0u;
+					}
+					mixed |= theirValue.i64 != value.i64 ? 1u : 0u;
+				}
+			}
 
 			bool edited = false;
 			switch (info.type)
@@ -300,7 +338,7 @@ namespace aether::editor
 				case ScriptPropertyValue::Type::Float:
 				{
 					float f = value.f4[0];
-					if (PropFloat(info.name.c_str(), &f, 0.1f))
+					if (PropFloat(info.name.c_str(), &f, 0.1f, 0.0f, 0.0f, nullptr, nullptr, mixed != 0))
 					{
 						value.f4[0] = f;
 						edited = true;
@@ -311,7 +349,7 @@ namespace aether::editor
 				case ScriptPropertyValue::Type::Enum:
 				{
 					int n = static_cast<int>(value.i64);
-					if (PropInt(info.name.c_str(), &n))
+					if (PropInt(info.name.c_str(), &n, 1.0f, 0, 0, nullptr, mixed != 0))
 					{
 						value.i64 = n;
 						edited = true;
@@ -321,7 +359,7 @@ namespace aether::editor
 				case ScriptPropertyValue::Type::Bool:
 				{
 					bool b = value.i64 != 0;
-					if (PropCheckbox(info.name.c_str(), &b))
+					if (PropCheckbox(info.name.c_str(), &b, nullptr, mixed != 0))
 					{
 						value.i64 = b ? 1 : 0;
 						edited = true;
@@ -331,7 +369,7 @@ namespace aether::editor
 				case ScriptPropertyValue::Type::Vector3:
 				{
 					glm::vec3 v{value.f4[0], value.f4[1], value.f4[2]};
-					if (iw::Vec3Row(info.name.c_str(), v, 0.0f, 0.1f))
+					if (iw::Vec3Row(info.name.c_str(), v, 0.0f, 0.1f, mixed))
 					{
 						value.f4[0] = v.x;
 						value.f4[1] = v.y;
@@ -496,19 +534,7 @@ namespace aether::editor
 		const bool open = RemovableSection(ICON_FA_CODE "  Script", ICON_FA_XMARK "##removeScript", removed, ImGuiTreeNodeFlags_DefaultOpen);
 		if (removed)
 		{
-			// One command per script, so undo brings each back. Removing the component whole
-			// recorded nothing at all, so Ctrl+Z reached past it into an unrelated edit and
-			// every script the entity had was gone for good.
-			if (auto* undo = context.services.TryGet<UndoStack>())
-			{
-				if (const auto* scripts = world.TryGet<ScriptComponent>(entity))
-				{
-					for (const ScriptEntry& entry: scripts->scripts)
-					{
-						undo->Record(std::make_unique<RemoveScriptCommand>(entity.id, entry.path, entry));
-					}
-				}
-			}
+			// The Inspector records it: it compares the scripts from before and after drawing.
 			world.Remove<ScriptComponent>(entity);
 			return;
 		}

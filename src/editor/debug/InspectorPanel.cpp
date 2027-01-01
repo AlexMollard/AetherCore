@@ -6,6 +6,9 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <format>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,6 +35,9 @@
 #include "editor/ComponentCatalog.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "editor/ModelBake.hpp"
+#include "editor/SelectionEdits.hpp"
+#include "scripting/GameplayHost.hpp"
+#include "systems/ScriptComponentSystem.hpp"
 #include "material/EffectManager.hpp"
 #include "utils/Logger.hpp"
 #include "layers/AppLayer.hpp"
@@ -227,6 +233,39 @@ namespace aether::editor
 			}
 		}
 
+		int FindScriptProperty(const app::scripting::GameplayHost& gameplay, const std::string& type, const std::string& property)
+		{
+			const auto properties = gameplay.GetScriptProperties(type);
+			const auto it = std::ranges::find(properties, property, &app::scripting::ScriptPropertyInfo::name);
+			return it != properties.end() ? static_cast<int>(it - properties.begin()) : -1;
+		}
+
+		ScriptEditHooks ScriptHooksFor(app::LayerContext& context)
+		{
+			auto* gameplay = context.TryGet<app::scripting::GameplayHost>();
+			if (gameplay == nullptr || !gameplay->IsAvailable())
+			{
+				return {};
+			}
+			return {
+			        .defaultValue = [gameplay](const std::string& type, const std::string& property) -> std::optional<ScriptPropertyValue>
+			        {
+				        ScriptPropertyValue value;
+				        const int index = FindScriptProperty(*gameplay, type, property);
+				        return index >= 0 && gameplay->GetDefaultPropertyValue(type, index, value) ? std::optional(value) : std::nullopt;
+			        },
+			        .onSet =
+			                [gameplay, runner = context.TryGet<app::ScriptComponentSystem>(), &world = context.Get<World>()](const Entity target, const std::size_t scriptIndex, const std::string& property, const ScriptPropertyValue& value)
+			        {
+				        const std::uint64_t handle = runner != nullptr ? runner->GetInstanceHandle(target.id, static_cast<std::uint32_t>(scriptIndex)) : 0;
+				        const int index = handle != 0 ? FindScriptProperty(*gameplay, world.TryGet<ScriptComponent>(target)->scripts[scriptIndex].path, property) : -1;
+				        if (index >= 0)
+				        {
+					        gameplay->SetPropertyValue(handle, index, value);
+				        }
+			        },
+			};
+		}
 	} // namespace
 
 	bool InspectorPanel::IsAlive(const World& world, Entity entity)
@@ -586,7 +625,7 @@ namespace aether::editor
 						{
 							continue;
 						}
-						const std::vector<ScriptEntry> scriptsBefore = CaptureScripts(world, target);
+						const auto scriptsBefore = CaptureScripts(world, target);
 						AddScriptToEntity(world, target);
 						if (paletteUndo != nullptr)
 						{
@@ -785,19 +824,24 @@ namespace aether::editor
 			fieldUndo->ClearEditClaims();
 		}
 		std::vector<std::pair<Entity, std::vector<ReflectedComponentFields>>> fieldsBefore;
-		std::vector<ScriptEntry> scriptsBefore;
+		std::vector<std::pair<Entity, std::optional<std::vector<ScriptEntry>>>> scriptsBefore;
 		std::vector<std::uint32_t> tagsBefore;
+		// Copied: a drawer can change the selection, and this has to match what was captured.
+		std::vector<Entity> others;
 		if (watchFieldEdits)
 		{
-			scriptsBefore = CaptureScripts(world, entity);
-			tagsBefore = CaptureTags(world, entity);
-			fieldsBefore.emplace_back(entity, CaptureReflectedFields(world, entity, context.services));
-			for (const Entity other: selection.All())
+			if (multi)
 			{
-				if (other != entity && world.GetRegistry().valid(World::ToEntt(other)))
-				{
-					fieldsBefore.emplace_back(other, CaptureReflectedFields(world, other, context.services));
-				}
+				std::ranges::copy_if(selection.All(), std::back_inserter(others), [&](const Entity other) { return other != entity && IsAlive(world, other); });
+				fieldUndo->BeginGroupKeepingDrag(std::format("Edit {} entities", others.size() + 1));
+			}
+			tagsBefore = CaptureTags(world, entity);
+			scriptsBefore.emplace_back(entity, CaptureScripts(world, entity));
+			fieldsBefore.emplace_back(entity, CaptureReflectedFields(world, entity, context.services));
+			for (const Entity other: others)
+			{
+				scriptsBefore.emplace_back(other, CaptureScripts(world, other));
+				fieldsBefore.emplace_back(other, CaptureReflectedFields(world, other, context.services));
 			}
 		}
 
@@ -825,6 +869,23 @@ namespace aether::editor
 		DrawHierarchy(world, entity, selection);
 		DrawTags(world, entity, m_addTagBuf, sizeof(m_addTagBuf));
 		DrawSceneTransient(world, entity);
+		if (watchFieldEdits && IsAlive(world, entity))
+		{
+			if (!others.empty())
+			{
+				CopyComponentRemovals(world, entity, others, context.services, fieldsBefore.front().second, *fieldUndo);
+				CopyFieldEdits(world, entity, others, context.services, fieldsBefore.front().second);
+				CopyScriptEdits(world, entity, others, scriptsBefore.front().second, ScriptHooksFor(context));
+			}
+			RecordTagEdits(*fieldUndo, world, entity, others, tagsBefore);
+			for (const auto& [target, scripts]: scriptsBefore)
+			{
+				if (IsAlive(world, target))
+				{
+					RecordScriptEdits(*fieldUndo, world, target, scripts);
+				}
+			}
+		}
 		for (const auto& [snapshotEntity, snapshotFields]: fieldsBefore)
 		{
 			if (world.GetRegistry().valid(World::ToEntt(snapshotEntity)))
@@ -832,10 +893,9 @@ namespace aether::editor
 				RecordReflectedFieldEdits(*fieldUndo, world, snapshotEntity, context.services, snapshotFields);
 			}
 		}
-		if (watchFieldEdits && world.GetRegistry().valid(World::ToEntt(entity)))
+		if (watchFieldEdits && multi)
 		{
-			RecordScriptEdits(*fieldUndo, world, entity, scriptsBefore);
-			RecordTagEdits(*fieldUndo, world, entity, tagsBefore);
+			fieldUndo->EndGroup();
 		}
 		ImGui::PopStyleVar(2);
 
@@ -867,7 +927,12 @@ namespace aether::editor
 					if (payload->DataSize == sizeof(dragdrop::ScriptPayload))
 					{
 						const auto* script = static_cast<const dragdrop::ScriptPayload*>(payload->Data);
+						const auto dropScripts = CaptureScripts(world, entity);
 						AddScriptToEntity(world, entity, script->typeName);
+						if (fieldUndo != nullptr)
+						{
+							RecordScriptEdits(*fieldUndo, world, entity, dropScripts);
+						}
 					}
 				}
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(dragdrop::kFilePayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect))

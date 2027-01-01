@@ -438,7 +438,7 @@ namespace aether::editor
 	void NotifyDeleted(const app::LayerContext& context, const std::size_t count)
 	{
 		const auto* undo = context.TryGet<UndoStack>();
-		if (undo == nullptr || count < 2)
+		if (undo == nullptr || !undo->IsRecording() || count < 2)
 		{
 			return;
 		}

@@ -41,7 +41,20 @@ namespace aether::editor
 		// request that edits many entities costs a single Ctrl+Z - the same way the hierarchy's
 		// own multi-delete already behaves. Nests: only the outermost group emits.
 		void BeginGroup(std::string label);
+		// For a group opened every frame around the Inspector: a drag in flight stays in flight.
+		void BeginGroupKeepingDrag(std::string label);
 		void EndGroup();
+
+		// Off while the game runs: Stop puts the scene back, so an edit made while playing has
+		// nothing left to undo and its "before" is where the game had moved things.
+		void SetRecording(const bool recording)
+		{
+			m_recording = recording;
+		}
+		[[nodiscard]] bool IsRecording() const
+		{
+			return m_recording;
+		}
 
 		// Scoped BeginGroup/EndGroup, so an early return cannot leave the stack collecting.
 		class ScopedGroup
@@ -79,6 +92,9 @@ namespace aether::editor
 		// emitted together by FlushFieldEdit.
 		void RecordFieldEdit(std::uint32_t entityId, const std::string& componentName, const std::string& field, const nlohmann::json& before, const nlohmann::json& after, bool isReflected);
 
+		// The same for an entity's scripts. No list means no Script component.
+		void RecordScriptEdit(std::uint32_t entityId, const std::optional<std::vector<ScriptEntry>>& before, const std::optional<std::vector<ScriptEntry>>& after);
+
 		// Turn a coalesced field edit into one SetComponentCommand. Call when no
 		// widget is active (i.e. the interaction finished).
 		void FlushFieldEdit();
@@ -102,6 +118,7 @@ namespace aether::editor
 			m_undo.clear();
 			m_redo.clear();
 			m_pendingFields.clear();
+			m_pendingScripts.clear();
 			// A fresh scene load starts clean: no history, and depth 0 is what is on disk.
 			m_editSeq = 0;
 			m_cleanDepth = 0;
@@ -156,7 +173,7 @@ namespace aether::editor
 			// A field edit mid-drag is already applied to the world but not yet recorded,
 			// so the depth has not moved. Count it: erring dirty costs a prompt, erring
 			// clean costs the work.
-			if (!m_pendingFields.empty())
+			if (!m_pendingFields.empty() || !m_pendingScripts.empty())
 			{
 				return true;
 			}
@@ -191,6 +208,15 @@ namespace aether::editor
 			nlohmann::json after;
 		};
 
+		struct PendingScriptEdit
+		{
+			std::uint32_t entityId = 0;
+			std::optional<std::vector<ScriptEntry>> before;
+			std::optional<std::vector<ScriptEntry>> after;
+		};
+
+		bool m_recording = true;
+		std::vector<PendingScriptEdit> m_pendingScripts;
 		std::vector<PendingFieldEdit> m_pendingFields;
 		// (entity, component) pairs a recorded command already accounts for this frame, so
 		// the Inspector's post-draw diff does not record the same change again as a drag.

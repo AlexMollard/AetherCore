@@ -1021,13 +1021,10 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 
 	// ── SetScriptsCommand ───────────────────────────────────────────────
 
-	namespace
+	bool ScriptPropertiesEqual(const ScriptPropertyValue& a, const ScriptPropertyValue& b)
 	{
-		bool ScriptPropertiesEqual(const ScriptPropertyValue& a, const ScriptPropertyValue& b)
-		{
-			return a.type == b.type && a.i64 == b.i64 && a.str == b.str && a.f4[0] == b.f4[0] && a.f4[1] == b.f4[1] && a.f4[2] == b.f4[2] && a.f4[3] == b.f4[3];
-		}
-	} // namespace
+		return a.type == b.type && a.i64 == b.i64 && a.str == b.str && a.f4[0] == b.f4[0] && a.f4[1] == b.f4[1] && a.f4[2] == b.f4[2] && a.f4[3] == b.f4[3];
+	}
 
 	bool ScriptListsEqual(const std::vector<ScriptEntry>& a, const std::vector<ScriptEntry>& b)
 	{
@@ -1053,20 +1050,28 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 		return true;
 	}
 
-	SetScriptsCommand::SetScriptsCommand(std::uint32_t entityId, std::vector<ScriptEntry> before, std::vector<ScriptEntry> after)
+	SetScriptsCommand::SetScriptsCommand(std::uint32_t entityId, std::optional<std::vector<ScriptEntry>> before, std::optional<std::vector<ScriptEntry>> after)
 	      : m_entityId(entityId), m_before(std::move(before)), m_after(std::move(after))
 	{
 	}
 
-	void SetScriptsCommand::Apply(World& world, const std::vector<ScriptEntry>& scripts)
+	void SetScriptsCommand::Apply(World& world, const std::optional<std::vector<ScriptEntry>>& scripts)
 	{
 		const Entity entity{m_entityId};
 		if (!entity.IsValid() || !world.GetRegistry().valid(World::ToEntt(entity)))
 		{
 			return;
 		}
+		if (!scripts.has_value())
+		{
+			if (world.Has<ScriptComponent>(entity))
+			{
+				world.Remove<ScriptComponent>(entity);
+			}
+			return;
+		}
 		auto& sc = world.EmplaceOrReplace<ScriptComponent>(entity);
-		sc.scripts = scripts;
+		sc.scripts = *scripts;
 		// The managed instances behind the previous list are gone; let the script
 		// system re-attach rather than trusting a stale flag.
 		for (ScriptEntry& script: sc.scripts)

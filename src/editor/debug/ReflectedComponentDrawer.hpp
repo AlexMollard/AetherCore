@@ -1,6 +1,8 @@
 #pragma once
 
 #include <initializer_list>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,13 +50,14 @@ namespace aether::editor
 	// ScriptComponent is not reflected, so the field snapshot above cannot see it.
 	// These mirror the same capture/record shape for an entity's script list, covering
 	// every script edit (type change, property edit, slot add/remove) at once.
-	[[nodiscard]] std::vector<ScriptEntry> CaptureScripts(World& world, Entity entity);
-	void RecordScriptEdits(UndoStack& undo, World& world, Entity entity, const std::vector<ScriptEntry>& before);
+	// No list means the entity has no Script component.
+	[[nodiscard]] std::optional<std::vector<ScriptEntry>> CaptureScripts(World& world, Entity entity);
+	void RecordScriptEdits(UndoStack& undo, World& world, Entity entity, const std::optional<std::vector<ScriptEntry>>& before);
 
 	// Same shape again for tag membership, which lives in a side table rather than on
-	// the entity as a component.
+	// the entity as a component. A tag added or removed on `entity` is on `targets` too.
 	[[nodiscard]] std::vector<std::uint32_t> CaptureTags(World& world, Entity entity);
-	void RecordTagEdits(UndoStack& undo, World& world, Entity entity, const std::vector<std::uint32_t>& before);
+	void RecordTagEdits(UndoStack& undo, World& world, Entity entity, std::span<const Entity> targets, const std::vector<std::uint32_t>& before);
 
 	// Draws every reflected component not named in `exclude` (those have bespoke
 	// drawers). `services` supplies the UndoStack, so field edits and the section's

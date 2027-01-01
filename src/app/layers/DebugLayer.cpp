@@ -1591,6 +1591,7 @@ namespace aether::editor
 		const auto* undoPlayState = context.TryGet<app::PlayState>();
 		const bool modalOwnsKeys = context.Get<Input>().IsEditorModalInputBlocked();
 		const bool undoEditable = undoPlayState != nullptr && !undoPlayState->IsPlaying() && !undoPlayState->IsCompiling();
+		m_undoStack.SetRecording(undoPlayState == nullptr || !undoPlayState->IsPlaying());
 		if (!undoEditable)
 		{
 			// Compiling/playing: the scene is the running sim, not an editable doc.

@@ -846,7 +846,7 @@ namespace aether::editor
 					const auto* script = static_cast<const dragdrop::ScriptPayload*>(p->Data);
 					// Dropping onto the hierarchy can target an entity the inspector is
 					// not showing, so this path records its own script command.
-					const std::vector<ScriptEntry> scriptsBefore = CaptureScripts(world, e);
+					const auto scriptsBefore = CaptureScripts(world, e);
 					AddScriptToEntity(world, e, script->typeName);
 					if (auto* scriptUndo = context.TryGet<UndoStack>())
 					{

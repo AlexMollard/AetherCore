@@ -676,7 +676,8 @@ namespace aether::editor
 	class SetScriptsCommand final : public IEditorCommand
 	{
 	public:
-		SetScriptsCommand(std::uint32_t entityId, std::vector<ScriptEntry> before, std::vector<ScriptEntry> after);
+		// No list means the entity had no Script component.
+		SetScriptsCommand(std::uint32_t entityId, std::optional<std::vector<ScriptEntry>> before, std::optional<std::vector<ScriptEntry>> after);
 
 		void Undo(World& world, ServiceContainer& services) override;
 		void Redo(World& world, ServiceContainer& services) override;
@@ -687,11 +688,11 @@ namespace aether::editor
 		}
 
 	private:
-		void Apply(World& world, const std::vector<ScriptEntry>& scripts);
+		void Apply(World& world, const std::optional<std::vector<ScriptEntry>>& scripts);
 
 		std::uint32_t m_entityId;
-		std::vector<ScriptEntry> m_before;
-		std::vector<ScriptEntry> m_after;
+		std::optional<std::vector<ScriptEntry>> m_before;
+		std::optional<std::vector<ScriptEntry>> m_after;
 	};
 
 	// Tag membership for one entity. Tags live in a side table keyed by tag id rather
@@ -722,6 +723,7 @@ namespace aether::editor
 	// runtime `attached` flag - which the script system flips on its own and would
 	// otherwise register as a phantom edit every frame.
 	[[nodiscard]] bool ScriptListsEqual(const std::vector<ScriptEntry>& a, const std::vector<ScriptEntry>& b);
+	[[nodiscard]] bool ScriptPropertiesEqual(const ScriptPropertyValue& a, const ScriptPropertyValue& b);
 
 	// Typed hierarchy move for the hierarchy panel's drag-and-drop: reparenting and
 	// sibling reordering are the same operation (ecs::SetParent is InsertChildAt at

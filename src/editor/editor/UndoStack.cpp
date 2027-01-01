@@ -13,6 +13,7 @@ namespace aether::editor
 	void UndoStack::AbandonPending()
 	{
 		m_pendingFields.clear();
+		m_pendingScripts.clear();
 	}
 
 	void UndoStack::ClearEditClaims()
@@ -22,6 +23,10 @@ namespace aether::editor
 
 	void UndoStack::Record(std::unique_ptr<IEditorCommand> command)
 	{
+		if (!m_recording)
+		{
+			return;
+		}
 		if (command != nullptr)
 		{
 			// Claim before anything else: a grouped command still has to suppress the
@@ -51,6 +56,10 @@ namespace aether::editor
 
 	void UndoStack::RecordFieldEdit(std::uint32_t entityId, const std::string& componentName, const std::string& field, const nlohmann::json& before, const nlohmann::json& after, bool isReflected)
 	{
+		if (!m_recording)
+		{
+			return;
+		}
 		// A command recorded during this frame's drawing already accounts for this
 		// component; the Inspector's post-draw diff sees the same change and would record it
 		// a second time as a drag the user never made.
@@ -79,15 +88,38 @@ namespace aether::editor
 		it->after[field] = after;
 	}
 
+	void UndoStack::RecordScriptEdit(const std::uint32_t entityId, const std::optional<std::vector<ScriptEntry>>& before, const std::optional<std::vector<ScriptEntry>>& after)
+	{
+		if (!m_recording)
+		{
+			return;
+		}
+		auto it = std::ranges::find(m_pendingScripts, entityId, &PendingScriptEdit::entityId);
+		if (it == m_pendingScripts.end())
+		{
+			it = m_pendingScripts.insert(it, {.entityId = entityId, .before = before});
+		}
+		it->after = after;
+	}
+
 	void UndoStack::FlushFieldEdit()
 	{
-		if (m_pendingFields.empty())
+		if (m_pendingFields.empty() && m_pendingScripts.empty())
 		{
 			return;
 		}
 		std::vector<PendingFieldEdit> edits;
 		edits.swap(m_pendingFields);
+		std::vector<PendingScriptEdit> scripts;
+		scripts.swap(m_pendingScripts);
 		std::vector<std::unique_ptr<IEditorCommand>> commands;
+		for (PendingScriptEdit& edit: scripts)
+		{
+			if (edit.before.has_value() != edit.after.has_value() || (edit.before.has_value() && !ScriptListsEqual(*edit.before, *edit.after)))
+			{
+				commands.push_back(std::make_unique<SetScriptsCommand>(edit.entityId, std::move(edit.before), std::move(edit.after)));
+			}
+		}
 		for (PendingFieldEdit& edit: edits)
 		{
 			if (edit.before == edit.after)
@@ -98,6 +130,11 @@ namespace aether::editor
 		}
 		if (commands.empty())
 		{
+			return;
+		}
+		if (m_groupDepth > 0)
+		{
+			std::ranges::move(commands, std::back_inserter(m_grouped));
 			return;
 		}
 		// One gesture, one history entry. A drag over a multi-selection lands here with a
@@ -127,6 +164,14 @@ namespace aether::editor
 		{
 			// A drag still in flight belongs to what came before the group, not inside it.
 			FlushFieldEdit();
+		}
+		BeginGroupKeepingDrag(std::move(label));
+	}
+
+	void UndoStack::BeginGroupKeepingDrag(std::string label)
+	{
+		if (m_groupDepth == 0)
+		{
 			m_groupLabel = std::move(label);
 			m_grouped.clear();
 		}
@@ -138,6 +183,11 @@ namespace aether::editor
 		if (m_groupDepth == 0)
 		{
 			return;
+		}
+		if (m_groupDepth == 1 && !m_grouped.empty())
+		{
+			// The field edits that came with these commands are part of the same step.
+			FlushFieldEdit();
 		}
 		--m_groupDepth;
 		if (m_groupDepth > 0)
