@@ -2,11 +2,13 @@
 #include "debug/EditorChrome.hpp"
 
 #include <algorithm>
-#include <cstring>
+#include <cmath>
 #include <filesystem>
+#include <format>
 #include <utility>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include "assets/AssetManager.hpp"
 #include "assets/SpriteAssetStore.hpp"
@@ -19,8 +21,10 @@
 #include "editor/UndoStack.hpp"
 #include "debug/SpriteAuthoringUi.hpp"
 #include "debug/TilePaintingState.hpp"
+#include "debug/ViewportWidgets.hpp"
 #include "gpu/ResourceRegistry.hpp"
 #include "imgui/ImguiSubsystem.hpp"
+#include "io/FileSystem.hpp"
 #include "layers/AppLayer.hpp"
 #include "material/TextureRegistry.hpp"
 #include "physics2d/Physics2DSystem.hpp"
@@ -78,93 +82,34 @@ namespace aether::editor
 		m_previews.clear();
 	}
 
-	void TilePalettePanel::DrawBrushPreview(app::LayerContext& context, const TileSetAsset& tileSet, const TilePaintingState& state)
+	bool TilePalettePanel::AddTileImage(app::LayerContext& context, const TileDefinition& tile, const ImVec2 min, const ImVec2 max, const bool flipX, const bool flipY)
 	{
-		constexpr float kSide = 54.0f;
-		const ImVec2 p0 = ImGui::GetCursorScreenPos();
-		const ImVec2 p1{p0.x + kSide, p0.y + kSide};
-		ImGui::Dummy(ImVec2(kSide, kSide));
-		ImDrawList* dl = ImGui::GetWindowDrawList();
-
-		// Checkerboard backing so tile transparency reads.
-		const ImU32 c1 = chrome::U32(chrome::kPanel);
-		const ImU32 c2 = chrome::U32(chrome::kPanelHi);
-		constexpr float cs = 9.0f;
-		for (float y = 0.0f; y < kSide; y += cs)
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, chrome::U32(m_darkBackdrop ? chrome::kPanelHi : spriteui::kArtBacking), 2.0f);
+		auto* sprites = context.TryGet<SpriteAssetStore>();
+		if (sprites == nullptr)
 		{
-			for (float x = 0.0f; x < kSide; x += cs)
-			{
-				const bool alt = (static_cast<int>(x / cs) + static_cast<int>(y / cs)) % 2 == 0;
-				dl->AddRectFilled(ImVec2(p0.x + x, p0.y + y), ImVec2(p0.x + std::min(x + cs, kSide), p0.y + std::min(y + cs, kSide)), alt ? c1 : c2);
-			}
+			return false;
 		}
-
-		const bool erasing = state.tool == TileTool::Erase;
-		const TileDefinition* tile = state.selectedTile.IsValid() ? tileSet.Find(state.selectedTile) : nullptr;
-		bool drewTile = false;
-		if (!erasing && tile != nullptr)
+		const auto atlas = sprites->LoadAtlas(tile.atlasPath);
+		const SpriteRegion* region = atlas.has_value() ? (*atlas)->Find(tile.spriteId) : nullptr;
+		const std::uint64_t textureId = region != nullptr ? AcquirePreviewTexture(context, (*atlas)->texturePath) : 0;
+		if (textureId == 0)
 		{
-			if (auto* sprites = context.TryGet<SpriteAssetStore>())
-			{
-				if (const auto atlas = sprites->LoadAtlas(tile->atlasPath); atlas.has_value())
-				{
-					if (const SpriteRegion* region = (*atlas)->Find(tile->spriteId))
-					{
-						if (const std::uint64_t textureId = AcquirePreviewTexture(context, (*atlas)->texturePath); textureId != 0)
-						{
-							ImVec2 uv0{region->uvRect.x, region->uvRect.y};
-							ImVec2 uv1{region->uvRect.z, region->uvRect.w};
-							if (state.flipX)
-							{
-								std::swap(uv0.x, uv1.x);
-							}
-							if (state.flipY)
-							{
-								std::swap(uv0.y, uv1.y);
-							}
-							dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 3.0f), ImVec2(p1.x - 3.0f, p1.y - 3.0f), chrome::U32(chrome::kPictureBacking));
-							dl->AddImage(ImTextureRef(static_cast<ImTextureID>(textureId)), ImVec2(p0.x + 3.0f, p0.y + 3.0f), ImVec2(p1.x - 3.0f, p1.y - 3.0f), uv0, uv1);
-							drewTile = true;
-						}
-					}
-				}
-			}
+			return false;
 		}
-		if (!drewTile)
+		glm::vec4 uv = region->uvRect;
+		if (flipX)
 		{
-			// Erase / picker / nothing-selected: an X-through affordance.
-			const ImU32 col = chrome::U32(chrome::WithAlpha(chrome::kMuted, 0.85f));
-			dl->AddLine(ImVec2(p0.x + 13.0f, p0.y + 13.0f), ImVec2(p1.x - 13.0f, p1.y - 13.0f), col, 2.0f);
-			dl->AddLine(ImVec2(p1.x - 13.0f, p0.y + 13.0f), ImVec2(p0.x + 13.0f, p1.y - 13.0f), col, 2.0f);
+			std::swap(uv.x, uv.z);
 		}
-		dl->AddRect(p0, p1, chrome::U32(chrome::WithAlpha(chrome::kMuted, 0.6f)), 3.0f);
-
-		ImGui::SameLine();
-		ImGui::BeginGroup();
-		const char* toolName = "No tool";
-		switch (state.tool)
+		if (flipY)
 		{
-			case TileTool::Pencil: toolName = "Pencil"; break;
-			case TileTool::Rectangle: toolName = "Rectangle"; break;
-			case TileTool::Fill: toolName = "Fill"; break;
-			case TileTool::Erase: toolName = "Erase"; break;
-			case TileTool::Picker: toolName = "Picker"; break;
-			case TileTool::None: toolName = "No tool"; break;
+			std::swap(uv.y, uv.w);
 		}
-		ImGui::TextUnformatted(toolName);
-		if (erasing)
-		{
-			ImGui::TextColored(chrome::kMuted, "clears cells");
-		}
-		else if (tile != nullptr)
-		{
-			ImGui::TextColored(chrome::kMuted, "%s", tile->name.c_str());
-		}
-		else
-		{
-			ImGui::TextColored(chrome::kMuted, "pick a tile below");
-		}
-		ImGui::EndGroup();
+		const spriteui::CrispPixels crisp(drawList);
+		spriteui::AddSprite(drawList, textureId, uv, region->pixelSize, min, max);
+		return true;
 	}
 
 	void TilePalettePanel::OnDetach(app::LayerContext& context)
@@ -174,9 +119,9 @@ namespace aether::editor
 
 	void TilePalettePanel::OnImGui(app::LayerContext& context)
 	{
-		ImGui::SetNextWindowSizeConstraints(ImVec2(340.0f, 320.0f), ImVec2(FLT_MAX, FLT_MAX));
-		ImGui::SetNextWindowSize(ImVec2(380.0f, 560.0f), ImGuiCond_FirstUseEver);
-		ImGui::Begin("Tile Palette", VisiblePtr());
+		ImGui::SetNextWindowSizeConstraints(ImVec2(300.0f, 320.0f), ImVec2(FLT_MAX, FLT_MAX));
+		ImGui::SetNextWindowSize(ImVec2(500.0f, 830.0f), ImGuiCond_FirstUseEver);
+		BeginWindow();
 
 		auto* state = context.TryGet<TilePaintingState>();
 		auto* tiles = context.TryGet<TileAssetStore>();
@@ -198,380 +143,490 @@ namespace aether::editor
 			ImGui::End();
 			return;
 		}
-
-		// ── Assets row ────────────────────────────────────────────────────────
 		if (component->tilemapPath.empty())
 		{
-			ImGui::TextWrapped("%s", "Pick a sprite atlas below - every sprite in it becomes a paintable tile - and Create builds the tileset + tilemap under project://assets/tilemaps/.");
-			const spriteui::AssetSlotChange atlasSlot = spriteui::DrawAssetSlot(context, "tileAtlas", ICON_FA_IMAGE, "Atlas", m_atlasInput, spriteui::AssetRole::Atlas, "Choose a sprite atlas...", true);
-			if (atlasSlot.changed)
-			{
-				const std::size_t copyLength = std::min(atlasSlot.path.size(), sizeof(m_atlasInput) - 1);
-				std::memcpy(m_atlasInput, atlasSlot.path.c_str(), copyLength);
-				m_atlasInput[copyLength] = '\0';
-			}
-			ImGui::BeginDisabled(m_atlasInput[0] == '\0');
-			if (chrome::PrimaryButton(ICON_FA_WAND_MAGIC_SPARKLES "  Create tileset + tilemap", ImVec2(-1.0f, 0.0f)))
-			{
-				auto* sprites = context.TryGet<SpriteAssetStore>();
-				const auto atlas = sprites != nullptr ? sprites->LoadAtlas(m_atlasInput) : decltype(sprites->LoadAtlas(m_atlasInput)){};
-				if (sprites == nullptr || !atlas.has_value())
-				{
-					m_status = sprites == nullptr ? "Sprite store unavailable." : atlas.error().ToString();
-					m_statusError = true;
-				}
-				else
-				{
-					const std::string stem = std::filesystem::path(m_atlasInput).stem().stem().generic_string();
-					const std::string baseDir = "project://assets/tilemaps/";
-					TileSetAsset tileSet;
-					tileSet.name = stem;
-					tileSet.cellSize = 1.0f;
-					for (const SpriteRegion& region: (*atlas)->sprites)
-					{
-						tileSet.AddTile(m_atlasInput, region.id, region.name);
-					}
-					TileMapAsset map;
-					const std::string setPath = baseDir + stem + ".tileset.toml";
-					const std::string mapPath = baseDir + stem + ".tilemap";
-					map.tileSetPath = setPath;
-					map.cellSize = tileSet.cellSize;
-					map.layers.emplace_back();
-					if (tiles->SaveTileSet(setPath, std::move(tileSet)).has_value() && tiles->SaveTileMap(mapPath, std::move(map)).has_value())
-					{
-						component->tilemapPath = mapPath;
-						m_status = "Created " + mapPath;
-						m_statusError = false;
-					}
-					else
-					{
-						m_status = "Failed to write tile assets under " + baseDir;
-						m_statusError = true;
-					}
-				}
-			}
-			ImGui::EndDisabled();
-			spriteui::DrawStatus(m_status, m_statusError);
+			DrawNewMap(context, *tiles, *component);
 			ImGui::End();
 			return;
 		}
 
 		TileMapAsset* map = tiles->MutableTileMap(component->tilemapPath);
-		if (map == nullptr)
+		const auto tileSet = map != nullptr ? tiles->LoadTileSet(map->tileSetPath) : decltype(tiles->LoadTileSet(component->tilemapPath)){};
+		if (map == nullptr || !tileSet.has_value())
 		{
-			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "Failed to load '%s'", component->tilemapPath.c_str());
+			const std::string& missing = map == nullptr ? component->tilemapPath : map->tileSetPath;
+			chrome::EmptyState(ICON_FA_TRIANGLE_EXCLAMATION, map == nullptr ? "The tile map could not be opened" : "The map's tile set could not be opened", missing.c_str());
 			ImGui::End();
 			return;
 		}
-		const auto tileSetResult = tiles->LoadTileSet(map->tileSetPath);
-		if (!tileSetResult.has_value())
-		{
-			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "Failed to load tileset '%s'", map->tileSetPath.c_str());
-			ImGui::End();
-			return;
-		}
-		const TileSetAsset& tileSet = **tileSetResult;
-
-		ImGui::TextDisabled("%s%s", component->tilemapPath.c_str(), map->dirty ? " *" : "");
-		ImGui::SameLine(ImGui::GetContentRegionMax().x - 166.0f);
-		if (ImGui::SmallButton(ICON_FA_FLOPPY_DISK " Save"))
-		{
-			TileMapAsset copy = *map;
-			if (tiles->SaveTileMap(component->tilemapPath, std::move(copy)).has_value())
-			{
-				m_status = "Saved.";
-				m_statusError = false;
-			}
-			else
-			{
-				m_status = "Save failed.";
-				m_statusError = true;
-			}
-		}
-		ImGui::SameLine();
-		ImGui::TextDisabled("Ctrl+Z undoes");
-		ImGui::SetItemTooltip("Tile paints share the editor's global undo history (Ctrl+Z / Ctrl+Y),\nso tile and entity edits undo together.");
 
 		// Image-editor tool hotkeys, while not typing into a field. The keys live in the
 		// shortcut table so the F1 reference lists them; Ctrl is excluded here so Ctrl+Y
 		// stays redo and Ctrl+X stays cut.
 		if (const ImGuiIO& io = ImGui::GetIO(); !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt)
 		{
-			using namespace aether::editor;
-			if (ImGui::IsKeyPressed(shortcuts::kTilePencil.key, false))
+			for (const auto& [binding, tool]: {std::pair(shortcuts::kTilePencil, TileTool::Pencil), std::pair(shortcuts::kTileRectangle, TileTool::Rectangle), std::pair(shortcuts::kTileFill, TileTool::Fill), std::pair(shortcuts::kTileErase, TileTool::Erase), std::pair(shortcuts::kTilePicker, TileTool::Picker)})
 			{
-				state->tool = TileTool::Pencil;
+				if (ImGui::IsKeyPressed(binding.key, false))
+				{
+					state->tool = tool;
+				}
 			}
-			else if (ImGui::IsKeyPressed(shortcuts::kTileRectangle.key, false))
-			{
-				state->tool = TileTool::Rectangle;
-			}
-			else if (ImGui::IsKeyPressed(shortcuts::kTileFill.key, false))
-			{
-				state->tool = TileTool::Fill;
-			}
-			else if (ImGui::IsKeyPressed(shortcuts::kTileErase.key, false))
-			{
-				state->tool = TileTool::Erase;
-			}
-			else if (ImGui::IsKeyPressed(shortcuts::kTilePicker.key, false))
-			{
-				state->tool = TileTool::Picker;
-			}
-			else if (ImGui::IsKeyPressed(shortcuts::kTileFlipX.key, false))
+			if (ImGui::IsKeyPressed(shortcuts::kTileFlipX.key, false))
 			{
 				state->flipX = !state->flipX;
 			}
-			else if (io.KeyShift && ImGui::IsKeyPressed(shortcuts::kTileFlipY.key, false))
+			if (io.KeyShift && ImGui::IsKeyPressed(shortcuts::kTileFlipY.key, false))
 			{
 				state->flipY = !state->flipY;
 			}
 		}
 
-		// ── Tools ─────────────────────────────────────────────────────────────
-		ImGui::SeparatorText("Tools");
-		const auto toolButton = [&](TileTool tool, const char* label, const char* tooltip)
-		{
-			const bool active = state->tool == tool;
-			if (active)
-			{
-				ImGui::PushStyleColor(ImGuiCol_Button, chrome::WithAlpha(chrome::kAccentHi, 0.55f));
-			}
-			if (ImGui::Button(label))
-			{
-				state->tool = active ? TileTool::None : tool;
-			}
-			if (active)
-			{
-				ImGui::PopStyleColor();
-			}
-			ImGui::SetItemTooltip("%s", tooltip);
-			ImGui::SameLine();
-		};
-		toolButton(TileTool::Pencil, ICON_FA_PEN "##pencil", "Pencil (B): paint cells - drag to stroke.\nRight-click drags an erase.");
-		toolButton(TileTool::Rectangle, ICON_FA_EXPAND "##rect", "Rectangle (R): drag out a filled rect.\nRight-click drags an erase rect.");
-		toolButton(TileTool::Fill, ICON_FA_WAND_MAGIC_SPARKLES "##fill", "Fill (G): flood fill a region.\nRight-click flood-erases.");
-		toolButton(TileTool::Erase, ICON_FA_XMARK "##erase", "Erase (E): clear cells (drag).");
-		toolButton(TileTool::Picker, ICON_FA_EYE "##picker", "Picker (I): sample a painted cell.");
-		ImGui::Checkbox("Flip X", &state->flipX);
-		ImGui::SetItemTooltip("Mirror the brush horizontally (X)");
-		ImGui::SameLine();
-		ImGui::Checkbox("Flip Y", &state->flipY);
-		ImGui::SetItemTooltip("Mirror the brush vertically (Shift+Y)");
-		ImGui::TextColored(chrome::kMuted, ICON_FA_CIRCLE_INFO "  Right-click erases - even with no tool or tile selected.");
-		DrawBrushPreview(context, tileSet, *state);
+		const auto* name = world.TryGet<NameComponent>(entity);
+		DrawHeader(*tiles, *component, *map, name != nullptr ? name->name : std::string{});
+		DrawTools(*state);
+		const float footer = std::floor(ImGui::GetFontSize() * 3.4f) + ImGui::GetStyle().ItemSpacing.y * 2.0f + 6.0f;
+		ImGui::BeginChild("##palette", ImVec2(0.0f, std::max(80.0f, ImGui::GetContentRegionAvail().y - footer)));
+		DrawLayers(context, *component, *map, *state);
+		DrawTiles(context, **tileSet, *state);
+		DrawTileCollision(*tiles, *map, *state);
+		ImGui::EndChild();
+		ImGui::Separator();
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		DrawFooter(context, **tileSet, *state);
+		ImGui::End();
+	}
 
-		// ── Layers ────────────────────────────────────────────────────────────
-		ImGui::SeparatorText("Layers");
-		for (std::size_t i = 0; i < map->layers.size(); ++i)
+	void TilePalettePanel::DrawNewMap(app::LayerContext& context, TileAssetStore& tiles, TileMapComponent& component)
+	{
+		chrome::EmptyState(ICON_FA_TABLE_CELLS_LARGE, "Make a tile map", "Pick a sprite atlas. Every sprite in it becomes a tile to paint with.");
+		if (const auto atlas = spriteui::DrawAssetSlot(context, "tileAtlas", ICON_FA_IMAGE, "Atlas", m_atlasInput, spriteui::AssetRole::Atlas, "Choose a sprite atlas...", true); atlas.changed)
 		{
-			TileMapLayer& layer = map->layers[i];
-			ImGui::PushID(static_cast<int>(i));
-			const bool active = state->activeLayer == i;
-			if (ImGui::RadioButton("##active", active))
-			{
-				state->activeLayer = i;
-			}
-			ImGui::SetItemTooltip("Paint target");
-			ImGui::SameLine();
-			// These layer edits mutate the tilemap asset directly (not via SetCell), so
-			// mark the asset dirty too - the store flush persists it on scene save.
-			const auto markMapDirty = [&](bool changed)
-			{
-				if (changed)
-				{
-					map->dirty = true;
-				}
-			};
-			markMapDirty(ImGui::Checkbox("##visible", &layer.visible));
-			ImGui::SetItemTooltip("Visible");
-			ImGui::SameLine();
-			markMapDirty(ImGui::Checkbox("##collision", &layer.collision));
-			ImGui::SetItemTooltip("Collision (layer-wide: backdrop layers never collide)");
-			ImGui::SameLine();
-			ImGui::SetNextItemWidth(90.0f);
-			ImGui::SliderFloat("##opacity", &layer.opacity, 0.0f, 1.0f, "%.2f");
-			markMapDirty(ImGui::IsItemDeactivatedAfterEdit());
-			ImGui::SameLine();
-			ImGui::TextUnformatted(layer.name.c_str());
-			ImGui::SameLine(ImGui::GetContentRegionMax().x - 24.0f);
-			ImGui::BeginDisabled(map->layers.size() <= 1);
-			const bool removeLayer = ImGui::SmallButton(ICON_FA_XMARK);
-			ImGui::SetItemTooltip("Delete this layer");
-			if (removeLayer)
-			{
-				// Capture the layer before erasing it - it owns its chunks, so this is every
-				// tile painted on it. Without this the delete was permanent.
-				if (auto* undo = context.TryGet<UndoStack>())
-				{
-					undo->Record(std::make_unique<editor::RemoveTileLayerCommand>(component->tilemapPath, i, map->layers[i]));
-				}
-				map->layers.erase(map->layers.begin() + static_cast<std::ptrdiff_t>(i));
-				state->activeLayer = std::min(state->activeLayer, map->layers.size() - 1);
-				map->dirty = true;
-				ImGui::EndDisabled();
-				ImGui::PopID();
-				break;
-			}
-			ImGui::EndDisabled();
-			ImGui::PopID();
+			m_atlasInput = atlas.path;
 		}
-		ImGui::SetNextItemWidth(160.0f);
-		ImGui::InputTextWithHint("##layerName", "new layer name", m_layerName, sizeof(m_layerName));
+		ImGui::BeginDisabled(m_atlasInput.empty());
+		const bool create = chrome::PrimaryButton(ICON_FA_PLUS "  Create tile map", ImVec2(-1.0f, 0.0f));
+		ImGui::EndDisabled();
+		spriteui::DrawStatus(m_error, true);
+		if (!create)
+		{
+			return;
+		}
+
+		const auto atlas = context.Get<SpriteAssetStore>().LoadAtlas(m_atlasInput);
+		if (!atlas.has_value())
+		{
+			m_error = atlas.error().ToString();
+			return;
+		}
+		// A name neither file has yet, so a second map from the same atlas leaves the first alone.
+		const std::string stem = "project://assets/tilemaps/" + std::filesystem::path(m_atlasInput).stem().stem().generic_string();
+		std::string base = stem;
+		for (int number = 2; io::FileSystem::Exists(base + ".tilemap") || io::FileSystem::Exists(base + ".tileset.toml"); ++number)
+		{
+			base = std::format("{}-{}", stem, number);
+		}
+		TileSetAsset tileSet;
+		tileSet.name = std::filesystem::path(base).filename().generic_string();
+		tileSet.cellSize = 1.0f;
+		for (const SpriteRegion& region: (*atlas)->sprites)
+		{
+			tileSet.AddTile(m_atlasInput, region.id, region.name);
+		}
+		TileMapAsset map;
+		map.tileSetPath = base + ".tileset.toml";
+		map.cellSize = tileSet.cellSize;
+		map.layers.emplace_back();
+		const std::string setPath = map.tileSetPath;
+		auto saved = tiles.SaveTileSet(setPath, std::move(tileSet));
+		if (saved.has_value())
+		{
+			saved = tiles.SaveTileMap(base + ".tilemap", std::move(map));
+		}
+		if (!saved.has_value())
+		{
+			m_error = saved.error().ToString();
+			return;
+		}
+		component.tilemapPath = base + ".tilemap";
+		m_error.clear();
+	}
+
+	void TilePalettePanel::DrawHeader(TileAssetStore& tiles, const TileMapComponent& component, const TileMapAsset& map, const std::string& entityName)
+	{
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(chrome::kAccentHi, ICON_FA_LAYER_GROUP);
 		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_PLUS " Layer"))
+		ImGui::TextUnformatted(std::filesystem::path(component.tilemapPath).filename().generic_string().c_str());
+		ImGui::SetItemTooltip("%s\nTiles from %s", component.tilemapPath.c_str(), map.tileSetPath.c_str());
+		if (!entityName.empty())
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("on %s", entityName.c_str());
+		}
+		if (map.dirty)
+		{
+			const char* save = ICON_FA_FLOPPY_DISK "  Save";
+			chrome::SameLineOrWrap(chrome::ButtonWidth(save));
+			ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - chrome::ButtonWidth(save)));
+			if (chrome::PrimaryButton(save))
+			{
+				const auto saved = tiles.SaveTileMap(component.tilemapPath, TileMapAsset(map));
+				m_error = saved.has_value() ? std::string{} : saved.error().ToString();
+			}
+			ImGui::SetItemTooltip("Saving the scene saves this too");
+		}
+		else
+		{
+			const float width = ImGui::CalcTextSize(ICON_FA_CIRCLE_CHECK "  Saved").x + 4.0f;
+			chrome::SameLineOrWrap(width);
+			ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - width));
+			ImGui::TextColored(chrome::kSuccess, ICON_FA_CIRCLE_CHECK);
+			ImGui::SameLine(0.0f, ImGui::CalcTextSize("  ").x);
+			ImGui::TextDisabled("Saved");
+		}
+		spriteui::DrawStatus(m_error, true);
+	}
+
+	void TilePalettePanel::DrawTools(TilePaintingState& state)
+	{
+		struct Entry
+		{
+			TileTool tool;
+			const char* icon;
+			const char* name;
+			const char* key;
+			const char* tip;
+		};
+		constexpr Entry kTools[] = {
+		        {TileTool::Pencil, ICON_FA_PEN, "Pencil", shortcuts::kTilePencil.display, "Paint cells, dragging to stroke"},
+		        {TileTool::Rectangle, ICON_FA_VECTOR_SQUARE, "Box", shortcuts::kTileRectangle.display, "Drag out a filled box"},
+		        {TileTool::Fill, ICON_FA_FILL_DRIP, "Fill", shortcuts::kTileFill.display, "Fill an area of matching tiles"},
+		        {TileTool::Erase, ICON_FA_ERASER, "Erase", shortcuts::kTileErase.display, "Clear cells"},
+		        {TileTool::Picker, ICON_FA_EYE_DROPPER, "Pick", shortcuts::kTilePicker.display, "Take a tile from the map"},
+		};
+		constexpr float kGap = 4.0f;
+		const float count = static_cast<float>(std::size(kTools));
+		const float width = std::floor((ImGui::GetContentRegionAvail().x - kGap * (count - 1.0f)) / count);
+		for (const Entry& entry: kTools)
+		{
+			if (&entry != kTools)
+			{
+				ImGui::SameLine(0.0f, kGap);
+			}
+			const bool active = state.tool == entry.tool;
+			if (spriteui::ToolTile(entry.icon, entry.name, entry.key, active, width))
+			{
+				state.tool = active ? TileTool::None : entry.tool;
+			}
+			ImGui::SetItemTooltip("%s", entry.tip);
+		}
+	}
+
+	void TilePalettePanel::DrawLayers(app::LayerContext& context, const TileMapComponent& component, TileMapAsset& map, TilePaintingState& state)
+	{
+		auto* undo = context.TryGet<UndoStack>();
+		const bool open = iw::SectionHeader(ICON_FA_LAYER_GROUP "  Layers", ImGuiTreeNodeFlags_DefaultOpen);
+		if (iw::SectionButton(ICON_FA_PLUS "  Add"))
 		{
 			TileMapLayer layer;
-			layer.name = m_layerName[0] != '\0' ? m_layerName : ("Layer " + std::to_string(map->layers.size()));
-			if (auto* undo = context.TryGet<UndoStack>())
+			layer.name = std::format("Layer {}", map.layers.size() + 1);
+			if (undo != nullptr)
 			{
-				undo->Record(std::make_unique<editor::AddTileLayerCommand>(component->tilemapPath, map->layers.size(), layer));
+				undo->Record(std::make_unique<AddTileLayerCommand>(component.tilemapPath, map.layers.size(), layer));
 			}
-			map->layers.push_back(std::move(layer));
-			m_layerName[0] = '\0';
-			map->dirty = true;
+			map.layers.push_back(std::move(layer));
+			state.activeLayer = map.layers.size() - 1;
+			map.dirty = true;
+		}
+		if (!open)
+		{
+			return;
 		}
 
-		// ── Tile grid ─────────────────────────────────────────────────────────
-		ImGui::SeparatorText("Tiles");
-		auto* sprites = context.TryGet<SpriteAssetStore>();
-		constexpr float kTileButton = 40.0f;
-		const float panelWidth = ImGui::GetContentRegionAvail().x;
-		// A tile button's real footprint is the image + its frame padding on both sides,
-		// plus the inter-item spacing. Using just kTileButton over-counts columns, so the
-		// rightmost tiles overflow the panel and get clipped at some widths.
-		const ImGuiStyle& style = ImGui::GetStyle();
-		const float cellStride = kTileButton + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
-		const int columns = std::max(1, static_cast<int>((panelWidth + style.ItemSpacing.x) / cellStride));
-		int column = 0;
-		for (const TileDefinition& tile: tileSet.tiles)
+		const float font = ImGui::GetFontSize();
+		const float height = ImGui::GetFrameHeight() + 4.0f;
+		const float opacityWidth = font * 5.6f;
+		int remove = -1;
+		for (std::size_t i = 0; i < map.layers.size(); ++i)
 		{
-			ImGui::PushID(static_cast<int>(tile.id.value));
-			bool drawn = false;
-			if (sprites != nullptr)
+			TileMapLayer& layer = map.layers[i];
+			ImGui::PushID(static_cast<int>(i));
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const float width = ImGui::GetContentRegionAvail().x;
+			const ImVec2 max(min.x + width, min.y + height);
+			ImGui::SetNextItemAllowOverlap();
+			if (ImGui::InvisibleButton("##layer", ImVec2(width, height)))
 			{
-				if (const auto atlas = sprites->LoadAtlas(tile.atlasPath); atlas.has_value())
+				state.activeLayer = i;
+			}
+			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			{
+				m_renaming = static_cast<int>(i);
+			}
+			const bool active = state.activeLayer == i;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			if (active || ImGui::IsItemHovered())
+			{
+				drawList->AddRectFilled(min, max, chrome::U32(active ? chrome::kSelectionBg : chrome::kHoverBg));
+			}
+			if (active)
+			{
+				drawList->AddRectFilled(min, ImVec2(min.x + 3.0f, max.y), chrome::U32(chrome::kSelectionBar));
+			}
+			const bool menu = viewportui::BeginContextMenu("##layerMenu");
+			if (menu)
+			{
+				if (viewportui::MenuRow(ICON_FA_PEN, "Rename"))
 				{
-					if (const SpriteRegion* region = (*atlas)->Find(tile.spriteId))
-					{
-						const std::uint64_t textureId = AcquirePreviewTexture(context, (*atlas)->texturePath);
-						if (textureId != 0)
-						{
-							const ImVec2 uv0{region->uvRect.x, region->uvRect.y};
-							const ImVec2 uv1{region->uvRect.z, region->uvRect.w};
-							const bool selected = state->selectedTile == tile.id;
-							if (selected)
-							{
-								ImGui::PushStyleColor(ImGuiCol_Button, chrome::WithAlpha(chrome::kAccentHi, 0.65f));
-							}
-							if (ImGui::ImageButton("##tile", ImTextureRef(static_cast<ImTextureID>(textureId)), ImVec2(kTileButton, kTileButton), uv0, uv1, chrome::kPictureBacking))
-							{
-								state->selectedTile = tile.id;
-								if (state->tool == TileTool::None || state->tool == TileTool::Erase)
-								{
-									state->tool = TileTool::Pencil;
-								}
-							}
-							if (selected)
-							{
-								ImGui::PopStyleColor();
-							}
-							drawn = true;
-						}
-					}
+					m_renaming = static_cast<int>(i);
+				}
+				if (viewportui::MenuRow(ICON_FA_TRASH, "Delete layer", {.enabled = map.layers.size() > 1, .danger = true}))
+				{
+					remove = static_cast<int>(i);
 				}
 			}
-			if (!drawn)
+			viewportui::EndMenu(menu);
+			const ImVec2 after = ImGui::GetCursorScreenPos();
+
+			const float edge = ImGui::GetFrameHeight();
+			ImGui::SetCursorScreenPos(ImVec2(min.x + 8.0f, min.y + 2.0f));
+			if (chrome::GhostIconButton(layer.visible ? ICON_FA_EYE : ICON_FA_EYE_SLASH, "##visible", ImVec2(edge, edge), layer.visible ? chrome::kText : chrome::kFaint))
 			{
-				if (ImGui::Button(tile.name.empty() ? "?" : tile.name.c_str(), ImVec2(kTileButton, kTileButton)))
-				{
-					state->selectedTile = tile.id;
-				}
+				layer.visible = !layer.visible;
+				map.dirty = true;
 			}
-			ImGui::SetItemTooltip("%s%s", tile.name.c_str(), tile.collision == TileCollisionKind::Full ? " (solid)" : tile.collision == TileCollisionKind::Rect ? " (rect collider)" : "");
-			if (++column < columns)
+			ImGui::SetItemTooltip("%s", layer.visible ? "Hide this layer" : "Show this layer");
+
+			const char* solid = layer.collision ? ICON_FA_WEIGHT_HANGING "  Solid" : "No collision";
+			const float solidWidth = chrome::ButtonWidth(solid);
+			const float solidX = max.x - opacityWidth - 8.0f - solidWidth;
+			const ImVec2 nameAt(min.x + edge + 16.0f, min.y + 2.0f);
+			const float nameRoom = std::max(font * 2.0f, solidX - nameAt.x - 4.0f);
+			ImGui::SetCursorScreenPos(nameAt);
+			if (m_renaming == static_cast<int>(i))
 			{
-				ImGui::SameLine();
+				if (!ImGui::IsAnyItemActive())
+				{
+					ImGui::SetKeyboardFocusHere();
+				}
+				ImGui::SetNextItemWidth(nameRoom);
+				if (ImGui::InputText("##name", &layer.name, ImGuiInputTextFlags_AutoSelectAll))
+				{
+					map.dirty = true;
+				}
+				if (ImGui::IsItemDeactivated())
+				{
+					m_renaming = -1;
+				}
 			}
 			else
 			{
-				column = 0;
+				ImGui::PushClipRect(nameAt, ImVec2(nameAt.x + nameRoom, max.y), true);
+				drawList->AddText(ImVec2(nameAt.x, min.y + (height - font) * 0.5f), chrome::U32(layer.visible ? chrome::kText : chrome::kMuted), layer.name.c_str());
+				ImGui::PopClipRect();
 			}
+
+			ImGui::SetCursorScreenPos(ImVec2(solidX, min.y + 2.0f));
+			if (chrome::GhostButton(solid, ImVec2(0.0f, 0.0f), layer.collision ? chrome::kAccentHi : chrome::kMuted))
+			{
+				layer.collision = !layer.collision;
+				map.dirty = true;
+			}
+			ImGui::SetItemTooltip("%s", layer.collision ? "Things bump into its solid tiles. Click to turn that off." : "Nothing bumps into this layer. Click to make it solid.");
+
+			ImGui::SetCursorScreenPos(ImVec2(max.x - opacityWidth - 4.0f, min.y + 2.0f));
+			ImGui::SetNextItemWidth(opacityWidth);
+			float percent = layer.opacity * 100.0f;
+			if (ImGui::SliderFloat("##opacity", &percent, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
+			{
+				layer.opacity = percent / 100.0f;
+				map.dirty = true;
+			}
+			ImGui::SetItemTooltip("Opacity");
+			ImGui::SetCursorScreenPos(after);
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 			ImGui::PopID();
+		}
+		if (remove >= 0)
+		{
+			// Capture the layer before erasing it - it owns its chunks, so this is every
+			// tile painted on it. Without this the delete was permanent.
+			const auto index = static_cast<std::size_t>(remove);
+			if (undo != nullptr)
+			{
+				undo->Record(std::make_unique<RemoveTileLayerCommand>(component.tilemapPath, index, map.layers[index]));
+			}
+			map.layers.erase(map.layers.begin() + remove);
+			state.activeLayer = std::min(state.activeLayer, map.layers.size() - 1);
+			m_renaming = -1;
+			map.dirty = true;
+		}
+	}
+
+	void TilePalettePanel::DrawTiles(app::LayerContext& context, const TileSetAsset& tileSet, TilePaintingState& state)
+	{
+		const bool open = iw::SectionHeader(ICON_FA_TABLE_CELLS_LARGE "  Tiles", ImGuiTreeNodeFlags_DefaultOpen);
+		const float edge = ImGui::GetFrameHeight();
+		iw::SectionNote(std::format("{} {}", tileSet.tiles.size(), tileSet.tiles.size() == 1 ? "tile" : "tiles").c_str(), edge + 2.0f);
+		const ImVec2 headerMin = ImGui::GetItemRectMin();
+		const ImVec2 headerMax = ImGui::GetItemRectMax();
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+		ImGui::SetCursorScreenPos(ImVec2(headerMax.x - edge - 4.0f, headerMin.y + (headerMax.y - headerMin.y - edge) * 0.5f));
+		if (chrome::GhostIconButton(ICON_FA_SUN, "##backdrop", ImVec2(edge, edge), m_darkBackdrop ? chrome::kMuted : chrome::kAccentHi))
+		{
+			m_darkBackdrop = !m_darkBackdrop;
+		}
+		ImGui::SetItemTooltip("%s", m_darkBackdrop ? "Light backdrop, for dark art" : "Dark backdrop, for light art");
+		ImGui::SetCursorScreenPos(after);
+		if (!open)
+		{
+			return;
 		}
 		if (tileSet.tiles.empty())
 		{
-			ImGui::TextDisabled("Tileset has no tiles.");
+			ImGui::TextDisabled("This tile set has no tiles.");
+			return;
 		}
 
-		// ── Selected tile: collision editing ─────────────────────────────────
-		if (TileSetAsset* mutableSet = tiles->MutableTileSet(map->tileSetPath))
+		constexpr float kGap = 4.0f;
+		const float least = ImGui::GetFontSize() * 3.0f;
+		const float room = ImGui::GetContentRegionAvail().x;
+		const int columns = std::max(1, static_cast<int>((room + kGap) / (least + kGap)));
+		const float side = std::floor((room - kGap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(kGap, kGap));
+		for (std::size_t i = 0; i < tileSet.tiles.size(); ++i)
 		{
-			if (TileDefinition* tile = mutableSet->Find(state->selectedTile))
+			if (i % static_cast<std::size_t>(columns) != 0)
 			{
-				ImGui::SeparatorText("Selected Tile");
-				ImGui::TextUnformatted(tile->name.c_str());
 				ImGui::SameLine();
-				ImGui::TextDisabled("- collision saves to the tileset");
-
-				bool commit = false;
-				int kind = static_cast<int>(tile->collision);
-				constexpr const char* kKinds[] = {"None", "Full cell", "Rect"};
-				ImGui::SetNextItemWidth(140.0f);
-				if (ImGui::Combo("Collision", &kind, kKinds, IM_ARRAYSIZE(kKinds)))
+			}
+			const TileDefinition& tile = tileSet.tiles[i];
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::InvisibleButton("##tile", ImVec2(side, side)))
+			{
+				state.selectedTile = tile.id;
+				if (state.tool == TileTool::None || state.tool == TileTool::Erase || state.tool == TileTool::Picker)
 				{
-					tile->collision = static_cast<TileCollisionKind>(std::clamp(kind, 0, 2));
-					commit = true;
-				}
-				if (tile->collision != TileCollisionKind::None)
-				{
-					// One-way direction: the collider blocks only from the chosen side.
-					// Up = a platform (land on top, jump up through); Left/Right/Down
-					// enable one-way doors and ceilings.
-					int oneWay = static_cast<int>(tile->oneWay);
-					constexpr const char* kOneWay[] = {"Off", "Up (platform)", "Down", "Left", "Right"};
-					ImGui::SetNextItemWidth(140.0f);
-					if (ImGui::Combo("One-way", &oneWay, kOneWay, IM_ARRAYSIZE(kOneWay)))
-					{
-						tile->oneWay = static_cast<TileOneWay>(std::clamp(oneWay, 0, 4));
-						commit = true;
-					}
-					ImGui::SetItemTooltip("Blocks only from the chosen side; passes through from the others.\nUp = platform: land on top, jump up through it.");
-				}
-				if (tile->collision == TileCollisionKind::Rect)
-				{
-					// Cell fractions, y-up from the cell's bottom-left.
-					ImGui::SetNextItemWidth(220.0f);
-					ImGui::DragFloat4("Rect (x, y, w, h)", &tile->collisionRect.x, 0.01f, 0.0f, 1.0f, "%.3f");
-					commit |= ImGui::IsItemDeactivatedAfterEdit();
-					tile->collisionRect.x = std::clamp(tile->collisionRect.x, 0.0f, 1.0f);
-					tile->collisionRect.y = std::clamp(tile->collisionRect.y, 0.0f, 1.0f);
-					tile->collisionRect.z = std::clamp(tile->collisionRect.z, 0.01f, 1.0f - tile->collisionRect.x);
-					tile->collisionRect.w = std::clamp(tile->collisionRect.w, 0.01f, 1.0f - tile->collisionRect.y);
-					ImGui::SetItemTooltip("Cell fractions, y-up from the cell's bottom-left.\nContiguous tiles sharing a rect merge into one collider.");
-				}
-				if (commit)
-				{
-					TileSetAsset copy = *mutableSet;
-					if (tiles->SaveTileSet(map->tileSetPath, std::move(copy)).has_value())
-					{
-						m_status = "Tile collision saved.";
-						m_statusError = false;
-					}
-					else
-					{
-						m_status = "Tileset save failed.";
-						m_statusError = true;
-					}
+					state.tool = TileTool::Pencil;
 				}
 			}
+			if (ImGui::IsItemVisible())
+			{
+				const ImVec2 min = ImGui::GetItemRectMin();
+				const ImVec2 max = ImGui::GetItemRectMax();
+				if (!AddTileImage(context, tile, min, max))
+				{
+					drawList->AddText(ImVec2(min.x + 4.0f, min.y + 4.0f), chrome::U32(chrome::kBg), "?");
+				}
+				if (state.selectedTile == tile.id)
+				{
+					drawList->AddRect(ImVec2(min.x - 2.0f, min.y - 2.0f), ImVec2(max.x + 2.0f, max.y + 2.0f), chrome::U32(chrome::kAccentHi), 3.0f, 0, 3.0f);
+				}
+				else if (ImGui::IsItemHovered())
+				{
+					drawList->AddRect(min, max, chrome::U32(chrome::kAccentHi), 2.0f);
+				}
+				ImGui::SetItemTooltip("%s", tile.name.c_str());
+			}
+			ImGui::PopID();
+		}
+		ImGui::PopStyleVar();
+	}
+
+	void TilePalettePanel::DrawTileCollision(TileAssetStore& tiles, const TileMapAsset& map, const TilePaintingState& state)
+	{
+		TileSetAsset* tileSet = tiles.MutableTileSet(map.tileSetPath);
+		TileDefinition* tile = tileSet != nullptr ? tileSet->Find(state.selectedTile) : nullptr;
+		if (tile == nullptr || !iw::SectionHeader(std::format("{}  Collision of {}###collision", ICON_FA_WEIGHT_HANGING, tile->name).c_str()))
+		{
+			return;
 		}
 
-		if (!m_status.empty())
+		bool commit = false;
+		int kind = static_cast<int>(tile->collision);
+		constexpr const char* kKinds[] = {"None", "Full cell", "Part of the cell"};
+		if (iw::PropCombo("Shape", &kind, kKinds, static_cast<int>(std::size(kKinds))))
 		{
-			ImGui::Separator();
-			ImGui::TextColored(m_statusError ? ImVec4(1.0f, 0.45f, 0.35f, 1.0f) : ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "%s", m_status.c_str());
+			tile->collision = static_cast<TileCollisionKind>(std::clamp(kind, 0, 2));
+			commit = true;
 		}
-		ImGui::End();
+		if (tile->collision == TileCollisionKind::Rect)
+		{
+			// Cell fractions, y-up from the cell's bottom-left.
+			iw::PropLabel("Left, bottom, size");
+			ImGui::DragFloat4("##rect", &tile->collisionRect.x, 0.01f, 0.0f, 1.0f, "%.2f");
+			commit |= ImGui::IsItemDeactivatedAfterEdit();
+			tile->collisionRect.x = std::clamp(tile->collisionRect.x, 0.0f, 0.99f);
+			tile->collisionRect.y = std::clamp(tile->collisionRect.y, 0.0f, 0.99f);
+			tile->collisionRect.z = std::clamp(tile->collisionRect.z, 0.01f, 1.0f - tile->collisionRect.x);
+			tile->collisionRect.w = std::clamp(tile->collisionRect.w, 0.01f, 1.0f - tile->collisionRect.y);
+			ImGui::SetItemTooltip("Parts of the cell, where 1 is all of it. Neighbours with the same shape join up.");
+		}
+		if (tile->collision != TileCollisionKind::None)
+		{
+			int oneWay = static_cast<int>(tile->oneWay);
+			constexpr const char* kOneWay[] = {"Every side", "Top, like a platform", "Bottom", "Left", "Right"};
+			if (iw::PropCombo("Blocks from", &oneWay, kOneWay, static_cast<int>(std::size(kOneWay))))
+			{
+				tile->oneWay = static_cast<TileOneWay>(std::clamp(oneWay, 0, 4));
+				commit = true;
+			}
+			ImGui::SetItemTooltip("From one side only, things pass through from the others");
+		}
+		ImGui::TextDisabled("Changes here are saved to the tile set, for every map that uses it.");
+		if (commit)
+		{
+			const auto saved = tiles.SaveTileSet(map.tileSetPath, TileSetAsset(*tileSet));
+			m_error = saved.has_value() ? std::string{} : saved.error().ToString();
+		}
+	}
+
+	void TilePalettePanel::DrawFooter(app::LayerContext& context, const TileSetAsset& tileSet, TilePaintingState& state)
+	{
+		const float font = ImGui::GetFontSize();
+		const float side = std::floor(font * 3.4f);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(ImVec2(side, side));
+		const ImVec2 max(min.x + side, min.y + side);
+		const TileDefinition* tile = tileSet.Find(state.selectedTile);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		if (tile != nullptr)
+		{
+			AddTileImage(context, *tile, min, max, state.flipX, state.flipY);
+		}
+		else
+		{
+			chrome::CornerBrackets(drawList, min, max, 8.0f, 1.0f, chrome::WithAlpha(chrome::kMuted, 0.55f));
+		}
+
+		const float flips = chrome::ButtonWidth("Flip X") + chrome::ButtonWidth("Flip Y") + ImGui::GetStyle().ItemSpacing.x;
+		const float right = min.x + ImGui::GetContentRegionAvail().x;
+		const float textX = max.x + 12.0f;
+		const bool erasing = state.tool == TileTool::Erase;
+		const char* title = erasing ? "Erase" : tile != nullptr ? tile->name.c_str() : "No tile picked";
+		const char* detail = erasing                                                ? "Clears cells on the lit layer."
+		                     : tile == nullptr                                      ? "Pick one above. Right-click erases."
+		                     : tile->collision == TileCollisionKind::Full ? "Full collision. Right-click erases."
+		                     : tile->collision == TileCollisionKind::Rect ? "Part collision. Right-click erases."
+		                                                                  : "No collision. Right-click erases.";
+		ImGui::PushClipRect(ImVec2(textX, min.y), ImVec2(std::max(textX + 1.0f, right - flips - 8.0f), max.y), true);
+		drawList->AddText(ImVec2(textX, min.y + font * 0.5f), chrome::U32(chrome::kText), title);
+		chrome::TextSized(drawList, font * 0.9f, ImVec2(textX, min.y + font * 1.8f), chrome::kMuted, detail);
+		ImGui::PopClipRect();
+
+		ImGui::SetCursorScreenPos(ImVec2(right - flips, min.y + (side - ImGui::GetFrameHeight()) * 0.5f));
+		const auto flip = [](const char* label, bool& value, const char* tip)
+		{
+			if (value ? chrome::PrimaryButton(label) : chrome::OutlineButton(label))
+			{
+				value = !value;
+			}
+			ImGui::SetItemTooltip("%s", tip);
+		};
+		flip("Flip X", state.flipX, "Mirror the tile left to right (X)");
+		ImGui::SameLine();
+		flip("Flip Y", state.flipY, "Mirror the tile top to bottom (Shift+Y)");
 	}
 } // namespace aether::editor

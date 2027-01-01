@@ -1,11 +1,16 @@
 #include "AetherCore.hpp"
 #include "debug/FileExplorerPanel.hpp"
+#include "debug/AddToScene.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/ViewportWidgets.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <format>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -145,31 +150,43 @@ namespace aether::editor
 
 		ImVec4 KindTint(dragdrop::FileKind kind, bool isScript)
 		{
-			if (isScript || kind == dragdrop::FileKind::Script)
+			if (isScript)
 			{
-				return chrome::kAccentHi;
+				return chrome::kMuted;
 			}
 			switch (kind)
 			{
 				case dragdrop::FileKind::Model:
-					return ImVec4(0.62f, 0.84f, 0.60f, 1.0f);
-				case dragdrop::FileKind::Texture:
-					return ImVec4(0.74f, 0.68f, 0.58f, 1.0f);
 				case dragdrop::FileKind::Prefab:
-					return ImVec4(0.88f, 0.72f, 0.45f, 1.0f);
-				case dragdrop::FileKind::Scene:
-					return ImVec4(0.78f, 0.62f, 0.92f, 1.0f);
+					return ImVec4(0.42f, 0.68f, 0.94f, 1.0f);
+				case dragdrop::FileKind::Texture:
+					return chrome::kSuccess;
 				case dragdrop::FileKind::Material:
-					return ImVec4(0.92f, 0.62f, 0.55f, 1.0f);
-				case dragdrop::FileKind::Script:
-					return chrome::kAccentHi;
-				case dragdrop::FileKind::Shader:
-					return ImVec4(0.48f, 0.80f, 0.96f, 1.0f);
 				case dragdrop::FileKind::MaterialGraph:
+				case dragdrop::FileKind::Scene:
+					return chrome::kAccentHi;
+				case dragdrop::FileKind::Script:
+				case dragdrop::FileKind::Shader:
+					return chrome::kMuted;
 				case dragdrop::FileKind::Unknown:
 				default:
 					return chrome::kFaint;
 			}
+		}
+
+		bool IsClip(const std::string_view name)
+		{
+			return name.ends_with(".anim") || name.ends_with(".spriteanim.toml");
+		}
+
+		const char* EntryIcon(const auto& entry)
+		{
+			return IsClip(entry.name) ? ICON_FA_FILM : KindIcon(entry.kind, entry.kind == dragdrop::FileKind::Script);
+		}
+
+		ImVec4 EntryTint(const auto& entry)
+		{
+			return IsClip(entry.name) ? chrome::kMuted : KindTint(entry.kind, entry.kind == dragdrop::FileKind::Script);
 		}
 
 		bool IsTextPreviewable(const std::filesystem::path& path)
@@ -489,7 +506,6 @@ namespace aether::editor
 
 	void FileExplorerPanel::OnAttach(app::LayerContext& context)
 	{
-		m_kindVisible.fill(true);
 		RefreshRoot(context);
 	}
 
@@ -683,6 +699,108 @@ namespace aether::editor
 		return "project://" + rel.generic_string();
 	}
 
+	namespace
+	{
+		// The project files that name any of these paths, one entry per mention. Empty when the
+		// catalog cannot answer. Touches no panel state, so it can run on a worker.
+		std::optional<std::vector<std::filesystem::path>> ReferencingDocuments(const std::filesystem::path& root, const std::vector<std::string>& paths)
+		{
+			std::vector<std::filesystem::path> documents;
+			if (paths.empty())
+			{
+				return documents;
+			}
+			if (const auto catalog = AssetCatalog::Load(root))
+			{
+				for (const auto& path: paths)
+				{
+					const auto locations = catalog->References(catalog->Reference(path));
+					if (!locations)
+					{
+						return std::nullopt;
+					}
+					for (const auto& reference: *locations)
+					{
+						documents.push_back(root / reference.document);
+					}
+				}
+				return documents;
+			}
+			std::error_code ec;
+			for (const auto& entry: std::filesystem::recursive_directory_iterator(root, ec))
+			{
+				if (ec)
+				{
+					break;
+				}
+				if (!entry.is_regular_file(ec) || entry.path().extension() != ".toml")
+				{
+					continue;
+				}
+				const auto text = io::file_util::ReadText(entry.path());
+				if (!text)
+				{
+					continue;
+				}
+				for (const std::string& vfs: paths)
+				{
+					documents.insert(documents.end(), static_cast<std::size_t>(CountQuotedRefs(*text, vfs)), entry.path());
+				}
+			}
+			return documents;
+		}
+
+		std::string Plural(const std::size_t count, const char* one, const char* many)
+		{
+			return std::to_string(count) + " " + (count == 1 ? one : many);
+		}
+
+		// "used by 1 material and 2 scenes", for the line under the files.
+		std::string DescribeUse(const std::filesystem::path& root, const std::string& vfs)
+		{
+			const auto documents = ReferencingDocuments(root, {vfs});
+			if (!documents)
+			{
+				return {};
+			}
+			const std::set<std::filesystem::path> unique(documents->begin(), documents->end());
+			if (unique.empty())
+			{
+				return "no scene or material uses it";
+			}
+			std::array<std::size_t, 4> counts{};
+			for (const auto& document: unique)
+			{
+				switch (InferFileKind(document))
+				{
+					case dragdrop::FileKind::Material:
+					case dragdrop::FileKind::MaterialGraph:
+						++counts[0];
+						break;
+					case dragdrop::FileKind::Scene:
+						++counts[1];
+						break;
+					case dragdrop::FileKind::Prefab:
+						++counts[2];
+						break;
+					default:
+						++counts[3];
+						break;
+				}
+			}
+			constexpr std::array<std::pair<const char*, const char*>, 4> names{{{"material", "materials"}, {"scene", "scenes"}, {"prefab", "prefabs"}, {"other file", "other files"}}};
+			std::string text;
+			for (std::size_t i = 0; i < counts.size(); ++i)
+			{
+				if (counts[i] > 0)
+				{
+					text += (text.empty() ? "used by " : ", ") + Plural(counts[i], names[i].first, names[i].second);
+				}
+			}
+			return text;
+		}
+	} // namespace
+
 	int FileExplorerPanel::CountAssetReferences(const std::filesystem::path& target, const bool isDirectory) const
 	{
 		std::vector<std::string> paths;
@@ -708,60 +826,13 @@ namespace aether::editor
 		{
 			paths.push_back(std::move(vfs));
 		}
-		if (paths.empty())
+		const auto documents = ReferencingDocuments(m_root, paths);
+		if (!documents)
 		{
-			return 0;
+			return -1;
 		}
-		if (const auto catalog = AssetCatalog::Load(m_root))
-		{
-			int references = 0;
-			for (const auto& path: paths)
-			{
-				const auto locations = catalog->References(catalog->Reference(path));
-				if (!locations)
-				{
-					return -1;
-				}
-				for (const auto& reference: *locations)
-				{
-					const auto document = m_root / reference.document;
-					const auto relative = document.lexically_relative(target);
-					if (!isDirectory || !IsSubpath(relative))
-					{
-						++references;
-					}
-				}
-			}
-			return references;
-		}
-
-		int references = 0;
-		for (const auto& entry: std::filesystem::recursive_directory_iterator(m_root, ec))
-		{
-			if (ec)
-			{
-				break;
-			}
-			if (!entry.is_regular_file(ec) || entry.path().extension() != ".toml")
-			{
-				continue;
-			}
-			// A file inside the doomed directory referring to a sibling is going away too.
-			if (isDirectory && entry.path().generic_string().starts_with(target.generic_string()))
-			{
-				continue;
-			}
-			const auto text = io::file_util::ReadText(entry.path());
-			if (!text)
-			{
-				continue;
-			}
-			for (const std::string& vfs: paths)
-			{
-				references += CountQuotedRefs(*text, vfs);
-			}
-		}
-		return references;
+		// A file inside the doomed directory referring to a sibling is going away too.
+		return static_cast<int>(std::ranges::count_if(*documents, [&](const auto& document) { return !isDirectory || !IsSubpath(document.lexically_relative(target)); }));
 	}
 
 	bool FileExplorerPanel::RelocateAsset(app::LayerContext& context, const std::filesystem::path& oldPath, const std::filesystem::path& newPath)
@@ -886,7 +957,11 @@ namespace aether::editor
 		// between the two clicks and the arrow keys move the way the tiles are laid out.
 		for (const Entry* child: SortedChildren(*dir))
 		{
-			order.push_back(ToUtf8Path(child->path));
+			// Above the pictures, folders are buttons and not part of the grid.
+			if (m_viewMode == ViewMode::List || !child->isDirectory)
+			{
+				order.push_back(ToUtf8Path(child->path));
+			}
 		}
 		return order;
 	}
@@ -1171,7 +1246,7 @@ namespace aether::editor
 			RefreshRoot(context);
 		}
 
-		ImGui::Begin("File Explorer", VisiblePtr());
+		BeginWindow();
 
 		if (!m_rootAvailable)
 		{
@@ -1252,7 +1327,13 @@ namespace aether::editor
 		m_thumbnailLoadsThisFrame = 0;
 
 		DrawToolbar(context);
-		ImGui::Dummy(ImVec2(0.0f, kGap - ImGui::GetStyle().ItemSpacing.y));
+		const bool searching = m_search[0] != '\0';
+		if (!searching)
+		{
+			DrawBreadcrumb(context);
+		}
+		DrawTypeChips();
+		ImGui::Separator();
 
 		if (!m_opError.empty() || !m_scanError.empty())
 		{
@@ -1263,64 +1344,19 @@ namespace aether::editor
 		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::kHoverBg);
 		ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::WithAlpha(chrome::kAccent, 0.35f));
 
-		const bool searching = m_search[0] != '\0';
-		const float statusH = searching ? 0.0f : ImGui::GetFrameHeightWithSpacing();
-		// Only the panes inside scroll while browsing; a second scrollbar out here had nothing to move.
-		const ImGuiWindowFlags rowFlags = searching ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-		ImGui::BeginChild("##feRows", ImVec2(0.0f, -statusH), ImGuiChildFlags_None, rowFlags);
-		const auto drawContents = [&](const float height)
+		ImGui::BeginChild("##feRows", ImVec2(0.0f, -(ImGui::GetFontSize() + kGap * 2.0f)));
+		if (searching)
 		{
-			const float top = ImGui::GetCursorPosY();
-			DrawBreadcrumb(context);
-			ImGui::BeginChild("##feContents", ImVec2(0.0f, height - (ImGui::GetCursorPosY() - top)));
+			DrawSearchResults(context, m_tree);
+		}
+		else
+		{
 			DrawFolderContents(context);
 			HandleContentsSelectionGestures(context);
 			HandleContentsShortcuts(context);
-			ImGui::EndChild();
-		};
-		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(kGap, 0.0f));
-		if (searching)
-		{
-			// A search is about finding a file anywhere, so it takes the whole pane and shows
-			// matches from the entire project rather than only the open folder.
-			DrawSearchResults(context, m_tree);
 		}
-		else if (ImGui::GetContentRegionAvail().x < ImGui::GetFontSize() * 28.0f)
-		{
-			// Docked as a side strip there is no room for both panes. The contents win: the
-			// breadcrumb and double-click still reach every folder.
-			drawContents(ImGui::GetContentRegionAvail().y);
-		}
-		// Folders on the left, the open folder's contents on the right. A resizable table is the
-		// splitter: ImGui already remembers the column width per user, so there is no bespoke
-		// drag handle or saved setting to maintain. A table cell does not know its own height
-		// while it is being filled, so both panes are given the height measured before the table.
-		else if (const float paneH = ImGui::GetContentRegionAvail().y;
-		        ImGui::BeginTable("##feSplit", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoSavedSettings))
-		{
-			ImGui::TableSetupColumn("##folders", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 13.0f);
-			ImGui::TableSetupColumn("##contents", ImGuiTableColumnFlags_WidthStretch);
-			ImGui::TableNextRow();
-
-			ImGui::TableSetColumnIndex(0);
-			ImGui::BeginChild("##feFolders", ImVec2(0.0f, paneH));
-			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kGap * 0.5f, kGap * 0.5f));
-			DrawFolderTree(context, m_tree);
-			ImGui::PopStyleVar(2);
-			m_revealInTree = false;
-			ImGui::EndChild();
-
-			ImGui::TableSetColumnIndex(1);
-			drawContents(paneH);
-			ImGui::EndTable();
-		}
-		ImGui::PopStyleVar();
 		ImGui::EndChild();
-		if (!searching)
-		{
-			DrawContentsStatus();
-		}
+		DrawContentsStatus();
 		ImGui::PopStyleColor(3);
 
 		PumpMaterialThumbnailBakes(context);
@@ -1346,28 +1382,22 @@ namespace aether::editor
 			ImGui::OpenPopup("##feNew");
 		}
 		ImGui::SetItemTooltip("Create a script, material or folder in the open folder");
-		// Anchored under the button that opened it, left edges aligned, so it reads as that
-		// button's menu rather than a window that appeared next to the toolbar.
-		const ImVec2 newButtonMin = ImGui::GetItemRectMin();
-		const ImVec2 newButtonMax = ImGui::GetItemRectMax();
-		ImGui::SetNextWindowPos(ImVec2(newButtonMin.x, newButtonMax.y + 4.0f), ImGuiCond_Always);
-		if (ImGui::BeginPopup("##feNew"))
+		const bool creating = viewportui::BeginMenu("##feNew", false, 180.0f);
+		if (creating)
 		{
 			DrawCreateMenuItems(m_createDir.empty() ? m_root : m_createDir);
-			ImGui::EndPopup();
 		}
+		viewportui::EndMenu(creating);
 
 		ImGui::SameLine();
 		const ImVec2 iconSize = ToolbarIconSize();
-		if (chrome::GhostIconButton(ICON_FA_ROTATE, "##feRefresh", iconSize))
+		const float searchButtonsWidth = 2.0f * (iconSize.x + ImGui::GetStyle().ItemSpacing.x);
+		// Too narrow for one row: the search and its buttons move down instead of clipping.
+		if (ImGui::GetContentRegionAvail().x < 60.0f + searchButtonsWidth)
 		{
-			m_treeDirty = true;
+			ImGui::NewLine();
 		}
-		ImGui::SetItemTooltip("Rescan (auto-rescans every few seconds)");
-
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 3.0f * (iconSize.x + ImGui::GetStyle().ItemSpacing.x)));
-		ImGui::InputTextWithHint("##feSearch", "Search files...", m_search, sizeof(m_search));
+		viewportui::SearchInput("##feSearch", "Search the whole project", m_search, sizeof(m_search), std::max(60.0f, ImGui::GetContentRegionAvail().x - searchButtonsWidth));
 
 		ImGui::SameLine();
 		const bool grid = m_viewMode == ViewMode::Grid;
@@ -1378,8 +1408,6 @@ namespace aether::editor
 		ImGui::SetItemTooltip(grid ? "Switch to list view" : "Switch to grid view");
 		ImGui::SameLine();
 		DrawSortMenu();
-		ImGui::SameLine();
-		DrawFilterMenu();
 	}
 
 	// Draws the inline rename input when `entry` is the active rename target. Returns
@@ -1418,7 +1446,6 @@ namespace aether::editor
 			return;
 		}
 
-		const bool isScript = entry.kind == dragdrop::FileKind::Script;
 		const bool selected = IsSelected(ToUtf8Path(entry.path));
 		ImGui::Selectable("##feRow", selected, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, RowHeight()));
 
@@ -1429,8 +1456,8 @@ namespace aether::editor
 			const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
 			const float iconX = rowMin.x + kGap;
 			const float nameX = iconX + ImGui::GetFontSize() * 1.5f;
-			const char* icon = entry.isDirectory ? ICON_FA_FOLDER : KindIcon(entry.kind, isScript);
-			const ImVec4 tint = entry.isDirectory ? chrome::WithAlpha(chrome::kAccent, 0.9f) : KindTint(entry.kind, isScript);
+			const char* icon = entry.isDirectory ? ICON_FA_FOLDER : EntryIcon(entry);
+			const ImVec4 tint = entry.isDirectory ? chrome::WithAlpha(chrome::kAccent, 0.9f) : EntryTint(entry);
 			drawList->AddText(ImVec2(iconX, textY), chrome::U32(tint), icon);
 			const std::string trailing = entry.isDirectory ? FolderCountText(entry) : FormatSize(entry.sizeBytes);
 			const float trailingW = chrome::MeasureSized(12.0f, trailing.c_str()).x;
@@ -1553,86 +1580,54 @@ namespace aether::editor
 		ReleaseThumbnails(context);
 		m_currentDir = dir;
 		m_createDir = dir;
-		m_revealInTree = true;
 		m_selectedPaths.clear();
 	}
 
-	void FileExplorerPanel::DrawFolderTree(app::LayerContext& context, Entry& entry)
+	void FileExplorerPanel::DrawFolderButton(app::LayerContext& context, const Entry& entry, const bool first)
 	{
-		ImGui::PushID(ToUtf8Path(entry.path).c_str());
+		const float iconWidth = ImGui::CalcTextSize(ICON_FA_FOLDER).x;
+		const float width = kGap * 3.0f + iconWidth + ImGui::CalcTextSize(entry.name.c_str()).x;
+		if (!first)
+		{
+			chrome::SameLineOrWrap(width, kGap * 0.75f);
+		}
 
-		ImGui::SetNextItemWidth(-1.0f);
+		const std::string path = ToUtf8Path(entry.path);
+		ImGui::PushID(path.c_str());
+		ImGui::SetNextItemWidth(std::max(width, ImGui::GetFontSize() * 9.0f));
 		if (DrawActiveRename(context, entry))
 		{
 			ImGui::PopID();
 			return;
 		}
-
-		bool hasSubdirs = false;
-		for (const Entry& child: entry.children)
+		if (ImGui::InvisibleButton("##folder", ImVec2(width, ImGui::GetFrameHeight() + 2.0f)))
 		{
-			if (child.isDirectory)
+			if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
 			{
-				hasSubdirs = true;
-				break;
+				ClickSelect(entry, true, false);
+				m_selectedPath = path;
+				m_selectedIsDirectory = true;
+			}
+			else
+			{
+				m_pendingOpenDir = entry.path;
 			}
 		}
-
-		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_AllowOverlap;
-		if (!hasSubdirs)
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const ImVec2 max = ImGui::GetItemRectMax();
+		const float textY = min.y + (max.y - min.y - ImGui::GetFontSize()) * 0.5f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, chrome::U32(IsSelected(path) ? chrome::kSelectionBg : chrome::kPanelHi), 4.0f);
+		if (ImGui::IsItemHovered())
 		{
-			flags |= ImGuiTreeNodeFlags_Leaf;
+			drawList->AddRectFilled(min, max, chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.16f)), 4.0f);
 		}
-		if (m_currentDir == entry.path)
-		{
-			flags |= ImGuiTreeNodeFlags_Selected;
-		}
-		// The project itself starts open, and so does the way down to a folder opened elsewhere.
-		if (entry.path == m_root)
-		{
-			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-		}
-		if (m_revealInTree && m_currentDir != entry.path && IsSubpath(m_currentDir.lexically_relative(entry.path)))
-		{
-			ImGui::SetNextItemOpen(true);
-		}
-		const bool open = ImGui::TreeNodeEx("##dir", flags);
-
-		{
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const ImVec2 rowMin = ImGui::GetItemRectMin();
-			const ImVec2 rowMax = ImGui::GetItemRectMax();
-			const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
-			const float iconX = rowMin.x + ImGui::GetTreeNodeToLabelSpacing();
-			const float nameX = iconX + ImGui::GetFontSize() * 1.5f;
-			drawList->AddText(ImVec2(iconX, textY), chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.85f)), open && hasSubdirs ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
-			DrawRowName(drawList, nameX, textY, rowMax.x - kGap * 0.5f, entry.name);
-			if (m_currentDir == entry.path)
-			{
-				drawList->AddRectFilled(rowMin, ImVec2(rowMin.x + 3.0f, rowMax.y), chrome::U32(chrome::kSelectionBar));
-			}
-		}
-
-		if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
-		{
-			OpenDirectory(context, entry.path);
-			m_selectedPath = ToUtf8Path(entry.path);
-			m_selectedIsDirectory = true;
-		}
+		drawList->AddRect(min, max, chrome::U32(chrome::kStroke), 4.0f);
+		drawList->AddText(ImVec2(min.x + kGap, textY), chrome::U32(chrome::WithAlpha(chrome::kAccent, entry.children.empty() ? 0.45f : 1.0f)), ICON_FA_FOLDER);
+		drawList->AddText(ImVec2(min.x + kGap * 2.0f + iconWidth, textY), chrome::U32(chrome::kText), entry.name.c_str());
+		ImGui::SetItemTooltip("%s", FolderCountText(entry).c_str());
 		AcceptFileDropIntoFolder(context, entry.path);
 		DrawRowContextMenu(context, entry);
-
-		if (open)
-		{
-			for (Entry& child: entry.children)
-			{
-				if (child.isDirectory)
-				{
-					DrawFolderTree(context, child);
-				}
-			}
-			ImGui::TreePop();
-		}
 		ImGui::PopID();
 	}
 
@@ -1655,27 +1650,40 @@ namespace aether::editor
 		{
 			return crumbs[i] == m_root ? m_projectName : crumbs[i].filename().generic_string();
 		};
+		const float arrow = ImGui::GetFontSize() * 0.66f;
 		const auto crumbWidth = [&](const std::string& text)
 		{
-			return ImGui::CalcTextSize(text.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::CalcTextSize("/").x + 8.0f;
+			return ImGui::CalcTextSize(text.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f + arrow;
 		};
+		std::filesystem::path open;
+		// The folder icon is the project itself, so its name is only spelled out at the top.
+		if (chrome::GhostIconButton(ICON_FA_FOLDER, "##feRoot", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()), chrome::kAccent))
+		{
+			open = m_root;
+		}
+		ImGui::SetItemTooltip("%s", m_projectName.c_str());
+		AcceptFileDropIntoFolder(context, m_root);
+		ImGui::SameLine(0.0f, 0.0f);
+
 		// The open folder is the end of the path, so a narrow panel drops steps from the front.
+		const std::size_t top = crumbs.size() > 1 ? 1 : 0;
 		std::size_t first = crumbs.size() - 1;
 		float room = ImGui::GetContentRegionAvail().x - crumbWidth(label(first)) - crumbWidth("\xE2\x80\xA6");
-		while (first > 0 && room >= crumbWidth(label(first - 1)))
+		while (first > top && room >= crumbWidth(label(first - 1)))
 		{
 			--first;
 			room -= crumbWidth(label(first));
 		}
 
-		std::filesystem::path open;
-		const auto separator = []()
+		const auto separator = [arrow]()
 		{
-			ImGui::SameLine(0.0f, 4.0f);
-			ImGui::TextDisabled("/");
-			ImGui::SameLine(0.0f, 4.0f);
+			ImGui::SameLine(0.0f, 0.0f);
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			chrome::TextSized(ImGui::GetWindowDrawList(), arrow, ImVec2(at.x, at.y + (ImGui::GetFrameHeight() - arrow) * 0.5f), chrome::kFaint, ICON_FA_CHEVRON_RIGHT);
+			ImGui::Dummy(ImVec2(arrow, ImGui::GetFrameHeight()));
+			ImGui::SameLine(0.0f, 0.0f);
 		};
-		if (first > 0)
+		if (first > top)
 		{
 			if (chrome::GhostButton("\xE2\x80\xA6", ImVec2(0.0f, 0.0f), chrome::kMuted))
 			{
@@ -1695,6 +1703,7 @@ namespace aether::editor
 			{
 				open = crumbs[i];
 			}
+			AcceptFileDropIntoFolder(context, crumbs[i]);
 			ImGui::PopID();
 		}
 		if (!open.empty())
@@ -1820,6 +1829,7 @@ namespace aether::editor
 				if (id != ImTextureID_Invalid)
 				{
 					thumb.imguiId = static_cast<std::uint64_t>(id);
+					thumb.size = ImVec2(static_cast<float>(std::max(info.extent.width, 1u)), static_cast<float>(std::max(info.extent.height, 1u)));
 				}
 				break;
 			}
@@ -2124,8 +2134,11 @@ namespace aether::editor
 		m_bakeInFlight.clear();
 	}
 
-	void FileExplorerPanel::DrawFileTile(app::LayerContext& context, const Entry& entry, const float tileSize, const float cellWidth)
+	void FileExplorerPanel::DrawFileTile(app::LayerContext& context, const Entry& entry, const float cellWidth)
 	{
+		constexpr float kPad = 5.0f;
+		const float nameSize = ImGui::GetFontSize() * 0.92f;
+		const ImVec2 tile(cellWidth, kPad * 2.0f + m_tileSize + nameSize + kGap);
 		ImGui::PushID(ToUtf8Path(entry.path).c_str());
 
 		// The grid needs the rename field too. Only the list row drew it, so renaming from
@@ -2136,8 +2149,8 @@ namespace aether::editor
 			// Stands in the cell exactly as the tile did, so the grid does not shift.
 			const ImVec2 cell = ImGui::GetCursorScreenPos();
 			ImGui::BeginGroup();
-			ImGui::Dummy(ImVec2(cellWidth, kGap * 0.5f + tileSize + ImGui::GetFontSize() + kGap));
-			ImGui::SetCursorScreenPos(ImVec2(cell.x + 2.0f, cell.y + tileSize));
+			ImGui::Dummy(tile);
+			ImGui::SetCursorScreenPos(ImVec2(cell.x + 2.0f, cell.y + m_tileSize + kPad));
 			ImGui::PushItemWidth(cellWidth - 4.0f);
 			const bool handled = DrawActiveRename(context, entry);
 			ImGui::PopItemWidth();
@@ -2151,54 +2164,53 @@ namespace aether::editor
 
 		const bool isScript = entry.kind == dragdrop::FileKind::Script;
 		const bool selected = IsSelected(ToUtf8Path(entry.path));
-		const ImVec2 tile(cellWidth, kGap * 0.5f + tileSize + ImGui::GetFontSize() + kGap);
-
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImGui::InvisibleButton("##tile", tile);
 		m_frameTiles.emplace_back(ToUtf8Path(entry.path), ImRect(origin, ImVec2(origin.x + tile.x, origin.y + tile.y)));
 
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 tileMax(origin.x + tile.x, origin.y + tile.y);
-		const float artX = origin.x + (cellWidth - tileSize) * 0.5f;
-		const ImVec2 artMin(artX, origin.y + kGap * 0.5f);
-		const ImVec2 artMax(artX + tileSize, artMin.y + tileSize);
+		const ImVec2 artMin(origin.x + kPad, origin.y + kPad);
+		const ImVec2 artMax(tileMax.x - kPad, artMin.y + m_tileSize);
+		const ImVec2 art(artMax.x - artMin.x, artMax.y - artMin.y);
 
 		if (selected || ImGui::IsItemHovered())
 		{
-			drawList->AddRectFilled(origin, tileMax, chrome::U32(selected ? chrome::kSelectionBg : chrome::kHoverBg), 5.0f);
-		}
-		if (selected)
-		{
-			drawList->AddRect(origin, tileMax, chrome::U32(chrome::kAccent), 5.0f, 0, 1.0f);
+			drawList->AddRectFilled(origin, tileMax, chrome::U32(selected ? chrome::kSelectionBg : chrome::kHoverBg), 4.0f);
 		}
 
-		const Thumbnail* thumb = entry.isDirectory ? nullptr : ThumbnailFor(context, entry);
+		const Thumbnail* thumb = ThumbnailFor(context, entry);
 		const auto drawKindIcon = [&](const char* icon, const ImVec4& tint, const float scale)
 		{
-			const float iconSize = tileSize * scale;
+			const float iconSize = m_tileSize * scale;
 			const ImVec2 iconExtent = chrome::MeasureSized(iconSize, icon);
-			const ImVec2 centre((artMin.x + artMax.x) * 0.5f, (artMin.y + artMax.y) * 0.5f + kGap * 0.5f);
-			chrome::TextSized(drawList, iconSize, ImVec2(centre.x - iconExtent.x * 0.5f, centre.y - iconExtent.y * 0.5f), tint, icon);
+			chrome::TextSized(drawList, iconSize, ImVec2(artMin.x + (art.x - iconExtent.x) * 0.5f, artMin.y + (art.y - iconExtent.y) * 0.5f), tint, icon);
 		};
 
-		if (entry.isDirectory)
-		{
-			drawKindIcon(ICON_FA_FOLDER, chrome::WithAlpha(chrome::kAccent, entry.children.empty() ? 0.35f : 0.9f), 0.88f);
-		}
-		else if (thumb != nullptr && thumb->bakeReady && thumb->atlasSlot >= 0 && m_atlasImGuiId != 0)
+		if (thumb != nullptr && thumb->bakeReady && thumb->atlasSlot >= 0 && m_atlasImGuiId != 0)
 		{
 			const float cols = static_cast<float>(m_atlasColumns);
 			const float col = static_cast<float>(thumb->atlasSlot % m_atlasColumns);
 			const float row = static_cast<float>(thumb->atlasSlot / m_atlasColumns);
 			const ImVec2 uv0(col / cols, row / cols);
 			const ImVec2 uv1((col + 1.0f) / cols, (row + 1.0f) / cols);
-			drawList->AddImageRounded(static_cast<ImTextureID>(m_atlasImGuiId), artMin, artMax, uv0, uv1, IM_COL32_WHITE, 4.0f);
+			const float side = std::min(art.x, art.y);
+			const ImVec2 min(artMin.x + (art.x - side) * 0.5f, artMin.y + (art.y - side) * 0.5f);
+			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPanelHi), 3.0f);
+			drawList->AddImage(static_cast<ImTextureID>(m_atlasImGuiId), min, ImVec2(min.x + side, min.y + side), uv0, uv1);
 		}
 		else if (thumb != nullptr && thumb->imguiId != 0)
 		{
 			// Dark art with a transparent background would vanish into the panel.
-			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPictureBacking), 4.0f);
-			drawList->AddImageRounded(static_cast<ImTextureID>(thumb->imguiId), artMin, artMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 4.0f);
+			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPictureBacking), 3.0f);
+			// Surfaces fill the tile. Small art is shown whole: cropping a sprite hides what it is.
+			const bool whole = std::max(thumb->size.x, thumb->size.y) <= 256.0f;
+			const ImVec2 scale(art.x / thumb->size.x, art.y / thumb->size.y);
+			const float zoom = whole ? std::min(scale.x, scale.y) : std::max(scale.x, scale.y);
+			const ImVec2 half(std::min(thumb->size.x * zoom, art.x) * 0.5f, std::min(thumb->size.y * zoom, art.y) * 0.5f);
+			const ImVec2 centre(artMin.x + art.x * 0.5f, artMin.y + art.y * 0.5f);
+			const ImVec2 uv(half.x / (thumb->size.x * zoom), half.y / (thumb->size.y * zoom));
+			drawList->AddImageRounded(static_cast<ImTextureID>(thumb->imguiId), ImVec2(centre.x - half.x, centre.y - half.y), ImVec2(centre.x + half.x, centre.y + half.y), ImVec2(0.5f - uv.x, 0.5f - uv.y), ImVec2(0.5f + uv.x, 0.5f + uv.y), IM_COL32_WHITE, 3.0f);
 		}
 		else if (thumb != nullptr && thumb->hasSwatch)
 		{
@@ -2210,17 +2222,19 @@ namespace aether::editor
 		}
 		else
 		{
-			// Everything that is not a picture still gets a face: a large tinted kind icon,
-			// which is what makes a grid scannable at all.
-			drawKindIcon(KindIcon(entry.kind, isScript), KindTint(entry.kind, isScript), 0.72f);
+			drawList->AddRectFilled(artMin, artMax, chrome::U32(chrome::kPanelHi), 3.0f);
+			drawKindIcon(EntryIcon(entry), EntryTint(entry), 0.42f);
 		}
 
 		// A grid tile is far narrower than a filename, and hard-clipping made
 		// "X.material.toml" and "X.materialgraph.toml" render identically. Dropping the
 		// middle keeps both the head and the tail that tell them apart.
-		const float nameSize = ImGui::GetFontSize() * 0.92f;
-		const float nameRoom = tile.x - kGap;
+		const float nameRoom = art.x;
 		std::string label = entry.name;
+		if (entry.kind == dragdrop::FileKind::Texture || isScript)
+		{
+			label.erase(label.find_last_of('.'));
+		}
 		// ".toml" is on every material and every graph, so it is the first thing to go: it
 		// costs five characters and distinguishes nothing. What is left ("...material" vs
 		// "...materialgraph") is exactly what tells two neighbouring files apart.
@@ -2243,36 +2257,10 @@ namespace aether::editor
 				}
 			}
 		}
-		const ImVec2 nameExtent = chrome::MeasureSized(nameSize, label.c_str());
-		const float nameX = std::max(origin.x + 3.0f, (origin.x + tileMax.x) * 0.5f - nameExtent.x * 0.5f);
-		chrome::TextSized(drawList, nameSize, ImVec2(nameX, artMax.y + kGap * 0.25f), chrome::kText, label.c_str());
+		chrome::TextSized(drawList, nameSize, ImVec2(artMin.x, artMax.y + kGap * 0.5f), selected ? chrome::kText : chrome::kMuted, label.c_str());
 
-		if (entry.isDirectory)
-		{
-			ImGui::SetItemTooltip("%s\n%s", entry.name.c_str(), FolderCountText(entry).c_str());
-			if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
-			{
-				// Through the same selection rules as a file. Setting m_selectedPath alone left
-				// the folder out of m_selectedPaths, which is what the highlight reads - so a
-				// clicked folder looked unselected.
-				const ImGuiIO& io = ImGui::GetIO();
-				ClickSelect(entry, io.KeyCtrl, io.KeyShift);
-				m_selectedPath = ToUtf8Path(entry.path);
-				m_selectedIsDirectory = true;
-				m_createDir = entry.path;
-			}
-			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-			{
-				m_pendingOpenDir = entry.path;
-			}
-			AcceptFileDropIntoFolder(context, entry.path);
-			DrawRowContextMenu(context, entry);
-		}
-		else
-		{
-				ImGui::SetItemTooltip("%s\n%s", entry.name.c_str(), FormatSize(entry.sizeBytes).c_str());
-			ApplyEntryInteractions(context, entry);
-		}
+		ImGui::SetItemTooltip("%s\n%s", entry.name.c_str(), FormatSize(entry.sizeBytes).c_str());
+		ApplyEntryInteractions(context, entry);
 		ImGui::PopID();
 	}
 	const FileExplorerPanel::Entry* FileExplorerPanel::FindEntryByPath(const std::string& path) const
@@ -2313,6 +2301,70 @@ namespace aether::editor
 				const bool isScript = entry.kind == dragdrop::FileKind::Script;
 				selection->SelectAsset(ToSelectionKind(entry.kind), isScript ? m_selectedPath : entry.payloadPath, entry.name);
 			}
+		}
+	}
+
+	std::vector<FileExplorerPanel::FoundFile> FileExplorerPanel::FindFiles(app::LayerContext& context, const std::string_view query, const std::size_t most)
+	{
+		// Kept fresh here too: with this window closed nothing else scans the project.
+		if (const auto* project = context.TryGet<app::EditorProjectContext>(); project == nullptr || !project->IsLoaded() || project->root != m_root)
+		{
+			RefreshRoot(context);
+		}
+		if (m_treeDirty || (!IsVisible() && ImGui::GetTime() - m_lastScanTime > kAutoRescanSeconds))
+		{
+			RescanTree();
+		}
+
+		struct Hit
+		{
+			const Entry* entry;
+			TextMatch match;
+		};
+		std::vector<Hit> hits;
+		const auto walk = [&](const auto& self, const Entry& node) -> void
+		{
+			for (const Entry& child: node.children)
+			{
+				if (child.isDirectory)
+				{
+					self(self, child);
+				}
+				else if (const auto match = MatchText(query, child.name); match && match->length > 0)
+				{
+					hits.push_back({&child, *match});
+				}
+			}
+		};
+		walk(walk, m_tree);
+		const std::size_t shown = std::min(hits.size(), most);
+		std::ranges::partial_sort(hits, hits.begin() + static_cast<std::ptrdiff_t>(shown), std::ranges::greater{}, [](const Hit& hit) { return hit.match.score; });
+
+		std::vector<FoundFile> found;
+		for (const Hit& hit: std::span(hits).first(shown))
+		{
+			std::string folder;
+			for (const std::filesystem::path& part: hit.entry->path.parent_path().lexically_relative(m_root))
+			{
+				if (part != "." && part != "assets")
+				{
+					folder += (folder.empty() ? "" : " / ") + ToUtf8Path(part);
+				}
+			}
+			const bool isScript = hit.entry->kind == dragdrop::FileKind::Script;
+			found.push_back({hit.entry->path, hit.entry->name, std::move(folder), KindIcon(hit.entry->kind, isScript), KindTint(hit.entry->kind, isScript), hit.match});
+		}
+		return found;
+	}
+
+	void FileExplorerPanel::Reveal(app::LayerContext& context, const std::filesystem::path& path)
+	{
+		SetVisible(true);
+		m_search[0] = '\0';
+		OpenDirectory(context, path.parent_path());
+		if (const Entry* entry = FindEntryByPath(ToUtf8Path(path)))
+		{
+			SelectOnly(context, *entry);
 		}
 	}
 
@@ -2515,9 +2567,7 @@ namespace aether::editor
 		ordered.reserve(dir.children.size());
 		for (const Entry& child: dir.children)
 		{
-			// Folders are never filtered out - hiding the way back out of a folder is not a
-			// filter, it is a trap.
-			if (!child.isDirectory && !KindVisible(child.kind))
+			if (!PassesFilter(child))
 			{
 				continue;
 			}
@@ -2581,154 +2631,164 @@ namespace aether::editor
 		return ordered;
 	}
 
-	bool FileExplorerPanel::KindVisible(const dragdrop::FileKind kind) const
+	bool FileExplorerPanel::PassesFilter(const Entry& entry) const
 	{
-		const auto index = static_cast<std::size_t>(kind);
-		// Default-constructed flags are false, so an untouched panel would show nothing at
-		// all. Treat "never configured" as "show everything".
-		if (index >= m_kindVisible.size())
+		// Folders are never filtered out: hiding the way out of a folder is a trap.
+		if (entry.isDirectory)
 		{
 			return true;
 		}
-		return m_kindVisible[index];
+		switch (m_typeFilter)
+		{
+			case TypeFilter::All:
+				return true;
+			case TypeFilter::Textures:
+				return entry.kind == dragdrop::FileKind::Texture;
+			case TypeFilter::Materials:
+				return entry.kind == dragdrop::FileKind::Material || entry.kind == dragdrop::FileKind::MaterialGraph;
+			case TypeFilter::Models:
+				return entry.kind == dragdrop::FileKind::Model;
+			case TypeFilter::Clips:
+				return IsClip(entry.name);
+			case TypeFilter::Scripts:
+				return entry.kind == dragdrop::FileKind::Script;
+		}
+		return true;
 	}
 
-	bool FileExplorerPanel::AnyKindHidden() const
+	void FileExplorerPanel::DrawTypeChips()
 	{
-		return std::any_of(m_kindVisible.begin(), m_kindVisible.end(), [](const bool shown) { return !shown; });
+		const struct
+		{
+			TypeFilter filter;
+			const char* icon;
+			ImVec4 tint;
+			const char* label;
+		} chips[] = {
+		        {TypeFilter::Textures, ICON_FA_IMAGE, KindTint(dragdrop::FileKind::Texture, false), "Textures"},
+		        {TypeFilter::Materials, ICON_FA_PALETTE, KindTint(dragdrop::FileKind::Material, false), "Materials"},
+		        {TypeFilter::Models, ICON_FA_CUBE, KindTint(dragdrop::FileKind::Model, false), "Models"},
+		        {TypeFilter::Clips, ICON_FA_FILM, chrome::kMuted, "Clips"},
+		        {TypeFilter::Scripts, ICON_FA_CODE, chrome::kMuted, "Scripts"},
+		};
+		const float size = ImGui::GetFontSize() * 0.92f;
+		for (const auto& chip: chips)
+		{
+			const float icon = chrome::MeasureSized(size, chip.icon).x;
+			const float width = icon + chrome::MeasureSized(size, chip.label).x + 19.0f;
+			if (&chip != chips)
+			{
+				chrome::SameLineOrWrap(width, 5.0f);
+			}
+			const bool on = m_typeFilter == chip.filter;
+			if (ImGui::InvisibleButton(chip.label, ImVec2(width, size + kGap)))
+			{
+				m_typeFilter = on ? TypeFilter::All : chip.filter;
+			}
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			if (on || ImGui::IsItemHovered())
+			{
+				drawList->AddRectFilled(min, max, chrome::U32(chrome::WithAlpha(chrome::kAccent, on ? 0.30f : 0.12f)), 3.0f);
+			}
+			drawList->AddRect(min, max, chrome::U32(on ? chrome::kAccent : chrome::kStroke), 3.0f);
+			chrome::TextSized(drawList, size, ImVec2(min.x + 7.0f, min.y + kGap * 0.5f), chip.tint, chip.icon);
+			chrome::TextSized(drawList, size, ImVec2(min.x + 12.0f + icon, min.y + kGap * 0.5f), on ? chrome::kText : chrome::kMuted, chip.label);
+		}
 	}
 
 	void FileExplorerPanel::DrawContentsStatus()
 	{
-		std::string status = std::to_string(m_shownCount) + (m_shownCount == 1 ? " item" : " items");
+		ImGui::Separator();
+		const std::string count = m_shownCount == m_folderFileCount ? Plural(static_cast<std::size_t>(m_shownCount), "file", "files") : std::format("{} of {}", m_shownCount, m_folderFileCount);
 
-		// The selection is counted from what is actually on screen. A count that includes
-		// entries hidden by the filter would explain nothing and worry everyone.
-		std::size_t selectedVisible = 0;
-		for (const std::string& path: m_selectedPaths)
+		std::string name;
+		std::string detail;
+		if (m_selectedPaths.size() > 1)
 		{
-			if (std::any_of(m_frameTiles.begin(), m_frameTiles.end(), [&](const auto& tile) { return tile.first == path; }))
-			{
-				++selectedVisible;
-			}
+			name = std::format("{} selected", m_selectedPaths.size());
+			detail = m_selectedBytes > 0 ? FormatSize(m_selectedBytes) : "";
 		}
-		if (m_viewMode == ViewMode::List)
+		else if (m_selectedPaths.size() == 1)
 		{
-			// The list does not record tile rectangles, so fall back to the whole selection.
-			selectedVisible = m_selectedPaths.size();
-		}
-		if (selectedVisible > 0)
-		{
-			status += "   \xc2\xb7   " + std::to_string(selectedVisible) + " selected";
-			if (m_selectedBytes > 0)
-			{
-				status += " (" + FormatSize(m_selectedBytes) + ")";
-			}
-		}
-		if (m_hiddenByFilter > 0)
-		{
-			status += "   \xc2\xb7   " + std::to_string(m_hiddenByFilter) + " hidden";
+			const std::filesystem::path path = std::filesystem::u8path(m_selectedPaths.front());
+			name = ToUtf8Path(path.filename());
+			detail = m_selectedIsDirectory ? "" : UseOf(path);
 		}
 
-		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kFaint);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(status.c_str());
-		ImGui::PopStyleColor();
+		const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		const float right = at.x + ImGui::GetContentRegionAvail().x;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float nameEnd = std::min(at.x + ImGui::CalcTextSize(name.c_str()).x + 1.0f, right - countWidth - kGap * 2.0f);
+		DrawRowName(drawList, at.x, at.y, nameEnd, name);
+		if (const float size = ImGui::GetFontSize() * 0.92f; nameEnd + kGap + chrome::MeasureSized(size, detail.c_str()).x < right - countWidth - kGap)
+		{
+			chrome::TextSized(drawList, size, ImVec2(nameEnd + kGap, at.y + 1.0f), chrome::kMuted, detail.c_str());
+		}
+		ImGui::SetCursorScreenPos(ImVec2(right - countWidth, at.y));
+		ImGui::TextDisabled("%s", count.c_str());
 		ImGui::SetItemTooltip("%d files and %d folders in the project", m_fileCount, m_dirCount);
-
-		constexpr float kSliderWidth = 110.0f;
-		ImGui::SameLine();
-		if (const float room = ImGui::GetContentRegionAvail().x; m_viewMode == ViewMode::Grid && room > kSliderWidth)
-		{
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room - kSliderWidth);
-			ImGui::SetNextItemWidth(kSliderWidth);
-			ImGui::SliderFloat("##feTileSize", &m_tileSize, 40.0f, 160.0f, "%.0f px");
-			ImGui::SetItemTooltip("Thumbnail size");
-		}
-		else
-		{
-			ImGui::NewLine();
-		}
 	}
 
-	void FileExplorerPanel::DrawFilterMenu()
+	std::string FileExplorerPanel::UseOf(const std::filesystem::path& path)
 	{
-		// Tinted while filtering, and the count of what it is hiding is printed in the pane.
-		// A filter you cannot see is indistinguishable from a browser that has lost your files.
-		const bool filtering = AnyKindHidden();
-		if (chrome::GhostButton(ICON_FA_FILTER "##feFilter", ToolbarIconSize(), filtering ? chrome::kAccentHi : chrome::kMuted))
+		if (m_useJob.valid() && m_useJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 		{
-			ImGui::OpenPopup("##feFilterMenu");
+			m_useText = m_useJob.get();
 		}
-		ImGui::SetItemTooltip(filtering ? "Filtering by type" : "Filter by type");
-		if (ImGui::BeginPopup("##feFilterMenu"))
+		if (m_usePath == path)
 		{
-			ImGui::SeparatorText("Show");
-			const struct
-			{
-				dragdrop::FileKind kind;
-				const char* label;
-			} kinds[] = {
-			        {dragdrop::FileKind::Model, "Models"},
-			        {dragdrop::FileKind::Material, "Materials"},
-			        {dragdrop::FileKind::MaterialGraph, "Material graphs"},
-			        {dragdrop::FileKind::Texture, "Textures"},
-			        {dragdrop::FileKind::Script, "Scripts"},
-			        {dragdrop::FileKind::Prefab, "Prefabs"},
-			        {dragdrop::FileKind::Scene, "Scenes"},
-			        {dragdrop::FileKind::Shader, "Shaders"},
-			        {dragdrop::FileKind::Unknown, "Other files"},
-			};
-			for (const auto& entry: kinds)
-			{
-				const auto index = static_cast<std::size_t>(entry.kind);
-				if (index < m_kindVisible.size())
-				{
-					ImGui::Checkbox(entry.label, &m_kindVisible[index]);
-				}
-			}
-			ImGui::Separator();
-			if (ImGui::Selectable("Show all"))
-			{
-				m_kindVisible.fill(true);
-			}
-			ImGui::EndPopup();
+			return m_useJob.valid() ? std::string{} : m_useText;
 		}
+		// Finding out reads every scene and material, so a worker does it, one file at a time.
+		const dragdrop::FileKind kind = InferFileKind(path);
+		if (!m_useJob.valid())
+		{
+			m_usePath = path;
+			m_useText.clear();
+			if (const std::string vfs = VfsPathFor(path); !vfs.empty() && kind != dragdrop::FileKind::Script && kind != dragdrop::FileKind::Scene && kind != dragdrop::FileKind::Unknown)
+			{
+				m_useJob = std::async(std::launch::async, DescribeUse, m_root, vfs);
+			}
+		}
+		return {};
 	}
 
 	void FileExplorerPanel::DrawSortMenu()
 	{
-		if (chrome::GhostButton(ICON_FA_ARROW_DOWN_SHORT_WIDE "##feSort", ToolbarIconSize()))
-		{
-			ImGui::OpenPopup("##feSortMenu");
-		}
+		const bool pressed = chrome::GhostButton(ICON_FA_ARROW_DOWN_SHORT_WIDE "##feSort", ToolbarIconSize());
 		ImGui::SetItemTooltip("Sort the folder");
-		if (ImGui::BeginPopup("##feSortMenu"))
+		const bool open = viewportui::BeginMenu("##feSortMenu", pressed, 190.0f);
+		if (open)
 		{
-			ImGui::SeparatorText("Sort by");
+			viewportui::MenuCaption("Sort by");
 			const struct
 			{
 				SortMode mode;
+				const char* icon;
 				const char* label;
 			} modes[] = {
-			        {SortMode::Name, "Name"},
-			        {SortMode::Type, "Type"},
-			        {SortMode::Size, "Size"},
-			        {SortMode::Modified, "Date modified"},
+			        {SortMode::Name, ICON_FA_FONT, "Name"},
+			        {SortMode::Type, ICON_FA_SHAPES, "Type"},
+			        {SortMode::Size, ICON_FA_WEIGHT_HANGING, "Size"},
+			        {SortMode::Modified, ICON_FA_CLOCK, "Date modified"},
 			};
 			for (const auto& mode: modes)
 			{
-				// Selectable rather than MenuItem, which does not activate under injected
-				// input and so cannot be driven or tested.
-				if (ImGui::Selectable(mode.label, m_sortMode == mode.mode))
+				if (viewportui::MenuRow(mode.icon, mode.label, {.checked = m_sortMode == mode.mode}))
 				{
 					m_sortMode = mode.mode;
 				}
 			}
-			ImGui::Separator();
-			ImGui::Checkbox("Descending", &m_sortDescending);
-			ImGui::EndPopup();
+			viewportui::MenuDivider();
+			if (viewportui::MenuRow(ICON_FA_ARROW_DOWN, "Largest, newest or last first", {.checked = m_sortDescending, .keepOpen = true}))
+			{
+				m_sortDescending = !m_sortDescending;
+			}
 		}
+		viewportui::EndMenu(open);
 	}
 
 	void FileExplorerPanel::DrawFolderContents(app::LayerContext& context)
@@ -2753,26 +2813,35 @@ namespace aether::editor
 		int shown = 0;
 		if (m_viewMode == ViewMode::Grid)
 		{
-			// The names under the pictures need a little more width than the pictures do. What is
-			// left over is shared out, so a row always reaches the edge of the pane.
-			const float avail = ImGui::GetContentRegionAvail().x;
-			const float roomy = m_tileSize + kGap * 5.0f;
-			// A narrow pane tightens the names before it falls back to a single column.
-			const float cellMin = avail >= roomy * 2.0f ? roomy : std::max(m_tileSize + kGap, std::min(roomy, std::floor(avail * 0.5f)));
-			const int columns = std::max(1, static_cast<int>(avail / cellMin));
-			m_gridColumns = columns;
-			const float cellWidth = std::max(cellMin, std::floor(avail / static_cast<float>(columns)));
-			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, kGap * 0.5f));
-			int column = 0;
-			for (const Entry* child: SortedChildren(*dir))
+			if (ImGui::IsWindowHovered() && ImGui::GetIO().KeyCtrl && ImGui::GetIO().MouseWheel != 0.0f)
 			{
-				if (column > 0)
+				m_tileSize = std::clamp(m_tileSize + ImGui::GetIO().MouseWheel * 8.0f, 40.0f, 160.0f);
+			}
+			const std::vector<const Entry*> children = SortedChildren(*dir);
+			const auto files = std::ranges::find_if(children, [](const Entry* child) { return !child->isDirectory; });
+			for (auto it = children.begin(); it != files; ++it)
+			{
+				DrawFolderButton(context, **it, it == children.begin());
+			}
+			if (files != children.begin())
+			{
+				ImGui::Dummy(ImVec2(0.0f, 1.0f));
+			}
+
+			// What is left over is shared out, so a row always reaches the edge of the pane.
+			const float avail = ImGui::GetContentRegionAvail().x;
+			const int columns = std::max(1, static_cast<int>(avail / (m_tileSize * 1.5f)));
+			m_gridColumns = columns;
+			const float cellWidth = std::floor(avail / static_cast<float>(columns));
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f));
+			for (auto it = files; it != children.end(); ++it)
+			{
+				if ((it - files) % columns != 0)
 				{
 					ImGui::SameLine();
 				}
-				DrawFileTile(context, *child, m_tileSize, cellWidth);
+				DrawFileTile(context, **it, cellWidth);
 				++shown;
-				column = (column + 1) % columns;
 			}
 			ImGui::PopStyleVar();
 		}
@@ -2784,7 +2853,7 @@ namespace aether::editor
 			for (const Entry* child: SortedChildren(*dir))
 			{
 				DrawFileRow(context, *child);
-				++shown;
+				shown += child->isDirectory ? 0 : 1;
 			}
 			ImGui::PopStyleVar();
 		}
@@ -2798,33 +2867,47 @@ namespace aether::editor
 				m_selectedBytes += found->sizeBytes;
 			}
 		}
-		m_hiddenByFilter = 0;
-		for (const Entry& child: dir->children)
+		m_folderFileCount = static_cast<int>(std::ranges::count_if(dir->children, [](const Entry& child) { return !child.isDirectory; }));
+		if (dir->children.empty())
 		{
-			if (!child.isDirectory && !KindVisible(child.kind))
+			ImGui::TextDisabled("This folder is empty. Right-click to create something.");
+		}
+		else if (shown == 0 && m_folderFileCount > 0)
+		{
+			ImGui::TextDisabled("Nothing of this type in this folder.");
+			if (ImGui::TextLink(("Show " + Plural(static_cast<std::size_t>(m_folderFileCount), "other file", "other files")).c_str()))
 			{
-				++m_hiddenByFilter;
+				m_typeFilter = TypeFilter::All;
 			}
-		}
-		if (shown == 0 && m_hiddenByFilter == 0)
-		{
-			ImGui::TextDisabled("This folder is empty.  Right-click to create something.");
-		}
-		else if (m_hiddenByFilter > 0)
-		{
-			// Stated where the files are missing from, not only on the toolbar button.
-			ImGui::Spacing();
-			ImGui::TextColored(chrome::C(colors::Orange), "%s  %d hidden by the type filter", ICON_FA_FILTER, m_hiddenByFilter);
 		}
 
 		// Right-click anywhere the tiles are not: create in the folder being looked at, which
 		// is where you already are rather than a toolbar at the other end of the panel.
-		if (ImGui::BeginPopupContextWindow("##feCreateHere", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+		if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
 		{
-			ImGui::SeparatorText("Create");
-			DrawCreateMenuItems(m_currentDir);
-			ImGui::EndPopup();
+			m_createHerePos = ImGui::GetMousePos();
+			ImGui::OpenPopup("##feCreateHere");
 		}
+		ImGui::PushStyleColor(ImGuiCol_PopupBg, chrome::kPanel);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 5.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowPos(m_createHerePos, ImGuiCond_Appearing);
+		const bool creating = ImGui::BeginPopup("##feCreateHere");
+		if (creating)
+		{
+			viewportui::MenuCaption("New here");
+			DrawCreateMenuItems(m_currentDir);
+			viewportui::MenuDivider();
+			if (viewportui::MenuRow(ICON_FA_FOLDER_OPEN, "Show in Explorer"))
+			{
+				OpenInOS(m_currentDir);
+			}
+			if (viewportui::MenuRow(ICON_FA_ROTATE, "Refresh"))
+			{
+				m_treeDirty = true;
+			}
+		}
+		viewportui::EndMenu(creating);
 		if (!m_pendingOpenDir.empty())
 		{
 			OpenDirectory(context, m_pendingOpenDir);
@@ -2838,6 +2921,7 @@ namespace aether::editor
 		std::transform(needle.begin(), needle.end(), needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
 		int matches = 0;
+		int total = 0;
 		const auto walk = [&](const auto& self, const Entry& node) -> void
 		{
 			for (const Entry& child: node.children)
@@ -2847,7 +2931,8 @@ namespace aether::editor
 					self(self, child);
 					continue;
 				}
-				if (!ContainsCaseInsensitive(child.name, needle))
+				++total;
+				if (!PassesFilter(child) || !ContainsCaseInsensitive(child.name, needle))
 				{
 					continue;
 				}
@@ -2866,6 +2951,8 @@ namespace aether::editor
 			}
 		};
 		walk(walk, entry);
+		m_shownCount = matches;
+		m_folderFileCount = total;
 
 		if (matches == 0)
 		{
@@ -2876,31 +2963,31 @@ namespace aether::editor
 	bool FileExplorerPanel::DrawRowContextMenu(app::LayerContext& context, const Entry& entry)
 	{
 		bool mutated = false;
-		if (ImGui::BeginPopupContextItem("##fectx"))
+		const bool open = viewportui::BeginContextMenu("##fectx");
+		if (open)
 		{
 			m_selectedPath = ToUtf8Path(entry.path);
-			// into the viewport. Handles baking + the multi-primitive/skinned layout.
-			if (entry.kind == dragdrop::FileKind::Model && ImGui::MenuItem(ICON_FA_PLUS "  Add to Scene"))
+			if (!IsSelected(m_selectedPath))
 			{
-				const std::string vfs = entry.payloadPath.starts_with("project://") ? entry.payloadPath : ToUtf8Path(entry.path);
-				std::string error;
-				const Entity root = editor::ImportModelIntoScene(context.Get<World>(), context.services, vfs, glm::mat4(1.0f), std::string{}, error);
-				if (root.IsValid())
-				{
-					if (auto* selection = context.TryGet<SceneSelection>())
-					{
-						selection->Select(root);
-					}
-					mutated = true;
-				}
-				else
-				{
-					AE_WARN(LogCategory::App, "Add to Scene failed for '{}': {}", vfs, error);
-				}
+				m_selectedPaths.assign(1, m_selectedPath);
+				m_selectedIsDirectory = entry.isDirectory;
 			}
-			if (ImGui::MenuItem(entry.kind == dragdrop::FileKind::Script ? ICON_FA_CODE "  Open in editor" : ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open"))
+			if (entry.kind == dragdrop::FileKind::Model)
 			{
-				if (entry.kind == dragdrop::FileKind::Script)
+				if (viewportui::MenuRow(ICON_FA_PLUS, "Add to scene"))
+				{
+					AddModelToScene(context, ToUtf8Path(entry.path.stem()), entry.payloadPath.starts_with("project://") ? entry.payloadPath : ToUtf8Path(entry.path));
+				}
+				viewportui::MenuDivider();
+			}
+			const bool script = entry.kind == dragdrop::FileKind::Script;
+			if (viewportui::MenuRow(script ? ICON_FA_CODE : ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, script ? "Open in code editor" : "Open", {.shortcut = entry.isDirectory ? "" : shortcuts::kAssetsOpen.display}))
+			{
+				if (entry.isDirectory)
+				{
+					m_pendingOpenDir = entry.path;
+				}
+				else if (script)
 				{
 					OpenInEditor(ToUtf8Path(entry.path), 0);
 				}
@@ -2909,44 +2996,40 @@ namespace aether::editor
 					OpenInOS(entry.path);
 				}
 			}
-			if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Show in Explorer"))
+			if (viewportui::MenuRow(ICON_FA_FOLDER_OPEN, "Show in Explorer"))
 			{
 				ShowInOSExplorer(entry.path);
 			}
-			if (ImGui::MenuItem(ICON_FA_COPY "  Copy path"))
+			if (viewportui::MenuRow(ICON_FA_COPY, "Copy path"))
 			{
 				ImGui::SetClipboardText(ToUtf8Path(entry.path).c_str());
 			}
-			if (!entry.isDirectory && entry.payloadPath.starts_with("project://") && ImGui::MenuItem(ICON_FA_LINK "  Copy project:// path"))
+			if (!entry.isDirectory && entry.payloadPath.starts_with("project://") && viewportui::MenuRow(ICON_FA_LINK, "Copy project:// path"))
 			{
 				ImGui::SetClipboardText(entry.payloadPath.c_str());
 			}
-			ImGui::Separator();
-			if (ImGui::MenuItem(ICON_FA_PEN "  Rename"))
+			viewportui::MenuDivider();
+			if (viewportui::MenuRow(ICON_FA_PEN, "Rename", {.shortcut = shortcuts::kAssetsRename.display}))
 			{
 				BeginRename(entry);
 			}
-			if (!entry.isDirectory && ImGui::MenuItem(ICON_FA_CLONE "  Duplicate"))
+			if (!entry.isDirectory && viewportui::MenuRow(ICON_FA_CLONE, "Duplicate", {.shortcut = shortcuts::kAssetsDuplicate.display}))
 			{
 				mutated = DuplicateEntry(entry.path);
+				m_treeDirty = m_treeDirty || mutated;
 			}
-			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kError);
-			if (ImGui::MenuItem(ICON_FA_TRASH "  Delete..."))
+			if (entry.isDirectory && viewportui::MenuRow(ICON_FA_PLUS, "New inside"))
+			{
+				m_createDir = entry.path;
+				m_openNewPopup = true;
+			}
+			viewportui::MenuDivider();
+			if (viewportui::MenuRow(ICON_FA_TRASH, "Delete", {.shortcut = shortcuts::kAssetsDelete.display, .danger = true}))
 			{
 				BeginDelete(entry);
 			}
-			ImGui::PopStyleColor();
-			if (entry.isDirectory)
-			{
-				ImGui::Separator();
-				if (ImGui::MenuItem(ICON_FA_PLUS "  New here..."))
-				{
-					m_createDir = entry.path;
-					m_openNewPopup = true;
-				}
-			}
-			ImGui::EndPopup();
 		}
+		viewportui::EndMenu(open);
 		return mutated;
 	}
 
@@ -2955,20 +3038,7 @@ namespace aether::editor
 		// A script always goes to the project's scripts directory, wherever you right-clicked,
 		// so the menu says where rather than quietly putting it somewhere else.
 		const std::filesystem::path scriptDir = m_scriptRoot.empty() ? m_root / "scripts" : m_scriptRoot;
-		// Selectable rather than MenuItem: MenuItem carries menu-navigation handling that does
-		// not activate under injected input, so these items could not be driven or tested.
-		// Closing the popup is the only thing MenuItem was doing for us here.
-		const auto item = [](const char* label)
-		{
-			const bool clicked = ImGui::Selectable(label);
-			if (clicked)
-			{
-				ImGui::CloseCurrentPopup();
-			}
-			return clicked;
-		};
-
-		if (item(ICON_FA_CODE "  C# Script"))
+		if (viewportui::MenuRow(ICON_FA_CODE, "C# script"))
 		{
 			CreateAsset(NewAssetKind::Script, scriptDir);
 		}
@@ -2981,12 +3051,11 @@ namespace aether::editor
 				ImGui::SetItemTooltip("Created in %s", rel.generic_string().c_str());
 			}
 		}
-		if (item(ICON_FA_PALETTE "  Material"))
+		if (viewportui::MenuRow(ICON_FA_PALETTE, "Material"))
 		{
 			CreateAsset(NewAssetKind::Material, dir);
 		}
-		ImGui::Separator();
-		if (item(ICON_FA_FOLDER "  Folder"))
+		if (viewportui::MenuRow(ICON_FA_FOLDER, "Folder"))
 		{
 			CreateAsset(NewAssetKind::Folder, dir);
 		}

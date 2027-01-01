@@ -15,6 +15,7 @@
 
 #include "debug/DebugPanel.hpp"
 #include "EditorDragDrop.hpp"
+#include "editor/TextMatch.hpp"
 #include "gpu/GpuHandles.hpp"
 #include "gpu/GpuTypes.hpp"
 #include "material/TextureHandle.hpp"
@@ -39,6 +40,20 @@ namespace aether::editor
 		void OnAttach(app::LayerContext& context) override;
 		void OnDetach(app::LayerContext& context) override;
 		void OnImGui(app::LayerContext& context) override;
+
+		struct FoundFile
+		{
+			std::filesystem::path path;
+			std::string name;
+			std::string folder;
+			const char* icon;
+			ImVec4 tint;
+			TextMatch match;
+		};
+		// The project files that best match by name, for the command palette.
+		[[nodiscard]] std::vector<FoundFile> FindFiles(app::LayerContext& context, std::string_view query, std::size_t most);
+		// Opens the file's folder here with the file selected.
+		void Reveal(app::LayerContext& context, const std::filesystem::path& path);
 
 		// The browser binds Delete, Ctrl+D and F2 for files. Those also act on the scene
 		// selection from anywhere, so without this one Delete asked to confirm deleting a
@@ -94,12 +109,23 @@ namespace aether::editor
 			List
 		};
 
+		enum class TypeFilter
+		{
+			All,
+			Textures,
+			Materials,
+			Models,
+			Clips,
+			Scripts
+		};
+
 		// One cached thumbnail. Resolving a texture to an ImGui id walks every registered
 		// texture, so this is done once per asset and kept, not repeated per frame.
 		struct Thumbnail
 		{
 			TextureHandle texture{};
 			std::uint64_t imguiId = 0;
+			ImVec2 size{1.0f, 1.0f};
 			// Where this material's sphere lives in the baker's atlas, or -1 for none.
 			// Preferred over the albedo map and the swatch, both of which remain the fallback
 			// while it bakes and for materials that cannot be rendered.
@@ -138,23 +164,20 @@ namespace aether::editor
 		static void ScanDirectory(const std::filesystem::path& dir, const std::filesystem::path& root, Entry& out, int depth, ScanResult& result);
 
 		void DrawToolbar(app::LayerContext& context);
-		// Left pane: folders only. Files live in the contents pane, so the tree stays a map of
-		// the project rather than a wall of every file in it.
-		void DrawFolderTree(app::LayerContext& context, Entry& entry);
+		// Above the pictures: a folder opens on a click and takes files dropped on it.
+		void DrawFolderButton(app::LayerContext& context, const Entry& entry, bool first);
+		void DrawTypeChips();
 		void DrawBreadcrumb(app::LayerContext& context);
 		void DrawFolderContents(app::LayerContext& context);
 		// The one ordering. The grid, the list and the keyboard's idea of "next" all read
 		// this, so they cannot disagree about what order the folder is in.
 		[[nodiscard]] std::vector<const Entry*> SortedChildren(const Entry& dir) const;
 		void DrawSortMenu();
-		void DrawFilterMenu();
-		// One line under the contents: how much is here, how much is selected, and how much
-		// the filter is holding back.
+		// One line under the contents: what is selected, what uses it, and how many files show.
 		void DrawContentsStatus();
-		// Whether a file of this kind is currently shown. Folders ignore it: they are how you
-		// move around, and a type filter that hides them strands you in a folder.
-		[[nodiscard]] bool KindVisible(dragdrop::FileKind kind) const;
-		[[nodiscard]] bool AnyKindHidden() const;
+		// "used by 1 material", or nothing while a worker is still finding out.
+		[[nodiscard]] std::string UseOf(const std::filesystem::path& path);
+		[[nodiscard]] bool PassesFilter(const Entry& entry) const;
 		// Click-off to clear, and drag a band over the tiles to select them. Runs after the
 		// tiles are drawn, when their rectangles are known.
 		void HandleContentsSelectionGestures(app::LayerContext& context);
@@ -163,7 +186,7 @@ namespace aether::editor
 		void HandleContentsShortcuts(app::LayerContext& context);
 		[[nodiscard]] const Entry* FindEntryByPath(const std::string& path) const;
 		void SelectOnly(app::LayerContext& context, const Entry& entry);
-		void DrawFileTile(app::LayerContext& context, const Entry& entry, float tileSize, float cellWidth);
+		void DrawFileTile(app::LayerContext& context, const Entry& entry, float cellWidth);
 		// Selecting, opening, dragging and the context menu, shared by the list row and the
 		// grid tile so the two views cannot drift apart in what an asset does.
 		void ApplyEntryInteractions(app::LayerContext& context, const Entry& entry);
@@ -244,19 +267,22 @@ namespace aether::editor
 		// thumbnail cache that the remaining tiles are still reading from.
 		std::filesystem::path m_pendingOpenDir;
 		ViewMode m_viewMode = ViewMode::Grid;
+		// Height of a picture. Ctrl and the wheel change it.
 		float m_tileSize = 72.0f;
-		// The open folder changed: unfold the tree down to it on the next draw.
-		bool m_revealInTree = false;
+		ImVec2 m_createHerePos{};
 		// Rubber-band selection. Anchor is where the drag started, in screen space; the tiles
 		// drawn this frame are collected so the band can test what it covers.
 		bool m_marqueeActive = false;
 		ImVec2 m_marqueeAnchor{};
 		std::vector<std::pair<std::string, ImRect>> m_frameTiles;
 
-		// One flag per FileKind, indexed by its value. Deliberately NOT persisted: a filter
-		// that survives a restart is a file that has silently gone missing since yesterday.
-		std::array<bool, 9> m_kindVisible{};
-		int m_hiddenByFilter = 0;
+		// Deliberately NOT persisted: a filter that survives a restart is a file that has
+		// silently gone missing since yesterday.
+		TypeFilter m_typeFilter = TypeFilter::All;
+		std::filesystem::path m_usePath;
+		std::string m_useText;
+		std::future<std::string> m_useJob;
+		int m_folderFileCount = 0;
 		// What the contents pane is currently showing, for the line under it.
 		int m_shownCount = 0;
 		std::uint64_t m_selectedBytes = 0;

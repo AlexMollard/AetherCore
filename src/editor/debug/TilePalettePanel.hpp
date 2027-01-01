@@ -5,12 +5,18 @@
 #include <string_view>
 #include <unordered_map>
 
+#include <imgui.h>
+
 #include "debug/DebugPanel.hpp"
 
 namespace aether
 {
+	class TileAssetStore;
+	struct TileDefinition;
+	struct TileMapAsset;
+	struct TileMapComponent;
 	struct TileSetAsset;
-}
+} // namespace aether
 
 namespace aether::editor
 {
@@ -34,9 +40,17 @@ namespace aether::editor
 		[[nodiscard]] std::uint64_t AcquirePreviewTexture(app::LayerContext& context, const std::string& texturePath);
 		void ReleasePreviews(app::LayerContext& context);
 
-		// Live "what the next click paints" swatch: the selected tile with the
-		// active flips applied, or an erase/picker affordance for those tools.
-		void DrawBrushPreview(app::LayerContext& context, const TileSetAsset& tileSet, const TilePaintingState& state);
+		// Shown until the entity has a map: makes one from a sprite atlas.
+		void DrawNewMap(app::LayerContext& context, TileAssetStore& tiles, TileMapComponent& component);
+		void DrawHeader(TileAssetStore& tiles, const TileMapComponent& component, const TileMapAsset& map, const std::string& entityName);
+		void DrawTools(TilePaintingState& state);
+		void DrawLayers(app::LayerContext& context, const TileMapComponent& component, TileMapAsset& map, TilePaintingState& state);
+		void DrawTiles(app::LayerContext& context, const TileSetAsset& tileSet, TilePaintingState& state);
+		void DrawTileCollision(TileAssetStore& tiles, const TileMapAsset& map, const TilePaintingState& state);
+		// What the next click paints, with the flips applied.
+		void DrawFooter(app::LayerContext& context, const TileSetAsset& tileSet, TilePaintingState& state);
+		// Draws a tile's sprite into a square. False when its picture cannot be found.
+		bool AddTileImage(app::LayerContext& context, const TileDefinition& tile, ImVec2 min, ImVec2 max, bool flipX = false, bool flipY = false);
 
 		struct Preview
 		{
@@ -45,9 +59,10 @@ namespace aether::editor
 			std::int32_t height = 0;
 		};
 		std::unordered_map<std::string, Preview> m_previews; // texture path -> registered preview
-		char m_atlasInput[512] = {};
-		char m_layerName[128] = {};
-		std::string m_status;
-		bool m_statusError = false;
+		std::string m_atlasInput;
+		std::string m_error;
+		// The layer whose name is being typed, or -1.
+		int m_renaming = -1;
+		bool m_darkBackdrop = false;
 	};
 } // namespace aether::editor
