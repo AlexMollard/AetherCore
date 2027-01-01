@@ -216,25 +216,29 @@ namespace aether::ui
 	void ResolveCanvases(World& world, glm::vec2 outputExtent)
 	{
 		const glm::vec4 screenRect{0.f, 0.f, outputExtent.x, outputExtent.y};
-		world.View<UICanvas, UIRect>().each(
-		        [&](entt::entity canvasEntity, UICanvas& canvas, UIRect& rect)
+		world.View<UICanvas>().each(
+		        [&](entt::entity canvasEntity, UICanvas& canvas)
 		        {
-			        rect.resolvedRect = screenRect;
-			        rect.resolvedScale = ResolveCanvasScale(canvas, outputExtent);
-			        rect.resolvedRotation = 0.f;
-
 			        const Entity entity = World::FromEntt(canvasEntity);
+			        const float scale = ResolveCanvasScale(canvas, outputExtent);
 			        UiClipState clip;
-			        if (const auto* mask = world.TryGet<UIMask>(entity))
+			        // A canvas fills the screen with or without a rect of its own.
+			        if (auto* rect = world.TryGet<UIRect>(entity))
 			        {
-				        clip = NarrowClip(clip, *mask, rect);
+				        rect->resolvedRect = screenRect;
+				        rect->resolvedScale = scale;
+				        rect->resolvedRotation = 0.f;
+				        if (const auto* mask = world.TryGet<UIMask>(entity))
+				        {
+					        clip = NarrowClip(clip, *mask, *rect);
+				        }
+				        StoreClip(*rect, clip);
 			        }
-			        StoreClip(rect, clip);
 			        if (const auto* hierarchy = world.TryGet<HierarchyComponent>(entity))
 			        {
 				        for (const Entity child: hierarchy->children)
 				        {
-					        ResolveSubtree(world, child, screenRect, rect.resolvedScale, UiTransform{}, clip);
+					        ResolveSubtree(world, child, screenRect, scale, UiTransform{}, clip);
 				        }
 			        }
 		        });
