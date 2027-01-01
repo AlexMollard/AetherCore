@@ -159,6 +159,25 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("A runtime spawn keeps the turn and size its prefab was saved with")
+{
+	SceneDescription prefab;
+	EntityRecord child;
+	child.parentIndex = 1;
+	child.scale = glm::vec3{9.0f};
+	EntityRecord root;
+	root.position = {5.0f, 5.0f, 5.0f};
+	root.eulerDeg = {0.0f, 90.0f, 0.0f};
+	root.scale = glm::vec3{0.5f};
+	prefab.entities = {child, root};
+
+	const glm::mat4 placed = PrefabRootAt(prefab, {1.0f, 2.0f, 3.0f});
+	CHECK(glm::vec3(placed[3]) == glm::vec3{1.0f, 2.0f, 3.0f});
+	CHECK(glm::length(glm::vec3(placed[0])) == doctest::Approx(0.5f));
+	CHECK(placed[0].z == doctest::Approx(-0.5f));
+	CHECK(PrefabRootAt(SceneDescription{}, {1.0f, 0.0f, 0.0f})[0].x == doctest::Approx(1.0f));
+}
+
 TEST_CASE("Prefab root overrides preserve the placed scene node identity")
 {
 	LinkFixture fx("aether_prefab_root_node_override");

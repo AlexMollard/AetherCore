@@ -22,6 +22,7 @@
 #include "scene/Components.hpp"
 #include "scene/LightComponents.hpp"
 #include "scene/ModelBakeHook.hpp"
+#include "scene/TransformUtils.hpp"
 #include "scene/reflection/Reflection.hpp"
 #include "streaming/StreamingTypes.hpp"
 #include "utils/Expected.hpp"
@@ -408,6 +409,9 @@ namespace aether::app::scene
 	std::size_t CookProjectBinaries();
 	bool SaveSceneFile(const std::string& sceneName, const SceneDescription& scene);
 	std::optional<SceneDescription> ReadSceneFile(const std::string& sceneName);
+	// The engine's own starter scene for `kind`, whatever the project calls its scenes. Empty
+	// where the templates are not on disk, such as a shipped game.
+	std::optional<SceneDescription> ReadSceneTemplate(SceneKind kind);
 	// Whether an asset name (scene, prefab) can be written to disk as-is. The name becomes a
 // filename, so a separator or a Windows-reserved character in it does not fail loudly - it
 // writes somewhere else and reports success.
@@ -473,6 +477,19 @@ std::vector<std::string> ListSceneFiles();
 
 	// ReplaceScene from a scene file on disk.
 	bool LoadSceneFile(const std::string& sceneName, World& world, const ApplySceneDeps& deps, SceneLoadMode mode = SceneLoadMode::Authoring);
+
+	// Where a runtime spawn puts the prefab's root: at `position`, turned and sized as authored.
+	[[nodiscard]] inline glm::mat4 PrefabRootAt(const SceneDescription& prefab, glm::vec3 position)
+	{
+		for (const EntityRecord& record: prefab.entities)
+		{
+			if (record.parentIndex < 0)
+			{
+				return ComposeTransform(position, record.eulerDeg, record.scale);
+			}
+		}
+		return ComposeTransform(position, glm::vec3{0.0f}, glm::vec3{1.0f});
+	}
 
 	// outCreated (optional) receives the created entities aligned with prefab.entities
 	// by index, so callers can map each spawned entity back to its source prefab entry.

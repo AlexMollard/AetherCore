@@ -10,9 +10,9 @@ namespace aether
 
 namespace aether::app::scene
 {
-	// Replaces the live scene with the shipped default for `kind`
-	// ("default" / "default2d"), falling back to an empty scene of that kind.
-	std::string NewScene(World& world, const ApplySceneDeps& deps, SceneKind kind = SceneKind::Scene3D);
+	// Replaces the live scene with the shipped starter for `kind`, falling back to a scene with
+	// nothing in it. `emptyScene` keeps only the starter's camera and light.
+	std::string NewScene(World& world, const ApplySceneDeps& deps, SceneKind kind = SceneKind::Scene3D, bool emptyScene = false);
 
 	bool QuickSave(World& world, const std::string& sceneName, const MaterialRegistry& materials, const TextureRegistry& textures, const Renderer* renderer);
 

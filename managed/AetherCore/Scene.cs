@@ -31,8 +31,9 @@ public static class Scene
 
     /// <summary>
     /// Instantiate a prefab (a <c>.prefab.toml</c> asset) into the live scene,
-    /// placing its root at <paramref name="position"/>. Returns the root entity, or
-    /// an invalid entity if the prefab is missing or empty.
+    /// placing its root at <paramref name="position"/> with the rotation and scale it was
+    /// saved with. Returns the root entity, or an invalid entity if the prefab is missing
+    /// or empty.
     /// </summary>
     public static Entity Instantiate(string prefabName, Vector3 position = default)
         => new(Native.aether_scene_instantiate_prefab(prefabName, position));
