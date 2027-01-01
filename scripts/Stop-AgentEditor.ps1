@@ -55,8 +55,10 @@ while ([datetime]::UtcNow -lt $deadline) {
             $choice = if ($DiscardChanges) { 'Discard' } else { 'Save' }
             $buttons = @($widgets.items | Where-Object { $_.window -like '*###unsavedChanges' -and $_.label -match "(^|\s)$choice$" })
             if ($buttons.Count -eq 1) {
-                $null = Invoke-OwnedControl 'ui.click' @{ window = $buttons[0].window; label = $buttons[0].label }
                 $answered = $true
+                # The click closes the editor, which may go before it can answer. Whether it
+                # worked is seen by the process leaving.
+                try { $null = Invoke-OwnedControl 'ui.click' @{ window = $buttons[0].window; label = $buttons[0].label } } catch { }
             }
         }
         catch {

@@ -30,18 +30,22 @@ $logRoot = (Resolve-Path -LiteralPath $logRoot).ProviderPath
 $receiptPath = Join-Path $logRoot 'launch.json'
 $stdout = Join-Path $logRoot 'stdout.log'
 $stderr = Join-Path $logRoot 'stderr.log'
+# Agents share one settings folder of their own, so its GPU caches stay warm and the
+# user's layout, theme, recent projects and game saves are never read or written.
+$userData = if ($env:AETHER_USER_DATA_DIR) { $env:AETHER_USER_DATA_DIR } else { Join-Path $PSScriptRoot '../logs/agent-editor/user-data' }
+$userData = (New-Item -ItemType Directory -Path $userData -Force).FullName
 $arguments = @('--agent', '--agent-name', $Name, '--project', $projectRoot, '--control-port', [string]$Port)
 if (!$Visible) { $arguments += '--background' }
 $commandLine = ($arguments | ForEach-Object { ConvertTo-AgentEditorArgument $_ }) -join ' '
 $process = Start-Process -FilePath $editor -ArgumentList $commandLine -WorkingDirectory $buildRoot -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Environment @{ AETHER_EDITOR_READY_EVENT = '' }
+    -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Environment @{ AETHER_EDITOR_READY_EVENT = ''; AETHER_USER_DATA_DIR = $userData }
 $receipt = [ordered]@{
     schemaVersion = 1; launchId = $launchId; pid = $process.Id
     startTime = $process.StartTime.ToUniversalTime().ToString('o')
     executable = $editor; controlClient = $client; buildDir = $buildRoot
     project = $projectRoot; name = $Name; port = $Port
     title = $null; background = !$Visible; visible = $false; autosaveEnabled = $false; ready = $false
-    logs = @{ stdout = $stdout; stderr = $stderr }; receiptPath = $receiptPath
+    logs = @{ stdout = $stdout; stderr = $stderr }; userDataDir = $userData; receiptPath = $receiptPath
     cleanupRequired = $true
     cleanupInstructions = "Close this owned editor when work finishes: & '$(Join-Path $PSScriptRoot 'Stop-AgentEditor.ps1')' -Receipt '$receiptPath'"
 }

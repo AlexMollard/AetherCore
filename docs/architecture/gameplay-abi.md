@@ -287,7 +287,7 @@ $owned = ./scripts/Start-AgentEditor.ps1 -Project projects/AgentPipelineRust -Na
 ./scripts/Stop-AgentEditor.ps1 -Receipt $owned.receiptPath
 ```
 
-Editor launch defaults to background mode: the native window stays hidden and does not request focus. Add `-Visible` for inspection. Agent windows always have a name, autosave is disabled for that session, and the title and receipt remind the agent to close them when finished. Cleanup saves deliberate dirty scene edits by default; `-DiscardChanges` explicitly discards them. Receipts validate PID, start time, executable, project and endpoint ownership before calls or closure. Keep the receipt even if a later operation fails.
+Editor launch defaults to background mode: the native window stays hidden and does not request focus. Add `-Visible` for inspection. Agent windows always have a name, autosave is disabled for that session, settings and saves live in the receipt's `userDataDir` rather than your own, and the title and receipt remind the agent to close them when finished. Cleanup saves deliberate dirty scene edits by default; `-DiscardChanges` explicitly discards them. Receipts validate PID, start time, executable, project and endpoint ownership before calls or closure. Keep the receipt even if a later operation fails.
 
 MCP equivalents are `agent_editor_launch` (`project`, `name`, `port`, optional `background`, default true), `agent_editor_call` (`receiptPath`, `method`, optional `arguments`) and `agent_editor_close` (`receiptPath`, optional `discardChanges`). Receipt calls accept either wire method names or MCP tool aliases and target the owned window. General engine tools still use their configured default port.
 

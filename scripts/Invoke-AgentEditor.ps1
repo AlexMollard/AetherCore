@@ -14,14 +14,11 @@ try {
     if ($null -eq (Get-AgentEditorProcess $owned)) { throw 'The owned editor has exited.' }
     $info = Invoke-AgentEditorControl $owned 'info'
     Assert-AgentEditorIdentity $owned $info
-    $manifest = Invoke-AgentEditorControl $owned 'describe'
-    $matchingMethods = @($manifest.methods | Where-Object { $_.name -ceq $Method -or $_.tool -ceq $Method })
-    if ($matchingMethods.Count -ne 1) { throw "Unknown or ambiguous method/tool on this owned editor: $Method" }
     $parameters = Get-Content -LiteralPath $ParamsPath -Raw | ConvertFrom-Json -AsHashtable
     if ($parameters -isnot [System.Collections.IDictionary]) { throw 'Method arguments must be a JSON object.' }
     # Identity and endpoint ownership are checked before dispatch; the shared
     # helper revalidates process/start time/port immediately before each send.
-    $payload = Invoke-AgentEditorControl $owned $matchingMethods[0].name $parameters $TimeoutMs -AllowStructuredFailure
+    $payload = Invoke-AgentEditorControl $owned $Method $parameters $TimeoutMs -AllowStructuredFailure
     $ok = !($payload.PSObject.Properties['ok'] -and $payload.ok -is [bool] -and !$payload.ok)
     $result = [ordered]@{
         ok = $ok

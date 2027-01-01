@@ -87,6 +87,7 @@ class AgentEditorInvokeScriptTests(unittest.TestCase):
             root = Path(temporary)
             shutil.copyfile(mcp.REPO / 'scripts/Invoke-AgentEditor.ps1', root / 'Invoke-AgentEditor.ps1')
             (root / 'AgentEditor.Common.ps1').write_text(r'''
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 function Get-AgentEditorProcess($Receipt) { return @{ Id = 123 } }
 function Assert-AgentEditorIdentity($Receipt, $Info) {
     if ($Receipt.rejectIdentity) { throw 'Ownership mismatch.' }
@@ -94,7 +95,6 @@ function Assert-AgentEditorIdentity($Receipt, $Info) {
 function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{}, [int]$TimeoutMs = 5000, [switch]$AllowStructuredFailure) {
     Add-Content -LiteralPath $Receipt.tracePath -Value $Method
     if ($Method -eq 'info') { return @{ pid = 123 } }
-    if ($Method -eq 'describe') { return @{ methods = @(@{ name = 'scene.create'; tool = 'scene_create' }) } }
     if ($Receipt.failCall) { return [pscustomobject]@{ ok = $false; report = @{ schemaVersion = 1; status = 'failed'; exitCode = 1 } } }
     return @{ receivedMethod = $Method; received = $Parameters; port = $Receipt.port }
 }
@@ -109,14 +109,14 @@ function Invoke-AgentEditorControl($Receipt, [string]$Method, $Parameters = @{},
                                       '-ParamsPath', str(root / 'params.json')], capture_output=True, text=True, encoding='utf-8')
             return process.returncode, json.loads(process.stdout), (root / 'calls.txt').read_text(encoding='utf-8'), parameters
 
-    def test_real_powershell_script_resolves_the_owned_manifest_and_preserves_arguments(self):
+    def test_real_powershell_script_checks_identity_first_and_preserves_arguments(self):
         code, payload, calls, parameters = self.invoke()
         self.assertEqual(code, 0)
-        self.assertEqual(calls.splitlines(), ['info', 'describe', 'scene.create'])
+        self.assertEqual(calls.splitlines(), ['info', 'scene_create'])
         self.assertEqual(payload['result']['received'], parameters)
         self.assertEqual(payload['result']['port'], 8891)
 
-    def test_identity_failure_prevents_manifest_lookup_and_requested_method(self):
+    def test_identity_failure_prevents_the_requested_method(self):
         code, payload, calls, _ = self.invoke(reject=True)
         self.assertEqual(code, 1)
         self.assertEqual(calls.splitlines(), ['info'])
