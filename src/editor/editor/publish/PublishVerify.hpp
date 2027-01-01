@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace aether::scripting
 {
@@ -42,6 +43,10 @@ namespace aether::editor
 
 	// Packer sidecars have no runtime purpose and leak dev paths.
 	[[nodiscard]] bool IsPakSidecarFile(const std::filesystem::path& path);
+
+	// The different errors in a start check's output. A script that fails every frame repeats
+	// its error each time, and the stack lines under it are in the start log.
+	[[nodiscard]] std::vector<std::string> DistinctStartProblems(const std::string& text);
 
 	// Every invariant a published package must satisfy. Returns nullopt when the package is
 	// good. This always runs - a package that fails it is a failed publish, not a warning.

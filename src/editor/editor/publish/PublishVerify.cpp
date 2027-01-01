@@ -4,6 +4,7 @@
 #include <cctype>
 #include <exception>
 #include <initializer_list>
+#include <sstream>
 #include <system_error>
 #include <vector>
 
@@ -283,6 +284,24 @@ namespace aether::editor
 	{
 		const std::string name = LowerAscii(path.filename().generic_string());
 		return name.ends_with(".pak.log") || name.ends_with(".pak.manifest");
+	}
+
+	std::vector<std::string> DistinctStartProblems(const std::string& text)
+	{
+		std::vector<std::string> problems;
+		std::istringstream lines(text);
+		for (std::string line; std::getline(lines, line);)
+		{
+			if (line.ends_with('\r'))
+			{
+				line.pop_back();
+			}
+			if (!line.empty() && !line.starts_with("   at ") && std::ranges::find(problems, line) == problems.end())
+			{
+				problems.push_back(line);
+			}
+		}
+		return problems;
 	}
 
 	std::optional<PublishIssue> VerifyPublishedPackage(const std::filesystem::path& packageDir, const std::string_view runtimeExeName)

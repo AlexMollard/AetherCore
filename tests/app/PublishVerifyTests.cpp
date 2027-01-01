@@ -347,6 +347,13 @@ TEST_CASE("VerifyPublishedPackage accepts a debug CRT DLL")
 	}
 }
 
+TEST_CASE("A start check reports an error that repeats every frame once")
+{
+	const std::string frame = "Player.OnUpdate: System.Exception: boom\r\n   at AetherGame.Player.OnUpdate(Single)\r\nupdate failed\n";
+	CHECK(editor::DistinctStartProblems(frame + frame + "Enemy.OnUpdate: other\n") == std::vector<std::string>{"Player.OnUpdate: System.Exception: boom", "update failed", "Enemy.OnUpdate: other"});
+	CHECK(editor::DistinctStartProblems("").empty());
+}
+
 TEST_CASE("IsPrunablePublishedFile covers build leftovers but not shipped content")
 {
 	CHECK(editor::IsPrunablePublishedFile("AetherGame.pdb"));

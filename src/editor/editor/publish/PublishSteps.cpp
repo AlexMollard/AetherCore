@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <sstream>
 #include <string>
 #include <system_error>
 
@@ -507,13 +506,9 @@ namespace aether::editor
 				context.warnings.emplace_back("The game closed by itself within its first second.");
 				return {};
 			}
-			std::istringstream lines(*problems);
-			for (std::string line; std::getline(lines, line);)
+			for (const std::string& problem: DistinctStartProblems(*problems))
 			{
-				if (!line.empty())
-				{
-					context.warnings.push_back("In the game: " + line);
-				}
+				context.warnings.push_back("In the game: " + problem);
 			}
 			return {};
 		}
