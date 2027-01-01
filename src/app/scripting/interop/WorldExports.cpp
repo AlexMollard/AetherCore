@@ -80,8 +80,7 @@ namespace
 			auto* physics = aether::app::scripting::ActiveContext().physics;
 			if (rb != nullptr && physics != nullptr)
 			{
-				physics->SetPosition(rb->body, pos);
-				physics->SetRotation(rb->body, q);
+				physics->PlaceBody(*rb, pos, q);
 			}
 		}
 

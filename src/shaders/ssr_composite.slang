@@ -53,7 +53,9 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 	const float4 centreSsr = g_textures[pc.ssrSlot].Load(int3(coord, 0));
 	if (centreSsr.a <= 0.001f)
 	{
-		return float4(0.0f, 0.0f, 0.0f, 1.0f);
+		// Alpha stays 0 in every return: the target's own alpha is scene coverage, and the
+		// tonemap pass fills what is left uncovered with the camera's background.
+		return float4(0.0f, 0.0f, 0.0f, 0.0f);
 	}
 
 	AE_POST_FRAME_REF fc = AE_POST_LOAD_FRAME(pc.frameConstantsAddr);
@@ -64,13 +66,13 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 	{
 		// No way to work out what the sky put here, so fall back to adding. Too
 		// bright is a better failure than a reflection that vanishes.
-		return float4(centreSsr.rgb, 1.0f);
+		return float4(centreSsr.rgb, 0.0f);
 	}
 
 	const float depth = g_textures[uint(depthEntry.address)].Load(int3(coord, 0)).r;
 	if (depth >= 1.0f)
 	{
-		return float4(centreSsr.rgb, 1.0f);
+		return float4(centreSsr.rgb, 0.0f);
 	}
 
 	const float4 gbuf = g_textures[uint(gbufEntry.address)].Load(int3(coord, 0));
@@ -178,5 +180,5 @@ float4 fragmentMain(float4 svPos : SV_Position) : SV_Target0
 	// ssr.rgb is already premultiplied by confidence, so the sky is weighted by it
 	// too and the two cancel exactly where a ray hit with full confidence.
 	const float3 contribution = (ssr.rgb - skySpecular * confidence) * specWeight;
-	return float4(contribution, 1.0f);
+	return float4(contribution, 0.0f);
 }

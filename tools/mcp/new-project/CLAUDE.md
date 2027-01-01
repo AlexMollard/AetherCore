@@ -16,8 +16,11 @@ folder's absolute path as `project`.
    - `reload_scripts` compiles and loads the scripts, and answers with any compile errors.
    - `list_component_types {"filter": "2D"}` gives the fields and the allowed values of each choice.
    - `create_entities` takes components, scripts, and a parent for each entity, so one call can make a level.
-   - `play {"wait": true}`, `send_input`, then `screenshot` to see it and `list_scripts` to read a script's live fields.
-   - `stop`, `save_scene`, then `agent_editor_close`.
+   - `new_scene {"kind": "3d", "empty": true}` starts a scene with only a camera and light.
+   - `play {"wait": true}`, `send_input`, then `screenshot {"view": "game"}` to see it and `list_scripts` to read the scripts' live fields.
+   - `wait_for {"entity": "Player", "property": "Score", "op": ">=", "value": 3, "pause": true}` stops on the moment you want to see, without polling.
+   - `set_script` changes an attached script's properties, in the scene or in the running game.
+   - `stop`, `save_scene {"name": "main", "startup": true}` to make it the scene the game opens, then `agent_editor_close`.
 4. **Prove it.** `gameplay_job_start` with operation `test` runs a scene for a set number of ticks with
    scheduled key presses and checks script fields. It needs no editor. Keep each test's request in
    `tests/` so the next change can run it again.
@@ -27,6 +30,9 @@ folder's absolute path as `project`.
 - Save the scene with the editor before running a job: jobs read the files on disk.
 - Scene transforms are world-space, also for children. 2D is the XY plane, Y up, with positions still `[x, y, z]`.
 - A 2D body that should fall or be pushed needs `body_type: dynamic`. Move it with `Physics2D`, not `Self.Position`.
+- In 3D, writing `Self.Position` teleports a dynamic body. A kinematic one travels there, so it pushes and carries
+  what it touches: use that for moving platforms and doors.
+- A 3D collider is added by its shape: `Box Collider`, `Sphere Collider`, `Capsule Collider` or `Cylinder Collider`.
 - A 2D collider's `size` is multiplied by the entity's scale, so a scaled sprite keeps a size of 1.
 - UI needs a `UI Canvas` entity with the `UI Rect` elements as its children.
 - Public script fields show in the Inspector and save with the scene. Tests can read them too.

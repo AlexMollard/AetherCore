@@ -614,6 +614,17 @@ namespace aether::app::scene
 		return std::nullopt;
 	}
 
+	std::optional<SceneDescription> ReadSceneTemplate(SceneKind kind)
+	{
+		const std::filesystem::path templates = EngineSceneTemplatesDir();
+		if (templates.empty())
+		{
+			return std::nullopt;
+		}
+		const auto text = io::file_util::ReadText(templates / (kind == SceneKind::Scene2D ? "default2d.scene.toml" : "default.scene.toml"));
+		return text ? std::optional<SceneDescription>{ParseToml(*text)} : std::nullopt;
+	}
+
 	std::vector<std::string> ListSceneFiles()
 	{
 		std::vector<std::string> names = ListProjectFiles(kProjectScenesVfsDir, kSceneSuffix);

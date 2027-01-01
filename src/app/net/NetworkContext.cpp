@@ -615,7 +615,7 @@ namespace aether::net
 			return {};
 		}
 
-		const glm::mat4 xform = glm::translate(glm::mat4(1.0f), position);
+		const glm::mat4 xform = aether::app::scene::PrefabRootAt(*description, position);
 		const Entity root = aether::app::scene::InstantiatePrefab(*description, world,
 		        aether::app::scene::MakeApplySceneDeps(m_services), xform, nullptr, /*markTransient=*/true);
 #endif
@@ -765,7 +765,7 @@ namespace aether::net
 			return;
 		}
 
-		const glm::mat4 xform = glm::translate(glm::mat4(1.0f), msg.position);
+		const glm::mat4 xform = aether::app::scene::PrefabRootAt(*description, msg.position);
 		const Entity root = aether::app::scene::InstantiatePrefab(*description, world,
 		        aether::app::scene::MakeApplySceneDeps(m_services), xform, nullptr, /*markTransient=*/true);
 #endif

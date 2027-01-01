@@ -373,7 +373,7 @@ namespace aether::app::scripting
 				}
 				Entity created{};
 				m_context.engineRuntime->RunExclusive(QuiesceMode::Drain,
-				        [&] { created = scene::InstantiatePrefab(*prefab, world, scene::MakeApplySceneDeps(*m_context.services), glm::translate(glm::mat4(1.0f), glm::vec3(request.vector[0], request.vector[1], request.vector[2])), nullptr, true); });
+				        [&] { created = scene::InstantiatePrefab(*prefab, world, scene::MakeApplySceneDeps(*m_context.services), scene::PrefabRootAt(*prefab, glm::vec3(request.vector[0], request.vector[1], request.vector[2])), nullptr, true); });
 				if (!world.GetRegistry().valid(World::ToEntt(created)))
 				{
 					return AE_GAMEPLAY_SCRIPT_ERROR;

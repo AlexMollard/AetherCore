@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "scene/SceneWorkflow.hpp"
 #include "scene/SceneSerializer.hpp"
+#include "scene/CameraComponents.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
 #include "physics/PhysicsComponents.hpp"
@@ -68,6 +69,22 @@ TEST_CASE("SwitchScene loads a scene and tears down the previous world")
 	CHECK(loaded);
 	CHECK(!world.GetRegistry().valid(World::ToEntt(stale)));
 	CHECK(LiveEntityCount(world) > 0);
+}
+
+TEST_CASE("NewScene with nothing in it keeps a camera to look through, and the light")
+{
+	using namespace aether;
+	for (const SceneKind kind: {SceneKind::Scene2D, SceneKind::Scene3D})
+	{
+		World full;
+		World empty;
+		app::scene::NewScene(full, app::scene::ApplySceneDeps{}, kind);
+		app::scene::NewScene(empty, app::scene::ApplySceneDeps{}, kind, true);
+		CHECK(LiveEntityCount(empty) < LiveEntityCount(full));
+		CHECK(ecs::GetMainCameraEntity(empty).IsValid());
+		CHECK(LiveEntityCount(empty) == (kind == SceneKind::Scene3D ? 2 : 1));
+		CHECK(empty.GetSceneKind() == kind);
+	}
 }
 
 TEST_CASE("SwitchScene with an empty name clears the previous world under ClearWorld")

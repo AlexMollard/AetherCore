@@ -625,8 +625,8 @@ def _engine_tools(live: bool = True) -> list:
 # the rest are found with engine_describe and called with engine_call.
 _LISTED_ENGINE_TOOLS = (
     "engine_info", "list_entities", "get_entity", "create_entities", "delete_entities", "set_transforms",
-    "list_component_types", "get_component", "add_components", "set_components", "add_model", "select_entity",
-    "load_scene", "save_scene", "undo", "play", "stop", "send_input", "play_input_sequence",
+    "list_component_types", "get_component", "add_components", "set_components", "add_model",
+    "load_scene", "save_scene", "undo", "play", "stop", "send_input", "play_input_sequence", "wait_for",
     "screenshot", "capture_texture", "get_console_log", "get_settings", "set_setting", "set_window", "set_editor_camera",
     "ui_query", "ui_click", "ui_input_text", "ui_key", "ui_scroll", "list_projects", "open_project",
 )
@@ -656,7 +656,7 @@ def _engine_describe(text: str) -> dict:
         found = [m for m in methods if text in m["name"].lower() or text in m["tool"].lower()] \
             or [m for m in methods if text in m["description"].lower()]
         if not found:
-            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all."}
+            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all. It may be a component (list_component_types with filter '{text}') or part of the script API (script_api with query '{text}')."}
         if len(found) <= 20:
             return {"result": {"methods": found}}
         methods = found
@@ -783,14 +783,16 @@ INSTRUCTIONS = """AetherCore engine tools. Three ways in:
 - No editor needed: gameplay_job_start (create, inspect, build, test and publish a game), script_api, run_gauntlet, run_browser_gauntlet, kenney_*.
 - Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
 - The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
-The common methods have a tool each. For the rest (prefabs, scripts, tiles, sprites, pixel art, publishing, lights, render graph, pause and step, and more) search with engine_describe, then use engine_call or agent_editor_call.
+The common methods have a tool each. Find the rest (prefabs, scripts, tiles, sprites, publishing, pause and step, ...) with engine_describe, then use engine_call or agent_editor_call.
 
 Working in an editor:
 - Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
-- See the result with screenshot, which shows you a picture and returns the path of the full-size .png. Check get_console_log with minimumLevel "warn" after changes.
+- See the result with screenshot. Check get_console_log with minimumLevel "warn" after changes.
 - play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
+- While it runs, wait_for answers when a script property reaches a value or an entity appears or goes: never poll. set_script changes a script's properties. screenshot view:"game" shows the game alone.
 
 Making a game:
+- new_scene empty:true gives only a camera and light; save_scene with a name and startup:true makes it the scene the game opens.
 - Look up script names with script_api instead of guessing. After writing a script, reload_scripts compiles and loads it, so it can be attached.
 - create_entities takes components, scripts and a parent for each entity: one call can build a level. Values of the wrong kind are refused, and the message says what fits.
 - Save the scene, then prove the change with a gameplay_job_start "test": scheduled keys, and assertions on script fields."""

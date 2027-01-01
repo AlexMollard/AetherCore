@@ -19,7 +19,8 @@ public readonly struct Entity : IEquatable<Entity>
 
     public bool IsValid => Id != 0;
 
-    /// <summary>World-space translation.</summary>
+    /// <summary>World-space translation. Writing it teleports a dynamic body. A kinematic body
+    /// travels there instead, pushing and carrying what it touches, unless it is 2 m or more away.</summary>
     public Vector3 Position
     {
         get => Native.aether_get_position(Id);

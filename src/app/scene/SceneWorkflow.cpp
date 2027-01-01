@@ -6,15 +6,22 @@
 
 namespace aether::app::scene
 {
-	std::string NewScene(World& world, const ApplySceneDeps& deps, SceneKind kind)
+	std::string NewScene(World& world, const ApplySceneDeps& deps, SceneKind kind, bool emptyScene)
 	{
-		// Use the kind-specific template ("default"/"default2d") only if it actually
-		// matches the requested kind. A project can shadow those names with a scene of
-		// the OTHER kind (e.g. a 2D game whose own "default" scene is 2D), which would
-		// otherwise make "new 3D scene" produce a 2D world - and a 2D world keeps the
-		// editor camera orthographic, so the new 3D scene opened on the 2D view camera.
-		if (const auto desc = ReadSceneFile(kind == SceneKind::Scene2D ? "default2d" : "default"); desc.has_value() && desc->kind == kind)
+		// Not ReadSceneFile("default"): a project's own "default" scene is its game, and a new
+		// scene would open as a copy of it.
+		if (auto desc = ReadSceneTemplate(kind); desc.has_value())
 		{
+			if (emptyScene)
+			{
+				// What is left is the camera and, in 3D, the light.
+				std::erase_if(desc->entities, [](const EntityRecord& record) { return record.mesh || record.sprite || !record.scripts.empty(); });
+				for (EntityRecord& record: desc->entities)
+				{
+					record.parentIndex = -1;
+					record.parentNodeId = 0;
+				}
+			}
 			ReplaceScene(*desc, world, deps);
 			return desc->name.empty() ? std::string{"Untitled"} : desc->name;
 		}

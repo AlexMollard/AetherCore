@@ -1184,11 +1184,11 @@ namespace aether::app::web
 			AE_UNEXPECTED(AetherError::Asset("Empty browser prefab"));
 		}
 		world.SetSceneFeatures(world.GetSceneFeatures() | description->features);
-		// Native InstantiatePrefab: the authored root is re-placed at the requested translation
-		// (identity rotation/scale), the whole subtree moving with it. A prefab never redefines the
-		// scene kind - Apply does not touch it.
+		// Native InstantiatePrefab: the authored root is re-placed at the requested translation,
+		// the whole subtree moving with it. A prefab never redefines the scene kind - Apply does
+		// not touch it.
 		const Entity rootEntity = (*created)[rootIndex];
-		ecs::SetWorldTransform(world, rootEntity, glm::translate(glm::mat4(1.0f), position));
+		ecs::SetWorldTransform(world, rootEntity, scene::PrefabRootAt(*description, position));
 		// 2D bodies built while the subtree still sat at the prefab's base pose are rebuilt from the
 		// final pose (SceneSerializerApply's RebuildSubtreeBodies2D); 3D bodies are created by the
 		// next PhysicsSystem flush, which already sees the final pose.

@@ -134,7 +134,7 @@ AE_SCRIPT_API std::uint32_t aether_scene_instantiate_prefab(const char* name, Ve
 	{
 		return 0;
 	}
-	const glm::mat4 xform = glm::translate(glm::mat4(1.0f), ToGlm(pos));
+	const glm::mat4 xform = aether::app::scene::PrefabRootAt(*prefab, ToGlm(pos));
 	// Scene.Instantiate is a runtime-only script API (no editor authoring path reaches
 	// it), so a save mid-Play must never bake the spawn in.
 	const aether::Entity root = aether::app::scene::InstantiatePrefab(*prefab, ActiveWorld(), aether::app::scene::MakeApplySceneDeps(*services), xform, nullptr, /*markTransient=*/true);
@@ -158,7 +158,7 @@ AE_SCRIPT_API std::uint32_t aether_net_instantiate_predicted(const char* name, V
 		std::vector<aether::Entity> created;
 		const auto root = aether::app::scene::InstantiatePrefab(*prefab, ActiveWorld(),
 		        aether::app::scene::MakeApplySceneDeps(*ActiveContext().services),
-		        glm::translate(glm::mat4(1.0f), ToGlm(pos)), &created, /*markTransient=*/true);
+		        aether::app::scene::PrefabRootAt(*prefab, ToGlm(pos)), &created, /*markTransient=*/true);
 		aether::app::scene::AdoptStreamingSpawn(ActiveWorld(), ActiveContext(), root);
 		if (root.IsValid())
 		{

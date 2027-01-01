@@ -80,6 +80,7 @@ TEST_CASE("DescribeUnknownMethod finds a leaf that lives in another namespace")
 TEST_CASE("DescribeUnknownMethod puts a near miss of an MCP alias first")
 {
 	CHECK(DescribeUnknownMethod("list_entity", Methods()).find("Closest: scene.entities") != std::string::npos);
+	CHECK(DescribeUnknownMethod("scene.list_entities", Methods()).find("Closest: scene.entities") != std::string::npos);
 }
 
 TEST_CASE("DescribeUnknownMethod sees a noun and verb the wrong way round")

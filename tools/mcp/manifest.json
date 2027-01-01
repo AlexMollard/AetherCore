@@ -1447,7 +1447,7 @@
       "tool": "create_entities"
     },
     {
-      "description": "Delete an entity from the live scene by id.",
+      "description": "Delete an entity and everything under it from the live scene by id.",
       "mutates": true,
       "name": "scene.delete",
       "paramsSchema": {
@@ -1464,7 +1464,7 @@
       "tool": "delete_entity"
     },
     {
-      "description": "Delete up to 10,000 entities in one request. Returns ordered per-item results with partial failures.",
+      "description": "Delete up to 10,000 entities, each with everything under it, in one request. Returns ordered per-item results with partial failures.",
       "mutates": true,
       "name": "scene.delete_many",
       "paramsSchema": {
@@ -1580,11 +1580,14 @@
       "tool": "load_scene"
     },
     {
-      "description": "Replace the live scene with a fresh scene from the shipped default template. 'kind' picks the domain: '3d' (default) or '2d' (orthographic camera, sprite/tilemap/2D-physics features).",
+      "description": "Replace the live scene with the engine's starter scene. 'kind' picks the domain: '3d' (default) or '2d' (orthographic camera, sprite/tilemap/2D-physics features). empty:true leaves out its sample objects and keeps only the camera and, in 3D, the light. save_scene with a name gives it its file.",
       "mutates": true,
       "name": "scene.new",
       "paramsSchema": {
         "properties": {
+          "empty": {
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "2d",
@@ -1732,13 +1735,16 @@
       "tool": "revert_prefab_instance"
     },
     {
-      "description": "Save the live scene to its committable .scene.toml. Defaults to the current scene; pass 'name' to save under a different name.",
+      "description": "Save the live scene to its committable .scene.toml. Defaults to the current scene; pass 'name' to save a copy under a different name. A new scene that was never saved takes the name. startup:true also makes it the scene the game starts on.",
       "mutates": true,
       "name": "scene.save",
       "paramsSchema": {
         "properties": {
           "name": {
             "type": "string"
+          },
+          "startup": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -1746,7 +1752,7 @@
       "tool": "save_scene"
     },
     {
-      "description": "List the gameplay scripts attached to an entity: each one's type, whether it is attached yet, and its property values in the same shape add_script takes, so a value read here can be written straight back.",
+      "description": "List the gameplay scripts attached to an entity: each one's type, whether it is attached yet, and its property values, live while the game runs, in the same shape add_script and set_script take. Without 'id', every entity that has scripts.",
       "mutates": false,
       "name": "scene.scripts",
       "paramsSchema": {
@@ -1755,9 +1761,6 @@
             "type": "integer"
           }
         },
-        "required": [
-          "id"
-        ],
         "type": "object"
       },
       "tool": "list_scripts"
@@ -2342,7 +2345,7 @@
       "tool": "ui_query"
     },
     {
-      "description": "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
+      "description": "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that. view:\"game\" captures the running game alone, as a player sees it, without the editor around it; 'size' [w, h] then sets its resolution.",
       "mutates": false,
       "name": "viewport.screenshot",
       "paramsSchema": {
@@ -2352,6 +2355,23 @@
           },
           "preview": {
             "type": "boolean"
+          },
+          "size": {
+            "items": {
+              "maximum": 8192,
+              "minimum": 64,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "view": {
+            "enum": [
+              "editor",
+              "game"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -2694,6 +2714,96 @@
         "type": "object"
       },
       "tool": "reload_scripts"
+    },
+    {
+      "description": "Make an entity's Camera the one the game looks through. The first Camera added to a scene without one already is. Undo does not cover this; 'was' names the camera to set back.",
+      "mutates": true,
+      "name": "camera.set_main",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "tool": "set_main_camera"
+    },
+    {
+      "description": "Change properties of a script already attached to an entity. Only the ones you name change. While the game runs this sets them on the running script, and Stop puts the old values back; otherwise it edits the scene and can be undone.",
+      "mutates": true,
+      "name": "scene.set_script",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "properties": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "tool": "set_script"
+    },
+    {
+      "description": "Let the running game go on until something happens, instead of polling: until a script property compares true ({entity:'Player', property:'Score', op:'>=', value:10}), until an entity exists ({entity:'Boss'}), or until it is gone ({entity:'Coin', gone:true}). 'entity' is an id or a name; 'script' is only needed when two scripts share a property name. 'timeout' is real seconds, 10 by default and at most 25. pause:true freezes the game on that frame, ready for a screenshot. Answers {met, seconds, value}; met is false after the timeout. Other requests queue behind a waiting one, so send keys first.",
+      "mutates": true,
+      "name": "engine.wait_for",
+      "paramsSchema": {
+        "properties": {
+          "entity": {
+            "description": "Entity id or name"
+          },
+          "gone": {
+            "type": "boolean"
+          },
+          "op": {
+            "enum": [
+              "==",
+              "!=",
+              ">",
+              ">=",
+              "<",
+              "<="
+            ],
+            "type": "string"
+          },
+          "pause": {
+            "type": "boolean"
+          },
+          "property": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "timeout": {
+            "maximum": 25,
+            "minimum": 0,
+            "type": "number"
+          },
+          "value": {
+            "description": "What the property is compared with"
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "type": "object"
+      },
+      "tool": "wait_for"
     }
   ]
 }

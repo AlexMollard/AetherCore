@@ -348,10 +348,8 @@ assumption still stand on their own, independent of synthetic input:
   `Lamp`, `Door` and `Emitter` are C# scripts, not `AE_COMPONENT`s — their
   `Pressed`/`Out`/`A`,`B`/`Enable` fields are found by `WireHub`'s own
   `System.Reflection.FieldInfo` reflection, invisible to both native catalogs.
-  There is no way to write, or read back the LIVE value of, one of these
-  fields on an already-attached script through the control protocol —
-  `list_scripts` only echoes the property cache `add_script` seeded at
-  creation, which nothing keeps in sync with the running instance.
+  Use the script methods for them instead: `list_scripts` reads the live value
+  of an attached script's fields and `set_script` writes it.
 - **A brand-new `WireLink` still cannot be constructed field-by-field through
   `add_script`** — its `properties` parameter parser (`ControlMethods2D.cpp`)
   only recognizes bool, int, float, string and `[x,y,z]`, no `Entity` case, and

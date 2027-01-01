@@ -169,10 +169,13 @@ namespace aether::editor
 			// for engine.play.
 			const bool swapped = leaf == wantNamespace;
 
+			// A tool's name behind a namespace: scene.create_entities for scene.create_many.
+			const bool alias = m.tool == wantLeaf;
+
 			const auto fuzzy = FuzzyMatch(requested, m.name);
 			// Three characters, not two: "li" alone pulls in line/lights/list and turns
 			// the suggestion into noise, while every real near-miss shares more.
-			const bool similar = leaf == wantLeaf || swapped || prefix >= 3 || fuzzy.has_value();
+			const bool similar = leaf == wantLeaf || swapped || alias || prefix >= 3 || fuzzy.has_value();
 			if (!similar)
 			{
 				continue;
@@ -180,7 +183,7 @@ namespace aether::editor
 
 			// A shared namespace alone is not a suggestion - it would rank every
 			// method in the namespace equally and print the first few alphabetically.
-			int score = static_cast<int>(prefix) * 5 + (leaf == wantLeaf ? 100 : 0) + (swapped ? 200 : 0) + (fuzzy ? *fuzzy / 10 : 0);
+			int score = static_cast<int>(prefix) * 5 + (leaf == wantLeaf ? 100 : 0) + (swapped ? 200 : 0) + (alias ? 300 : 0) + (fuzzy ? *fuzzy / 10 : 0);
 			if (!wantNamespace.empty() && NamespaceOf(m.name) == wantNamespace)
 			{
 				score += 10;

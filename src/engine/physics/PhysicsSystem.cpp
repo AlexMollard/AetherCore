@@ -2406,6 +2406,24 @@ namespace aether
 		m_impl->physics->GetBodyInterfaceNoLock().SetRotation(id, ToJolt(rot), JPH::EActivation::Activate);
 	}
 
+	void PhysicsSystem::PlaceBody(const RigidBodyComponent& rigid, glm::vec3 pos, glm::quat rot)
+	{
+		if (rigid.motionType == PhysicsMotionType::Kinematic)
+		{
+			WaitForStep();
+			const JPH::BodyID id = ToJolt(rigid.body);
+			constexpr float kTeleportDistance = 2.0f; // 120 m/s over one step
+			if (!id.IsInvalid() && glm::distance(FromJolt(m_impl->physics->GetBodyInterfaceNoLock().GetPosition(id)), pos) < kTeleportDistance)
+			{
+				// PushKinematicTargets carries the body to its transform. Placing it here as well
+				// would leave it no motion, and so nothing to push or carry a neighbour with.
+				return;
+			}
+		}
+		SetPosition(rigid.body, pos);
+		SetRotation(rigid.body, rot);
+	}
+
 	void PhysicsSystem::SetFriction(PhysicsBodyHandle body, float friction)
 	{
 		WaitForStep();
