@@ -221,9 +221,11 @@ namespace aether::app::scripting
 		// mtime untouched, so "newest input newer than the dll?" says no and the build is
 		// skipped - leaving the deleted script still loaded and running out of the stale
 		// assembly, with nothing logged. Folding each input's path into a hash makes an
-		// add, a delete and a rename all change the answer.
-		void FoldScriptInputPath(const std::filesystem::path& path, std::uint64_t& signature)
+		// add, a delete and a rename all change the answer. Folding its time in catches a file
+		// saved while the compile ran, which is older than the dll that does not contain it.
+		void FoldScriptInput(const std::filesystem::path& path, std::filesystem::file_time_type time, std::uint64_t& signature)
 		{
+			signature = (signature ^ static_cast<std::uint64_t>(time.time_since_epoch().count())) * 1099511628211ULL;
 			const std::string text = path.generic_string();
 			for (const char c: text)
 			{
@@ -260,7 +262,7 @@ namespace aether::app::scripting
 					return false;
 				}
 				rememberLatest(*time);
-				FoldScriptInputPath(root, signature);
+				FoldScriptInput(root, *time, signature);
 				return true;
 			}
 
@@ -295,7 +297,7 @@ namespace aether::app::scripting
 					return false;
 				}
 				rememberLatest(*time);
-				FoldScriptInputPath(entry.path(), signature);
+				FoldScriptInput(entry.path(), *time, signature);
 			}
 
 			return !ec;
@@ -373,6 +375,12 @@ namespace aether::app::scripting
 			// sharing violation - Play then ran the previous scripts.
 			const fs::path outputPath = buildOut / "AetherGame.dll";
 
+			// Taken before the compile reads the files, so one saved during it is built next time.
+			std::optional<std::filesystem::file_time_type> builtInput;
+			std::uint64_t builtSignature = 1469598103934665603ULL;
+			(void) AccumulateLatestScriptInputTime(gameProject.parent_path(), builtInput, builtSignature);
+			(void) AccumulateLatestScriptInputTime(ManagedDirectoryBuildProps(), builtInput, builtSignature);
+
 			// Big enough for a wall of compiler errors; the managed side truncates to fit.
 			std::string diagnostics(64 * 1024, char{0});
 			const int rc = api->CompileScripts(scriptDir.string().c_str(),
@@ -413,15 +421,9 @@ namespace aether::app::scripting
 			{
 				AE_WARN(LogCategory::App, "Could not record the C# script build profile: {}", result.error().message);
 			}
+			if (auto written = io::file_util::WriteText(buildOut / kScriptInputSignatureFile, std::to_string(builtSignature)); !written)
 			{
-				std::optional<std::filesystem::file_time_type> builtInput;
-				std::uint64_t builtSignature = 1469598103934665603ULL;
-				(void) AccumulateLatestScriptInputTime(gameProject.parent_path(), builtInput, builtSignature);
-				(void) AccumulateLatestScriptInputTime(ManagedDirectoryBuildProps(), builtInput, builtSignature);
-				if (auto written = io::file_util::WriteText(buildOut / kScriptInputSignatureFile, std::to_string(builtSignature)); !written)
-				{
-					AE_WARN(LogCategory::App, "Could not record the C# script input signature: {}", written.error().message);
-				}
+				AE_WARN(LogCategory::App, "Could not record the C# script input signature: {}", written.error().message);
 			}
 			return true;
 		}
