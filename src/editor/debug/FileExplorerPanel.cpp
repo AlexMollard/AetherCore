@@ -850,18 +850,26 @@ namespace aether::editor
 			const auto root = std::filesystem::weakly_canonical(m_root, ec);
 			const auto source = ec ? std::filesystem::path{} : std::filesystem::weakly_canonical(oldPath, ec);
 			const auto target = ec ? std::filesystem::path{} : std::filesystem::weakly_canonical(newPath, ec);
-			if (!ec && isScript(oldPath) && isScript(newPath) && IsSubpath(source.lexically_relative(root)) && IsSubpath(target.lexically_relative(root))
-			        && !std::filesystem::is_symlink(oldPath, ec) && !ec && std::filesystem::is_regular_file(source, ec) && !ec && !std::filesystem::exists(target, ec) && !ec)
+			// Nor does an empty folder, such as one just made and waiting for its name.
+			const bool script = isScript(oldPath) && isScript(newPath) && std::filesystem::is_regular_file(source, ec) && !ec;
+			const bool emptyFolder = !ec && std::filesystem::is_directory(source, ec) && !ec && std::filesystem::is_empty(source, ec) && !ec;
+			if (!ec && (script || emptyFolder) && IsSubpath(source.lexically_relative(root)) && IsSubpath(target.lexically_relative(root)) && !std::filesystem::is_symlink(oldPath, ec) && !ec
+			        && !std::filesystem::exists(target, ec) && !ec)
 			{
 				std::filesystem::rename(source, target, ec);
 				if (!ec)
 				{
 					return true;
 				}
-				m_opError = "Could not move script: " + ec.message();
+				m_opError = (script ? "Could not move script: " : "Could not move folder: ") + ec.message();
 				return false;
 			}
-			m_opError = "Migrate this project's asset identities before moving assets: " + catalog.error().message;
+			if (std::error_code missing; !std::filesystem::exists(m_root / "asset-catalog.toml", missing) && !missing)
+			{
+				m_opError = "Assets here cannot be moved or renamed until the project has asset IDs. Run: AssetPacker migrate-assets <project folder> --apply";
+				return false;
+			}
+			m_opError = "Could not read this project's asset catalog: " + catalog.error().message;
 			return false;
 		}
 		const auto result = catalog->Move(oldPath.lexically_relative(m_root), newPath.lexically_relative(m_root));
