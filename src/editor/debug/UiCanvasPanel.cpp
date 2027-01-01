@@ -2,193 +2,99 @@
 
 #include <algorithm>
 #include <array>
-#include <cfloat>
 #include <cmath>
-#include <cstdio>
+#include <format>
+#include <memory>
 #include <ranges>
-#include <vector>
+#include <string>
+#include <utility>
 
 #include <glm/common.hpp>
 #include <glm/glm.hpp>
-#include <imgui.h>
 
 #include "Color.hpp"
-#include "assets/AssetManager.hpp"
-#include "debug/EditorChrome.hpp"
-#include "debug/EditorShortcuts.hpp"
 #include "Icons.hpp"
 #include "SceneSelection.hpp"
-#include "gpu/GpuTypes.hpp"
-#include "gpu/ResourceRegistry.hpp"
+#include "camera/Camera.hpp"
+#include "camera/CameraManager.hpp"
+#include "debug/AddToScene.hpp"
+#include "debug/ComponentDrawers.hpp"
+#include "debug/EditorChrome.hpp"
+#include "debug/EditorShortcuts.hpp"
+#include "debug/ViewportWidgets.hpp"
+#include "editor/UndoStack.hpp"
 #include "imgui/ImguiSubsystem.hpp"
 #include "layers/AppLayer.hpp"
-#include "material/TextureRegistry.hpp"
+#include "rendering/RenderingSubsystem.hpp"
+#include "scene/CameraSystem.hpp"
 #include "scene/Components.hpp"
-#include "debug/EditorCommand.hpp"
-#include "editor/UndoStack.hpp"
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
+#include "ui/UiComponents.hpp"
 #include "ui/UiLayoutSystem.hpp"
-#include "ui/UiWidgetSystem.hpp"
-#include "ui/UiEntities.hpp"
 #include "utils/Profiler.hpp"
 
 namespace aether::editor
 {
 	namespace
 	{
-		constexpr float kMinZoom = 0.1f;
-		constexpr float kMaxZoom = 8.f;
-		constexpr float kHandleSize = 8.f;
-		constexpr float kAnchorHandleSize = 9.f;
-		constexpr float kGridStep = 64.f;
-		constexpr float kSnapScreenDistance = 8.f;
-		constexpr float kGapGuideMinPixels = 1.f;
+		constexpr float kMinZoom = 0.05f;
+		constexpr float kMaxZoom = 8.0f;
+		constexpr float kHandleSize = 8.0f;
+		constexpr float kGridStep = 64.0f;
+		constexpr float kSnapStep = 8.0f;
+		constexpr float kSnapScreenDistance = 6.0f;
 
-		enum class GuideAxis : std::uint8_t
+		// Where the canvas sits on screen. `unit` is screen pixels per authored unit.
+		struct CanvasView
 		{
-			Horizontal,
-			Vertical
+			ImVec2 origin;
+			float unit = 1.0f;
+
+			[[nodiscard]] ImVec2 ToScreen(glm::vec2 point) const
+			{
+				return {origin.x + point.x * unit, origin.y + point.y * unit};
+			}
+
+			[[nodiscard]] glm::vec2 ToCanvas(ImVec2 point) const
+			{
+				return {(point.x - origin.x) / unit, (point.y - origin.y) / unit};
+			}
 		};
 
 		struct UiElement
 		{
 			Entity entity{};
-			ui::UIRect* rect = nullptr;
-			glm::vec4 canvasRect{0.f};
-			glm::vec4 parentRect{0.f};
+			glm::vec4 rect{0.0f};
+			glm::vec4 parentRect{0.0f};
+			bool hidden = false;
 			ImVec2 min;
 			ImVec2 max;
 		};
 
-		struct ResizeHit
+		struct Guides
 		{
-			UiRectResizeHandle handle;
-			ImVec2 center;
-		};
+			struct Line
+			{
+				bool vertical = true;
+				float position = 0.0f;
+			};
 
-		struct AnchorHit
-		{
-			UiAnchorHandle handle;
-			ImVec2 center;
-		};
+			struct Gap
+			{
+				bool horizontal = true;
+				float from = 0.0f;
+				float to = 0.0f;
+				float cross = 0.0f;
+			};
 
-		struct SnapGuide
-		{
-			GuideAxis axis = GuideAxis::Vertical;
-			float position = 0.f;
-		};
-
-		struct GapGuide
-		{
-			GuideAxis axis = GuideAxis::Horizontal;
-			float from = 0.f;
-			float to = 0.f;
-			float cross = 0.f;
+			std::vector<Line> lines;
+			std::vector<Gap> gaps;
 		};
 
 		[[nodiscard]] bool IsAlive(const World& world, Entity entity)
 		{
 			return entity.IsValid() && world.GetRegistry().valid(World::ToEntt(entity));
-		}
-
-		[[nodiscard]] bool Contains(ImVec2 p, ImVec2 min, ImVec2 max)
-		{
-			return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
-		}
-
-		[[nodiscard]] Entity FirstCanvas(World& world)
-		{
-			Entity canvas{};
-			world.View<ui::UICanvas>().each(
-			        [&](entt::entity canvasEntity, ui::UICanvas&)
-			        {
-				        if (!canvas.IsValid())
-				        {
-					        canvas = World::FromEntt(canvasEntity);
-				        }
-			        });
-			return canvas;
-		}
-
-		[[nodiscard]] Entity CanvasForEntity(World& world, Entity entity)
-		{
-			Entity current = entity;
-			while (IsAlive(world, current))
-			{
-				if (world.Has<ui::UICanvas>(current))
-				{
-					return current;
-				}
-				const auto* hierarchy = world.TryGet<HierarchyComponent>(current);
-				if (hierarchy == nullptr)
-				{
-					break;
-				}
-				current = hierarchy->parent;
-			}
-			return {};
-		}
-
-		[[nodiscard]] Entity ActiveCanvas(World& world, const SceneSelection* selection)
-		{
-			if (selection != nullptr)
-			{
-				const Entity selectedCanvas = CanvasForEntity(world, selection->Primary());
-				if (selectedCanvas.IsValid())
-				{
-					return selectedCanvas;
-				}
-			}
-			return FirstCanvas(world);
-		}
-
-		[[nodiscard]] bool IsInCanvasSubtree(World& world, Entity entity, Entity canvas)
-		{
-			Entity current = entity;
-			while (IsAlive(world, current))
-			{
-				if (current == canvas)
-				{
-					return true;
-				}
-				const auto* hierarchy = world.TryGet<HierarchyComponent>(current);
-				if (hierarchy == nullptr)
-				{
-					return false;
-				}
-				current = hierarchy->parent;
-			}
-			return false;
-		}
-
-		[[nodiscard]] Entity CreateParentForNewElement(World& world, SceneSelection* selection, Entity canvas)
-		{
-			if (selection == nullptr)
-			{
-				return canvas;
-			}
-			const Entity selected = selection->Primary();
-			if (IsAlive(world, selected) && IsInCanvasSubtree(world, selected, canvas))
-			{
-				return selected;
-			}
-			return canvas;
-		}
-
-		[[nodiscard]] glm::vec2 CanvasExtent(World& world, Entity canvas)
-		{
-			const auto* rect = world.TryGet<ui::UIRect>(canvas);
-			if (rect != nullptr && rect->resolvedRect.z > 1.f && rect->resolvedRect.w > 1.f)
-			{
-				return {rect->resolvedRect.z, rect->resolvedRect.w};
-			}
-			const auto* canvasComponent = world.TryGet<ui::UICanvas>(canvas);
-			if (canvasComponent != nullptr)
-			{
-				return glm::max(canvasComponent->referenceResolution, glm::vec2(1.f));
-			}
-			return {1920.f, 1080.f};
 		}
 
 		[[nodiscard]] ImVec2 Add(ImVec2 a, ImVec2 b)
@@ -201,103 +107,131 @@ namespace aether::editor
 			return {a.x - b.x, a.y - b.y};
 		}
 
-		[[nodiscard]] ImVec2 CanvasToScreen(glm::vec2 canvas, ImVec2 origin, ImVec2 pan, float zoom)
+		[[nodiscard]] bool Contains(ImVec2 p, ImVec2 min, ImVec2 max)
 		{
-			return Add(Add(origin, pan), ImVec2(canvas.x * zoom, canvas.y * zoom));
+			return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
 		}
 
-		[[nodiscard]] glm::vec2 ScreenToCanvas(ImVec2 screen, ImVec2 origin, ImVec2 pan, float zoom)
+		[[nodiscard]] bool Near(ImVec2 p, ImVec2 center)
 		{
-			const ImVec2 local = Sub(Sub(screen, origin), pan);
-			return {local.x / zoom, local.y / zoom};
+			return std::abs(p.x - center.x) <= kHandleSize * 0.5f + 1.0f && std::abs(p.y - center.y) <= kHandleSize * 0.5f + 1.0f;
 		}
 
-		[[nodiscard]] ImVec2 RectMin(const glm::vec4& rect, ImVec2 origin, ImVec2 pan, float zoom)
+		[[nodiscard]] bool IsInSubtree(const World& world, Entity entity, Entity root)
 		{
-			return CanvasToScreen({rect.x, rect.y}, origin, pan, zoom);
-		}
-
-		[[nodiscard]] ImVec2 RectMax(const glm::vec4& rect, ImVec2 origin, ImVec2 pan, float zoom)
-		{
-			return CanvasToScreen({rect.x + rect.z, rect.y + rect.w}, origin, pan, zoom);
-		}
-
-		[[nodiscard]] std::vector<Entity> EntityChainFromCanvas(World& world, Entity entity, Entity canvas)
-		{
-			std::vector<Entity> chain;
-			Entity current = entity;
-			while (IsAlive(world, current) && current != canvas)
+			while (IsAlive(world, entity))
 			{
-				chain.push_back(current);
-				const auto* hierarchy = world.TryGet<HierarchyComponent>(current);
-				if (hierarchy == nullptr)
+				if (entity == root)
 				{
-					chain.clear();
-					break;
+					return true;
 				}
-				current = hierarchy->parent;
+				const auto* link = world.TryGet<HierarchyComponent>(entity);
+				entity = link != nullptr ? link->parent : Entity{};
 			}
-			if (current != canvas)
-			{
-				chain.clear();
-			}
-			std::reverse(chain.begin(), chain.end());
-			return chain;
+			return false;
 		}
 
-		[[nodiscard]] glm::vec4 ResolveParentRect(World& world, Entity entity, Entity canvas, glm::vec2 extent)
+		[[nodiscard]] std::vector<Entity> ChildrenOf(const World& world, Entity entity)
 		{
-			glm::vec4 parentRect{0.f, 0.f, extent.x, extent.y};
-			std::vector<Entity> chain = EntityChainFromCanvas(world, entity, canvas);
-			if (!chain.empty())
-			{
-				chain.pop_back();
-			}
-			for (const Entity ancestor: chain)
-			{
-				if (const auto* rect = world.TryGet<ui::UIRect>(ancestor))
-				{
-					parentRect = ui::ResolveRect(parentRect, *rect);
-				}
-			}
-			return parentRect;
+			const auto* link = world.TryGet<HierarchyComponent>(entity);
+			return link != nullptr ? std::vector<Entity>(link->children.begin(), link->children.end()) : std::vector<Entity>{};
 		}
 
-		void AppendElementsPreOrder(World& world, Entity entity, Entity canvas, glm::vec2 extent, ImVec2 origin, ImVec2 pan, float zoom, std::vector<UiElement>& elements)
+		void CollectCanvases(const World& world, Entity entity, std::vector<Entity>& canvases)
 		{
-			if (entity != canvas)
+			if (world.Has<ui::UICanvas>(entity))
 			{
-				if (auto* rect = world.TryGet<ui::UIRect>(entity))
-				{
-					const glm::vec4 parentRect = ResolveParentRect(world, entity, canvas, extent);
-					const glm::vec4 canvasRect = ui::ResolveRect(parentRect, *rect);
-					elements.push_back({entity, rect, canvasRect, parentRect, RectMin(canvasRect, origin, pan, zoom), RectMax(canvasRect, origin, pan, zoom)});
-				}
+				canvases.push_back(entity);
 			}
-
-			if (const auto* hierarchy = world.TryGet<HierarchyComponent>(entity))
+			for (const Entity child: ChildrenOf(world, entity))
 			{
-				for (const Entity child: hierarchy->children)
+				CollectCanvases(world, child, canvases);
+			}
+		}
+
+		// Parents first, which is also the order they are drawn in.
+		// shortcut: outlines ignore UIRect::rotation, turn them when rotated UI is laid out by hand.
+		void CollectElements(const World& world, Entity entity, glm::vec4 parentRect, bool hidden, const CanvasView& view, std::vector<UiElement>& elements)
+		{
+			for (const Entity child: ChildrenOf(world, entity))
+			{
+				// A canvas inside another lays out on its own.
+				if (!IsAlive(world, child) || world.Has<ui::UICanvas>(child))
 				{
-					AppendElementsPreOrder(world, child, canvas, extent, origin, pan, zoom, elements);
+					continue;
+				}
+				const bool childHidden = hidden || world.Has<DisabledComponent>(child);
+				glm::vec4 rect = parentRect;
+				if (const auto* uiRect = world.TryGet<ui::UIRect>(child))
+				{
+					rect = ui::ResolveRect(parentRect, *uiRect);
+					elements.push_back({child, rect, parentRect, childHidden, view.ToScreen({rect.x, rect.y}), view.ToScreen({rect.x + rect.z, rect.y + rect.w})});
+				}
+				CollectElements(world, child, rect, childHidden, view, elements);
+			}
+		}
+
+		// What a move or a nudge acts on: each selected element once, not again through its parent.
+		[[nodiscard]] std::vector<Entity> MovableSelection(const World& world, const SceneSelection& selection)
+		{
+			std::vector<Entity> movable;
+			for (const Entity entity: selection.All())
+			{
+				if (IsAlive(world, entity) && world.Has<ui::UIRect>(entity) && !world.Has<ui::UICanvas>(entity) && !HasSelectedAncestor(world, entity, selection))
+				{
+					movable.push_back(entity);
 				}
 			}
+			return movable;
 		}
 
-		[[nodiscard]] std::array<ResizeHit, 8> ResizeHandles(ImVec2 min, ImVec2 max)
+		[[nodiscard]] bool MovesLeft(UiRectResizeHandle handle)
 		{
-			const ImVec2 mid{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
-			return {{{UiRectResizeHandle::TopLeft, min},
-			        {UiRectResizeHandle::Top, {mid.x, min.y}},
-			        {UiRectResizeHandle::TopRight, {max.x, min.y}},
-			        {UiRectResizeHandle::Right, {max.x, mid.y}},
-			        {UiRectResizeHandle::BottomRight, max},
-			        {UiRectResizeHandle::Bottom, {mid.x, max.y}},
-			        {UiRectResizeHandle::BottomLeft, {min.x, max.y}},
-			        {UiRectResizeHandle::Left, {min.x, mid.y}}}};
+			return handle == UiRectResizeHandle::Left || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::BottomLeft;
 		}
 
-		[[nodiscard]] ImGuiMouseCursor CursorForResizeHandle(UiRectResizeHandle handle)
+		[[nodiscard]] bool MovesRight(UiRectResizeHandle handle)
+		{
+			return handle == UiRectResizeHandle::Right || handle == UiRectResizeHandle::TopRight || handle == UiRectResizeHandle::BottomRight;
+		}
+
+		[[nodiscard]] bool MovesTop(UiRectResizeHandle handle)
+		{
+			return handle == UiRectResizeHandle::Top || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::TopRight;
+		}
+
+		[[nodiscard]] bool MovesBottom(UiRectResizeHandle handle)
+		{
+			return handle == UiRectResizeHandle::Bottom || handle == UiRectResizeHandle::BottomLeft || handle == UiRectResizeHandle::BottomRight;
+		}
+
+		struct ResizeHit
+		{
+			UiRectResizeHandle handle;
+			ImVec2 center;
+		};
+
+		// The corners, and the middle of each side long enough to tell them apart.
+		[[nodiscard]] std::vector<ResizeHit> ResizeHandles(ImVec2 min, ImVec2 max)
+		{
+			std::vector<ResizeHit> handles{{UiRectResizeHandle::TopLeft, min}, {UiRectResizeHandle::TopRight, {max.x, min.y}}, {UiRectResizeHandle::BottomRight, max}, {UiRectResizeHandle::BottomLeft, {min.x, max.y}}};
+			constexpr float kLongSide = 80.0f;
+			if (max.x - min.x >= kLongSide)
+			{
+				const float mid = (min.x + max.x) * 0.5f;
+				handles.push_back({UiRectResizeHandle::Top, {mid, min.y}});
+				handles.push_back({UiRectResizeHandle::Bottom, {mid, max.y}});
+			}
+			if (max.y - min.y >= kLongSide)
+			{
+				const float mid = (min.y + max.y) * 0.5f;
+				handles.push_back({UiRectResizeHandle::Left, {min.x, mid}});
+				handles.push_back({UiRectResizeHandle::Right, {max.x, mid}});
+			}
+			return handles;
+		}
+
+		[[nodiscard]] ImGuiMouseCursor CursorFor(UiRectResizeHandle handle)
 		{
 			switch (handle)
 			{
@@ -317,1509 +251,1006 @@ namespace aether::editor
 			return ImGuiMouseCursor_Arrow;
 		}
 
-		[[nodiscard]] bool TryHitResizeHandle(ImVec2 mouse, ImVec2 rectMin, ImVec2 rectMax, UiRectResizeHandle& outHandle)
+		struct AnchorHit
 		{
-			for (const ResizeHit& hit: ResizeHandles(rectMin, rectMax))
+			UiAnchorHandle handle;
+			ImVec2 center;
+		};
+
+		[[nodiscard]] std::vector<AnchorHit> AnchorHandles(const ui::UIRect& rect, const glm::vec4& parentRect, const CanvasView& view)
+		{
+			const auto at = [&](float x, float y) { return view.ToScreen({parentRect.x + x * parentRect.z, parentRect.y + y * parentRect.w}); };
+			if (rect.anchorMin == rect.anchorMax)
 			{
-				const ImVec2 half{kHandleSize * 0.5f, kHandleSize * 0.5f};
-				if (Contains(mouse, Sub(hit.center, half), Add(hit.center, half)))
-				{
-					outHandle = hit.handle;
-					return true;
-				}
+				return {{UiAnchorHandle::Point, at(rect.anchorMin.x, rect.anchorMin.y)}};
 			}
-			return false;
+			return {{UiAnchorHandle::TopLeft, at(rect.anchorMin.x, rect.anchorMin.y)}, {UiAnchorHandle::TopRight, at(rect.anchorMax.x, rect.anchorMin.y)}, {UiAnchorHandle::BottomLeft, at(rect.anchorMin.x, rect.anchorMax.y)}, {UiAnchorHandle::BottomRight, at(rect.anchorMax.x, rect.anchorMax.y)}};
 		}
 
-		[[nodiscard]] float RectLeft(const glm::vec4& rect)
+		// Moves the anchor and leaves the element where it is.
+		void MoveAnchor(ui::UIRect& rect, UiAnchorHandle handle, glm::vec2 point, const glm::vec4& parentRect, bool snap)
 		{
-			return rect.x;
+			const glm::vec4 visual = ui::ResolveRect(parentRect, rect);
+			const glm::vec2 parentMin{parentRect.x, parentRect.y};
+			const glm::vec2 parentSize = glm::max(glm::vec2{parentRect.z, parentRect.w}, glm::vec2(1.0f));
+			glm::vec2 anchor = glm::clamp((point - parentMin) / parentSize, glm::vec2(0.0f), glm::vec2(1.0f));
+			if (snap)
+			{
+				anchor = glm::round(anchor * 2.0f) * 0.5f;
+			}
+			glm::vec2 lo = rect.anchorMin;
+			glm::vec2 hi = rect.anchorMax;
+			switch (handle)
+			{
+				case UiAnchorHandle::Point:
+					lo = hi = anchor;
+					break;
+				case UiAnchorHandle::TopLeft:
+					lo = anchor;
+					break;
+				case UiAnchorHandle::TopRight:
+					hi.x = anchor.x;
+					lo.y = anchor.y;
+					break;
+				case UiAnchorHandle::BottomLeft:
+					lo.x = anchor.x;
+					hi.y = anchor.y;
+					break;
+				case UiAnchorHandle::BottomRight:
+					hi = anchor;
+					break;
+			}
+			rect.anchorMin = glm::min(lo, hi);
+			rect.anchorMax = glm::max(lo, hi);
+			rect.offsetMin = glm::vec2{visual.x, visual.y} - (parentMin + rect.anchorMin * parentSize);
+			rect.offsetMax = glm::vec2{visual.x + visual.z, visual.y + visual.w} - (parentMin + rect.anchorMax * parentSize);
 		}
 
-		[[nodiscard]] float RectRight(const glm::vec4& rect)
+		// The edges and middles of everything the dragged element can line up with, along one axis.
+		[[nodiscard]] std::vector<float> SnapTargets(const World& world, Entity active, const std::vector<UiElement>& elements, glm::vec2 extent, const glm::vec4& parentRect, int axis)
 		{
-			return rect.x + rect.z;
-		}
-
-		[[nodiscard]] float RectTop(const glm::vec4& rect)
-		{
-			return rect.y;
-		}
-
-		[[nodiscard]] float RectBottom(const glm::vec4& rect)
-		{
-			return rect.y + rect.w;
-		}
-
-		[[nodiscard]] float RectCenterX(const glm::vec4& rect)
-		{
-			return rect.x + rect.z * 0.5f;
-		}
-
-		[[nodiscard]] float RectCenterY(const glm::vec4& rect)
-		{
-			return rect.y + rect.w * 0.5f;
-		}
-
-		[[nodiscard]] bool RangesOverlap(float a0, float a1, float b0, float b1)
-		{
-			return std::max(a0, b0) <= std::min(a1, b1);
-		}
-
-		void AppendRectSnapCandidates(const glm::vec4& rect, std::vector<float>& xCandidates, std::vector<float>& yCandidates)
-		{
-			xCandidates.push_back(RectLeft(rect));
-			xCandidates.push_back(RectCenterX(rect));
-			xCandidates.push_back(RectRight(rect));
-			yCandidates.push_back(RectTop(rect));
-			yCandidates.push_back(RectCenterY(rect));
-			yCandidates.push_back(RectBottom(rect));
-		}
-
-		void BuildSnapCandidates(World& world, Entity active, const std::vector<UiElement>& elements, glm::vec2 extent, const glm::vec4& parentRect, std::vector<float>& xCandidates, std::vector<float>& yCandidates)
-		{
-			AppendRectSnapCandidates({0.f, 0.f, extent.x, extent.y}, xCandidates, yCandidates);
-			AppendRectSnapCandidates(parentRect, xCandidates, yCandidates);
-
+			std::vector<float> targets;
+			const auto add = [&](const glm::vec4& rect)
+			{
+				targets.insert(targets.end(), {rect[axis], rect[axis] + rect[axis + 2] * 0.5f, rect[axis] + rect[axis + 2]});
+			};
+			add({0.0f, 0.0f, extent.x, extent.y});
+			add(parentRect);
 			for (const UiElement& element: elements)
 			{
-				if (IsInCanvasSubtree(world, element.entity, active))
+				if (!element.hidden && !IsInSubtree(world, element.entity, active))
 				{
-					continue;
+					add(element.rect);
 				}
-				AppendRectSnapCandidates(element.canvasRect, xCandidates, yCandidates);
 			}
+			return targets;
 		}
 
-		[[nodiscard]] bool TryBestSnapDelta(const std::vector<float>& sources, const std::vector<float>& candidates, float threshold, float& outDelta, float& outPosition)
+		// How far to shift so one of `edges` meets a target, or the first lands on the 8 px grid.
+		[[nodiscard]] float SnapShift(std::initializer_list<float> edges, const std::vector<float>& targets, float threshold, int axis, Guides& guides)
 		{
-			float bestDistance = threshold;
+			float best = threshold;
+			float shift = 0.0f;
+			float position = 0.0f;
 			bool found = false;
-			for (const float source: sources)
+			for (const float edge: edges)
 			{
-				for (const float candidate: candidates)
+				for (const float target: targets)
 				{
-					const float delta = candidate - source;
-					const float distance = std::abs(delta);
-					if (distance <= bestDistance)
+					if (const float distance = std::abs(target - edge); distance <= best)
 					{
-						bestDistance = distance;
-						outDelta = delta;
-						outPosition = candidate;
+						best = distance;
+						shift = target - edge;
+						position = target;
 						found = true;
 					}
 				}
 			}
-			return found;
+			if (found)
+			{
+				guides.lines.push_back({axis == 0, position});
+				return shift;
+			}
+			const float first = *edges.begin();
+			return std::round(first / kSnapStep) * kSnapStep - first;
 		}
 
-		void ApplyMoveSnap(World& world, ui::UIRect& rect, Entity active, const std::vector<UiElement>& elements, glm::vec2 extent, const glm::vec4& parentRect, float zoom, std::vector<SnapGuide>& snapGuides)
+		void ResizeTo(ui::UIRect& rect, const UiRectLayout& start, UiRectResizeHandle handle, glm::vec2 delta, const glm::vec4& parentRect)
 		{
-			std::vector<float> xCandidates;
-			std::vector<float> yCandidates;
-			BuildSnapCandidates(world, active, elements, extent, parentRect, xCandidates, yCandidates);
-
-			const float threshold = kSnapScreenDistance / std::max(zoom, 0.001f);
-			glm::vec4 visualRect = ui::ResolveRect(parentRect, rect);
-
+			start.ApplyTo(rect);
+			const glm::vec2 span = (start.anchorMax - start.anchorMin) * glm::vec2{parentRect.z, parentRect.w};
+			const std::array lowMoves{MovesLeft(handle), MovesTop(handle)};
+			const std::array highMoves{MovesRight(handle), MovesBottom(handle)};
+			for (int axis = 0; axis < 2; ++axis)
 			{
-				const float gridStep = 10.f;
-				const float startX = std::floor((visualRect.x - threshold) / gridStep) * gridStep;
-				const float endX = visualRect.x + visualRect.z + threshold;
-				for (float x = startX; x <= endX; x += gridStep)
+				// Never thinner than a pixel, so a handle cannot be dragged through the far side.
+				if (lowMoves[axis])
 				{
-					xCandidates.push_back(x);
+					rect.offsetMin[axis] = std::min(start.offsetMin[axis] + delta[axis], start.offsetMax[axis] + span[axis] - 1.0f);
 				}
-				const float startY = std::floor((visualRect.y - threshold) / gridStep) * gridStep;
-				const float endY = visualRect.y + visualRect.w + threshold;
-				for (float y = startY; y <= endY; y += gridStep)
+				if (highMoves[axis])
 				{
-					yCandidates.push_back(y);
+					rect.offsetMax[axis] = std::max(start.offsetMax[axis] + delta[axis], start.offsetMin[axis] - span[axis] + 1.0f);
 				}
 			}
+		}
 
-			float delta = 0.f;
-			float position = 0.f;
-			if (TryBestSnapDelta({RectLeft(visualRect), RectCenterX(visualRect), RectRight(visualRect)}, xCandidates, threshold, delta, position))
+		// The clear space on each side of the dragged element, up to its neighbour or its parent's edge.
+		void MeasureGaps(const World& world, const glm::vec4& rect, Entity active, const std::vector<UiElement>& elements, const glm::vec4& bounds, Guides& guides)
+		{
+			for (int axis = 0; axis < 2; ++axis)
 			{
-				rect.offsetMin.x += delta;
-				rect.offsetMax.x += delta;
-				visualRect.x += delta;
-				snapGuides.push_back({GuideAxis::Vertical, position});
-			}
-			if (TryBestSnapDelta({RectTop(visualRect), RectCenterY(visualRect), RectBottom(visualRect)}, yCandidates, threshold, delta, position))
-			{
-				rect.offsetMin.y += delta;
-				rect.offsetMax.y += delta;
-				snapGuides.push_back({GuideAxis::Horizontal, position});
+				const int other = 1 - axis;
+				const float low = rect[axis];
+				const float high = rect[axis] + rect[axis + 2];
+				float before = bounds[axis];
+				float after = bounds[axis] + bounds[axis + 2];
+				for (const UiElement& element: elements)
+				{
+					const glm::vec4& o = element.rect;
+					const bool beside = std::max(rect[other], o[other]) <= std::min(rect[other] + rect[other + 2], o[other] + o[other + 2]);
+					if (element.hidden || !beside || IsInSubtree(world, element.entity, active))
+					{
+						continue;
+					}
+					if (const float end = o[axis] + o[axis + 2]; end <= low)
+					{
+						before = std::max(before, end);
+					}
+					if (o[axis] >= high)
+					{
+						after = std::min(after, o[axis]);
+					}
+				}
+				const float cross = rect[other] + rect[other + 2] * 0.5f;
+				if (low - before >= 1.0f)
+				{
+					guides.gaps.push_back({axis == 0, before, low, cross});
+				}
+				if (after - high >= 1.0f)
+				{
+					guides.gaps.push_back({axis == 0, high, after, cross});
+				}
 			}
 		}
 
-		[[nodiscard]] bool ResizeKeepsMinimum(const glm::vec4& visualRect, UiRectResizeHandle handle, GuideAxis axis, float target)
+		void DrawPlate(ImDrawList* drawList, ImVec2 min, const char* text, const ImVec4& back, const ImVec4& color)
 		{
-			constexpr float minSize = 1.f;
-			if (axis == GuideAxis::Vertical)
-			{
-				const bool left = handle == UiRectResizeHandle::Left || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::BottomLeft;
-				const bool right = handle == UiRectResizeHandle::Right || handle == UiRectResizeHandle::TopRight || handle == UiRectResizeHandle::BottomRight;
-				return (!left || target <= RectRight(visualRect) - minSize) && (!right || target >= RectLeft(visualRect) + minSize);
-			}
-
-			const bool top = handle == UiRectResizeHandle::Top || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::TopRight;
-			const bool bottom = handle == UiRectResizeHandle::Bottom || handle == UiRectResizeHandle::BottomLeft || handle == UiRectResizeHandle::BottomRight;
-			return (!top || target <= RectBottom(visualRect) - minSize) && (!bottom || target >= RectTop(visualRect) + minSize);
+			const ImVec2 max = Add(min, Add(ImGui::CalcTextSize(text), ImVec2{10.0f, 4.0f}));
+			drawList->AddRectFilled(min, max, chrome::U32(back), 3.0f);
+			drawList->AddText(Add(min, ImVec2{5.0f, 2.0f}), chrome::U32(color), text);
 		}
 
-		[[nodiscard]] bool TryBestResizeSnap(float source, const std::vector<float>& candidates, float threshold, const glm::vec4& visualRect, UiRectResizeHandle handle, GuideAxis axis, float& outDelta, float& outPosition)
+		void DrawGuides(ImDrawList* drawList, const Guides& guides, const CanvasView& view, glm::vec2 extent)
 		{
-			float bestDistance = threshold;
-			bool found = false;
-			for (const float candidate: candidates)
+			const ImU32 lineColor = ToU32(glm::vec4(glm::vec3(colors::Info), 0.8f));
+			for (const Guides::Line& line: guides.lines)
 			{
-				if (!ResizeKeepsMinimum(visualRect, handle, axis, candidate))
+				drawList->AddLine(view.ToScreen(line.vertical ? glm::vec2{line.position, 0.0f} : glm::vec2{0.0f, line.position}), view.ToScreen(line.vertical ? glm::vec2{line.position, extent.y} : glm::vec2{extent.x, line.position}), lineColor, 1.5f);
+			}
+			const ImU32 gapColor = chrome::U32(chrome::WithAlpha(chrome::kText, 0.74f));
+			for (const Guides::Gap& gap: guides.gaps)
+			{
+				const ImVec2 a = view.ToScreen(gap.horizontal ? glm::vec2{gap.from, gap.cross} : glm::vec2{gap.cross, gap.from});
+				const ImVec2 b = view.ToScreen(gap.horizontal ? glm::vec2{gap.to, gap.cross} : glm::vec2{gap.cross, gap.to});
+				if (std::max(b.x - a.x, b.y - a.y) < 6.0f)
 				{
 					continue;
 				}
-				const float delta = candidate - source;
-				const float distance = std::abs(delta);
-				if (distance <= bestDistance)
-				{
-					bestDistance = distance;
-					outDelta = delta;
-					outPosition = candidate;
-					found = true;
-				}
-			}
-			return found;
-		}
-
-		void ApplyResizeSnap(World& world, ui::UIRect& rect, UiRectResizeHandle handle, Entity active, const std::vector<UiElement>& elements, glm::vec2 extent, const glm::vec4& parentRect, float zoom, std::vector<SnapGuide>& snapGuides)
-		{
-			std::vector<float> xCandidates;
-			std::vector<float> yCandidates;
-			BuildSnapCandidates(world, active, elements, extent, parentRect, xCandidates, yCandidates);
-
-			const bool left = handle == UiRectResizeHandle::Left || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::BottomLeft;
-			const bool right = handle == UiRectResizeHandle::Right || handle == UiRectResizeHandle::TopRight || handle == UiRectResizeHandle::BottomRight;
-			const bool top = handle == UiRectResizeHandle::Top || handle == UiRectResizeHandle::TopLeft || handle == UiRectResizeHandle::TopRight;
-			const bool bottom = handle == UiRectResizeHandle::Bottom || handle == UiRectResizeHandle::BottomLeft || handle == UiRectResizeHandle::BottomRight;
-
-			const float threshold = kSnapScreenDistance / std::max(zoom, 0.001f);
-			const glm::vec4 visualRect = ui::ResolveRect(parentRect, rect);
-
-			{
-				const float gridStep = 10.f;
-				const float startX = std::floor((visualRect.x - threshold) / gridStep) * gridStep;
-				const float endX = visualRect.x + visualRect.z + threshold;
-				for (float x = startX; x <= endX; x += gridStep)
-				{
-					xCandidates.push_back(x);
-				}
-				const float startY = std::floor((visualRect.y - threshold) / gridStep) * gridStep;
-				const float endY = visualRect.y + visualRect.w + threshold;
-				for (float y = startY; y <= endY; y += gridStep)
-				{
-					yCandidates.push_back(y);
-				}
-			}
-
-			float delta = 0.f;
-			float position = 0.f;
-			if (left && TryBestResizeSnap(RectLeft(visualRect), xCandidates, threshold, visualRect, handle, GuideAxis::Vertical, delta, position))
-			{
-				rect.offsetMin.x += delta;
-				snapGuides.push_back({GuideAxis::Vertical, position});
-			}
-			else if (right && TryBestResizeSnap(RectRight(visualRect), xCandidates, threshold, visualRect, handle, GuideAxis::Vertical, delta, position))
-			{
-				rect.offsetMax.x += delta;
-				snapGuides.push_back({GuideAxis::Vertical, position});
-			}
-
-			if (top && TryBestResizeSnap(RectTop(visualRect), yCandidates, threshold, visualRect, handle, GuideAxis::Horizontal, delta, position))
-			{
-				rect.offsetMin.y += delta;
-				snapGuides.push_back({GuideAxis::Horizontal, position});
-			}
-			else if (bottom && TryBestResizeSnap(RectBottom(visualRect), yCandidates, threshold, visualRect, handle, GuideAxis::Horizontal, delta, position))
-			{
-				rect.offsetMax.y += delta;
-				snapGuides.push_back({GuideAxis::Horizontal, position});
+				const ImVec2 cap = gap.horizontal ? ImVec2{0.0f, 4.0f} : ImVec2{4.0f, 0.0f};
+				drawList->AddLine(a, b, gapColor);
+				drawList->AddLine(Sub(a, cap), Add(a, cap), gapColor);
+				drawList->AddLine(Sub(b, cap), Add(b, cap), gapColor);
+				const std::string label = std::format("{:.0f} px", gap.to - gap.from);
+				const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+				DrawPlate(drawList, {(a.x + b.x - size.x) * 0.5f - 5.0f, (a.y + b.y - size.y) * 0.5f - 2.0f}, label.c_str(), chrome::WithAlpha(chrome::kBg, 0.86f), chrome::kText);
 			}
 		}
 
-		void AppendGapGuide(float from, float to, float cross, GuideAxis axis, std::vector<GapGuide>& gapGuides)
+		void DrawGrid(ImDrawList* drawList, const CanvasView& view, glm::vec2 extent)
 		{
-			if (std::abs(to - from) >= kGapGuideMinPixels)
-			{
-				gapGuides.push_back({axis, from, to, cross});
-			}
-		}
-
-		void BuildGapGuides(World& world, const glm::vec4& visualRect, Entity active, const std::vector<UiElement>& elements, const glm::vec4& bounds, std::vector<GapGuide>& gapGuides)
-		{
-			const float left = RectLeft(visualRect);
-			const float right = RectRight(visualRect);
-			const float top = RectTop(visualRect);
-			const float bottom = RectBottom(visualRect);
-			const float centerX = RectCenterX(visualRect);
-			const float centerY = RectCenterY(visualRect);
-
-			float nearestLeft = RectLeft(bounds);
-			float nearestRight = RectRight(bounds);
-			float nearestTop = RectTop(bounds);
-			float nearestBottom = RectBottom(bounds);
-
-			for (const UiElement& element: elements)
-			{
-				if (IsInCanvasSubtree(world, element.entity, active))
-				{
-					continue;
-				}
-
-				const glm::vec4& other = element.canvasRect;
-				if (RangesOverlap(top, bottom, RectTop(other), RectBottom(other)))
-				{
-					const float otherRight = RectRight(other);
-					const float otherLeft = RectLeft(other);
-					if (otherRight <= left && otherRight > nearestLeft)
-					{
-						nearestLeft = otherRight;
-					}
-					if (otherLeft >= right && otherLeft < nearestRight)
-					{
-						nearestRight = otherLeft;
-					}
-				}
-
-				if (RangesOverlap(left, right, RectLeft(other), RectRight(other)))
-				{
-					const float otherBottom = RectBottom(other);
-					const float otherTop = RectTop(other);
-					if (otherBottom <= top && otherBottom > nearestTop)
-					{
-						nearestTop = otherBottom;
-					}
-					if (otherTop >= bottom && otherTop < nearestBottom)
-					{
-						nearestBottom = otherTop;
-					}
-				}
-			}
-
-			if (nearestLeft <= left)
-			{
-				AppendGapGuide(nearestLeft, left, centerY, GuideAxis::Horizontal, gapGuides);
-			}
-			if (nearestRight >= right)
-			{
-				AppendGapGuide(right, nearestRight, centerY, GuideAxis::Horizontal, gapGuides);
-			}
-			if (nearestTop <= top)
-			{
-				AppendGapGuide(nearestTop, top, centerX, GuideAxis::Vertical, gapGuides);
-			}
-			if (nearestBottom >= bottom)
-			{
-				AppendGapGuide(bottom, nearestBottom, centerX, GuideAxis::Vertical, gapGuides);
-			}
-		}
-
-		void DrawSnapGuides(ImDrawList* drawList, const std::vector<SnapGuide>& snapGuides, ImVec2 origin, ImVec2 pan, float zoom, glm::vec2 extent)
-		{
-			const ImU32 guideColor = ToU32(colors::detail::rgba(56, 189, 255, 0.78f));
-			for (const SnapGuide& guide: snapGuides)
-			{
-				if (guide.axis == GuideAxis::Vertical)
-				{
-					drawList->AddLine(CanvasToScreen({guide.position, 0.f}, origin, pan, zoom), CanvasToScreen({guide.position, extent.y}, origin, pan, zoom), guideColor, 1.5f);
-				}
-				else
-				{
-					drawList->AddLine(CanvasToScreen({0.f, guide.position}, origin, pan, zoom), CanvasToScreen({extent.x, guide.position}, origin, pan, zoom), guideColor, 1.5f);
-				}
-			}
-		}
-
-		void DrawGapGuides(ImDrawList* drawList, const std::vector<GapGuide>& gapGuides, ImVec2 origin, ImVec2 pan, float zoom)
-		{
-			const ImU32 lineColor = ToU32(colors::detail::rgba(226, 214, 196, 0.74f));
-			const ImU32 textColor = chrome::U32(chrome::kText);
-			const ImU32 textBg = ToU32(colors::detail::rgba(30, 27, 24, 0.86f));
-			for (const GapGuide& guide: gapGuides)
-			{
-				const bool horizontal = guide.axis == GuideAxis::Horizontal;
-				const ImVec2 a = horizontal ? CanvasToScreen({guide.from, guide.cross}, origin, pan, zoom) : CanvasToScreen({guide.cross, guide.from}, origin, pan, zoom);
-				const ImVec2 b = horizontal ? CanvasToScreen({guide.to, guide.cross}, origin, pan, zoom) : CanvasToScreen({guide.cross, guide.to}, origin, pan, zoom);
-				const float screenDistance = horizontal ? std::abs(b.x - a.x) : std::abs(b.y - a.y);
-				if (screenDistance < 6.f)
-				{
-					continue;
-				}
-
-				drawList->AddLine(a, b, lineColor, 1.f);
-				const float cap = 4.f;
-				if (horizontal)
-				{
-					drawList->AddLine({a.x, a.y - cap}, {a.x, a.y + cap}, lineColor, 1.f);
-					drawList->AddLine({b.x, b.y - cap}, {b.x, b.y + cap}, lineColor, 1.f);
-				}
-				else
-				{
-					drawList->AddLine({a.x - cap, a.y}, {a.x + cap, a.y}, lineColor, 1.f);
-					drawList->AddLine({b.x - cap, b.y}, {b.x + cap, b.y}, lineColor, 1.f);
-				}
-
-				char label[32]{};
-				std::snprintf(label, sizeof(label), "%.0f px", std::abs(guide.to - guide.from));
-				const ImVec2 labelSize = ImGui::CalcTextSize(label);
-				const ImVec2 midpoint{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
-				const ImVec2 labelMin{midpoint.x - labelSize.x * 0.5f - 4.f, midpoint.y - labelSize.y * 0.5f - 2.f};
-				const ImVec2 labelMax{midpoint.x + labelSize.x * 0.5f + 4.f, midpoint.y + labelSize.y * 0.5f + 2.f};
-				drawList->AddRectFilled(labelMin, labelMax, textBg, 3.f);
-				drawList->AddText({labelMin.x + 4.f, labelMin.y + 2.f}, textColor, label);
-			}
-		}
-
-		[[nodiscard]] glm::vec2 SnapAnchor(glm::vec2 anchor, bool snap)
-		{
-			anchor = glm::clamp(anchor, glm::vec2(0.f), glm::vec2(1.f));
-			if (!snap)
-			{
-				return anchor;
-			}
-			const auto snapOne = [](float value)
-			{
-				const float toZero = std::abs(value);
-				const float toHalf = std::abs(value - 0.5f);
-				const float toOne = std::abs(value - 1.f);
-				if (toZero <= toHalf && toZero <= toOne)
-				{
-					return 0.f;
-				}
-				return toHalf <= toOne ? 0.5f : 1.f;
-			};
-			return {snapOne(anchor.x), snapOne(anchor.y)};
-		}
-
-		void PreserveVisualRectAfterAnchorChange(ui::UIRect& rect, const glm::vec4& parentRect, const glm::vec4& visualRect, glm::vec2 anchorMin, glm::vec2 anchorMax)
-		{
-			const glm::vec2 parentMin{parentRect.x, parentRect.y};
-			const glm::vec2 parentSize{parentRect.z, parentRect.w};
-			const glm::vec2 visualMin{visualRect.x, visualRect.y};
-			const glm::vec2 visualMax{visualRect.x + visualRect.z, visualRect.y + visualRect.w};
-			rect.anchorMin = glm::min(anchorMin, anchorMax);
-			rect.anchorMax = glm::max(anchorMin, anchorMax);
-			rect.offsetMin = visualMin - (parentMin + rect.anchorMin * parentSize);
-			rect.offsetMax = visualMax - (parentMin + rect.anchorMax * parentSize);
-		}
-
-		[[nodiscard]] std::vector<AnchorHit> AnchorHandles(const ui::UIRect& rect, const glm::vec4& parentRect, ImVec2 origin, ImVec2 pan, float zoom)
-		{
-			const glm::vec2 parentMin{parentRect.x, parentRect.y};
-			const glm::vec2 parentSize{parentRect.z, parentRect.w};
-			const bool collapsed = rect.anchorMin == rect.anchorMax;
-			if (collapsed)
-			{
-				const ImVec2 point = CanvasToScreen(parentMin + rect.anchorMin * parentSize, origin, pan, zoom);
-				return {{UiAnchorHandle::Point, point}};
-			}
-
-			return {{UiAnchorHandle::TopLeft, CanvasToScreen(parentMin + glm::vec2{rect.anchorMin.x * parentSize.x, rect.anchorMin.y * parentSize.y}, origin, pan, zoom)},
-			        {UiAnchorHandle::TopRight, CanvasToScreen(parentMin + glm::vec2{rect.anchorMax.x * parentSize.x, rect.anchorMin.y * parentSize.y}, origin, pan, zoom)},
-			        {UiAnchorHandle::BottomLeft, CanvasToScreen(parentMin + glm::vec2{rect.anchorMin.x * parentSize.x, rect.anchorMax.y * parentSize.y}, origin, pan, zoom)},
-			        {UiAnchorHandle::BottomRight, CanvasToScreen(parentMin + glm::vec2{rect.anchorMax.x * parentSize.x, rect.anchorMax.y * parentSize.y}, origin, pan, zoom)}};
-		}
-
-		void MoveAnchor(ui::UIRect& rect, UiAnchorHandle handle, glm::vec2 canvasPoint, const glm::vec4& parentRect, const glm::vec4& visualRect, bool snap)
-		{
-			const glm::vec2 parentMin{parentRect.x, parentRect.y};
-			const glm::vec2 parentSize = glm::max(glm::vec2{parentRect.z, parentRect.w}, glm::vec2(1.f));
-			const glm::vec2 anchor = SnapAnchor((canvasPoint - parentMin) / parentSize, snap);
-			glm::vec2 anchorMin = rect.anchorMin;
-			glm::vec2 anchorMax = rect.anchorMax;
-			switch (handle)
-			{
-				case UiAnchorHandle::Point:
-					anchorMin = anchor;
-					anchorMax = anchor;
-					break;
-				case UiAnchorHandle::TopLeft:
-					anchorMin = anchor;
-					break;
-				case UiAnchorHandle::TopRight:
-					anchorMax.x = anchor.x;
-					anchorMin.y = anchor.y;
-					break;
-				case UiAnchorHandle::BottomLeft:
-					anchorMin.x = anchor.x;
-					anchorMax.y = anchor.y;
-					break;
-				case UiAnchorHandle::BottomRight:
-					anchorMax = anchor;
-					break;
-			}
-			PreserveVisualRectAfterAnchorChange(rect, parentRect, visualRect, anchorMin, anchorMax);
-		}
-
-		void DrawGrid(ImDrawList* drawList, ImVec2 canvasMin, ImVec2 canvasMax, ImVec2 origin, ImVec2 pan, float zoom, glm::vec2 extent)
-		{
-			const float step = kGridStep * zoom;
-			if (step < 8.f)
+			if (kGridStep * view.unit < 8.0f)
 			{
 				return;
 			}
-			const ImU32 minor = ToU32(colors::detail::rgba(226, 214, 196, 0.08f));
-			const ImU32 major = ToU32(colors::detail::rgba(226, 214, 196, 0.16f));
-			for (float x = 0.f; x <= extent.x; x += kGridStep)
+			const ImU32 color = chrome::U32(chrome::WithAlpha(chrome::kText, 0.09f));
+			for (float x = kGridStep; x < extent.x; x += kGridStep)
 			{
-				const ImVec2 a = CanvasToScreen({x, 0.f}, origin, pan, zoom);
-				const ImVec2 b = CanvasToScreen({x, extent.y}, origin, pan, zoom);
-				drawList->AddLine(a, b, (static_cast<int>(x) % 256 == 0) ? major : minor);
+				drawList->AddLine(view.ToScreen({x, 0.0f}), view.ToScreen({x, extent.y}), color);
 			}
-			for (float y = 0.f; y <= extent.y; y += kGridStep)
+			for (float y = kGridStep; y < extent.y; y += kGridStep)
 			{
-				const ImVec2 a = CanvasToScreen({0.f, y}, origin, pan, zoom);
-				const ImVec2 b = CanvasToScreen({extent.x, y}, origin, pan, zoom);
-				drawList->AddLine(a, b, (static_cast<int>(y) % 256 == 0) ? major : minor);
+				drawList->AddLine(view.ToScreen({0.0f, y}), view.ToScreen({extent.x, y}), color);
 			}
-			drawList->AddRect(canvasMin, canvasMax, chrome::U32(chrome::kStroke), 0.f, 0, 1.5f);
 		}
 
-		void DrawPreviewElement(ImDrawList* drawList, World& world, const UiElement& element, float zoom, ImTextureID texId)
+		void DrawAddRows(app::LayerContext& context)
 		{
-			if (const auto* image = world.TryGet<ui::UIImage>(element.entity))
+			for (const AddItem& item: AddItems())
 			{
-				const ImU32 tint = ToU32(image->color);
-				const float rounding = image->cornerRadius * zoom;
-				if (texId != ImTextureID_Invalid)
+				if (item.group == AddGroup::Ui && viewportui::MenuRow(item.icon, item.label.c_str()))
 				{
-					// Render the real texture tinted by the image colour, matching the game viewport.
-					if (rounding > 0.f)
+					AddToScene(context, item);
+				}
+			}
+		}
+
+		[[nodiscard]] glm::uvec2 ReferenceResolution(const ui::UICanvas& canvas)
+		{
+			const glm::vec2 size = canvas.referenceResolution;
+			if (!(size.x >= 1.0f && size.y >= 1.0f))
+			{
+				return {1920u, 1080u};
+			}
+			return glm::uvec2(glm::clamp(size, glm::vec2(16.0f), glm::vec2(8192.0f)));
+		}
+
+		[[nodiscard]] const Camera* GameCamera(app::LayerContext& context)
+		{
+			auto* cameras = context.TryGet<CameraManager>();
+			if (cameras == nullptr)
+			{
+				return nullptr;
+			}
+			if (const auto* system = context.TryGet<CameraSystem>())
+			{
+				if (const Camera* game = cameras->TryGet(system->GetMainCameraBacking()))
+				{
+					return game;
+				}
+			}
+			return cameras->TryGetMainCamera();
+		}
+	} // namespace
+
+	void UiCanvasPanel::OnDetach(app::LayerContext& context)
+	{
+		SetPicture(context, nullptr);
+		context.Get<aether::RenderingSubsystem>().GetUiCanvasView().SetRequest({});
+	}
+
+	void UiCanvasPanel::OnRenderTargetsInvalidated(app::LayerContext& context)
+	{
+		SetPicture(context, nullptr);
+	}
+
+	void UiCanvasPanel::OnUpdate(app::LayerContext& context)
+	{
+		// Asked for again by the window while it is on screen, so a hidden one costs nothing.
+		context.Get<aether::RenderingSubsystem>().GetUiCanvasView().SetRequest({});
+	}
+
+	void UiCanvasPanel::SetPicture(app::LayerContext& context, gpu::ImageView view)
+	{
+		auto* imgui = context.TryGet<aether::ImguiSubsystem>();
+		if (view == m_pictureView || imgui == nullptr)
+		{
+			return;
+		}
+		if (m_picture != ImTextureID_Invalid)
+		{
+			imgui->UnregisterTexture(m_picture);
+		}
+		m_picture = view != nullptr ? imgui->RegisterTexture(view, gpu::ImageLayout::ShaderReadOnly) : ImTextureID_Invalid;
+		m_pictureView = m_picture != ImTextureID_Invalid ? view : nullptr;
+	}
+
+	ImTextureID UiCanvasPanel::Picture(app::LayerContext& context, glm::uvec2 resolution)
+	{
+		// Each new size rebuilds the render targets, so a field being dragged waits for its release.
+		if (m_pictureResolution.x == 0 || !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			m_pictureResolution = resolution;
+		}
+		const Camera* camera = GameCamera(context);
+		if (camera == nullptr)
+		{
+			return ImTextureID_Invalid;
+		}
+		CameraPreviewService& service = context.Get<aether::RenderingSubsystem>().GetUiCanvasView();
+		service.SetRequest({.enabled = true,
+		        .view = camera->GetViewMatrix(),
+		        .proj = camera->GetProjectionMatrix(static_cast<float>(m_pictureResolution.x) / static_cast<float>(m_pictureResolution.y)),
+		        .cameraPos = camera->GetPosition(),
+		        .nearPlane = camera->GetNearPlane(),
+		        .extent = {m_pictureResolution.x, m_pictureResolution.y},
+		        .disabledUi = m_showHidden});
+		SetPicture(context, service.GetColorView());
+		return m_picture;
+	}
+
+	void UiCanvasPanel::DrawToolbar(app::LayerContext& context, Entity canvas)
+	{
+		const bool add = chrome::OutlineButton(ICON_FA_PLUS "  Add Element");
+		const bool open = viewportui::BeginMenu("##add-element", add);
+		if (open)
+		{
+			DrawAddRows(context);
+		}
+		viewportui::EndMenu(open);
+
+		const auto* component = IsAlive(context.Get<World>(), canvas) ? context.Get<World>().TryGet<ui::UICanvas>(canvas) : nullptr;
+		if (component == nullptr)
+		{
+			return;
+		}
+
+		const float font = ImGui::GetFontSize();
+		chrome::SameLineOrWrap(font * 11.0f, 14.0f);
+		int zoom = m_fit ? 0 : (m_zoom == 1.0f ? 1 : (m_zoom == 2.0f ? 2 : -1));
+		if (viewportui::Segments("##zoom", {"Fit", "100%", "200%"}, zoom))
+		{
+			m_fit = zoom == 0;
+			m_zoom = static_cast<float>(std::max(zoom, 1));
+			m_pan = {0.0f, 0.0f};
+		}
+
+		const glm::uvec2 reference = ReferenceResolution(*component);
+		const glm::uvec2 current = m_resolution.x == 0 ? reference : m_resolution;
+		const auto name = [](glm::uvec2 size) { return std::format("{} x {}", size.x, size.y); };
+		chrome::SameLineOrWrap(font * 9.0f);
+		ImGui::SetNextItemWidth(font * 9.0f);
+		if (ImGui::BeginCombo("##resolution", name(current).c_str()))
+		{
+			if (ImGui::Selectable(std::format("{}  (canvas size)", name(reference)).c_str(), m_resolution.x == 0))
+			{
+				m_resolution = {0u, 0u};
+			}
+			for (const glm::uvec2 size: {glm::uvec2{1280u, 720u}, {1920u, 1080u}, {2560u, 1440u}, {3840u, 2160u}, {2560u, 1080u}, {1280u, 800u}, {1080u, 1920u}})
+			{
+				if (size != reference && ImGui::Selectable(name(size).c_str(), size == m_resolution))
+				{
+					m_resolution = size;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::SetItemTooltip("The screen size to try the layout at. The canvas is not changed.");
+
+		const auto toggle = [](const char* id, const char* icon, const char* label, bool& on)
+		{
+			if (viewportui::BarButton(id, icon, label, {.icon = on ? chrome::kAccentHi : chrome::kMuted, .text = on ? chrome::kAccentHi : chrome::kMuted, .caret = false}))
+			{
+				on = !on;
+			}
+		};
+		chrome::SameLineOrWrap(font * 6.0f);
+		toggle("##snap", ICON_FA_MAGNET, "Snap 8 px", m_snap);
+		ImGui::SetItemTooltip("Lines up with other elements and the 8 px grid. Hold Shift for the opposite.");
+
+		const char* hidden = m_showHidden ? "Hidden elements: on" : "Hidden elements: off";
+		const float hiddenWidth = ImGui::CalcTextSize(hidden).x + ImGui::CalcTextSize(ICON_FA_EYE).x + 19.0f;
+		chrome::SameLineOrWrap(hiddenWidth);
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - hiddenWidth));
+		toggle("##hidden", m_showHidden ? ICON_FA_EYE : ICON_FA_EYE_SLASH, hidden, m_showHidden);
+		ImGui::SetItemTooltip("Draw disabled elements too, such as a dialog the game opens later.");
+	}
+
+	void UiCanvasPanel::DrawElementMenu(app::LayerContext& context)
+	{
+		World& world = context.Get<World>();
+		auto& selection = context.Get<SceneSelection>();
+		auto* undo = context.TryGet<UndoStack>();
+		const Entity entity = selection.Primary();
+		if (!IsAlive(world, entity))
+		{
+			return;
+		}
+		if (viewportui::MenuRow(ICON_FA_EXPAND, "Zoom to this", {.enabled = !world.Has<ui::UICanvas>(entity), .shortcut = shortcuts::kCanvasFrame.display}))
+		{
+			m_frameSelection = true;
+		}
+		const bool disabled = world.Has<DisabledComponent>(entity);
+		if (viewportui::MenuRow(disabled ? ICON_FA_EYE : ICON_FA_EYE_SLASH, disabled ? "Show" : "Hide"))
+		{
+			if (undo != nullptr)
+			{
+				undo->Record(std::make_unique<SetEnabledCommand>(entity.id, disabled));
+			}
+			if (disabled)
+			{
+				world.Remove<DisabledComponent>(entity);
+			}
+			else
+			{
+				world.EmplaceOrReplace<DisabledComponent>(entity);
+			}
+		}
+		viewportui::MenuDivider();
+		viewportui::MenuCaption("Add inside");
+		DrawAddRows(context);
+		viewportui::MenuDivider();
+		if (viewportui::MenuRow(ICON_FA_TRASH, "Delete", {.shortcut = "Del", .danger = true}))
+		{
+			std::vector<Entity> doomed;
+			for (const Entity selected: selection.All())
+			{
+				if (IsAlive(world, selected) && !HasSelectedAncestor(world, selected, selection))
+				{
+					doomed.push_back(selected);
+				}
+			}
+			if (undo != nullptr)
+			{
+				if (auto command = SubtreeLifetimeCommand::Capture(world, context.services, doomed, /*createdByThisEdit=*/false, "Delete UI element"))
+				{
+					undo->Record(std::move(command));
+				}
+			}
+			selection.Clear();
+			for (const Entity gone: doomed)
+			{
+				ecs::DestroyHierarchy(world, gone);
+			}
+		}
+	}
+
+	void UiCanvasPanel::DrawElementRows(app::LayerContext& context, Entity entity, int depth, bool hidden)
+	{
+		World& world = context.Get<World>();
+		if (!IsAlive(world, entity))
+		{
+			return;
+		}
+		auto& selection = context.Get<SceneSelection>();
+		hidden = hidden || world.Has<DisabledComponent>(entity);
+		// Taken now: the row's menu can add to or delete what is being walked.
+		const std::vector<Entity> children = ChildrenOf(world, entity);
+		const bool isElement = world.Has<ui::UIRect>(entity) || world.Has<ui::UICanvas>(entity);
+		if (isElement)
+		{
+			const float font = ImGui::GetFontSize();
+			const ImVec2 pos = ImGui::GetCursorScreenPos();
+			const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, 1.0f), font + 6.0f);
+			const std::string name = EntityDisplayName(world, entity);
+			ImGui::PushID(static_cast<int>(entity.id));
+			if (ImGui::InvisibleButton(name.c_str(), size))
+			{
+				if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
+				{
+					selection.ToggleSelection(entity);
+				}
+				else
+				{
+					selection.Select(entity);
+				}
+				m_listScrolledTo = selection.Primary();
+			}
+			const bool hovered = ImGui::IsItemHovered();
+			if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !selection.Contains(entity))
+			{
+				selection.Select(entity);
+				m_listScrolledTo = entity;
+			}
+			if (selection.Primary() == entity && m_listScrolledTo != entity)
+			{
+				m_listScrolledTo = entity;
+				if (!ImGui::IsItemVisible())
+				{
+					ImGui::SetScrollHereY();
+				}
+			}
+			if (ImGui::IsItemVisible())
+			{
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				const ImVec2 max = Add(pos, size);
+				const bool selected = selection.Contains(entity);
+				if (selected || hovered)
+				{
+					drawList->AddRectFilled(pos, max, chrome::U32(selected ? chrome::kSelectionBg : chrome::kHoverBg));
+				}
+				if (selected)
+				{
+					drawList->AddRectFilled(pos, {pos.x + 3.0f, max.y}, chrome::U32(chrome::kSelectionBar));
+				}
+				const float x = pos.x + 9.0f + static_cast<float>(depth) * font * 0.9f;
+				const ImVec4 text = hidden ? chrome::kFaint : chrome::kText;
+				drawList->AddText({x, pos.y + 3.0f}, chrome::U32(selected ? chrome::kAccentHi : (hidden ? chrome::kFaint : chrome::kMuted)), hidden ? ICON_FA_EYE_SLASH : EntityKindBadge(world, entity).icon);
+				drawList->AddText({x + font * 1.5f, pos.y + 3.0f}, chrome::U32(text), (hidden ? name + ", hidden" : name).c_str());
+			}
+			const bool open = viewportui::BeginContextMenu("##row-menu");
+			if (open)
+			{
+				DrawElementMenu(context);
+			}
+			viewportui::EndMenu(open);
+			ImGui::PopID();
+		}
+		if (hidden && !m_showHidden)
+		{
+			return;
+		}
+		for (const Entity child: children)
+		{
+			DrawElementRows(context, child, depth + (isElement ? 1 : 0), hidden);
+		}
+	}
+
+	void UiCanvasPanel::DrawElementList(app::LayerContext& context, std::span<const Entity> canvases)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		viewportui::MenuCaption("Elements");
+		for (const Entity canvas: canvases)
+		{
+			DrawElementRows(context, canvas, 0, false);
+		}
+		ImGui::PopStyleVar();
+	}
+
+	void UiCanvasPanel::EndDrag(app::LayerContext& context, bool keep)
+	{
+		World& world = context.Get<World>();
+		std::vector<UiRectCommand::Item> items;
+		for (const DragOrigin& origin: m_drag.origins)
+		{
+			auto* rect = IsAlive(world, origin.entity) ? world.TryGet<ui::UIRect>(origin.entity) : nullptr;
+			if (rect == nullptr)
+			{
+				continue;
+			}
+			if (!keep)
+			{
+				origin.layout.ApplyTo(*rect);
+			}
+			else if (const UiRectLayout now = UiRectLayout::Of(*rect); now != origin.layout)
+			{
+				items.push_back({origin.entity.id, origin.layout, now});
+			}
+		}
+		if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !items.empty())
+		{
+			undo->Record(std::make_unique<UiRectCommand>(std::move(items)));
+		}
+		m_drag = {};
+	}
+
+	void UiCanvasPanel::DrawSurface(app::LayerContext& context, Entity canvas)
+	{
+		const ImVec2 areaMin = ImGui::GetCursorScreenPos();
+		const ImVec2 area{std::max(ImGui::GetContentRegionAvail().x, 1.0f), std::max(ImGui::GetContentRegionAvail().y, 1.0f)};
+		const ImVec2 areaMax = Add(areaMin, area);
+		ImGui::InvisibleButton("##ui-canvas-surface", area, ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonLeft);
+		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		const bool menuOpen = viewportui::BeginContextMenu("##surface-menu");
+		if (menuOpen)
+		{
+			if (m_menuOnElement)
+			{
+				DrawElementMenu(context);
+			}
+			else
+			{
+				DrawAddRows(context);
+			}
+		}
+		viewportui::EndMenu(menuOpen);
+
+		World& world = context.Get<World>();
+		const auto* component = IsAlive(world, canvas) ? world.TryGet<ui::UICanvas>(canvas) : nullptr;
+		if (component == nullptr)
+		{
+			return;
+		}
+		auto& selection = context.Get<SceneSelection>();
+		const ImGuiIO& io = ImGui::GetIO();
+		const ImVec2 mouse = io.MousePos;
+
+		const glm::uvec2 pixels = m_resolution.x == 0 ? ReferenceResolution(*component) : m_resolution;
+		const glm::vec2 resolution{pixels};
+		const float canvasScale = ui::ResolveCanvasScale(*component, resolution);
+		const glm::vec2 extent = resolution / canvasScale;
+		const auto viewAt = [&](float zoom, ImVec2 pan) { return CanvasView{{areaMin.x + (area.x - resolution.x * zoom) * 0.5f + pan.x, areaMin.y + (area.y - resolution.y * zoom) * 0.5f + pan.y}, zoom * canvasScale}; };
+		if (m_fit)
+		{
+			constexpr float kMargin = 48.0f;
+			m_zoom = std::clamp(std::min((area.x - kMargin) / resolution.x, (area.y - kMargin) / resolution.y), kMinZoom, kMaxZoom);
+			m_pan = {0.0f, 0.0f};
+		}
+		if (hovered && m_drag.kind == DragKind::None)
+		{
+			if (io.MouseWheel != 0.0f)
+			{
+				const glm::vec2 under = viewAt(m_zoom, m_pan).ToCanvas(mouse);
+				m_fit = false;
+				m_zoom = std::clamp(m_zoom * std::pow(1.12f, io.MouseWheel), kMinZoom, kMaxZoom);
+				m_pan = Sub(mouse, viewAt(m_zoom, {0.0f, 0.0f}).ToScreen(under));
+			}
+			if (ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+			{
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+				if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)
+				{
+					m_fit = false;
+					m_pan = Add(m_pan, io.MouseDelta);
+				}
+			}
+		}
+		const CanvasView view = viewAt(m_zoom, m_pan);
+		const ImVec2 canvasMin = view.ToScreen({0.0f, 0.0f});
+		const ImVec2 canvasMax = view.ToScreen(extent);
+
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->PushClipRect(areaMin, areaMax, true);
+		if (const ImTextureID picture = Picture(context, pixels); picture != ImTextureID_Invalid)
+		{
+			drawList->AddImage(ImTextureRef(picture), canvasMin, canvasMax);
+		}
+		else
+		{
+			drawList->AddRectFilled(canvasMin, canvasMax, chrome::U32(chrome::kPanel));
+		}
+		DrawGrid(drawList, view, extent);
+		drawList->AddRect(canvasMin, canvasMax, chrome::U32(chrome::kStroke));
+
+		const glm::vec4 canvasRect{0.0f, 0.0f, extent.x, extent.y};
+		std::vector<UiElement> elements;
+		CollectElements(world, canvas, canvasRect, false, view, elements);
+		const auto find = [&](Entity entity) -> const UiElement*
+		{
+			const auto it = std::ranges::find(elements, entity, &UiElement::entity);
+			return it != elements.end() ? &*it : nullptr;
+		};
+		const auto pickable = [&](const UiElement& element) { return !element.hidden || m_showHidden; };
+		const auto isBackdrop = [&](const UiElement& element) { return element.rect.x <= 0.5f && element.rect.y <= 0.5f && element.rect.x + element.rect.z >= extent.x - 0.5f && element.rect.y + element.rect.w >= extent.y - 0.5f; };
+
+		if (m_drag.kind == DragKind::None)
+		{
+			m_hovered = {};
+			if (hovered)
+			{
+				// The topmost one, and a full-canvas background only where there is nothing else.
+				for (const UiElement& element: elements | std::views::reverse)
+				{
+					if (!pickable(element) || !Contains(mouse, element.min, element.max))
 					{
-						drawList->AddImageRounded(texId, element.min, element.max, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), tint, rounding);
+						continue;
+					}
+					if (!isBackdrop(element))
+					{
+						m_hovered = element.entity;
+						break;
+					}
+					if (!m_hovered.IsValid())
+					{
+						m_hovered = element.entity;
+					}
+				}
+			}
+		}
+
+		const Entity primary = selection.Primary();
+		const UiElement* selected = find(primary);
+		const ui::UIRect* selectedRect = selected != nullptr ? world.TryGet<ui::UIRect>(primary) : nullptr;
+		const std::vector<ResizeHit> resizeHandles = selected != nullptr ? ResizeHandles(selected->min, selected->max) : std::vector<ResizeHit>{};
+		const std::vector<AnchorHit> anchorHandles = selectedRect != nullptr ? AnchorHandles(*selectedRect, selected->parentRect, view) : std::vector<AnchorHit>{};
+		const auto resizeHit = std::ranges::find_if(resizeHandles, [&](const ResizeHit& hit) { return hovered && Near(mouse, hit.center); });
+		const auto anchorHit = std::ranges::find_if(anchorHandles,
+		        [&](const AnchorHit& hit)
+		        {
+			        // One in the middle of a small element would leave nothing to move it by.
+			        const bool inside = Contains(hit.center, selected->min, selected->max);
+			        const bool small = std::min(selected->max.x - selected->min.x, selected->max.y - selected->min.y) < 48.0f;
+			        return hovered && Near(mouse, hit.center) && !(inside && small);
+		        });
+
+		// Only while this panel has the keyboard: a selected element outlives the panel's focus, and
+		// arrowing down the hierarchy would nudge it.
+		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && m_drag.kind == DragKind::None)
+		{
+			const auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key) ? 1.0f : 0.0f; };
+			const glm::vec2 nudge = glm::vec2{pressed(ImGuiKey_RightArrow) - pressed(shortcuts::kCanvasNudge.key), pressed(ImGuiKey_DownArrow) - pressed(ImGuiKey_UpArrow)} * (io.KeyShift ? 10.0f : 1.0f);
+			if (selected != nullptr && nudge != glm::vec2(0.0f))
+			{
+				for (const Entity entity: MovableSelection(world, selection))
+				{
+					auto* rect = world.TryGet<ui::UIRect>(entity);
+					m_drag.origins.push_back({entity, UiRectLayout::Of(*rect)});
+					rect->offsetMin += nudge;
+					rect->offsetMax += nudge;
+				}
+				EndDrag(context, /*keep=*/true);
+			}
+			m_frameSelection |= ImGui::IsKeyPressed(shortcuts::kCanvasFrame.key) && !io.KeyCtrl;
+		}
+		if (std::exchange(m_frameSelection, false) && selected != nullptr)
+		{
+			m_fit = false;
+			m_zoom = std::clamp(std::min(area.x * 0.8f / std::max(selected->rect.z * canvasScale, 1.0f), area.y * 0.8f / std::max(selected->rect.w * canvasScale, 1.0f)), kMinZoom, kMaxZoom);
+			const glm::vec2 center{selected->rect.x + selected->rect.z * 0.5f, selected->rect.y + selected->rect.w * 0.5f};
+			m_pan = Sub(Add(areaMin, {area.x * 0.5f, area.y * 0.5f}), viewAt(m_zoom, {0.0f, 0.0f}).ToScreen(center));
+		}
+
+		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && m_drag.kind == DragKind::None)
+		{
+			m_menuOnElement = m_hovered.IsValid();
+			if (m_menuOnElement && !selection.Contains(m_hovered))
+			{
+				selection.Select(m_hovered);
+			}
+		}
+
+		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		{
+			m_drag = {.startMouse = view.ToCanvas(mouse)};
+			if (resizeHit != resizeHandles.end())
+			{
+				m_drag.kind = DragKind::Resize;
+				m_drag.entity = primary;
+				m_drag.resize = resizeHit->handle;
+				m_drag.origins.push_back({primary, UiRectLayout::Of(*selectedRect)});
+			}
+			else if (anchorHit != anchorHandles.end())
+			{
+				m_drag.kind = DragKind::Anchor;
+				m_drag.entity = primary;
+				m_drag.anchor = anchorHit->handle;
+				m_drag.origins.push_back({primary, UiRectLayout::Of(*selectedRect)});
+			}
+			else if (const UiElement* under = find(m_hovered); under != nullptr && !isBackdrop(*under))
+			{
+				if (!selection.Contains(m_hovered))
+				{
+					if (io.KeyShift || io.KeyCtrl)
+					{
+						selection.AddToSelection(m_hovered);
 					}
 					else
 					{
-						drawList->AddImage(texId, element.min, element.max, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), tint);
+						selection.Select(m_hovered);
 					}
+				}
+				m_drag.kind = DragKind::Move;
+				const std::vector<Entity> movable = MovableSelection(world, selection);
+				const auto grabbed = std::ranges::find_if(movable, [&](Entity entity) { return IsInSubtree(world, m_hovered, entity); });
+				m_drag.entity = grabbed != movable.end() ? *grabbed : m_hovered;
+				m_drag.origins.push_back({m_drag.entity, UiRectLayout::Of(*world.TryGet<ui::UIRect>(m_drag.entity))});
+				for (const Entity entity: movable)
+				{
+					if (entity != m_drag.entity)
+					{
+						m_drag.origins.push_back({entity, UiRectLayout::Of(*world.TryGet<ui::UIRect>(entity))});
+					}
+				}
+			}
+			else
+			{
+				m_drag.kind = DragKind::Marquee;
+				m_marqueeStart = mouse;
+				m_backdrop = m_hovered;
+			}
+		}
+
+		Guides guides;
+		// A click that only selects must not move anything, least of all onto the grid.
+		const bool moved = ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left);
+		auto* dragged = IsAlive(world, m_drag.entity) ? world.TryGet<ui::UIRect>(m_drag.entity) : nullptr;
+		const UiElement* draggedElement = find(m_drag.entity);
+		if (m_drag.kind == DragKind::Marquee)
+		{
+			const ImVec2 lo{std::min(m_marqueeStart.x, mouse.x), std::min(m_marqueeStart.y, mouse.y)};
+			const ImVec2 hi{std::max(m_marqueeStart.x, mouse.x), std::max(m_marqueeStart.y, mouse.y)};
+			if (moved)
+			{
+				drawList->AddRectFilled(lo, hi, chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.12f)));
+				drawList->AddRect(lo, hi, chrome::U32(chrome::kAccent));
+			}
+			if (ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				m_drag = {};
+			}
+			else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			{
+				const bool box = std::max(hi.x - lo.x, hi.y - lo.y) > io.MouseDragThreshold;
+				if (!io.KeyShift && !io.KeyCtrl)
+				{
+					selection.Clear();
+				}
+				if (box)
+				{
+					for (const UiElement& element: elements)
+					{
+						if (pickable(element) && !isBackdrop(element) && element.min.x < hi.x && element.max.x > lo.x && element.min.y < hi.y && element.max.y > lo.y)
+						{
+							selection.AddToSelection(element.entity);
+						}
+					}
+				}
+				else if (IsAlive(world, m_backdrop))
+				{
+					selection.AddToSelection(m_backdrop);
+				}
+				m_drag = {};
+			}
+		}
+		else if (m_drag.kind != DragKind::None)
+		{
+			if (dragged == nullptr || draggedElement == nullptr || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				EndDrag(context, /*keep=*/false);
+			}
+			else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			{
+				EndDrag(context, /*keep=*/true);
+			}
+			else if (moved)
+			{
+				const glm::vec4 parentRect = draggedElement->parentRect;
+				const glm::vec2 point = view.ToCanvas(mouse);
+				const glm::vec2 delta = point - m_drag.startMouse;
+				const bool snap = m_snap != io.KeyShift;
+				const float threshold = kSnapScreenDistance / view.unit;
+				const UiRectLayout& start = m_drag.origins.front().layout;
+				std::string note;
+				if (m_drag.kind == DragKind::Anchor)
+				{
+					start.ApplyTo(*dragged);
+					MoveAnchor(*dragged, m_drag.anchor, point, parentRect, snap);
+					note = std::format("Anchor {:.2f}, {:.2f} to {:.2f}, {:.2f}", dragged->anchorMin.x, dragged->anchorMin.y, dragged->anchorMax.x, dragged->anchorMax.y);
+				}
+				else if (m_drag.kind == DragKind::Move)
+				{
+					glm::vec2 shift = delta;
+					if (snap)
+					{
+						dragged->offsetMin = start.offsetMin + delta;
+						dragged->offsetMax = start.offsetMax + delta;
+						const glm::vec4 rect = ui::ResolveRect(parentRect, *dragged);
+						for (int axis = 0; axis < 2; ++axis)
+						{
+							shift[axis] += SnapShift({rect[axis], rect[axis] + rect[axis + 2] * 0.5f, rect[axis] + rect[axis + 2]}, SnapTargets(world, m_drag.entity, elements, extent, parentRect, axis), threshold, axis, guides);
+						}
+					}
+					for (const DragOrigin& origin: m_drag.origins)
+					{
+						if (auto* rect = IsAlive(world, origin.entity) ? world.TryGet<ui::UIRect>(origin.entity) : nullptr)
+						{
+							rect->offsetMin = origin.layout.offsetMin + shift;
+							rect->offsetMax = origin.layout.offsetMax + shift;
+						}
+					}
+					const glm::vec4 rect = ui::ResolveRect(parentRect, *dragged);
+					MeasureGaps(world, rect, m_drag.entity, elements, parentRect, guides);
+					note = std::format("{:.0f}, {:.0f}", rect.x, rect.y);
 				}
 				else
 				{
-					drawList->AddRectFilled(element.min, element.max, tint, rounding);
+					ResizeTo(*dragged, start, m_drag.resize, delta, parentRect);
+					if (snap)
+					{
+						const glm::vec4 rect = ui::ResolveRect(parentRect, *dragged);
+						glm::vec2 snapped = delta;
+						const std::array low{MovesLeft(m_drag.resize), MovesTop(m_drag.resize)};
+						const std::array high{MovesRight(m_drag.resize), MovesBottom(m_drag.resize)};
+						for (int axis = 0; axis < 2; ++axis)
+						{
+							if (low[axis] || high[axis])
+							{
+								snapped[axis] += SnapShift({low[axis] ? rect[axis] : rect[axis] + rect[axis + 2]}, SnapTargets(world, m_drag.entity, elements, extent, parentRect, axis), threshold, axis, guides);
+							}
+						}
+						ResizeTo(*dragged, start, m_drag.resize, snapped, parentRect);
+					}
+					const glm::vec4 rect = ui::ResolveRect(parentRect, *dragged);
+					MeasureGaps(world, rect, m_drag.entity, elements, parentRect, guides);
+					note = std::format("{:.0f} x {:.0f}", rect.z, rect.w);
 				}
+				DrawGuides(drawList, guides, view, extent);
+				DrawPlate(drawList, Add(mouse, ImVec2{15.0f, 15.0f}), note.c_str(), chrome::WithAlpha(chrome::kBg, 0.9f), chrome::kText);
 			}
+		}
 
-			if (const auto* slider = world.TryGet<ui::UISlider>(element.entity))
+		// Drawn from the layout as it is now, so the outline never trails the pointer.
+		elements.clear();
+		CollectElements(world, canvas, canvasRect, false, view, elements);
+		for (const UiElement& element: elements)
+		{
+			const bool isSelected = selection.Contains(element.entity);
+			if (isSelected)
 			{
-				const float t = ui::SliderNormalized(slider->value, slider->minValue, slider->maxValue);
-				drawList->AddRectFilled(element.min, element.max, ToU32(slider->trackColor), slider->cornerRadius * zoom);
-				const float fillW = (element.max.x - element.min.x) * t;
-				drawList->AddRectFilled(element.min, ImVec2(element.min.x + fillW, element.max.y), ToU32(slider->fillColor), 0.f);
-				const float cy = (element.min.y + element.max.y) * 0.5f;
-				drawList->AddCircleFilled(ImVec2(element.min.x + fillW, cy), slider->handleRadius * zoom, ToU32(slider->handleColor));
+				drawList->AddRect(element.min, element.max, chrome::U32(chrome::kAccent), 0.0f, 0, 2.0f);
 			}
-			if (const auto* toggle = world.TryGet<ui::UIToggle>(element.entity))
+			else if (element.entity == m_hovered && m_drag.kind == DragKind::None && !isBackdrop(element))
 			{
-				drawList->AddRectFilled(element.min, element.max, ToU32(toggle->on ? toggle->onColor : toggle->trackColor), toggle->cornerRadius * zoom);
-				const float cy = (element.min.y + element.max.y) * 0.5f;
-				const float kr = toggle->knobRadius * zoom;
-				const float kx = toggle->on ? (element.max.x - kr) : (element.min.x + kr);
-				drawList->AddCircleFilled(ImVec2(kx, cy), kr, ToU32(toggle->knobColor));
+				drawList->AddRect(element.min, element.max, chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.6f)));
 			}
-			if (const auto* bar = world.TryGet<ui::UIProgressBar>(element.entity))
+		}
+		selected = find(selection.Primary());
+		const auto* shownRect = selected != nullptr ? world.TryGet<ui::UIRect>(selected->entity) : nullptr;
+		if (shownRect != nullptr)
+		{
+			const ImU32 anchorColor = ToU32(colors::Info);
+			const bool anchorActive = m_drag.kind == DragKind::Anchor || anchorHit != anchorHandles.end();
+			for (const AnchorHit& hit: AnchorHandles(*shownRect, selected->parentRect, view))
 			{
-				drawList->AddRectFilled(element.min, element.max, ToU32(bar->trackColor), bar->cornerRadius * zoom);
-				const float fillW = (element.max.x - element.min.x) * std::clamp(bar->value, 0.f, 1.f);
-				drawList->AddRectFilled(element.min, ImVec2(element.min.x + fillW, element.max.y), ToU32(bar->fillColor), 0.f);
-			}
-			if (const auto* textBox = world.TryGet<ui::UITextBox>(element.entity))
-			{
-				drawList->AddRectFilled(element.min, element.max, ToU32(textBox->bgColor), textBox->cornerRadius * zoom);
-				// The canvas preview does not shape text; a caret tick is enough to read the
-				// element as a field rather than a plain panel.
-				const float pad = textBox->padding * zoom;
-				drawList->AddLine(ImVec2(element.min.x + pad, element.min.y + pad), ImVec2(element.min.x + pad, element.max.y - pad), ToU32(textBox->caretColor), 2.f);
-			}
-			if (const auto* button = world.TryGet<ui::UIButton>(element.entity))
-			{
-				drawList->AddRectFilled(element.min, element.max, ToU32(button->bgColor), button->cornerRadius * zoom);
-				if (!button->label.empty())
+				if (anchorActive)
 				{
-					const float fontSize = std::clamp(button->pixelSize * zoom, 6.f, 160.f);
-					ImFont* font = ImGui::GetFont();
-					const ImVec2 ts = font->CalcTextSizeA(fontSize, FLT_MAX, FLT_MAX, button->label.c_str());
-					const ImVec2 c((element.min.x + element.max.x - ts.x) * 0.5f, (element.min.y + element.max.y - ts.y) * 0.5f);
-					drawList->AddText(font, fontSize, c, ToU32(button->textColor), button->label.c_str());
+					drawList->AddLine(hit.center, {(selected->min.x + selected->max.x) * 0.5f, (selected->min.y + selected->max.y) * 0.5f}, chrome::U32(chrome::WithAlpha(chrome::C(colors::Info), 0.4f)));
 				}
+				drawList->AddCircleFilled(hit.center, 3.0f, anchorColor);
+				drawList->AddCircle(hit.center, 5.0f, anchorColor);
 			}
-
-			const auto* text = world.TryGet<ui::UIText>(element.entity);
-			if (text == nullptr || text->text.empty())
+			const ImVec2 half{kHandleSize * 0.5f, kHandleSize * 0.5f};
+			for (const ResizeHit& hit: ResizeHandles(selected->min, selected->max))
 			{
-				return;
+				drawList->AddRectFilled(Sub(hit.center, half), Add(hit.center, half), IM_COL32_WHITE);
+				drawList->AddRect(Sub(hit.center, half), Add(hit.center, half), chrome::U32(chrome::kBg));
 			}
-
-			const float fontSize = std::clamp(text->pixelSize * zoom, 6.f, 160.f);
-			const float width = std::max(element.max.x - element.min.x, 1.f);
-			const float height = std::max(element.max.y - element.min.y, 1.f);
-			const float wrapWidth = text->wrap ? width : FLT_MAX;
-			ImFont* font = ImGui::GetFont();
-			const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, text->text.c_str());
-
-			ImVec2 pos = element.min;
-			switch (text->hAlign)
-			{
-				case ui::UIText::HAlign::Left:
-					break;
-				case ui::UIText::HAlign::Center:
-					pos.x += std::max((width - textSize.x) * 0.5f, 0.f);
-					break;
-				case ui::UIText::HAlign::Right:
-					pos.x += std::max(width - textSize.x, 0.f);
-					break;
-			}
-			switch (text->vAlign)
-			{
-				case ui::UIText::VAlign::Top:
-					break;
-				case ui::UIText::VAlign::Middle:
-					pos.y += std::max((height - textSize.y) * 0.5f, 0.f);
-					break;
-				case ui::UIText::VAlign::Bottom:
-					pos.y += std::max(height - textSize.y, 0.f);
-					break;
-			}
-
-			const ImVec4 clip{element.min.x, element.min.y, element.max.x, element.max.y};
-			drawList->AddText(font, fontSize, pos, ToU32(text->color), text->text.c_str(), nullptr, wrapWidth, &clip);
+			// Kept inside the window when the element reaches past its top or left.
+			const char* name = EntityDisplayName(world, selected->entity);
+			const ImVec2 tag{std::max(selected->min.x, areaMin.x), std::max(selected->min.y - ImGui::GetFontSize() - 10.0f, areaMin.y)};
+			DrawPlate(drawList, tag, name, chrome::kAccent, chrome::kOnAccent);
 		}
 
-		[[nodiscard]] bool RectsOverlap(ImVec2 min1, ImVec2 max1, ImVec2 min2, ImVec2 max2)
+		if (m_drag.kind == DragKind::Resize)
 		{
-			return min1.x < max2.x && max1.x > min2.x && min1.y < max2.y && max1.y > min2.y;
+			ImGui::SetMouseCursor(CursorFor(m_drag.resize));
 		}
-
-		void DrawDashedLine(ImDrawList* drawList, ImVec2 a, ImVec2 b, ImU32 col, float dashLen = 6.f, float gapLen = 4.f)
+		else if (m_drag.kind == DragKind::Move && moved)
 		{
-			ImVec2 dir = Sub(b, a);
-			const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-			if (len < 0.001f)
-			{
-				return;
-			}
-			dir.x /= len;
-			dir.y /= len;
-
-			float dist = 0.f;
-			while (dist < len)
-			{
-				const ImVec2 p1 = Add(a, ImVec2{dir.x * dist, dir.y * dist});
-				const float end = std::min(dist + dashLen, len);
-				const ImVec2 p2 = Add(a, ImVec2{dir.x * end, dir.y * end});
-				drawList->AddLine(p1, p2, col, 1.5f);
-				dist += dashLen + gapLen;
-			}
+			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 		}
-
-		void DrawTooltip(ImDrawList* drawList, ImVec2 mousePos, const char* text)
+		else if (m_drag.kind == DragKind::None && resizeHit != resizeHandles.end())
 		{
-			const ImVec2 padding{6.f, 4.f};
-			const ImVec2 textSize = ImGui::CalcTextSize(text);
-			const ImVec2 min = Add(mousePos, ImVec2{15.f, 15.f});
-			const ImVec2 max = Add(min, Add(textSize, Add(padding, padding)));
-
-			drawList->AddRectFilled(min, max, ToU32(colors::detail::rgba(20, 20, 20, 0.9f)), 4.f);
-			drawList->AddRect(min, max, chrome::U32(chrome::kStroke), 4.f);
-			drawList->AddText(Add(min, padding), chrome::U32(chrome::kText), text);
+			ImGui::SetMouseCursor(CursorFor(resizeHit->handle));
 		}
-	} // namespace
+		else if (m_drag.kind == DragKind::None && anchorHit != anchorHandles.end())
+		{
+			ImGui::SetTooltip("Anchor: what the element keeps its distance from when the screen size changes");
+		}
+		drawList->PopClipRect();
+	}
 
 	void UiCanvasPanel::OnImGui(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
 
-		ImGui::Begin("UI Canvas", VisiblePtr());
+		if (!BeginWindow())
+		{
+			ImGui::End();
+			return;
+		}
 
 		World& world = context.Get<World>();
-		auto* selection = context.TryGet<SceneSelection>();
-		Entity canvas = ActiveCanvas(world, selection);
-
-		auto* imgui = context.TryGet<aether::ImguiSubsystem>();
-		auto* assets = context.TryGet<aether::AssetManager>();
-		aether::TextureRegistry* textures = assets != nullptr ? &assets->GetTextureRegistry() : nullptr;
-		auto resolveTexId = [&](const UiElement& element) -> ImTextureID
+		std::vector<Entity> canvases;
+		for (const Entity root: world.Roots())
 		{
-			if (imgui == nullptr || textures == nullptr)
-			{
-				return ImTextureID_Invalid;
-			}
-			const auto* image = world.TryGet<ui::UIImage>(element.entity);
-			if (image == nullptr || image->texturePath.empty())
-			{
-				return ImTextureID_Invalid;
-			}
-			if (auto it = m_texturePreviews.find(image->texturePath); it != m_texturePreviews.end())
-			{
-				return it->second;
-			}
-			// Mirror the file-explorer preview path: resolve the bindless slot, skip the
-			// fallback (magenta) slot so a not-yet-loaded texture just retries next frame,
-			// then pull the sampled view from the debug-texture registry (GetView() is the
-			// wrong view for an ImGui descriptor and samples white).
-			const TextureHandle handle = textures->Acquire(image->texturePath);
-			const std::uint32_t slot = textures->ResolveSlot(handle);
-			const std::uint32_t fallbackSlot = textures->ResolveSlot(textures->DefaultHandle());
-			if (!handle.IsValid() || slot == 0xFFFFFFFFu || slot == fallbackSlot)
-			{
-				return ImTextureID_Invalid;
-			}
-			for (const gpu::DebugTextureInfo& info: gpu::ResourceRegistry::ListDebugTextures())
-			{
-				if (info.hasBindlessSampled && info.bindlessSampledSlot == slot && info.view != nullptr)
-				{
-					const ImTextureID id = imgui->RegisterTexture(info.view, gpu::ImageLayout::ShaderReadOnly);
-					if (id != ImTextureID_Invalid)
-					{
-						m_texturePreviews.emplace(image->texturePath, id);
-						return id;
-					}
-					break;
-				}
-			}
-			return ImTextureID_Invalid;
-		};
-
-		// Create a UI element via `factory` under the active canvas (creating one if needed),
-		// parent it beneath the selection, and select it. Shared by the Add-Element popup and
-		// the canvas context menu so both offer the same element set.
-		const auto addElement = [&](Entity (*factory)(World&, Entity))
+			CollectCanvases(world, root, canvases);
+		}
+		if (const Entity owner = ui::FindOwningCanvas(world, context.Get<SceneSelection>().Primary()); owner.IsValid())
 		{
-			canvas = canvas.IsValid() ? canvas : ui::CreateCanvasEntity(world);
-			const Entity parent = CreateParentForNewElement(world, selection, canvas);
-			const Entity created = factory(world, canvas);
-			if (parent != canvas)
-			{
-				ecs::SetParent(world, created, parent);
-			}
-			if (selection != nullptr)
-			{
-				selection->Select(created);
-			}
-		};
-
-		if (ImGui::Button(ICON_FA_PLUS "  Add Element"))
+			m_canvas = owner;
+		}
+		else if (!std::ranges::contains(canvases, m_canvas))
 		{
-			ImGui::OpenPopup("##AddElementPopup");
+			const auto shown = std::ranges::find_if(canvases, [&](Entity canvas) { return !ecs::HasDisabledAncestor(world, canvas); });
+			m_canvas = shown != canvases.end() ? *shown : (canvases.empty() ? Entity{} : canvases.front());
 		}
 
-		if (ImGui::BeginPopup("##AddElementPopup"))
-		{
-			if (ImGui::MenuItem(ICON_FA_IMAGE " Image"))
-			{
-				addElement(ui::CreateImageEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_CODE " Text"))
-			{
-				addElement(ui::CreateTextEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_SLIDERS " Slider"))
-			{
-				addElement(ui::CreateSliderEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_TOGGLE_ON " Toggle"))
-			{
-				addElement(ui::CreateToggleEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_SQUARE " Button"))
-			{
-				addElement(ui::CreateButtonEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_KEYBOARD " Text Box"))
-			{
-				addElement(ui::CreateTextBoxEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_BARS_PROGRESS " Progress Bar"))
-			{
-				addElement(ui::CreateProgressBarEntity);
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem(ICON_FA_SITEMAP " Canvas (Root)"))
-			{
-				const Entity created = ui::CreateCanvasEntity(world);
-				if (selection != nullptr)
-				{
-					selection->Select(created);
-				}
-				canvas = created;
-			}
-			ImGui::EndPopup();
-		}
-		ImGui::SameLine();
-		ImGui::Checkbox("Preview", &m_previewContent);
+		DrawToolbar(context, m_canvas);
+		const ImVec2 line = ImGui::GetCursorScreenPos();
+		ImGui::GetWindowDrawList()->AddLine(line, {line.x + ImGui::GetContentRegionAvail().x, line.y}, chrome::U32(chrome::kStroke));
+		ImGui::Dummy({0.0f, 1.0f});
 
-		// The drag plus its trailing label, so the whole control wraps together rather than
-		// half of it leaving the panel.
-		constexpr float kZoomWidth = 96.f;
-		chrome::SameLineOrWrap(kZoomWidth + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Zoom").x);
-		ImGui::SetNextItemWidth(kZoomWidth);
-		if (ImGui::DragFloat("Zoom", &m_zoom, 0.01f, kMinZoom, kMaxZoom, "%.2fx"))
+		if (canvases.empty())
 		{
-			m_zoom = std::clamp(m_zoom, kMinZoom, kMaxZoom);
-		}
-		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_ROTATE))
-		{
-			m_pan = {0.f, 0.f};
-			m_zoom = 1.f;
-		}
-		ImGui::SetItemTooltip("Reset view");
-		ImGui::SameLine();
-		ImGui::Checkbox("Snap", &m_snappingEnabled);
-		ImGui::SetItemTooltip("Toggle snapping (Hold Shift to temporarily invert)");
-
-		const ImVec2 contentMin = ImGui::GetCursorScreenPos();
-		ImVec2 canvasArea = ImGui::GetContentRegionAvail();
-		canvasArea.x = std::max(canvasArea.x, 1.f);
-		canvasArea.y = std::max(canvasArea.y, 1.f);
-		const ImVec2 contentMax = Add(contentMin, canvasArea);
-
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(contentMin, contentMax, chrome::U32(chrome::kPanel));
-		ImGui::InvisibleButton("##ui-canvas-surface", canvasArea, ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonLeft);
-		const bool surfaceHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-		const bool surfaceActive = ImGui::IsItemActive();
-
-		if (!canvas.IsValid())
-		{
-			ImGui::SetCursorScreenPos(contentMin);
 			chrome::EmptyState(ICON_FA_WINDOW_MAXIMIZE, "No UI in this scene", "Add Element creates a canvas and puts the first element on it.");
 			ImGui::End();
 			return;
 		}
 
-		glm::vec2 extent = CanvasExtent(world, canvas);
-
-		auto canvasSizeForZoom = [&](float zoom)
+		const float font = ImGui::GetFontSize();
+		if (ImGui::GetContentRegionAvail().x > font * 32.0f)
 		{
-			return ImVec2{extent.x * zoom, extent.y * zoom};
-		};
-		auto originForZoom = [&](float zoom)
-		{
-			const ImVec2 size = canvasSizeForZoom(zoom);
-			return ImVec2{contentMin.x + (canvasArea.x - size.x) * 0.5f, contentMin.y + (canvasArea.y - size.y) * 0.5f};
-		};
-
-		ImVec2 canvasSize = canvasSizeForZoom(m_zoom);
-		ImVec2 origin = originForZoom(m_zoom);
-
-		const ImGuiIO& io = ImGui::GetIO();
-		if (surfaceHovered && io.MouseWheel != 0.f && m_drag.kind == DragKind::None)
-		{
-			const ImVec2 mouse = ImGui::GetMousePos();
-			const glm::vec2 anchor = ScreenToCanvas(mouse, origin, m_pan, m_zoom);
-			const float zoomScale = std::pow(1.12f, io.MouseWheel);
-			m_zoom = std::clamp(m_zoom * zoomScale, kMinZoom, kMaxZoom);
-			canvasSize = canvasSizeForZoom(m_zoom);
-			origin = originForZoom(m_zoom);
-			m_pan = Sub(mouse, Add(origin, ImVec2{anchor.x * m_zoom, anchor.y * m_zoom}));
+			if (ImGui::BeginChild("##elements", {font * 13.0f, 0.0f}, ImGuiChildFlags_ResizeX))
+			{
+				DrawElementList(context, canvases);
+			}
+			ImGui::EndChild();
+			const float x = ImGui::GetItemRectMax().x;
+			ImGui::GetWindowDrawList()->AddLine({x, ImGui::GetItemRectMin().y}, {x, ImGui::GetItemRectMax().y}, chrome::U32(chrome::kStroke));
+			ImGui::SameLine(0.0f, 2.0f);
 		}
-
-		const ImVec2 canvasMin = Add(origin, m_pan);
-		const ImVec2 canvasMax = Add(canvasMin, canvasSize);
-
-		if ((surfaceHovered || surfaceActive) && ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.f) && m_drag.kind == DragKind::None)
-		{
-			m_pan = Add(m_pan, io.MouseDelta);
-		}
-		if (surfaceHovered && ImGui::IsMouseDown(ImGuiMouseButton_Middle))
-		{
-			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-		}
-
-		drawList->PushClipRect(contentMin, contentMax, true);
-
-		std::vector<UiElement> elements;
-		AppendElementsPreOrder(world, canvas, canvas, extent, origin, m_pan, m_zoom, elements);
-
-		if (m_previewContent)
-		{
-			drawList->AddRectFilled(canvasMin, canvasMax, chrome::U32(chrome::kBg));
-			for (const UiElement& element: elements)
-			{
-				DrawPreviewElement(drawList, world, element, m_zoom, resolveTexId(element));
-			}
-		}
-		DrawGrid(drawList, canvasMin, canvasMax, origin, m_pan, m_zoom, extent);
-
-		const Entity selected = selection != nullptr ? selection->Primary() : Entity{};
-		glm::vec4 selectedCanvasRect{0.f};
-		glm::vec4 selectedParentRect{0.f};
-		for (const UiElement& element: elements)
-		{
-			if (element.entity == selected)
-			{
-				selectedCanvasRect = element.canvasRect;
-				selectedParentRect = element.parentRect;
-				break;
-			}
-		}
-
-		m_hoveredEntity = {};
-		if (surfaceHovered && m_drag.kind == DragKind::None && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
-		{
-			for (auto& element: std::views::reverse(elements))
-			{
-				if (Contains(io.MousePos, element.min, element.max))
-				{
-					m_hoveredEntity = element.entity;
-					break;
-				}
-			}
-		}
-
-		for (const UiElement& element: elements)
-		{
-			const bool isSelected = selection != nullptr && selection->Contains(element.entity);
-			const bool isHovered = element.entity == m_hoveredEntity;
-			const ImU32 outline = isSelected ? chrome::U32(chrome::kAccent) : (isHovered ? ToU32(colors::Info) : ToU32(colors::Neutral));
-			const ImU32 fill = isSelected ? ToU32(colors::detail::rgba(255, 124, 50, 0.10f)) : (isHovered ? ToU32(colors::detail::rgba(56, 189, 255, 0.06f)) : ToU32(colors::detail::rgba(226, 214, 196, 0.05f)));
-			drawList->AddRectFilled(element.min, element.max, fill);
-			drawList->AddRect(element.min, element.max, outline, 0.f, 0, isSelected ? 2.f : 1.5f);
-		}
-
-		if (m_hoveredEntity.IsValid() && m_drag.kind == DragKind::None)
-		{
-			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-		}
-		else if (surfaceHovered && m_drag.kind == DragKind::None && Contains(io.MousePos, canvasMin, canvasMax))
-		{
-			const float bt = 8.f;
-			const bool cl = std::abs(io.MousePos.x - canvasMin.x) < bt;
-			const bool cr = std::abs(io.MousePos.x - canvasMax.x) < bt;
-			const bool ct = std::abs(io.MousePos.y - canvasMin.y) < bt;
-			const bool cb = std::abs(io.MousePos.y - canvasMax.y) < bt;
-			if (cl && ct)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
-			}
-			else if (cr && ct)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNESW);
-			}
-			else if (cl && cb)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNESW);
-			}
-			else if (cr && cb)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
-			}
-			else if (cl || cr)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-			}
-			else if (ct || cb)
-			{
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-			}
-		}
-
-		ui::UIRect* selectedRect = selected.IsValid() ? world.TryGet<ui::UIRect>(selected) : nullptr;
-		if (selectedRect != nullptr && IsInCanvasSubtree(world, selected, canvas))
-		{
-			selectedParentRect = selectedParentRect.z > 0.f && selectedParentRect.w > 0.f ? selectedParentRect : ResolveParentRect(world, selected, canvas, extent);
-			selectedCanvasRect = selectedCanvasRect.z > 0.f && selectedCanvasRect.w > 0.f ? selectedCanvasRect : ui::ResolveRect(selectedParentRect, *selectedRect);
-			const ImVec2 selectedMin = RectMin(selectedCanvasRect, origin, m_pan, m_zoom);
-			const ImVec2 selectedMax = RectMax(selectedCanvasRect, origin, m_pan, m_zoom);
-			const ImU32 handleFill = chrome::U32(chrome::kAccent);
-			for (const ResizeHit& hit: ResizeHandles(selectedMin, selectedMax))
-			{
-				const ImVec2 half{kHandleSize * 0.5f, kHandleSize * 0.5f};
-				drawList->AddRectFilled(Sub(hit.center, half), Add(hit.center, half), handleFill);
-			}
-
-			const ImVec2 selectedVisualCenter{(selectedMin.x + selectedMax.x) * 0.5f, (selectedMin.y + selectedMax.y) * 0.5f};
-			const ImU32 anchorColor = ToU32(colors::Info);
-			const ImU32 anchorLineColor = ToU32(colors::detail::rgba(56, 189, 255, 0.4f));
-			for (const AnchorHit& hit: AnchorHandles(*selectedRect, selectedParentRect, origin, m_pan, m_zoom))
-			{
-				const ImVec2 half{kAnchorHandleSize * 0.5f, kAnchorHandleSize * 0.5f};
-				DrawDashedLine(drawList, hit.center, selectedVisualCenter, anchorLineColor);
-				drawList->AddRect(Sub(hit.center, half), Add(hit.center, half), anchorColor, 0.f, ImDrawFlags_RoundCornersAll, 2.f);
-				drawList->AddLine({hit.center.x - half.x, hit.center.y}, {hit.center.x + half.x, hit.center.y}, anchorColor);
-				drawList->AddLine({hit.center.x, hit.center.y - half.y}, {hit.center.x, hit.center.y + half.y}, anchorColor);
-			}
-
-			if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle))
-			{
-				UiRectResizeHandle hoverHandle = UiRectResizeHandle::BottomRight;
-				if (m_drag.kind == DragKind::Resize && m_drag.entity == selected)
-				{
-					ImGui::SetMouseCursor(CursorForResizeHandle(m_drag.resize));
-				}
-				else if (surfaceHovered && TryHitResizeHandle(ImGui::GetMousePos(), selectedMin, selectedMax, hoverHandle))
-				{
-					ImGui::SetMouseCursor(CursorForResizeHandle(hoverHandle));
-				}
-			}
-		}
-
-		// Only while this panel holds the keyboard, and never while something is being
-		// typed into. A selected rect outlives the panel losing focus, so arrowing down
-		// the hierarchy nudged the rect a pixel per press - a real scene edit, one undo
-		// entry each, with nothing on screen to say it was happening.
-		const bool canvasHasKeys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput;
-		if (canvasHasKeys && m_drag.kind == DragKind::None && selectedRect != nullptr)
-		{
-			const float nudgeAmount = io.KeyShift ? 10.f : 1.f;
-			glm::vec2 nudgeDelta{0.f};
-			if (ImGui::IsKeyPressed(shortcuts::kCanvasNudge.key))
-			{
-				nudgeDelta.x -= nudgeAmount;
-			}
-			if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
-			{
-				nudgeDelta.x += nudgeAmount;
-			}
-			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-			{
-				nudgeDelta.y -= nudgeAmount;
-			}
-			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-			{
-				nudgeDelta.y += nudgeAmount;
-			}
-
-			if (nudgeDelta.x != 0.f || nudgeDelta.y != 0.f)
-			{
-				// One command per keypress. Holding an arrow repeats, and each repeat is its own
-				// step - the same granularity the key gives the user.
-				if (auto* undo = context.services.TryGet<UndoStack>())
-				{
-					undo->Record(std::make_unique<editor::UiRectCommand>(std::vector<editor::UiRectCommand::Item>{
-					        {selected.id, selectedRect->offsetMin, selectedRect->offsetMax, selectedRect->offsetMin + nudgeDelta, selectedRect->offsetMax + nudgeDelta}}));
-				}
-				selectedRect->offsetMin += nudgeDelta;
-				selectedRect->offsetMax += nudgeDelta;
-			}
-
-			if (ImGui::IsKeyPressed(shortcuts::kCanvasFrame.key))
-			{
-				const glm::vec4 visualRect = ui::ResolveRect(selectedParentRect, *selectedRect);
-				const float zoomX = (canvasArea.x * 0.8f) / std::max(visualRect.z, 1.f);
-				const float zoomY = (canvasArea.y * 0.8f) / std::max(visualRect.w, 1.f);
-				m_zoom = std::clamp(std::min(zoomX, zoomY), kMinZoom, kMaxZoom);
-				canvasSize = canvasSizeForZoom(m_zoom);
-				origin = originForZoom(m_zoom);
-				const ImVec2 targetScreen = CanvasToScreen({visualRect.x + visualRect.z * 0.5f, visualRect.y + visualRect.w * 0.5f}, origin, ImVec2{0.f, 0.f}, m_zoom);
-				const ImVec2 screenCenter = Add(contentMin, ImVec2{canvasArea.x * 0.5f, canvasArea.y * 0.5f});
-				m_pan = Sub(screenCenter, targetScreen);
-			}
-		}
-
-		std::vector<SnapGuide> snapGuides;
-		std::vector<GapGuide> gapGuides;
-		if (surfaceHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-		{
-			DragState newDrag{};
-			const ImVec2 mouse = ImGui::GetMousePos();
-			if (selectedRect != nullptr && IsInCanvasSubtree(world, selected, canvas))
-			{
-				selectedParentRect = selectedParentRect.z > 0.f && selectedParentRect.w > 0.f ? selectedParentRect : ResolveParentRect(world, selected, canvas, extent);
-				selectedCanvasRect = selectedCanvasRect.z > 0.f && selectedCanvasRect.w > 0.f ? selectedCanvasRect : ui::ResolveRect(selectedParentRect, *selectedRect);
-				const ImVec2 selectedMin = RectMin(selectedCanvasRect, origin, m_pan, m_zoom);
-				const ImVec2 selectedMax = RectMax(selectedCanvasRect, origin, m_pan, m_zoom);
-				for (const AnchorHit& hit: AnchorHandles(*selectedRect, selectedParentRect, origin, m_pan, m_zoom))
-				{
-					const ImVec2 half{kAnchorHandleSize * 0.5f, kAnchorHandleSize * 0.5f};
-					if (Contains(mouse, Sub(hit.center, half), Add(hit.center, half)))
-					{
-						newDrag.kind = DragKind::Anchor;
-						newDrag.entity = selected;
-						newDrag.anchor = hit.handle;
-						break;
-					}
-				}
-				if (newDrag.kind == DragKind::None)
-				{
-					UiRectResizeHandle hitHandle = UiRectResizeHandle::BottomRight;
-					if (TryHitResizeHandle(mouse, selectedMin, selectedMax, hitHandle))
-					{
-						newDrag.kind = DragKind::Resize;
-						newDrag.entity = selected;
-						newDrag.resize = hitHandle;
-					}
-				}
-			}
-			if (newDrag.kind == DragKind::None)
-			{
-				for (auto& element: std::views::reverse(elements))
-				{
-					if (Contains(mouse, element.min, element.max))
-					{
-						if (selection != nullptr)
-						{
-							if (!selection->Contains(element.entity))
-							{
-								if (io.KeyShift)
-								{
-									selection->AddToSelection(element.entity);
-								}
-								else
-								{
-									selection->Select(element.entity);
-								}
-							}
-						}
-						newDrag.kind = DragKind::Move;
-						newDrag.entity = element.entity;
-						break;
-					}
-				}
-			}
-			if (newDrag.kind == DragKind::None && Contains(mouse, canvasMin, canvasMax))
-			{
-				const float borderThreshold = 8.f;
-				const bool onLeft = std::abs(mouse.x - canvasMin.x) < borderThreshold;
-				const bool onRight = std::abs(mouse.x - canvasMax.x) < borderThreshold;
-				const bool onTop = std::abs(mouse.y - canvasMin.y) < borderThreshold;
-				const bool onBottom = std::abs(mouse.y - canvasMax.y) < borderThreshold;
-
-				if (onLeft && onTop)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::TopLeft;
-				}
-				else if (onRight && onTop)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::TopRight;
-				}
-				else if (onLeft && onBottom)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::BottomLeft;
-				}
-				else if (onRight && onBottom)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::BottomRight;
-				}
-				else if (onLeft)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::Left;
-				}
-				else if (onRight)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::Right;
-				}
-				else if (onTop)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::Top;
-				}
-				else if (onBottom)
-				{
-					newDrag.kind = DragKind::CanvasResize;
-					newDrag.canvasResizeHandle = UiRectResizeHandle::Bottom;
-				}
-
-				if (newDrag.kind == DragKind::CanvasResize)
-				{
-					newDrag.entity = canvas;
-					newDrag.startMouseCanvas = ScreenToCanvas(mouse, origin, m_pan, m_zoom);
-					if (auto* canvasComp = world.TryGet<ui::UICanvas>(canvas))
-					{
-						newDrag.startOffsetMin = {canvasComp->referenceResolution.x, canvasComp->referenceResolution.y};
-					}
-				}
-				else
-				{
-					if (!io.KeyShift && selection != nullptr)
-					{
-						selection->Clear();
-					}
-					newDrag.kind = DragKind::Marquee;
-					m_marqueeStart = mouse;
-					m_marqueeEnd = mouse;
-				}
-			}
-
-			if (newDrag.kind == DragKind::Move || newDrag.kind == DragKind::Resize)
-			{
-				if (auto* rect = world.TryGet<ui::UIRect>(newDrag.entity))
-				{
-					newDrag.startMouseCanvas = ScreenToCanvas(mouse, origin, m_pan, m_zoom);
-					newDrag.startOffsetMin = rect->offsetMin;
-					newDrag.startOffsetMax = rect->offsetMax;
-				}
-			}
-
-			if (newDrag.kind == DragKind::Move && selection != nullptr)
-			{
-				m_multiDragOrigins.clear();
-				for (const Entity e: selection->All())
-				{
-					if (e == newDrag.entity)
-					{
-						continue;
-					}
-					if (auto* r = world.TryGet<ui::UIRect>(e))
-					{
-						m_multiDragOrigins.push_back({e, r->offsetMin, r->offsetMax});
-					}
-				}
-			}
-
-			m_drag = newDrag;
-		}
-
-		if (m_drag.kind != DragKind::None)
-		{
-			if (ImGui::IsKeyPressed(ImGuiKey_Escape))
-			{
-				if (auto* r = world.TryGet<ui::UIRect>(m_drag.entity))
-				{
-					r->offsetMin = m_drag.startOffsetMin;
-					r->offsetMax = m_drag.startOffsetMax;
-				}
-				for (const auto& dragOrigin: m_multiDragOrigins)
-				{
-					if (auto* r = world.TryGet<ui::UIRect>(dragOrigin.entity))
-					{
-						r->offsetMin = dragOrigin.startOffsetMin;
-						r->offsetMax = dragOrigin.startOffsetMax;
-					}
-				}
-				m_multiDragOrigins.clear();
-				m_drag = {};
-			}
-
-			if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || (m_drag.kind != DragKind::CanvasResize && !IsAlive(world, m_drag.entity)))
-			{
-				if (m_drag.kind != DragKind::Marquee)
-				{
-					// One command for the whole gesture, recorded on release rather than per
-					// frame: the origins captured at drag start are the before-state, and a
-					// multi-selection drag is a single undo step like the gizmo's.
-					if (m_drag.kind == DragKind::Move || m_drag.kind == DragKind::Resize || m_drag.kind == DragKind::Anchor)
-					{
-						std::vector<editor::UiRectCommand::Item> items;
-						for (const auto& dragOrigin: m_multiDragOrigins)
-						{
-							const auto* r = world.TryGet<ui::UIRect>(dragOrigin.entity);
-							if (r == nullptr || (r->offsetMin == dragOrigin.startOffsetMin && r->offsetMax == dragOrigin.startOffsetMax))
-							{
-								continue;
-							}
-							items.push_back({dragOrigin.entity.id, dragOrigin.startOffsetMin, dragOrigin.startOffsetMax, r->offsetMin, r->offsetMax});
-						}
-						if (!items.empty())
-						{
-							if (auto* undo = context.services.TryGet<UndoStack>())
-							{
-								undo->Record(std::make_unique<editor::UiRectCommand>(std::move(items)));
-							}
-						}
-					}
-					m_multiDragOrigins.clear();
-					m_drag = {};
-				}
-			}
-
-			if (m_drag.kind == DragKind::CanvasResize)
-			{
-				if (auto* canvasComp = world.TryGet<ui::UICanvas>(canvas))
-				{
-					const ImVec2 mousePos = ImGui::GetMousePos();
-					const glm::vec2 currentMouseCanvas = ScreenToCanvas(mousePos, origin, m_pan, m_zoom);
-					const glm::vec2 delta = currentMouseCanvas - m_drag.startMouseCanvas;
-					glm::vec2 newRes = m_drag.startOffsetMin;
-
-					if (m_drag.canvasResizeHandle == UiRectResizeHandle::Right || m_drag.canvasResizeHandle == UiRectResizeHandle::TopRight || m_drag.canvasResizeHandle == UiRectResizeHandle::BottomRight)
-					{
-						newRes.x += delta.x;
-					}
-					if (m_drag.canvasResizeHandle == UiRectResizeHandle::Bottom || m_drag.canvasResizeHandle == UiRectResizeHandle::BottomLeft || m_drag.canvasResizeHandle == UiRectResizeHandle::BottomRight)
-					{
-						newRes.y += delta.y;
-					}
-
-					canvasComp->referenceResolution = glm::max(newRes, glm::vec2(100.f));
-
-					char tooltipBuf[64];
-					std::snprintf(tooltipBuf, sizeof(tooltipBuf), "Res: %.0f x %.0f", canvasComp->referenceResolution.x, canvasComp->referenceResolution.y);
-					DrawTooltip(drawList, mousePos, tooltipBuf);
-				}
-			}
-			else if (auto* rect = world.TryGet<ui::UIRect>(m_drag.entity))
-			{
-				const ImVec2 mousePos = ImGui::GetMousePos();
-				const glm::vec2 currentMouseCanvas = ScreenToCanvas(mousePos, origin, m_pan, m_zoom);
-				const glm::vec2 delta = currentMouseCanvas - m_drag.startMouseCanvas;
-				const bool shouldSnap = m_snappingEnabled != io.KeyShift;
-
-				if (m_drag.kind == DragKind::Move)
-				{
-					rect->offsetMin = m_drag.startOffsetMin + delta;
-					rect->offsetMax = m_drag.startOffsetMax + delta;
-
-					const glm::vec4 parentRect = ResolveParentRect(world, m_drag.entity, canvas, extent);
-
-					const glm::vec2 preSnapMin = rect->offsetMin;
-					if (shouldSnap)
-					{
-						ApplyMoveSnap(world, *rect, m_drag.entity, elements, extent, parentRect, m_zoom, snapGuides);
-					}
-
-					const glm::vec2 snapDelta = shouldSnap ? (rect->offsetMin - preSnapMin) : glm::vec2{0.f, 0.f};
-
-					for (const auto& dragOrigin: m_multiDragOrigins)
-					{
-						if (auto* r = world.TryGet<ui::UIRect>(dragOrigin.entity))
-						{
-							r->offsetMin = dragOrigin.startOffsetMin + delta + snapDelta;
-							r->offsetMax = dragOrigin.startOffsetMax + delta + snapDelta;
-						}
-					}
-
-					BuildGapGuides(world, ui::ResolveRect(parentRect, *rect), m_drag.entity, elements, parentRect, gapGuides);
-
-					const glm::vec4 vis = ui::ResolveRect(parentRect, *rect);
-					char dimBuf[64];
-					std::snprintf(dimBuf, sizeof(dimBuf), "X: %.0f  Y: %.0f", vis.x, vis.y);
-					DrawTooltip(drawList, mousePos, dimBuf);
-				}
-				else if (m_drag.kind == DragKind::Resize)
-				{
-					glm::vec2 targetMin = m_drag.startOffsetMin;
-					glm::vec2 targetMax = m_drag.startOffsetMax;
-
-					const bool left = m_drag.resize == UiRectResizeHandle::Left || m_drag.resize == UiRectResizeHandle::TopLeft || m_drag.resize == UiRectResizeHandle::BottomLeft;
-					const bool right = m_drag.resize == UiRectResizeHandle::Right || m_drag.resize == UiRectResizeHandle::TopRight || m_drag.resize == UiRectResizeHandle::BottomRight;
-					const bool top = m_drag.resize == UiRectResizeHandle::Top || m_drag.resize == UiRectResizeHandle::TopLeft || m_drag.resize == UiRectResizeHandle::TopRight;
-					const bool bottom = m_drag.resize == UiRectResizeHandle::Bottom || m_drag.resize == UiRectResizeHandle::BottomLeft || m_drag.resize == UiRectResizeHandle::BottomRight;
-
-					if (left)
-					{
-						targetMin.x += delta.x;
-					}
-					if (right)
-					{
-						targetMax.x += delta.x;
-					}
-					if (top)
-					{
-						targetMin.y += delta.y;
-					}
-					if (bottom)
-					{
-						targetMax.y += delta.y;
-					}
-
-					const glm::vec4 parentRect = ResolveParentRect(world, m_drag.entity, canvas, extent);
-					const glm::vec2 parentExtent{parentRect.z, parentRect.w};
-					const glm::vec2 anchorSpan = (rect->anchorMax - rect->anchorMin) * glm::max(parentExtent, glm::vec2(1.f));
-					constexpr float minSize = 1.f;
-
-					const float width = anchorSpan.x + targetMax.x - targetMin.x;
-					if (width < minSize)
-					{
-						if (left && !right)
-						{
-							targetMin.x = targetMax.x + anchorSpan.x - minSize;
-						}
-						else
-						{
-							targetMax.x = targetMin.x - anchorSpan.x + minSize;
-						}
-					}
-					const float height = anchorSpan.y + targetMax.y - targetMin.y;
-					if (height < minSize)
-					{
-						if (top && !bottom)
-						{
-							targetMin.y = targetMax.y + anchorSpan.y - minSize;
-						}
-						else
-						{
-							targetMax.y = targetMin.y - anchorSpan.y + minSize;
-						}
-					}
-
-					rect->offsetMin = targetMin;
-					rect->offsetMax = targetMax;
-
-					if (shouldSnap)
-					{
-						ApplyResizeSnap(world, *rect, m_drag.resize, m_drag.entity, elements, extent, parentRect, m_zoom, snapGuides);
-					}
-					BuildGapGuides(world, ui::ResolveRect(parentRect, *rect), m_drag.entity, elements, parentRect, gapGuides);
-
-					const glm::vec4 vis = ui::ResolveRect(parentRect, *rect);
-					char dimBuf[64];
-					std::snprintf(dimBuf, sizeof(dimBuf), "%.0f x %.0f", vis.z, vis.w);
-					DrawTooltip(drawList, mousePos, dimBuf);
-				}
-				else if (m_drag.kind == DragKind::Anchor)
-				{
-					const glm::vec4 parentRect = ResolveParentRect(world, m_drag.entity, canvas, extent);
-					const glm::vec4 visualRect = ui::ResolveRect(parentRect, *rect);
-					MoveAnchor(*rect, m_drag.anchor, currentMouseCanvas, parentRect, visualRect, shouldSnap);
-				}
-			}
-		}
-
-		if (m_drag.kind == DragKind::Marquee)
-		{
-			m_marqueeEnd = ImGui::GetMousePos();
-
-			const ImVec2 mMin = ImVec2{std::min(m_marqueeStart.x, m_marqueeEnd.x), std::min(m_marqueeStart.y, m_marqueeEnd.y)};
-			const ImVec2 mMax = ImVec2{std::max(m_marqueeStart.x, m_marqueeEnd.x), std::max(m_marqueeStart.y, m_marqueeEnd.y)};
-
-			drawList->AddRectFilled(mMin, mMax, ToU32(colors::detail::rgba(56, 189, 255, 0.15f)));
-			drawList->AddRect(mMin, mMax, chrome::U32(chrome::kAccent), 0.f, 0, 1.f);
-
-			if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
-			{
-				if (selection != nullptr)
-				{
-					for (const UiElement& el: elements)
-					{
-						if (RectsOverlap(el.min, el.max, mMin, mMax))
-						{
-							selection->AddToSelection(el.entity);
-						}
-					}
-				}
-				m_multiDragOrigins.clear();
-				m_drag = {};
-			}
-		}
-
-		DrawSnapGuides(drawList, snapGuides, origin, m_pan, m_zoom, extent);
-		DrawGapGuides(drawList, gapGuides, origin, m_pan, m_zoom);
-
-		if (surfaceHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-		{
-			if (m_hoveredEntity.IsValid())
-			{
-				if (selection != nullptr)
-				{
-					if (io.KeyShift)
-					{
-						selection->AddToSelection(m_hoveredEntity);
-					}
-					else
-					{
-						selection->Select(m_hoveredEntity);
-					}
-				}
-				ImGui::OpenPopup("##ElementContext");
-			}
-			else
-			{
-				ImGui::OpenPopup("##CanvasContext");
-			}
-		}
-
-		if (ImGui::BeginPopup("##CanvasContext"))
-		{
-			if (ImGui::MenuItem(ICON_FA_IMAGE " Add Image"))
-			{
-				addElement(ui::CreateImageEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_CODE " Add Text"))
-			{
-				addElement(ui::CreateTextEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_SLIDERS " Add Slider"))
-			{
-				addElement(ui::CreateSliderEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_TOGGLE_ON " Add Toggle"))
-			{
-				addElement(ui::CreateToggleEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_SQUARE " Add Button"))
-			{
-				addElement(ui::CreateButtonEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_KEYBOARD " Add Text Box"))
-			{
-				addElement(ui::CreateTextBoxEntity);
-			}
-			if (ImGui::MenuItem(ICON_FA_BARS_PROGRESS " Add Progress Bar"))
-			{
-				addElement(ui::CreateProgressBarEntity);
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Reset View"))
-			{
-				m_pan = {0.f, 0.f};
-				m_zoom = 1.f;
-			}
-			if (ImGui::MenuItem("Zoom to Fit (F)"))
-			{
-				if (selectedRect != nullptr)
-				{
-					const glm::vec4 visualRect = ui::ResolveRect(selectedParentRect, *selectedRect);
-					const float zoomX = (canvasArea.x * 0.8f) / std::max(visualRect.z, 1.f);
-					const float zoomY = (canvasArea.y * 0.8f) / std::max(visualRect.w, 1.f);
-					m_zoom = std::clamp(std::min(zoomX, zoomY), kMinZoom, kMaxZoom);
-					canvasSize = canvasSizeForZoom(m_zoom);
-					origin = originForZoom(m_zoom);
-					const ImVec2 targetScreen = CanvasToScreen({visualRect.x + visualRect.z * 0.5f, visualRect.y + visualRect.w * 0.5f}, origin, ImVec2{0.f, 0.f}, m_zoom);
-					const ImVec2 screenCenter = Add(contentMin, ImVec2{canvasArea.x * 0.5f, canvasArea.y * 0.5f});
-					m_pan = Sub(screenCenter, targetScreen);
-				}
-			}
-			ImGui::EndPopup();
-		}
-
-		if (ImGui::BeginPopup("##ElementContext"))
-		{
-			if (ImGui::MenuItem("Delete", "Del"))
-			{
-				if (selection != nullptr)
-				{
-					selection->Clear();
-				}
-				// Recorded, and the whole subtree: a bare Destroy left this element's children
-				// pointing at a dead parent and left the parent's child list holding a dead
-				// entity, on top of the delete not being undoable at all.
-				if (auto* undo = context.services.TryGet<UndoStack>())
-				{
-					if (auto command = SubtreeLifetimeCommand::Capture(world, context.services, {m_hoveredEntity}, /*createdByThisEdit=*/false, "Delete UI Element"))
-					{
-						undo->Record(std::move(command));
-					}
-				}
-				ecs::DestroyHierarchy(world, m_hoveredEntity);
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Zoom to Fit (F)"))
-			{
-				if (selectedRect != nullptr)
-				{
-					const glm::vec4 visualRect = ui::ResolveRect(selectedParentRect, *selectedRect);
-					const float zoomX = (canvasArea.x * 0.8f) / std::max(visualRect.z, 1.f);
-					const float zoomY = (canvasArea.y * 0.8f) / std::max(visualRect.w, 1.f);
-					m_zoom = std::clamp(std::min(zoomX, zoomY), kMinZoom, kMaxZoom);
-					canvasSize = canvasSizeForZoom(m_zoom);
-					origin = originForZoom(m_zoom);
-					const ImVec2 targetScreen = CanvasToScreen({visualRect.x + visualRect.z * 0.5f, visualRect.y + visualRect.w * 0.5f}, origin, ImVec2{0.f, 0.f}, m_zoom);
-					const ImVec2 screenCenter = Add(contentMin, ImVec2{canvasArea.x * 0.5f, canvasArea.y * 0.5f});
-					m_pan = Sub(screenCenter, targetScreen);
-				}
-			}
-			ImGui::EndPopup();
-		}
-
-		drawList->PopClipRect();
+		DrawSurface(context, m_canvas);
 		ImGui::End();
 	}
 } // namespace aether::editor

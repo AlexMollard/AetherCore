@@ -22,6 +22,11 @@ namespace aether
 {
 	class World;
 	class ServiceContainer;
+
+	namespace ui
+	{
+		struct UIRect;
+	}
 } // namespace aether
 
 namespace aether::editor
@@ -148,16 +153,28 @@ namespace aether::editor
 	// Moving, resizing or nudging a UI element edits UIRect offsets directly, and none of it
 	// joined history - so Ctrl+Z after dragging an element undid whatever came before instead.
 	// Batched like TransformCommand because a canvas drag can carry a whole multi-selection.
+	// The authored part of a UIRect that dragging changes.
+	struct UiRectLayout
+	{
+		glm::vec2 anchorMin{0.0f};
+		glm::vec2 anchorMax{0.0f};
+		glm::vec2 offsetMin{0.0f};
+		glm::vec2 offsetMax{0.0f};
+
+		[[nodiscard]] static UiRectLayout Of(const ui::UIRect& rect);
+		void ApplyTo(ui::UIRect& rect) const;
+
+		bool operator==(const UiRectLayout&) const = default;
+	};
+
 	class UiRectCommand final : public IEditorCommand
 	{
 	public:
 		struct Item
 		{
 			std::uint32_t id = 0;
-			glm::vec2 beforeMin{0.0f};
-			glm::vec2 beforeMax{0.0f};
-			glm::vec2 afterMin{0.0f};
-			glm::vec2 afterMax{0.0f};
+			UiRectLayout before;
+			UiRectLayout after;
 		};
 
 		explicit UiRectCommand(std::vector<Item> items);
@@ -303,7 +320,7 @@ namespace aether::editor
 		app::scene::SceneDescription m_subtree;
 		std::vector<std::uint32_t> m_parentIds; // external parent id per record (only used where parentIndex < 0)
 		bool m_createdByThisEdit = true;
-		std::string_view m_label;
+		std::string m_label;
 		std::vector<Entity> m_lastRecreated;
 	};
 

@@ -242,9 +242,22 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 	{
 	}
 
+	UiRectLayout UiRectLayout::Of(const ui::UIRect& rect)
+	{
+		return {rect.anchorMin, rect.anchorMax, rect.offsetMin, rect.offsetMax};
+	}
+
+	void UiRectLayout::ApplyTo(ui::UIRect& rect) const
+	{
+		rect.anchorMin = anchorMin;
+		rect.anchorMax = anchorMax;
+		rect.offsetMin = offsetMin;
+		rect.offsetMax = offsetMax;
+	}
+
 	namespace
 	{
-		void ApplyUiRect(World& world, std::uint32_t id, glm::vec2 offsetMin, glm::vec2 offsetMax)
+		void ApplyUiRect(World& world, std::uint32_t id, const UiRectLayout& layout)
 		{
 			const Entity entity{id};
 			if (!entity.IsValid() || !world.GetRegistry().valid(World::ToEntt(entity)))
@@ -253,8 +266,7 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 			}
 			if (auto* rect = world.TryGet<ui::UIRect>(entity))
 			{
-				rect->offsetMin = offsetMin;
-				rect->offsetMax = offsetMax;
+				layout.ApplyTo(*rect);
 			}
 		}
 	} // namespace
@@ -263,7 +275,7 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 	{
 		for (const Item& item: m_items)
 		{
-			ApplyUiRect(world, item.id, item.beforeMin, item.beforeMax);
+			ApplyUiRect(world, item.id, item.before);
 		}
 	}
 
@@ -271,7 +283,7 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 	{
 		for (const Item& item: m_items)
 		{
-			ApplyUiRect(world, item.id, item.afterMin, item.afterMax);
+			ApplyUiRect(world, item.id, item.after);
 		}
 	}
 

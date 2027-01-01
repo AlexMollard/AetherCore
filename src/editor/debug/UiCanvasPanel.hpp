@@ -1,17 +1,23 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
+#include <span>
 #include <string_view>
-#include <unordered_map>
-
-#include <glm/vec2.hpp>
-#include <imgui.h>
 #include <vector>
 
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
+#include <imgui.h>
+
 #include "debug/DebugPanel.hpp"
+#include "debug/EditorCommand.hpp"
+#include "gpu/GpuTypes.hpp"
 #include "scene/Entity.hpp"
-#include "ui/UiComponents.hpp"
+
+namespace aether
+{
+	class World;
+}
 
 namespace aether::editor
 {
@@ -36,13 +42,7 @@ namespace aether::editor
 		BottomRight
 	};
 
-	struct DragOrigin
-	{
-		Entity entity;
-		glm::vec2 startOffsetMin;
-		glm::vec2 startOffsetMax;
-	};
-
+	// Lays out the game's UI over the game's own picture of it, at whatever screen size is picked.
 	class UiCanvasPanel final : public DebugPanel
 	{
 	public:
@@ -51,7 +51,10 @@ namespace aether::editor
 			return "UI Canvas";
 		}
 
+		void OnDetach(app::LayerContext& context) override;
+		void OnUpdate(app::LayerContext& context) override;
 		void OnImGui(app::LayerContext& context) override;
+		void OnRenderTargetsInvalidated(app::LayerContext& context) override;
 
 	private:
 		enum class DragKind : std::uint8_t
@@ -60,8 +63,13 @@ namespace aether::editor
 			Move,
 			Resize,
 			Anchor,
-			CanvasResize,
 			Marquee
+		};
+
+		struct DragOrigin
+		{
+			Entity entity{};
+			UiRectLayout layout;
 		};
 
 		struct DragState
@@ -70,27 +78,42 @@ namespace aether::editor
 			Entity entity{};
 			UiRectResizeHandle resize = UiRectResizeHandle::BottomRight;
 			UiAnchorHandle anchor = UiAnchorHandle::Point;
-			UiRectResizeHandle canvasResizeHandle = UiRectResizeHandle::BottomRight;
-
-			glm::vec2 startMouseCanvas{0.f};
-			glm::vec2 startOffsetMin{0.f};
-			glm::vec2 startOffsetMax{0.f};
+			glm::vec2 startMouse{0.0f};
+			// Everything the gesture changes, the grabbed element first.
+			std::vector<DragOrigin> origins;
 		};
 
-		ImVec2 m_pan{0.f, 0.f};
-		float m_zoom = 1.f;
-		bool m_previewContent = true;
-		DragState m_drag;
-		bool m_snappingEnabled = true;
-		Entity m_hoveredEntity{};
-		ImVec2 m_marqueeStart{0.f, 0.f};
-		ImVec2 m_marqueeEnd{0.f, 0.f};
-		std::vector<DragOrigin> m_multiDragOrigins;
+		void DrawToolbar(app::LayerContext& context, Entity canvas);
+		void DrawElementList(app::LayerContext& context, std::span<const Entity> canvases);
+		void DrawElementRows(app::LayerContext& context, Entity entity, int depth, bool hidden);
+		void DrawElementMenu(app::LayerContext& context);
+		void DrawSurface(app::LayerContext& context, Entity canvas);
+		void EndDrag(app::LayerContext& context, bool keep);
+		[[nodiscard]] ImTextureID Picture(app::LayerContext& context, glm::uvec2 resolution);
+		void SetPicture(app::LayerContext& context, gpu::ImageView view);
 
-		// ImGui texture ids registered for UI-image previews, keyed by the image's
-		// texture path. Lets the preview draw real textures like the game viewport
-		// instead of a flat colour. The path is acquired once (kept for the session)
-		// and its descriptor is reclaimed when the ImGui subsystem tears down.
-		std::unordered_map<std::string, ImTextureID> m_texturePreviews;
+		// The canvas last worked on, so clicking nothing does not switch to another.
+		Entity m_canvas{};
+		// Zero follows the canvas's reference resolution.
+		glm::uvec2 m_resolution{0u};
+		glm::uvec2 m_pictureResolution{0u};
+		gpu::ImageView m_pictureView = nullptr;
+		ImTextureID m_picture = ImTextureID_Invalid;
+
+		bool m_fit = true;
+		bool m_frameSelection = false;
+		// Screen pixels per game pixel.
+		float m_zoom = 1.0f;
+		ImVec2 m_pan{0.0f, 0.0f};
+		bool m_snap = true;
+		bool m_showHidden = false;
+
+		DragState m_drag;
+		ImVec2 m_marqueeStart{0.0f, 0.0f};
+		// A background under the pointer: dragging over it draws a box, clicking it selects it.
+		Entity m_backdrop{};
+		Entity m_hovered{};
+		bool m_menuOnElement = false;
+		Entity m_listScrolledTo{};
 	};
 } // namespace aether::editor
