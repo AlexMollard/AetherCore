@@ -106,6 +106,12 @@ namespace aether::editor
 		return {m_log.begin(), m_log.end()};
 	}
 
+	void ControlServer::ClearRequests()
+	{
+		const std::lock_guard<std::mutex> lock(m_logMutex);
+		m_log.clear();
+	}
+
 	void ControlServer::Start(int port)
 	{
 		if (m_impl != nullptr)
@@ -370,8 +376,9 @@ namespace aether::editor
 
 			m_requestCount.fetch_add(1, std::memory_order_relaxed);
 			{
+				std::string detail = ok ? DescribeParams(json::parse(in.params, nullptr, false)) : DescribeError(envelope["error"]);
 				const std::lock_guard<std::mutex> lock(m_logMutex);
-				m_log.push_back(RequestLogEntry{in.method, ok});
+				m_log.push_back(RequestLogEntry{.method = in.method, .ok = ok, .time = std::time(nullptr), .detail = std::move(detail)});
 				while (m_log.size() > kMaxLog)
 				{
 					m_log.pop_front();

@@ -19,6 +19,7 @@
 #include "debug/ScriptErrorOverlay.hpp"
 #include "debug/PixelArtDocument.hpp"
 #include "debug/TilePaintingState.hpp"
+#include "editor/RecentScenes.hpp"
 #include "editor/UndoStack.hpp"
 #include "editor/AutosaveService.hpp"
 #include "scene/BackgroundSceneWriter.hpp"
@@ -52,7 +53,28 @@ namespace aether::editor
 
 		// drawn from the second frame on, so it never resizes the docked viewport
 		void DrawStatusBar(app::LayerContext& context);
-		// Ctrl+P fuzzy command palette (panel toggles, play, layout).
+
+		// The top bar, in debug/EditorMenus.cpp. `editable` is false while the game runs or compiles.
+		void DrawMenuBar(app::LayerContext& context, bool editable);
+		void DrawFileMenu(app::LayerContext& context, bool editable);
+		void DrawEditMenu(app::LayerContext& context, bool editable);
+		void DrawWindowMenu();
+		void DrawAllWindows();
+		void WindowRow(DebugPanel& panel);
+		void DrawLayouts();
+		void DrawProjectMenu(app::LayerContext& context);
+		void OpenProjectScripts() const;
+		void DrawHelpMenu();
+		void DrawTopBarTools(app::LayerContext& context);
+		// The layout last applied, built in or saved.
+		[[nodiscard]] std::string CurrentLayout() const;
+		void SetCurrentLayout(std::string_view name);
+		// Adds the open scene to File > Recent Scenes, however it was opened.
+		void RememberOpenScene(app::LayerContext& context);
+		RecentScene m_rememberedScene;
+		char m_windowQuery[64] = {};
+
+		// Ctrl+P: finds actions, windows, layouts, entities and files. In CommandPalette.cpp.
 		void DrawCommandPalette(app::LayerContext& context);
 		void DrawShortcutsReference();
 		// Named layout presets: capture/apply the ImGui dock ini + panel visibility.
@@ -91,6 +113,7 @@ namespace aether::editor
 			NewScene3D,
 			NewScene2D,
 			OpenScene,
+			OpenNamedScene, // m_pendingSceneName
 			CloseEditor,
 		};
 		// True when the scene in memory differs from the file on disk. Covers tilemap
@@ -108,6 +131,7 @@ namespace aether::editor
 		// Intercepts the OS close request so the prompt gets a chance to appear.
 		void PollCloseRequest(app::LayerContext& context);
 		PendingNav m_pendingNav = PendingNav::None;
+		std::string m_pendingSceneName;
 		bool m_openUnsavedPopup = false;
 
 		// Autosave leaves a recovery copy beside the project when the editor dies with
@@ -158,6 +182,9 @@ namespace aether::editor
 		bool m_openShortcuts = false;
 		char m_paletteQuery[128] = {};
 		int m_paletteSelected = 0;
+		// Windows opened from the Window menu or the palette this session, latest first.
+		std::vector<std::string> m_recentWindows;
+		void RememberWindow(std::string_view name);
 
 		// Named layout presets (persisted under the user config dir) and the
 		std::vector<LayoutPreset> m_layoutPresets;
@@ -186,7 +213,8 @@ namespace aether::editor
 		int m_pendingRedoSteps = 0;
 		// Open-scene dialog asked for through the control endpoint, routed through the same
 		// unsaved-work check the File menu uses.
-		bool m_pendingOpenSceneDialog = false;
+		// Asked for by a panel or a control call, and run where the frame's context is at hand.
+		PendingNav m_requestedNav = PendingNav::None;
 		// Borrowed from m_panels, which owns it. Held typed so the edit camera can be
 		// written once on shutdown rather than from the per-frame settings path.
 		ViewportPanel* m_viewportPanel = nullptr;

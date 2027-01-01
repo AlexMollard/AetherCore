@@ -55,6 +55,19 @@ TEST_CASE("A window name that ui_query would match also works for ui_click")
 	CHECK(hit->window == "Recover Unsaved Work###recoverScenes");
 }
 
+TEST_CASE("A window's plain name picks that window, not its children")
+{
+	Frame f;
+	f.Item("\xef\x86\xb3  Scene###Scene", "Save");
+	f.Item("\xef\x86\xb3  Scene###Scene/list_1234", "Save");
+	f.Commit();
+
+	std::string err;
+	const auto hit = UiAutomation::Get().FindItem("Scene", "Save", err);
+	REQUIRE_MESSAGE(hit.has_value(), err);
+	CHECK(hit->window == "\xef\x86\xb3  Scene###Scene");
+}
+
 TEST_CASE("A label that ui_query would match also works for ui_click")
 {
 	// The other one: the Project panel's button carries a leading icon glyph, so the

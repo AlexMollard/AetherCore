@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 #include <string_view>
 
@@ -28,5 +30,22 @@ namespace aether::editor
 			label += static_cast<char>(label.empty() ? std::toupper(static_cast<unsigned char>(c)) : (upper(i) && !acronym) ? std::tolower(static_cast<unsigned char>(c)) : c);
 		}
 		return label;
+	}
+
+	// Decimals to show a value with: one on a wide range, two on a narrow one, and up to four
+	// when fewer would hide part of the value.
+	[[nodiscard]] inline int FieldDecimals(const float value, const float range)
+	{
+		constexpr int kMost = 4;
+		int decimals = range >= 50.0f ? 1 : 2;
+		for (double scale = decimals == 1 ? 10.0 : 100.0; decimals < kMost; ++decimals, scale *= 10.0)
+		{
+			const double exact = value;
+			if (std::abs(std::round(exact * scale) / scale - exact) <= std::max(5e-6, std::abs(exact) * 1e-6))
+			{
+				break;
+			}
+		}
+		return decimals;
 	}
 } // namespace aether::editor

@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <ctime>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -51,6 +52,9 @@ namespace aether::editor
 		{
 			std::string method;
 			bool ok = true;
+			std::time_t time = 0;
+			// What it was aimed at, or why it failed.
+			std::string detail;
 		};
 
 		[[nodiscard]] std::uint64_t RequestCount() const noexcept
@@ -65,11 +69,12 @@ namespace aether::editor
 
 		// Most-recent requests (newest last), capped. Copied under lock.
 		[[nodiscard]] std::vector<RequestLogEntry> RecentRequests() const;
+		void ClearRequests();
 
 	private:
 		struct Impl;
 
-		static constexpr std::size_t kMaxLog = 32;
+		static constexpr std::size_t kMaxLog = 200;
 
 		// Runs on the ENet thread: the receive/flush loop.
 		void ServiceLoop();

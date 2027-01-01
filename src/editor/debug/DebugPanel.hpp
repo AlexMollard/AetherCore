@@ -72,19 +72,20 @@ namespace aether::editor
 		return std::string(name);
 	}
 
-	// Window title carrying an unsaved-work marker. Everything after ### is the ImGui ID, so
-	// the visible label can change while the docking layout and every SetWindowFocus lookup
-	// (which hashes the same trailing name) keep resolving to the same window.
-	inline std::string DocumentTitle(std::string_view name, bool dirty)
+	// The icon and the name a window shows in its tab and in the Window menu.
+	[[nodiscard]] const char* PanelIcon(std::string_view name);
+	[[nodiscard]] std::string_view PanelLabel(std::string_view name);
+
+	// "icon  label suffix###name". Everything after ### is the ImGui ID, so the visible part can
+	// change while the docking layout and every lookup by plain name keep finding the window.
+	[[nodiscard]] std::string PanelWindowTitle(std::string_view name, std::string_view suffix = {});
+
+	// ImGui::Begin for a dockable editor window: icon in the tab, dimmed while it is behind another.
+	bool BeginPanelWindow(std::string_view name, bool* open, std::string_view suffix = {}, ImGuiWindowFlags flags = 0);
+
+	[[nodiscard]] constexpr std::string_view UnsavedMark(const bool dirty)
 	{
-		std::string title(name);
-		if (dirty)
-		{
-			title += " *";
-		}
-		title += "###";
-		title += name;
-		return title;
+		return dirty ? " *" : "";
 	}
 
 	// Folds a document's authored state into one 64-bit value (FNV-1a). Panels compare this
@@ -235,6 +236,11 @@ namespace aether::editor
 		}
 
 	protected:
+		bool BeginWindow(const std::string_view suffix = {}, const ImGuiWindowFlags flags = 0)
+		{
+			return BeginPanelWindow(GetWindowTitle(), &m_visible, suffix, flags);
+		}
+
 		bool m_visible = true;
 	};
 } // namespace aether::editor

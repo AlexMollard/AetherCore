@@ -33,4 +33,11 @@ namespace aether::editor
 	// Whether a value satisfies the type its schema declares. An unmodelled or absent
 	// declared type passes: the handler is left to judge what the schema did not say.
 	[[nodiscard]] bool JsonMatchesDeclaredType(const nlohmann::json& value, std::string_view declared);
+
+	// One short line on what a request was aimed at, for the log a person reads. Says
+	// nothing of a request that mentions a password.
+	[[nodiscard]] std::string DescribeParams(const nlohmann::json& params);
+
+	// The same for why one failed.
+	[[nodiscard]] std::string DescribeError(const nlohmann::json& error);
 } // namespace aether::editor

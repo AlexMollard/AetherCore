@@ -58,6 +58,7 @@ namespace aether::editor::shortcuts
 	inline constexpr Binding kGizmoRotate{ImGuiKey_E, "E", "Rotate gizmo", Context::Viewport};
 	inline constexpr Binding kGizmoScale{ImGuiKey_R, "R", "Scale gizmo", Context::Viewport};
 	inline constexpr Binding kFrameSelection{ImGuiKey_F, "F", "Frame the selection", Context::Viewport};
+	inline constexpr Binding kFillView{ImGuiKey_Space, "Shift+Space", "Fill the panel with one view, or go back", Context::Viewport};
 
 	// The tile tools follow image-editor convention, so they are the letters a painter
 	// already knows. They only apply while the Tile Palette is open, which is why plain
@@ -91,7 +92,7 @@ namespace aether::editor::shortcuts
 	inline constexpr Binding kAll[] = {
 	        kCommandPalette, kSave, kSaveAs, kUndo, kRedo, kShortcuts, kReloadScripts, kPausePlay, kStepFrame,
 	        kCopy, kCut, kPaste, kDuplicate, kGroup, kRename, kDelete,
-	        kGizmoMove, kGizmoRotate, kGizmoScale, kFrameSelection,
+	        kGizmoMove, kGizmoRotate, kGizmoScale, kFrameSelection, kFillView,
 	        kTilePencil, kTileRectangle, kTileFill, kTileErase, kTilePicker, kTileFlipX, kTileFlipY,
 	        kAssetsSelectAll, kAssetsDuplicate, kAssetsRename, kAssetsDelete, kAssetsOpen, kAssetsUp,
 	        kCanvasNudge, kCanvasFrame,

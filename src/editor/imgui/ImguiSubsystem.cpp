@@ -16,6 +16,7 @@
 #include "io/FileUtil.hpp"
 #include "gpu/GpuDevice.hpp"
 #include "gpu/FrameTarget.hpp"
+#include "gpu/ResourceRegistry.hpp"
 #include "imgui/ImguiFrameData.hpp"
 #include "imgui/ImguiViewportRenderer.hpp"
 #include "platform/Window.hpp"
@@ -40,7 +41,11 @@ namespace aether
 			style.GrabRounding = 3.0f;
 			style.ChildRounding = 3.0f;
 			style.PopupRounding = 3.0f;
-			style.TabRounding = 3.0f;
+			style.TabRounding = 5.0f;
+			style.TabBarOverlineSize = 0.0f;
+			style.TabCloseButtonMinWidthSelected = 0.0f;
+			style.TabCloseButtonMinWidthUnselected = 0.0f;
+			style.DockingNodeHasCloseButton = false;
 			style.WindowRounding = 0.0f;
 			style.FrameBorderSize = 1.0f;
 			style.WindowBorderSize = 1.0f;
@@ -48,7 +53,7 @@ namespace aether
 			style.PopupBorderSize = 1.0f;
 			style.TabBorderSize = 0.0f;
 			style.ScrollbarSize = 12.0f;
-			style.WindowMenuButtonPosition = ImGuiDir_Right;
+			style.WindowMenuButtonPosition = ImGuiDir_None;
 			style.FramePadding = ImVec2(6.0f, 4.0f);
 			style.CellPadding = ImVec2(6.0f, 3.0f);
 			style.ItemSpacing = ImVec2(8.0f, 5.0f);
@@ -156,7 +161,7 @@ namespace aether
 				m_fontData = std::move(*result);
 				ImFontConfig fontConfig{};
 				fontConfig.FontDataOwnedByAtlas = false;
-				io.Fonts->AddFontFromMemoryTTF(m_fontData.data(), static_cast<int>(m_fontData.size()), 15.0f, &fontConfig);
+				io.Fonts->AddFontFromMemoryTTF(m_fontData.data(), static_cast<int>(m_fontData.size()), 17.0f, &fontConfig);
 				io.FontDefault = io.Fonts->Fonts.back();
 			}
 		}
@@ -544,7 +549,7 @@ namespace aether
 			return ImTextureID_Invalid;
 		}
 
-		const VkDescriptorSet descriptorSet = ImGui_ImplVulkan_AddTexture(static_cast<VkImageView>(imageView), ToVk(layout));
+		const VkDescriptorSet descriptorSet = ImGui_ImplVulkan_AddTexture(static_cast<VkImageView>(gpu::ResourceRegistry::DisplayView(imageView)), ToVk(layout));
 
 		return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(descriptorSet));
 	}

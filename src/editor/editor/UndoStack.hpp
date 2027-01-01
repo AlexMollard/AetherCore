@@ -117,6 +117,17 @@ namespace aether::editor
 			return m_redo.size();
 		}
 
+		// What the next undo or redo would act on. Empty when there is nothing.
+		[[nodiscard]] std::string_view UndoLabel() const
+		{
+			return m_undo.empty() ? std::string_view{} : m_undo.back()->Label();
+		}
+
+		[[nodiscard]] std::string_view RedoLabel() const
+		{
+			return m_redo.empty() ? std::string_view{} : m_redo.back()->Label();
+		}
+
 		// Unsaved-changes tracking. MarkSaved() pins the current position in the history
 		// as the on-disk state; HasUnsavedChanges() is true whenever the position differs
 		// from it, and goes back to false if an undo returns to it.

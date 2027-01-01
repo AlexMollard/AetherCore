@@ -131,4 +131,56 @@ namespace aether::editor
 		}
 		return message + ". Call 'describe' for the full list.";
 	}
+
+	namespace
+	{
+		std::string OneShortLine(std::string text)
+		{
+			constexpr std::size_t kMost = 160;
+			std::replace(text.begin(), text.end(), '\n', ' ');
+			if (text.size() > kMost)
+			{
+				std::size_t end = kMost;
+				while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U)
+				{
+					--end; // not through the middle of a UTF-8 character
+				}
+				text.resize(end);
+				text += "...";
+			}
+			return text;
+		}
+	} // namespace
+
+	std::string DescribeParams(const nlohmann::json& params)
+	{
+		if (!params.is_object() || params.dump().find("assword") != std::string::npos)
+		{
+			return {};
+		}
+		std::string line;
+		for (const auto& [key, value]: params.items())
+		{
+			line += line.empty() ? "" : ", ";
+			if (value.is_string())
+			{
+				const auto& text = value.get_ref<const std::string&>();
+				line += text.substr(text.find_last_of("/\\") + 1);
+			}
+			else if (value.is_boolean())
+			{
+				line += (value.get<bool>() ? "" : "not ") + key;
+			}
+			else
+			{
+				line += value.is_number() ? key + " " + value.dump() : key;
+			}
+		}
+		return OneShortLine(std::move(line));
+	}
+
+	std::string DescribeError(const nlohmann::json& error)
+	{
+		return OneShortLine(error.is_string() ? error.get<std::string>() : error.dump());
+	}
 } // namespace aether::editor

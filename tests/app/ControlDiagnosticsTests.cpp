@@ -130,6 +130,23 @@ TEST_CASE("Only targets on the render graph's heap are captured from memory of t
 	CHECK_FALSE(ParseHeapTransient("PostProcess.FinalColor"));
 }
 
+TEST_CASE("A request is summed up by what it was aimed at")
+{
+	using aether::editor::DescribeError;
+	using aether::editor::DescribeParams;
+	CHECK(DescribeParams(json{{"name", "Textures"}, {"visible", true}}) == "Textures, visible");
+	CHECK(DescribeParams(json{{"name", "Textures"}, {"visible", false}}) == "Textures, not visible");
+	CHECK(DescribeParams(json{{"path", "C:/shots/Textures.png"}}) == "Textures.png");
+	CHECK(DescribeParams(json{{"id", 5}, {"values", json::object()}}) == "id 5, values");
+	CHECK(DescribeParams(json::object()).empty());
+	CHECK(DescribeParams(json{{"key", "network.turnPassword"}, {"value", "hunter2"}}).empty());
+	CHECK(DescribeError(json("two\nlines")) == "two lines");
+
+	// 159 letters and then characters of two bytes each: the cut may not split one.
+	const std::string longText = DescribeError(json(std::string(159, 'a') + "\xC3\xA9\xC3\xA9"));
+	CHECK(longText == std::string(159, 'a') + "...");
+}
+
 TEST_CASE("A capture reply is held until the picture is saved")
 {
 	std::promise<std::string> saved;

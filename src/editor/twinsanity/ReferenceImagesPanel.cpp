@@ -128,7 +128,7 @@ namespace aether::editor::twinsanity
 		// Its own window, closable from the title bar and the Window menu. Drawing without
 		// one put everything into ImGui's implicit fallback window ("Debug"), which has no
 		// close button and ignored the panel's visibility.
-		if (ImGui::Begin(GetName().data(), VisiblePtr()))
+		if (BeginWindow())
 		{
 			DrawContents(context);
 		}

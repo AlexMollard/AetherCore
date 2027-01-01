@@ -317,7 +317,7 @@ namespace aether::app
 		auto grassView = world.GetRegistry().view<GrassComponent>();
 		GrassStreamingCommands streaming;
 		auto& registry = assets.GetMaterialRegistry();
-		const auto* camera = m_sceneCtx.cameras->TryGetMainCamera();
+		const auto* camera = m_sceneCtx.cameras->TryGetEditorCamera();
 		if (m_sceneCtx.streaming != nullptr)
 		{
 			const auto* settings = context.TryGet<aether::SettingsService>();
@@ -347,8 +347,10 @@ namespace aether::app
 		if (auto* targets = context.TryGet<RenderTargetService>()) targets->AppendCameraPositions(cameraPositions);
 		if (auto* rendering = context.TryGet<RenderingSubsystem>())
 		{
-			glm::vec3 preview;
-			if (rendering->GetCameraPreview().TryGetCameraPosition(preview)) cameraPositions.push_back(preview);
+			for (const CameraPreviewService& view: rendering->GetSceneViews())
+			{
+				if (view.GetRequest().enabled) cameraPositions.push_back(view.GetRequest().cameraPos);
+			}
 		}
 		for (auto& [key, field]: m_sceneCtx.grassMeshes)
 		{

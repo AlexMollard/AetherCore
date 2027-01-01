@@ -256,7 +256,7 @@ namespace aether::editor
 		}
 		std::snprintf(m_launcherState.openPath.data(), m_launcherState.openPath.size(), "%s", DisplayPath(parent).c_str());
 		std::snprintf(m_launcherState.newPath.data(), m_launcherState.newPath.size(), "%s", DisplayPath(parent).c_str());
-		std::snprintf(m_launcherState.newName.data(), m_launcherState.newName.size(), "%s", "AetherProject");
+		std::snprintf(m_launcherState.newName.data(), m_launcherState.newName.size(), "%s", UnusedProjectName(parent, "AetherProject").c_str());
 
 		std::filesystem::path bootProject;
 		if (io::PlatformPaths::IsIsolatedProduct())

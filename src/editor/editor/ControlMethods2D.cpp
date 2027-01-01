@@ -867,7 +867,7 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 				        return json{{"error", "editor camera control is edit-mode only (stop play first)"}};
 			        }
 			        auto* cams = ctx.services.TryGet<CameraManager>();
-			        Camera* cam = cams != nullptr ? cams->TryGet(cams->GetMainCamera()) : nullptr;
+			        Camera* cam = cams != nullptr ? cams->TryGetEditorCamera() : nullptr;
 			        if (cam == nullptr)
 			        {
 				        return json{{"error", "no active editor camera"}};

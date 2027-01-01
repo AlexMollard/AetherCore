@@ -397,7 +397,7 @@ namespace aether::app
 		}
 		std::snprintf(m_windowState.openPath.data(), m_windowState.openPath.size(), "%s", project::DisplayPath(parent).c_str());
 		std::snprintf(m_windowState.newPath.data(), m_windowState.newPath.size(), "%s", project::DisplayPath(parent).c_str());
-		std::snprintf(m_windowState.newName.data(), m_windowState.newName.size(), "%s", "AetherProject");
+		std::snprintf(m_windowState.newName.data(), m_windowState.newName.size(), "%s", project::UnusedProjectName(parent, "AetherProject").c_str());
 
 		m_controlBasePort = ResolveControlBasePort();
 		if (m_controlBasePort > 0)

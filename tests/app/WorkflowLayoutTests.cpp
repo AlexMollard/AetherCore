@@ -63,10 +63,12 @@ TEST_CASE("Built-in layouts place real panels, once each, in slots with room")
 				}
 			}
 		}
-		for (const LayoutSlot slot: {LayoutSlot::Left, LayoutSlot::LeftBottom, LayoutSlot::Right, LayoutSlot::RightBottom, LayoutSlot::Bottom})
+		for (const LayoutSlot slot: {LayoutSlot::Left, LayoutSlot::LeftBottom, LayoutSlot::Right, LayoutSlot::RightBottom, LayoutSlot::Bottom, LayoutSlot::BottomRight})
 		{
 			CHECK(layout.Has(slot) == (layout.Split(slot) > 0.0f));
 		}
+		// It is cut from the bottom tray, so it needs one.
+		CHECK((!layout.Has(LayoutSlot::BottomRight) || layout.Has(LayoutSlot::Bottom)));
 	}
 }
 
@@ -92,4 +94,15 @@ TEST_CASE("Component field names read as words in the Inspector")
 	CHECK(FieldLabel("castAO") == "Cast AO");
 	CHECK(FieldLabel("bus") == "Bus");
 	CHECK(FieldLabel("") == "");
+}
+
+TEST_CASE("Inspector numbers show enough decimals to be exact, and no more")
+{
+	using aether::editor::FieldDecimals;
+	CHECK(FieldDecimals(36.0f, 1000.0f) == 1);
+	CHECK(FieldDecimals(36.25f, 1000.0f) == 2);
+	CHECK(FieldDecimals(0.1f, 10.0f) == 2);
+	CHECK(FieldDecimals(0.0022f, 1.0f) == 4);
+	CHECK(FieldDecimals(0.123456f, 1.0f) == 4);
+	CHECK(FieldDecimals(-0.5f, 2.0f) == 2);
 }

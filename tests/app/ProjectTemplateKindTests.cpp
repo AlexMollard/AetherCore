@@ -35,6 +35,19 @@ TEST_CASE("ProjectKindForTemplate reports 3D for both the blank and multiplayer 
 	CHECK(ProjectKindForTemplate(ProjectTemplate::Multiplayer3D) == ProjectKind::Scene3D);
 }
 
+TEST_CASE("UnusedProjectName never suggests a folder that already exists")
+{
+	namespace fs = std::filesystem;
+	const fs::path parent = fs::temp_directory_path() / "aether_unused_project_name";
+	fs::remove_all(parent);
+	fs::create_directories(parent);
+	CHECK(aether::app::project::UnusedProjectName(parent, "Game") == "Game");
+	fs::create_directories(parent / "Game");
+	fs::create_directories(parent / "Game2");
+	CHECK(aether::app::project::UnusedProjectName(parent, "Game") == "Game3");
+	fs::remove_all(parent);
+}
+
 TEST_CASE("kProjectTemplates lists exactly the four templates this batch shipped")
 {
 	CHECK(kProjectTemplates.size() == 4);

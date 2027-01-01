@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <string_view>
 
 #include <imgui.h>
 
 #include "Color.hpp"
+#include "Icons.hpp"
 
 namespace aether::editor::chrome
 {
@@ -128,7 +131,7 @@ namespace aether::editor::chrome
 		style.GrabRounding = rounding;
 		style.ChildRounding = rounding;
 		style.PopupRounding = rounding;
-		style.TabRounding = rounding;
+		style.TabRounding = rounding + 2.0f;
 		// Window chrome stays square in every theme; only the scrollbar thumb keeps the
 		// hard-edged default.
 		style.WindowRounding = 0.0f;
@@ -204,7 +207,7 @@ namespace aether::editor::chrome
 		c[ImGuiCol_Border] = t.border;
 		c[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
 
-		c[ImGuiCol_TitleBg] = t.surface;
+		c[ImGuiCol_TitleBg] = t.surfaceElevated;
 		c[ImGuiCol_TitleBgActive] = t.surfaceElevated;
 		c[ImGuiCol_TitleBgCollapsed] = t.background;
 		c[ImGuiCol_MenuBarBg] = t.surface;
@@ -241,12 +244,13 @@ namespace aether::editor::chrome
 		c[ImGuiCol_FrameBgActive] = A(t.accent, 0.39f);
 		c[ImGuiCol_InputTextCursor] = t.textPrimary;
 
-		c[ImGuiCol_Tab] = t.background;
-		c[ImGuiCol_TabHovered] = A(t.accent, 0.31f);
-		c[ImGuiCol_TabSelected] = t.surface;
+		// The open tab is the panel's own colour, so the two read as one piece.
+		c[ImGuiCol_Tab] = A(t.surfaceElevated, 0.0f);
+		c[ImGuiCol_TabHovered] = A(t.accent, 0.14f);
+		c[ImGuiCol_TabSelected] = t.background;
 		c[ImGuiCol_TabSelectedOverline] = t.accent;
-		c[ImGuiCol_TabDimmed] = t.background;
-		c[ImGuiCol_TabDimmedSelected] = t.surface;
+		c[ImGuiCol_TabDimmed] = A(t.surfaceElevated, 0.0f);
+		c[ImGuiCol_TabDimmedSelected] = t.background;
 		c[ImGuiCol_TabDimmedSelectedOverline] = A(t.accent, 0.31f);
 
 		c[ImGuiCol_DockingPreview] = A(t.accent, 0.47f);
@@ -315,7 +319,30 @@ namespace aether::editor::chrome
 		drawList->AddRectFilledMultiColor(ImVec2(midX, min.y), ImVec2(min.x + width, min.y + 2.0f), solid, clear, clear, solid);
 	}
 
-	inline void PanelHeader(const char* title, const char* stat = nullptr)
+	// An icon, a name, and how it stands at the right-hand edge.
+	inline void StateRow(const char* icon, const ImVec4& tint, const char* name, const std::string& state = {}, const ImVec4& nameColor = kText)
+	{
+		const float font = ImGui::GetFontSize();
+		const ImVec2 pos = ImGui::GetCursorScreenPos();
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float textY = pos.y + 4.0f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddText(ImVec2(pos.x + 4.0f, textY), ImGui::GetColorU32(tint), icon);
+		drawList->AddText(ImVec2(pos.x + font * 1.8f, textY), ImGui::GetColorU32(nameColor), name);
+		const float nameEnd = font * 1.8f + ImGui::CalcTextSize(name).x + font;
+		const ImVec2 size = MeasureSized(font * 0.9f, state.c_str());
+		drawList->PushClipRect(ImVec2(pos.x + nameEnd, pos.y), ImVec2(pos.x + width, pos.y + font + 8.0f), true);
+		TextSized(drawList, font * 0.9f, ImVec2(std::max(pos.x + nameEnd, pos.x + width - size.x - 2.0f), textY + font * 0.05f), kMuted, state.c_str());
+		drawList->PopClipRect();
+		ImGui::Dummy(ImVec2(width, font + 8.0f));
+		if (size.x > width - nameEnd)
+		{
+			ImGui::SetItemTooltip("%s", state.c_str());
+		}
+	}
+
+	// A panel's own title. With an icon it names one thing, such as the open project.
+	inline void PanelHeader(const char* title, const char* stat = nullptr, const char* icon = nullptr)
 	{
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -323,8 +350,16 @@ namespace aether::editor::chrome
 		const float labelSize = ImGui::GetFontSize();
 		const float statSize = ImGui::GetFontSize() * 0.82f;
 		const float th = MeasureSized(labelSize, title).y;
-		drawList->AddRectFilled(ImVec2(p.x, p.y + 1.0f), ImVec2(p.x + 3.0f, p.y + th), U32(kAccent));
-		TextSized(drawList, labelSize, ImVec2(p.x + 11.0f, p.y), kMuted, title);
+		if (icon != nullptr)
+		{
+			TextSized(drawList, labelSize, ImVec2(p.x + 4.0f, p.y), kAccent, icon);
+			TextSized(drawList, labelSize, ImVec2(p.x + labelSize * 1.8f, p.y), kText, title);
+		}
+		else
+		{
+			drawList->AddRectFilled(ImVec2(p.x, p.y + 1.0f), ImVec2(p.x + 3.0f, p.y + th), U32(kAccent));
+			TextSized(drawList, labelSize, ImVec2(p.x + 11.0f, p.y), kMuted, title);
+		}
 		if (stat != nullptr && stat[0] != '\0')
 		{
 			const ImVec2 sm = MeasureSized(statSize, stat);
@@ -367,9 +402,28 @@ namespace aether::editor::chrome
 	// A fold-out section. Its filled bar is enough on its own, without a frame around it.
 	inline bool Section(const char* label, const ImGuiTreeNodeFlags flags = 0)
 	{
+		// Drawn here instead of by ImGui, for a smaller arrow and an icon in its own colour.
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 		const bool open = ImGui::CollapsingHeader(label, flags);
+		ImGui::PopStyleColor();
 		ImGui::PopStyleVar();
+
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const float textY = min.y + (ImGui::GetItemRectSize().y - ImGui::GetTextLineHeight()) * 0.5f;
+		const float padding = ImGui::GetStyle().FramePadding.x;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const char* arrow = open ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT;
+		drawList->AddText(ImVec2(min.x + padding + (ImGui::GetFontSize() - ImGui::CalcTextSize(arrow).x) * 0.5f, textY), ImGui::GetColorU32(ImGuiCol_Text), arrow);
+
+		const float textX = min.x + padding + ImGui::GetFontSize() + 6.0f;
+		const std::string_view text = std::string_view(label).substr(0, std::string_view(label).find("##"));
+		drawList->AddText(ImVec2(textX, textY), ImGui::GetColorU32(ImGuiCol_Text), text.data(), text.data() + text.size());
+		if (text.starts_with(ICON_FA_LIGHTBULB))
+		{
+			// Lights are yellow in the Scene list too.
+			drawList->AddText(ImVec2(textX, textY), ImGui::GetColorU32(ImVec4(colors::Yellow.r, colors::Yellow.g, colors::Yellow.b, 1.0f)), ICON_FA_LIGHTBULB);
+		}
 		return open;
 	}
 
@@ -398,6 +452,29 @@ namespace aether::editor::chrome
 		const bool pressed = ImGui::Button(label, size);
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor(5);
+		return pressed;
+	}
+
+	// A filled button with its icon and name at the left, for a grid of common jobs.
+	inline bool TileButton(const char* icon, const char* label, const ImVec2 size)
+	{
+		ImGui::PushID(label);
+		const bool pressed = ImGui::InvisibleButton("##tile", size);
+		ImGui::PopID();
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const ImVec2 max = ImGui::GetItemRectMax();
+		const float y = min.y + (size.y - ImGui::GetFontSize()) * 0.5f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, ImGui::GetColorU32(kPanelHi), 3.0f);
+		if (ImGui::IsItemHovered())
+		{
+			drawList->AddRectFilled(min, max, ImGui::GetColorU32(WithAlpha(kAccent, ImGui::IsItemActive() ? 0.22f : 0.12f)), 3.0f);
+		}
+		drawList->AddRect(min, max, ImGui::GetColorU32(kStroke), 3.0f);
+		drawList->PushClipRect(min, max, true);
+		drawList->AddText(ImVec2(min.x + 12.0f, y), ImGui::GetColorU32(kAccent), icon);
+		drawList->AddText(ImVec2(min.x + 12.0f + ImGui::GetFontSize() * 1.7f, y), ImGui::GetColorU32(kText), label);
+		drawList->PopClipRect();
 		return pressed;
 	}
 

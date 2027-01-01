@@ -38,6 +38,9 @@ namespace
 		return scale;
 	}
 
+	constexpr const char* kCastShadowsTip = "Cast shadows from this light. The budget is 48 shadow entries: a point light spends 6 of them on its cube faces, a spot light 1. Past that, lights still light the scene but stop casting - the Console says which.";
+	constexpr const char* kFlickerSpeedTip = "How fast the flicker oscillates. Does nothing while flicker is 0.";
+
 	const reflect::EnumTable& CameraProjectionEnum()
 	{
 		static const reflect::EnumTable table{{{"perspective", static_cast<int>(CameraProjection::Perspective)}, {"orthographic", static_cast<int>(CameraProjection::Orthographic)}}};
@@ -242,9 +245,9 @@ AE_FIELD_N("color", color, Color3)
 AE_FIELD_R(intensity, Float, 0.0f, 1000.0f)
 AE_FIELD_RT(radius, Float, 0.0f, 500.0f, "How far the light reaches, in world units. Also the far plane of its shadow, so a radius larger than the light actually needs spends shadow precision on empty space.")
 AE_FIELD_RT(sourceRadius, Float, 0.0f, 10.0f, "Physical size of the emitter in world units - NOT its reach, which is radius. Only affects shadows: a larger source softens their edges, the way a bare bulb casts a sharper shadow than a lampshade.")
-AE_FIELD_NT("shadow", castsShadow, Bool, "Cast shadows from this light. The budget is 48 shadow entries: a point light spends 6 of them on its cube faces, a spot light 1. Past that, lights still light the scene but stop casting - the Console says which.")
+b.Field("shadow", ::aether::reflect::FieldType::Bool, &C::castsShadow, ::aether::reflect::FieldMeta{.tooltip = kCastShadowsTip, .label = "Cast shadows"});
 AE_FIELD_RT(flicker, Float, 0.0f, 1.0f, "How far the intensity dips, as a fraction: 0 is steady, 1 can drop to darkness. Each light gets its own phase, so a row of torches does not pulse in lockstep.")
-AE_FIELD_RT(flickerSpeed, Float, 0.0f, 60.0f, "How fast the flicker oscillates. Does nothing while flicker is 0.")
+b.Field("flickerSpeed", ::aether::reflect::FieldType::Float, &C::flickerSpeed, ::aether::reflect::FieldMeta{.min = 0.0f, .max = 60.0f, .tooltip = kFlickerSpeedTip, .activeWhen = "flicker"});
 b.RequiresFeature(SceneFeatureFlags::Lighting3D);
 AE_GENERIC_SERIALIZE()
 AE_HAND_AUTHORED_CATALOG()
@@ -257,9 +260,9 @@ AE_FIELD_RT(radius, Float, 0.0f, 500.0f, "How far the light reaches, in world un
 AE_FIELD_ANGLE_AS("inner_angle_deg", innerAngleRad, "inner_rad")
 AE_FIELD_ANGLE_AS("outer_angle_deg", outerAngleRad, "outer_rad")
 AE_FIELD_RT(sourceRadius, Float, 0.0f, 10.0f, "Physical size of the emitter in world units - NOT its reach, which is radius. Only affects shadows: a larger source softens their edges, the way a bare bulb casts a sharper shadow than a lampshade.")
-AE_FIELD_NT("shadow", castsShadow, Bool, "Cast shadows from this light. The budget is 48 shadow entries: a point light spends 6 of them on its cube faces, a spot light 1. Past that, lights still light the scene but stop casting - the Console says which.")
+b.Field("shadow", ::aether::reflect::FieldType::Bool, &C::castsShadow, ::aether::reflect::FieldMeta{.tooltip = kCastShadowsTip, .label = "Cast shadows"});
 AE_FIELD_RT(flicker, Float, 0.0f, 1.0f, "How far the intensity dips, as a fraction: 0 is steady, 1 can drop to darkness. Each light gets its own phase, so a row of torches does not pulse in lockstep.")
-AE_FIELD_RT(flickerSpeed, Float, 0.0f, 60.0f, "How fast the flicker oscillates. Does nothing while flicker is 0.")
+b.Field("flickerSpeed", ::aether::reflect::FieldType::Float, &C::flickerSpeed, ::aether::reflect::FieldMeta{.min = 0.0f, .max = 60.0f, .tooltip = kFlickerSpeedTip, .activeWhen = "flicker"});
 b.RequiresFeature(SceneFeatureFlags::Lighting3D);
 AE_GENERIC_SERIALIZE()
 AE_HAND_AUTHORED_CATALOG()

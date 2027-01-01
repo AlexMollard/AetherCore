@@ -69,7 +69,8 @@ namespace aether::app
 				{
 					continue;
 				}
-				const bool windowMatches = window.empty() || (exact ? item.window == window : item.window.find(window) != std::string::npos);
+				// A docked window shows "icon  Label###Name", and callers know it as Name.
+				const bool windowMatches = window.empty() || (exact ? item.window == window || item.window.ends_with("###" + window) : item.window.find(window) != std::string::npos);
 				if (!windowMatches)
 				{
 					continue;

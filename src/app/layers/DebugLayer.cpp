@@ -10,14 +10,8 @@
 #include <functional>
 #include <string_view>
 #include <system_error>
-#include <unordered_set>
 #include <span>
 #include <vector>
-
-#ifdef _WIN32
-#	include <Windows.h>
-#	include <shellapi.h>
-#endif
 
 #ifdef _WIN32
 #	ifndef WIN32_LEAN_AND_MEAN
@@ -87,7 +81,6 @@ using namespace std::string_view_literals;
 #include "scene/World.hpp"
 #include "utils/SettingsService.hpp"
 #include "vulkan/Swapchain.hpp"
-#include "utils/FuzzyMatch.hpp"
 #include "scripting/CSharpScriptingSubsystem.hpp"
 #include "utils/LogRingBuffer.hpp"
 #include "utils/Logger.hpp"
@@ -99,50 +92,6 @@ namespace aether::editor
 {
 	namespace
 	{
-		// Ask the OS to open a file or folder with whatever is associated with it. Same shape
-		// as the one in BuildPanel; kept local rather than shared because two call sites is
-		// not yet a reason for a header.
-		void OpenPathInShell(const std::filesystem::path& path)
-		{
-#ifdef _WIN32
-			if (path.empty())
-			{
-				return;
-			}
-			ShellExecuteW(nullptr, L"open", path.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
-			static_cast<void>(path);
-#endif
-		}
-
-		// The docs folder as seen from a running editor. It runs out of a build tree during
-		// development and out of an install directory otherwise, so walk up from the executable
-		// the way the asset mounts do. An empty result greys the menu item out rather than
-		// opening nothing - a menu entry that silently does nothing is worse than one that is
-		// visibly unavailable.
-		std::filesystem::path FindDocsFile(const std::filesystem::path& leaf)
-		{
-			const std::filesystem::path exeDir = io::PlatformPaths::GetExecutableDir();
-			const std::array<std::filesystem::path, 6> roots = {
-			        exeDir / "docs",
-			        exeDir / ".." / "docs",
-			        exeDir / ".." / ".." / "docs",
-			        exeDir / ".." / ".." / ".." / "docs",
-			        exeDir / ".." / ".." / ".." / ".." / "docs",
-			        std::filesystem::current_path() / "docs",
-			};
-			std::error_code ec;
-			for (const std::filesystem::path& root: roots)
-			{
-				const std::filesystem::path candidate = leaf.empty() ? root : root / leaf;
-				if (std::filesystem::exists(candidate, ec))
-				{
-					return candidate.lexically_normal();
-				}
-			}
-			return {};
-		}
-
 		// Rebuild the dockspace for one built-in layout.
 		// 'allPanels' is every panel the editor owns. An undocked panel becomes its own floating OS
 		// window sized to whatever it auto-fits to, so each is docked to a fallback FIRST and the
@@ -170,6 +119,7 @@ namespace aether::editor
 			split(LayoutSlot::Right, ImGuiDir_Right, center);
 			split(LayoutSlot::RightBottom, ImGuiDir_Down, right);
 			split(LayoutSlot::Bottom, ImGuiDir_Down, center);
+			split(LayoutSlot::BottomRight, ImGuiDir_Right, nodes[static_cast<std::size_t>(LayoutSlot::Bottom)]);
 
 			for (const std::string_view name: allPanels)
 			{
@@ -177,11 +127,22 @@ namespace aether::editor
 			}
 			for (std::size_t slot = 0; slot < nodes.size(); ++slot)
 			{
-				for (const std::string_view tab: layout.slots[slot])
+				for (std::size_t i = 0; i < layout.slots[slot].size(); ++i)
 				{
-					if (!tab.empty())
+					const std::string tab(layout.slots[slot][i]);
+					if (tab.empty())
 					{
-						ImGui::DockBuilderDockWindow(std::string(tab).c_str(), nodes[slot]);
+						continue;
+					}
+					ImGui::DockBuilderDockWindow(tab.c_str(), nodes[slot]);
+					// Tabs otherwise line up in the order the panels happen to draw.
+					if (ImGuiWindow* window = ImGui::FindWindowByName(tab.c_str()))
+					{
+						window->DockOrder = static_cast<short>(i);
+					}
+					else if (ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(tab.c_str())))
+					{
+						settings->DockOrder = static_cast<short>(i);
 					}
 				}
 			}
@@ -249,75 +210,6 @@ namespace aether::editor
 			}
 		}
 
-		const char* WindowMenuIcon(std::string_view panelName)
-		{
-			if (panelName == "Scene")
-			{
-				return ICON_FA_SITEMAP;
-			}
-			if (panelName == "Inspector")
-			{
-				return ICON_FA_MAGNIFYING_GLASS;
-			}
-			if (panelName == "File Explorer")
-			{
-				return ICON_FA_FOLDER_OPEN;
-			}
-			if (panelName == "Project")
-			{
-				return ICON_FA_CUBE;
-			}
-			if (panelName == "Viewport")
-			{
-				return ICON_FA_EYE;
-			}
-			if (panelName == "UI Canvas")
-			{
-				return ICON_FA_IMAGE;
-			}
-			if (panelName == "Render Graph")
-			{
-				return ICON_FA_DIAGRAM_PROJECT;
-			}
-			if (panelName == "Post Processing")
-			{
-				return ICON_FA_WAND_MAGIC_SPARKLES;
-			}
-			if (panelName == "Textures")
-			{
-				return ICON_FA_IMAGE;
-			}
-			if (panelName == "Sprite Slicer")
-			{
-				return ICON_FA_IMAGE;
-			}
-			if (panelName == "Sprite Animation")
-			{
-				return ICON_FA_FILM;
-			}
-			if (panelName == "Console")
-			{
-				return ICON_FA_CODE;
-			}
-			if (panelName == "Performance")
-			{
-				return ICON_FA_GAUGE_HIGH;
-			}
-			if (panelName == "Dev Tools")
-			{
-				return ICON_FA_BUG;
-			}
-			if (panelName == "Settings")
-			{
-				return ICON_FA_GEARS;
-			}
-			if (panelName == "Theme")
-			{
-				return ICON_FA_PALETTE;
-			}
-			return ICON_FA_CIRCLE;
-		}
-
 		std::string PanelVisibilityKey(std::string_view panelName)
 		{
 			std::string key = "debug.window.";
@@ -355,7 +247,7 @@ namespace aether::editor
 		if (!path.empty() && m_debugConfig.SaveToPath(path, "AetherCore editor state"))
 		{
 			m_debugConfig.MarkClean();
-			AE_INFO(LogCategory::App, "Editor state saved to {}", path.string());
+			AE_VERBOSE(LogCategory::App, "Editor state saved to {}", path.string());
 		}
 	}
 
@@ -367,6 +259,7 @@ namespace aether::editor
 			m_debugConfig.Set(PanelVisibilityKey(panel->GetName()), panel->IsVisible());
 		}
 		m_projects.SaveSettings(m_debugConfig);
+		RememberOpenScene(context);
 
 		// Persist the editor window size (guarded so an unchanged size never dirties
 		if (m_editorWindowW > 0 && static_cast<int>(m_debugConfig.GetFloat("editor.window_width", -1.0f)) != m_editorWindowW)
@@ -428,6 +321,7 @@ namespace aether::editor
 		{
 			auto viewportPanel = std::make_unique<ViewportPanel>();
 			m_viewportPanel = viewportPanel.get();
+			m_hierarchyPanel->SetViewport(m_viewportPanel);
 			m_panels.push_back(std::move(viewportPanel));
 		}
 		m_panels.push_back(std::make_unique<PostProcessingPanel>());
@@ -541,7 +435,20 @@ namespace aether::editor
 			// Deferred rather than opening the dialog here: picking a scene in it replaces
 			// the world, so it has to pass the same unsaved-work check the File menu does,
 			// and that needs the frame's context.
-			m_pendingOpenSceneDialog = true;
+			m_requestedNav = PendingNav::OpenScene;
+		};
+		windowActions.openScene = [this](const std::string_view name)
+		{
+			m_pendingSceneName = name;
+			m_requestedNav = PendingNav::OpenNamedScene;
+		};
+		windowActions.newScene = [this](const bool twoD)
+		{
+			m_requestedNav = twoD ? PendingNav::NewScene2D : PendingNav::NewScene3D;
+		};
+		windowActions.openScripts = [this]()
+		{
+			OpenProjectScripts();
 		};
 		windowActions.listLayouts = []()
 		{
@@ -858,6 +765,13 @@ namespace aether::editor
 			{
 				ImGui::SetTooltip("Unsaved changes  -  Ctrl+S to save");
 			}
+			if (!unsaved)
+			{
+				ImGui::SameLine(0.0f, 14.0f);
+				ImGui::TextColored(kSuccess, ICON_FA_CHECK);
+				ImGui::SameLine(0.0f, 6.0f);
+				ImGui::TextColored(kFaint, "Saved");
+			}
 
 			// SCRIPT errors specifically, not every log line. A count of everything the engine
 			// has ever warned about is noise you learn to ignore; a broken script is the thing
@@ -972,7 +886,12 @@ namespace aether::editor
 				extent = swapchain->GetExtent();
 			}
 			const float frameMs = io.Framerate > 0.0f ? 1000.0f / io.Framerate : 0.0f;
-			const std::string res = std::format("{}x{}", extent.width, extent.height);
+			std::string res = std::format("{}x{}", extent.width, extent.height);
+			if (const auto* rendering = context.TryGet<RenderingSubsystem>())
+			{
+				const gpu::Extent2D view = rendering->ResolveRequestedSceneViewportExtent(extent);
+				res = std::format("View {}x{}    {}", view.width, view.height, res);
+			}
 			// While the idle throttle is engaged the editor is deliberately drawing at a few
 			// frames a second, and the raw numbers ("10 FPS", "100.00 MS") read as a broken
 			// editor rather than a resting one. This is the always-visible readout, so it says
@@ -1078,7 +997,9 @@ namespace aether::editor
 				ImGui::BeginGroup();
 				wrapped = true;
 			}
-			ImGui::SeparatorText(group.title);
+			// Not SeparatorText: its line runs to the window edge, straight through the other column.
+			ImGui::Spacing();
+			ImGui::TextDisabled("%s", group.title);
 			for (const shortcuts::Binding& entry: shortcuts::All())
 			{
 				if (entry.context != group.context)
@@ -1108,127 +1029,6 @@ namespace aether::editor
 		ImGui::EndPopup();
 	}
 
-	void DebugLayer::DrawCommandPalette(app::LayerContext& context)
-	{
-		const ImGuiIO& io = ImGui::GetIO();
-		if ((!context.Get<Input>().IsEditorModalInputBlocked() && io.KeyCtrl && !io.WantTextInput && ImGui::IsKeyPressed(shortcuts::kCommandPalette.key, false)) || m_openCommandPalette)
-		{
-			m_openCommandPalette = false;
-			m_paletteQuery[0] = '\0';
-			m_paletteSelected = 0;
-			ImGui::OpenPopup("##CommandPalette");
-		}
-
-		const ImGuiViewport* vp = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.16f), ImGuiCond_Appearing, ImVec2(0.5f, 0.0f));
-		ImGui::SetNextWindowSize(ImVec2(std::min(560.0f, vp->WorkSize.x - 40.0f), 0.0f), ImGuiCond_Appearing);
-		if (!ImGui::BeginPopup("##CommandPalette", ImGuiWindowFlags_NoMove))
-		{
-			return;
-		}
-
-		struct Action
-		{
-			std::string label;
-			std::function<void()> run;
-		};
-
-		std::vector<Action> actions;
-		for (auto& panel: m_panels)
-		{
-			DebugPanel* p = panel.get();
-			actions.push_back({std::string("View: ") + std::string(p->GetName()), [p]() { *p->VisiblePtr() = !*p->VisiblePtr(); }});
-		}
-		if (auto* playState = context.TryGet<app::PlayState>())
-		{
-			actions.push_back({"Play: Toggle Play / Stop", [&context]() { TogglePlaySession(context); }});
-			actions.push_back({"Play: Pause / Resume (F6)", [&context]() { TogglePausePlaySession(context); }});
-			actions.push_back({"Play: Step One Frame (F7)", [&context]() { StepPlaySession(context); }});
-			actions.push_back({"Play: Speed 0.5x (slow-mo)", [playState]() { playState->SetTimeScale(0.5f); }});
-			actions.push_back({"Play: Speed 1x (normal)", [playState]() { playState->SetTimeScale(1.0f); }});
-			actions.push_back({"Play: Speed 2x (fast-forward)", [playState]() { playState->SetTimeScale(2.0f); }});
-		}
-		actions.push_back({"Help: Keyboard Shortcuts (F1)", [this]() { m_openShortcuts = true; }});
-		for (const WorkflowLayoutDef& wf: kWorkflowLayouts)
-		{
-			actions.push_back({std::string("Layout: ") + wf.name, [this, &wf]() { ApplyWorkflowLayout(wf); }});
-		}
-		for (const auto& preset: m_layoutPresets)
-		{
-			actions.push_back({std::string("Layout: ") + preset.name, [this, preset]() { ApplyLayoutPreset(preset); }});
-		}
-
-		if (ImGui::IsWindowAppearing())
-		{
-			ImGui::SetKeyboardFocusHere();
-		}
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-		const bool submitted = ImGui::InputTextWithHint("##palettequery", "Type a command...", m_paletteQuery, sizeof(m_paletteQuery), ImGuiInputTextFlags_EnterReturnsTrue);
-
-		struct Ranked
-		{
-			int score;
-			std::size_t index;
-		};
-
-		std::vector<Ranked> ranked;
-		for (std::size_t i = 0; i < actions.size(); ++i)
-		{
-			if (const auto s = FuzzyMatch(m_paletteQuery, actions[i].label))
-			{
-				ranked.push_back({*s, i});
-			}
-		}
-		std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b) { return a.score > b.score; });
-
-		const int count = static_cast<int>(ranked.size());
-		if (count > 0)
-		{
-			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true))
-			{
-				m_paletteSelected = (m_paletteSelected + 1) % count;
-			}
-			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true))
-			{
-				m_paletteSelected = (m_paletteSelected + count - 1) % count;
-			}
-			m_paletteSelected = std::clamp(m_paletteSelected, 0, count - 1);
-		}
-		else
-		{
-			m_paletteSelected = 0;
-		}
-
-		ImGui::Separator();
-		ImVec4 paletteSel = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-		paletteSel.w = 1.0f;
-		ImGui::PushStyleColor(ImGuiCol_Header, paletteSel);
-		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, paletteSel);
-		ImGui::PushStyleColor(ImGuiCol_HeaderActive, paletteSel);
-		int runIndex = -1;
-		for (int i = 0; i < count && i < 12; ++i)
-		{
-			const Action& action = actions[ranked[static_cast<std::size_t>(i)].index];
-			if (ImGui::Selectable(action.label.c_str(), i == m_paletteSelected))
-			{
-				runIndex = static_cast<int>(ranked[static_cast<std::size_t>(i)].index);
-			}
-		}
-		ImGui::PopStyleColor(3);
-		if (submitted && count > 0)
-		{
-			runIndex = static_cast<int>(ranked[static_cast<std::size_t>(m_paletteSelected)].index);
-		}
-
-		if (runIndex >= 0)
-		{
-			actions[static_cast<std::size_t>(runIndex)].run();
-			ImGui::CloseCurrentPopup();
-		}
-
-		ImGui::EndPopup();
-	}
-
 	void DebugLayer::ReloadLayoutPresets()
 	{
 		m_layoutPresets = LayoutPresetStore::LoadAll();
@@ -1239,6 +1039,7 @@ namespace aether::editor
 		m_pendingLayoutIni = preset.imguiIni;
 		m_pendingLayoutVisibility = preset.visibility;
 		m_pendingLayoutApply = true;
+		SetCurrentLayout(preset.name);
 	}
 
 	void DebugLayer::ApplyWorkflowLayout(const WorkflowLayoutDef& layout)
@@ -1267,6 +1068,7 @@ namespace aether::editor
 		}
 		if (LayoutPresetStore::Save(preset))
 		{
+			SetCurrentLayout(preset.name);
 			ReloadLayoutPresets();
 		}
 	}
@@ -1462,6 +1264,12 @@ namespace aether::editor
 				if (m_hierarchyPanel != nullptr)
 				{
 					m_hierarchyPanel->RequestOpenPopup();
+				}
+				return;
+			case PendingNav::OpenNamedScene:
+				if (!HierarchyPanel::OpenScene(context, m_pendingSceneName))
+				{
+					ShowToast(std::string(ICON_FA_TRIANGLE_EXCLAMATION "  Could not open ") + m_pendingSceneName, true);
 				}
 				return;
 			case PendingNav::CloseEditor:
@@ -1901,7 +1709,7 @@ namespace aether::editor
 			// whatever scene is loaded once editing resumes.
 			m_pendingUndoSteps = 0;
 			m_pendingRedoSteps = 0;
-			m_pendingOpenSceneDialog = false;
+			m_requestedNav = PendingNav::None;
 		}
 		if (undoEditable)
 		{
@@ -1932,10 +1740,9 @@ namespace aether::editor
 					}
 				}
 			}
-			if (m_pendingOpenSceneDialog)
+			if (m_requestedNav != PendingNav::None)
 			{
-				m_pendingOpenSceneDialog = false;
-				ConfirmDiscard(context, PendingNav::OpenScene);
+				ConfirmDiscard(context, std::exchange(m_requestedNav, PendingNav::None));
 			}
 			for (; m_pendingUndoSteps > 0; --m_pendingUndoSteps)
 			{
@@ -2032,310 +1839,10 @@ namespace aether::editor
 		ImGui::Begin("DebugDockSpace", nullptr, hostFlags);
 		ImGui::PopStyleVar(3);
 
-		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, chrome::kPanel);
-		ImGui::PushStyleColor(ImGuiCol_Header, chrome::WithAlpha(chrome::kAccent, 0.20f));
-		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::WithAlpha(chrome::kAccent, 0.28f));
-		ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::WithAlpha(chrome::kAccent, 0.36f));
-		if (showMenuBar && ImGui::BeginMenuBar())
+		if (showMenuBar)
 		{
-			if (ImGui::BeginMenu("File"))
-			{
-				// No trailing "...": this no longer leaves for another process, it saves and
-				// shows the launcher over this editor. Esc there brings the project back.
-				if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Save & Return to Project Launcher"))
-				{
-					SaveAndReturnToLauncher(context);
-				}
-				ImGui::Separator();
-				// Everything that replaces the scene in memory goes through ConfirmDiscard.
-				// These used to run straight through: one click on New Scene threw away an
-				// unsaved session with no prompt and no way back.
-				if (ImGui::MenuItem(ICON_FA_PLUS "  New 3D Scene"))
-				{
-					ConfirmDiscard(context, PendingNav::NewScene3D);
-				}
-				if (ImGui::MenuItem(ICON_FA_PLUS "  New 2D Scene"))
-				{
-					ConfirmDiscard(context, PendingNav::NewScene2D);
-				}
-				ImGui::Separator();
-				if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open..."))
-				{
-					ConfirmDiscard(context, PendingNav::OpenScene);
-				}
-				if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save", shortcuts::kSave.display))
-				{
-					SaveCurrentScene(context);
-				}
-				if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save As...", shortcuts::kSaveAs.display))
-				{
-					if (m_hierarchyPanel != nullptr)
-					{
-						m_hierarchyPanel->RequestSaveAsPopup();
-					}
-				}
-				ImGui::Separator();
-				// Publishing is the end of the pipeline and had no entry point here at all: the
-				// Build panel is hidden by default and lives inside a Window submenu, so shipping
-				// a game meant already knowing where the button was. This is where anyone would
-				// look for it first.
-				if (ImGui::MenuItem(ICON_FA_BOX_OPEN "  Publish..."))
-				{
-					ShowPanel("Build");
-				}
-				ImGui::EndMenu();
-			}
-			// A full undo/redo stack existed and was reachable only by knowing the keys.
-			// Nothing on screen said so, and nothing showed whether there was anything to
-			// undo - which is most of what a menu entry is for.
-			if (ImGui::BeginMenu("Edit"))
-			{
-				if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo", "Ctrl+Z", false, undoEditable && m_undoStack.UndoDepth() > 0))
-				{
-					ApplyHistoryStep(context, false);
-				}
-				if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo", "Ctrl+Y", false, undoEditable && m_undoStack.RedoDepth() > 0))
-				{
-					ApplyHistoryStep(context, true);
-				}
-				ImGui::Separator();
-				if (ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Command Palette...", "Ctrl+P"))
-				{
-					m_openCommandPalette = true;
-				}
-				ImGui::EndMenu();
-			}
-			if (ImGui::BeginMenu("Window"))
-			{
-				auto windowToggle = [this](std::string_view name)
-				{
-					for (auto& panel: m_panels)
-					{
-						if (panel->GetName() == name)
-						{
-							const std::string label = std::string(WindowMenuIcon(name)) + "  " + std::string(name);
-							ImGui::MenuItem(label.c_str(), nullptr, panel->VisiblePtr());
-							return;
-						}
-					}
-				};
-
-				struct MenuGroup
-				{
-					const char* icon;
-					const char* label;
-					std::vector<std::string_view> windows;
-				};
-
-				static const std::vector<MenuGroup> kGroups = {
-				        {ICON_FA_CUBE, "Scene", {"Scene", "Project", "Build", "File Explorer", "Inspector", "Viewport", "UI Canvas"}},
-				        {ICON_FA_BRUSH, "Authoring", {"Material", "Textures", "Sprite Slicer", "Sprite Animation", "Tile Palette", "Pixel Art"}},
-				        {ICON_FA_PALETTE, "Rendering", {"Render Graph", "Post Processing", "Particles"}},
-				        {ICON_FA_GAUGE_HIGH, "Diagnostics", {"Performance", "Console", "Dev Tools", "Control Server"}},
-				        {ICON_FA_GEARS, "Engine", {"Settings", "Theme"}},
-				};
-
-				std::unordered_set<std::string_view> grouped;
-				for (const auto& group: kGroups)
-				{
-					for (const auto& name: group.windows)
-					{
-						grouped.insert(name);
-					}
-				}
-
-				for (const auto& group: kGroups)
-				{
-					const std::string groupLabel = std::string(group.icon) + "  " + group.label;
-					if (ImGui::BeginMenu(groupLabel.c_str()))
-					{
-						for (const auto& name: group.windows)
-						{
-							windowToggle(name);
-						}
-						ImGui::EndMenu();
-					}
-				}
-
-				// Safety net: any panel not assigned to a group still gets a toggle so
-				const bool hasUngrouped = std::ranges::any_of(m_panels, [&](const auto& panel) { return !grouped.contains(panel->GetName()); });
-				if (hasUngrouped && ImGui::BeginMenu(ICON_FA_CIRCLE "  Other"))
-				{
-					for (auto& panel: m_panels)
-					{
-						if (!grouped.contains(panel->GetName()))
-						{
-							windowToggle(panel->GetName());
-						}
-					}
-					ImGui::EndMenu();
-				}
-
-				ImGui::Separator();
-				if (ImGui::MenuItem("Show All Windows"))
-				{
-					for (auto& panel: m_panels)
-					{
-						panel->SetVisible(true);
-					}
-				}
-				if (ImGui::MenuItem("Hide All Windows"))
-				{
-					for (auto& panel: m_panels)
-					{
-						panel->SetVisible(false);
-					}
-				}
-				ImGui::Separator();
-				if (ImGui::BeginMenu("Layouts"))
-				{
-					ImGui::TextDisabled("Workflows");
-					for (const WorkflowLayoutDef& wf: kWorkflowLayouts)
-					{
-						if (ImGui::MenuItem(wf.name))
-						{
-							ApplyWorkflowLayout(wf);
-						}
-						if (ImGui::IsItemHovered())
-						{
-							ImGui::SetTooltip("%s", wf.tooltip);
-						}
-					}
-					ImGui::Separator();
-					if (ImGui::MenuItem("Save Current As..."))
-					{
-						m_openSavePresetPopup = true;
-					}
-					ImGui::Separator();
-					ImGui::TextDisabled("Saved");
-					if (m_layoutPresets.empty())
-					{
-						ImGui::TextDisabled("(no saved layouts)");
-					}
-					for (const auto& preset: m_layoutPresets)
-					{
-						if (ImGui::MenuItem(preset.name.c_str()))
-						{
-							ApplyLayoutPreset(preset);
-						}
-					}
-					if (!m_layoutPresets.empty())
-					{
-						ImGui::Separator();
-						if (ImGui::BeginMenu("Delete"))
-						{
-							for (const auto& preset: m_layoutPresets)
-							{
-								if (ImGui::MenuItem(preset.name.c_str()))
-								{
-									DeleteLayoutPreset(preset.name);
-								}
-							}
-							ImGui::EndMenu();
-						}
-					}
-					ImGui::EndMenu();
-				}
-				if (ImGui::MenuItem("Reset Layout"))
-				{
-					ApplyWorkflowLayout(kWorkflowLayouts.front());
-				}
-				ImGui::EndMenu();
-			}
-			if (ImGui::BeginMenu("View"))
-			{
-				bool debugRendering = IsDebugRenderingEnabled();
-				if (ImGui::MenuItem("Debug Rendering", nullptr, &debugRendering))
-				{
-					SetDebugRenderingEnabled(debugRendering);
-				}
-				ImGui::EndMenu();
-			}
-
-			// Project menu: show/hide the debug panels the loaded project registered via IEditorWindow.
-			// Fully generic - the editor enumerates + toggles whatever the project exposes, knowing none
-			// of them. Only appears when the project actually registered at least one window.
-			if (const auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>())
-			{
-				const auto* api = scripting->Api();
-				const int windowCount = (api != nullptr && api->GetEditorWindowCount != nullptr) ? api->GetEditorWindowCount() : 0;
-				if (windowCount > 0 && ImGui::BeginMenu("Project"))
-				{
-					ImGui::TextDisabled("Debug Panels");
-					for (int i = 0; i < windowCount; ++i)
-					{
-						char title[128] = {};
-						if (api->GetEditorWindowTitle != nullptr)
-						{
-							api->GetEditorWindowTitle(i, title, static_cast<std::int32_t>(sizeof(title)));
-						}
-						bool visible = api->GetEditorWindowVisible != nullptr && api->GetEditorWindowVisible(i) != 0;
-						if (ImGui::MenuItem(title[0] != '\0' ? title : "(window)", nullptr, &visible) && api->SetEditorWindowVisible != nullptr)
-						{
-							api->SetEditorWindowVisible(i, visible ? 1 : 0);
-						}
-					}
-					if (api->SetEditorWindowVisible != nullptr)
-					{
-						ImGui::Separator();
-						if (ImGui::MenuItem("Show All"))
-						{
-							for (int i = 0; i < windowCount; ++i)
-							{
-								api->SetEditorWindowVisible(i, 1);
-							}
-						}
-						if (ImGui::MenuItem("Hide All"))
-						{
-							for (int i = 0; i < windowCount; ++i)
-							{
-								api->SetEditorWindowVisible(i, 0);
-							}
-						}
-					}
-					ImGui::EndMenu();
-				}
-			}
-
-			{
-				using namespace chrome;
-				// Somewhere to go when you are stuck. The engine ships a getting-started walkthrough
-				// and until now nothing in the editor mentioned it existed.
-				if (ImGui::BeginMenu("Help"))
-				{
-					const std::filesystem::path guide = FindDocsFile("getting-started.md");
-					if (ImGui::MenuItem(ICON_FA_BOOK "  Getting Started", nullptr, false, !guide.empty()))
-					{
-						OpenPathInShell(guide);
-					}
-					if (guide.empty() && ImGui::IsItemHovered())
-					{
-						ImGui::SetTooltip("docs/getting-started.md was not found next to the editor.");
-					}
-					const std::filesystem::path docs = FindDocsFile({});
-					if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open Documentation Folder", nullptr, false, !docs.empty()))
-					{
-						OpenPathInShell(docs);
-					}
-					ImGui::EndMenu();
-				}
-				const auto* playState = context.TryGet<app::PlayState>();
-				const bool compiling = playState != nullptr && playState->IsCompiling();
-				const char* chip = compiling ? ICON_FA_HAMMER "  BUILD" : "AETHERCORE";
-				const ImVec4 chipColor = compiling ? kAccentHi : kFaint;
-				const float chipW = ImGui::CalcTextSize(chip).x;
-				const float avail = ImGui::GetContentRegionAvail().x;
-				if (avail > chipW + 16.0f)
-				{
-					ImGui::SameLine(ImGui::GetCursorPosX() + avail - chipW - 12.0f);
-					ImGui::PushStyleColor(ImGuiCol_Text, chipColor);
-					ImGui::TextUnformatted(chip);
-					ImGui::PopStyleColor();
-				}
-			}
-			ImGui::EndMenuBar();
+			DrawMenuBar(context, undoEditable);
 		}
-		ImGui::PopStyleColor(4);
 
 		if (m_openSavePresetPopup)
 		{
@@ -2386,6 +1893,7 @@ namespace aether::editor
 				panelNames.push_back(panel->GetWindowTitle());
 			}
 			BuildWorkflowLayout(layout, dockspace_id, viewport->WorkSize, panelNames);
+			SetCurrentLayout(layout.name);
 			m_focusTabsOfLayout = &layout;
 		}
 		m_dockspaceBuilt = true;
@@ -2441,7 +1949,8 @@ namespace aether::editor
 				}
 				ImGui::SetNextWindowSize(defaultPanelSize, ImGuiCond_FirstUseEver);
 				ImGui::SetNextWindowSizeConstraints(ImVec2(220.0f, 120.0f), maxPanelSize);
-				const bool disableThisPanel = blockOtherPanels && panel->GetName() != "Viewport";
+				// Performance changes nothing in the scene, and a run is when it is read.
+				const bool disableThisPanel = blockOtherPanels && panel->GetName() != "Viewport" && panel->GetName() != "Performance";
 				ImGui::BeginDisabled(disableThisPanel);
 				panel->OnImGui(context);
 				ImGui::EndDisabled();

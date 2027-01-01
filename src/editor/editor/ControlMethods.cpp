@@ -2697,7 +2697,7 @@ namespace aether::editor
 			        {
 				        return json{{"error", "no camera manager"}};
 			        }
-			        const Camera* cam = cams->TryGetMainCamera();
+			        const Camera* cam = cams->TryGetEditorCamera();
 			        if (cam == nullptr)
 			        {
 				        return json{{"error", "no active camera"}};

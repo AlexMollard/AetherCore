@@ -73,6 +73,18 @@ namespace aether::app::project
 	[[nodiscard]] std::filesystem::path ResolveProjectRoot(std::filesystem::path path);
 	[[nodiscard]] bool HasProjectDescriptor(const std::filesystem::path& root);
 	[[nodiscard]] std::string FallbackProjectName(const std::filesystem::path& root);
+	// The New Project dialog's suggested name: `base`, else base2, base3... Creating into a
+	// folder that already has files overwrites them, so the suggestion must not name one.
+	[[nodiscard]] inline std::string UnusedProjectName(const std::filesystem::path& parent, const std::string& base)
+	{
+		std::string name = base;
+		std::error_code ec;
+		for (int suffix = 2; std::filesystem::exists(parent / name, ec); ++suffix)
+		{
+			name = base + std::to_string(suffix);
+		}
+		return name;
+	}
 	// per-project metadata dir so it never pollutes the asset tree.
 	[[nodiscard]] std::filesystem::path PreviewImagePath(const std::filesystem::path& root);
 	[[nodiscard]] std::string LastModifiedLabel(const std::filesystem::path& root);

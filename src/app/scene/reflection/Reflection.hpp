@@ -58,6 +58,11 @@ namespace aether::reflect
 		std::string tooltip;
 		// TOML key to serialize under, when it differs from the field name (e.g. an
 		std::string serializeName;
+		// What the Inspector calls the field, when its name does not say it well.
+		std::string label;
+		// Another field of the same component: this one does nothing while that is 0 or off,
+		// so the Inspector greys it out.
+		std::string activeWhen;
 	};
 
 	struct FieldValue

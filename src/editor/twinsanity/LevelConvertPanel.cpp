@@ -11,7 +11,7 @@ namespace aether::editor::twinsanity
 {
 	void LevelConvertPanel::OnImGui(app::LayerContext& context)
 	{
-		if (ImGui::Begin(GetName().data(), VisiblePtr()))
+		if (BeginWindow())
 		{
 			auto* playState = context.TryGet<app::PlayState>();
 			const bool playing = playState != nullptr && (playState->IsPlaying() || playState->IsCompiling());

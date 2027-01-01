@@ -12,10 +12,13 @@
 
 #include <glm/glm.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "Color.hpp"
+#include "Icons.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/FieldLabel.hpp"
 
 namespace aether::editor::iw
 {
@@ -24,7 +27,7 @@ namespace aether::editor::iw
 	// truncated: 128px is too narrow for the longer reflected field names, while a wide
 	// inspector had space going spare. They are scaled below, because the text they bound
 	// grows with the UI scale and a fixed ceiling does not.
-	inline constexpr float kLabelWidthMin = 140.0f;
+	inline constexpr float kLabelWidthMin = 124.0f;
 	inline constexpr float kLabelWidthMax = 260.0f;
 
 	// Measured from the window rather than the cursor so every call inside one row agrees,
@@ -38,7 +41,7 @@ namespace aether::editor::iw
 		// The floor stands down rather than starve the value field: in a panel narrow enough
 		// that a full label column would leave nothing to edit, half the width is the limit.
 		const float floorWidth = std::min(kLabelWidthMin * scale, content * 0.5f);
-		return std::clamp(content * 0.42f, floorWidth, kLabelWidthMax * scale);
+		return std::clamp(content * 0.32f, floorWidth, kLabelWidthMax * scale);
 	}
 
 	// Identifies the component a section header belongs to, so the header can carry a
@@ -54,10 +57,9 @@ namespace aether::editor::iw
 		const char* component = nullptr;
 	};
 
-	// Defined in ComponentDrawers.cpp, which has the world and the undo stack. Declared here
-	// so the shared header widgets can raise the menu on the header itself rather than on
-	// whatever widget happened to be drawn last.
-	void DrawComponentContextMenu(const ComponentMenuTarget& target);
+	// Defined in ComponentDrawers.cpp, which has the world and the undo stack. Returns true
+	// when "Remove" was picked, which it only offers when `removable`.
+	bool DrawComponentMenu(const char* popupId, const ComponentMenuTarget& target, bool removable);
 
 	[[nodiscard]] inline ImVec4 ToImVec4(const glm::vec4& c)
 	{
@@ -153,24 +155,61 @@ namespace aether::editor::iw
 	inline bool SectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0, const ComponentMenuTarget& menu = {})
 	{
 		const bool open = BeginSection(label, flags);
-		DrawComponentContextMenu(menu);
+		if (menu.component != nullptr)
+		{
+			ImGui::PushID(label);
+			ImGui::OpenPopupOnItemClick("##sectionMenu", ImGuiPopupFlags_MouseButtonRight);
+			DrawComponentMenu("##sectionMenu", menu, false);
+			ImGui::PopID();
+		}
 		return open;
 	}
 
+	// Quiet words at the right of the section header just drawn, leaving `room` beside them.
+	inline void SectionNote(const char* text, const float room = 0.0f)
+	{
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const ImVec2 max = ImGui::GetItemRectMax();
+		const float size = ImGui::GetFontSize() * 0.93f;
+		chrome::TextSized(ImGui::GetWindowDrawList(), size, ImVec2(max.x - chrome::MeasureSized(size, text).x - 8.0f - room, min.y + (max.y - min.y - size) * 0.5f), chrome::kMuted, text);
+	}
+
+	// A button at the right of the section header just drawn.
+	inline bool SectionButton(const char* label)
+	{
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const ImVec2 max = ImGui::GetItemRectMax();
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+		const float height = ImGui::GetFontSize() + 6.0f;
+		const float width = ImGui::CalcTextSize(label, nullptr, true).x + 18.0f;
+		ImGui::SetCursorScreenPos(ImVec2(max.x - width - 2.0f, min.y + (max.y - min.y - height) * 0.5f));
+		const bool pressed = chrome::OutlineButton(label, ImVec2(width, height));
+		ImGui::SetCursorScreenPos(after);
+		return pressed;
+	}
+
+	// A section whose "..." menu, also on right-click, can take the component off again.
 	inline bool RemovableSection(const char* label, const char* removeId, bool& removed, ImGuiTreeNodeFlags flags = 0, const ComponentMenuTarget& menu = {})
 	{
 		const bool open = BeginSection(label, flags);
-		// Raised before the remove button is drawn, or BeginPopupContextItem would bind to
-		// the X instead of the header.
-		DrawComponentContextMenu(menu);
+		ImGui::PushID(removeId);
+		ImGui::OpenPopupOnItemClick("##sectionMenu", ImGuiPopupFlags_MouseButtonRight);
 		ImGui::SameLine();
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - chrome::ButtonWidth(removeId));
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - chrome::ButtonWidth(ICON_FA_ELLIPSIS));
 		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
 		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, WithAlpha(colors::Red, 0.25f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, WithAlpha(colors::Red, 0.4f));
-		removed = ImGui::SmallButton(removeId);
-		ImGui::PopStyleColor(4);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		const bool openMenu = ImGui::SmallButton(ICON_FA_ELLIPSIS);
+		ImGui::PopStyleVar();
+		ImGui::PopStyleColor(2);
+		if (openMenu)
+		{
+			// Right-aligned under the button: the Inspector usually sits at the window's edge.
+			ImGui::OpenPopup("##sectionMenu");
+			ImGui::SetNextWindowPos(ImGui::GetItemRectMax(), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
+		}
+		removed = DrawComponentMenu("##sectionMenu", menu, true);
+		ImGui::PopID();
 		return open;
 	}
 
@@ -201,7 +240,7 @@ namespace aether::editor::iw
 
 		const ImVec2 clipMin = screenPos;
 		const ImVec2 clipMax(screenPos.x + columnWidth, screenPos.y + ImGui::GetTextLineHeight() + ImGui::GetStyle().FramePadding.y * 2.0f);
-		ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 		ImGui::PushClipRect(clipMin, clipMax, true);
 		ImGui::TextUnformatted(truncated ? shown.c_str() : label);
 		ImGui::PopClipRect();
@@ -250,11 +289,76 @@ namespace aether::editor::iw
 		ImGui::SetNextItemWidth(-FLT_MIN);
 	}
 
-	inline bool PropFloat(const char* label, float* v, float speed = 0.05f, float min = 0.0f, float max = 0.0f, const char* fmt = "%.3f", const char* tooltip = nullptr)
+	// Shown in place of a number the selected entities disagree on.
+	inline constexpr const char* kMixedText = "mixed";
+
+	// A drag field. One with a usable range also fills to show how far along it the value is,
+	// with the number at the right edge. No `fmt` picks as many decimals as the value needs.
+	inline bool PropFloat(const char* label, float* v, float speed = 0.05f, float min = 0.0f, float max = 0.0f, const char* fmt = nullptr, const char* tooltip = nullptr, const bool mixed = false)
 	{
+		// Beyond this a limit is only a sanity bound, and a fill against it says nothing.
+		constexpr float kWidestMeter = 2000.0f;
+		const float range = max - min;
+		const bool meter = range > 0.0f && range <= kWidestMeter;
+		char autoFmt[8] = "%.3f";
+		if (fmt == nullptr)
+		{
+			if (meter)
+			{
+				std::snprintf(autoFmt, sizeof(autoFmt), "%%.%df", FieldDecimals(*v, range));
+			}
+			fmt = autoFmt;
+		}
+
 		ImGui::PushID(label);
 		PropLabel(label);
+		const ImGuiID id = ImGui::GetID("##f");
+		// The number of a meter is drawn below, over the fill.
+		const bool ownText = (meter || mixed) && !ImGui::TempInputIsActive(id);
+		if (ownText)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+		}
 		const bool changed = ImGui::DragFloat("##f", v, speed, min, max, fmt);
+		if (ownText)
+		{
+			ImGui::PopStyleColor();
+		}
+		if (!ImGui::TempInputIsActive(id))
+		{
+			const ImVec2 rectMin = ImGui::GetItemRectMin();
+			const ImVec2 rectMax = ImGui::GetItemRectMax();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			char text[48]{};
+			std::snprintf(text, sizeof(text), "%s", kMixedText);
+			if (!mixed)
+			{
+				std::snprintf(text, sizeof(text), fmt, *v); // NOLINT(clang-diagnostic-format-nonliteral): the caller's own printf format, as DragFloat takes it.
+			}
+			const ImVec2 textSize = ImGui::CalcTextSize(text);
+			const float textY = (rectMin.y + rectMax.y - textSize.y) * 0.5f;
+			if (mixed)
+			{
+				drawList->AddText(ImVec2((rectMin.x + rectMax.x - textSize.x) * 0.5f, textY), ImGui::GetColorU32(chrome::kMuted), text);
+			}
+			else if (meter)
+			{
+				float filled = std::clamp((*v - min) / range, 0.0f, 1.0f);
+				const bool angle = std::string_view(fmt).ends_with("\xc2\xb0");
+				if (min >= 0.0f && range > 1.0f && !angle)
+				{
+					// Everyday values sit at the low end of a generous limit; the root spreads them out.
+					filled = std::sqrt(filled);
+				}
+				const float fillX = rectMin.x + 1.0f + (rectMax.x - rectMin.x - 2.0f) * filled;
+				if (filled > 0.0f)
+				{
+					drawList->AddRectFilled(ImVec2(rectMin.x + 1.0f, rectMin.y + 1.0f), ImVec2(fillX, rectMax.y - 1.0f), ImGui::GetColorU32(chrome::kSelectionBg), ImGui::GetStyle().FrameRounding, ImDrawFlags_RoundCornersLeft);
+					drawList->AddRectFilled(ImVec2(std::max(rectMin.x + 1.0f, fillX - 2.0f), rectMin.y + 1.0f), ImVec2(fillX, rectMax.y - 1.0f), ImGui::GetColorU32(chrome::kAccent));
+				}
+				drawList->AddText(ImVec2(rectMax.x - textSize.x - 10.0f, textY), ImGui::GetColorU32(ImGuiCol_Text), text);
+			}
+		}
 		ItemTooltip(tooltip);
 		ImGui::PopID();
 		return changed;
@@ -270,11 +374,11 @@ namespace aether::editor::iw
 		return changed;
 	}
 
-	inline bool PropInt(const char* label, int* v, float speed = 1.0f, int min = 0, int max = 0, const char* tooltip = nullptr)
+	inline bool PropInt(const char* label, int* v, float speed = 1.0f, int min = 0, int max = 0, const char* tooltip = nullptr, const bool mixed = false)
 	{
 		ImGui::PushID(label);
 		PropLabel(label);
-		const bool changed = ImGui::DragInt("##i", v, speed, min, max);
+		const bool changed = ImGui::DragInt("##i", v, speed, min, max, mixed ? kMixedText : "%d");
 		ItemTooltip(tooltip);
 		ImGui::PopID();
 		return changed;
@@ -299,41 +403,96 @@ namespace aether::editor::iw
 		return changed;
 	}
 
-	inline bool PropCheckbox(const char* label, bool* v, const char* tooltip = nullptr)
+	inline bool PropCheckbox(const char* label, bool* v, const char* tooltip = nullptr, const bool mixed = false)
 	{
 		ImGui::PushID(label);
 		PropLabel(label);
+		ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
 		const bool changed = ImGui::Checkbox("##c", v);
+		ImGui::PopItemFlag();
 		ItemTooltip(tooltip);
 		ImGui::PopID();
 		return changed;
 	}
 
-	inline bool PropColor3(const char* label, float* rgb, const char* tooltip = nullptr)
+	// A wide swatch that opens the picker, and the colour as hex beside it. `channels` is 3 or 4.
+	inline bool PropColor(const char* label, float* color, const int channels, const char* tooltip, const bool mixed)
 	{
 		ImGui::PushID(label);
-		PropLabel(label);
-		const bool changed = ImGui::ColorEdit3("##col3", rgb, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
+		LabelColumn(label);
+		const bool alpha = channels == 4;
+		const float spacing = 4.0f;
+		const float room = ImGui::GetContentRegionAvail().x;
+		const float hexWidth = std::min(ImGui::CalcTextSize(alpha ? "DDDDDDDD" : "DDDDDD").x + ImGui::GetStyle().FramePadding.x * 2.0f + 8.0f, room * 0.5f);
+		const ImVec4 shown(color[0], color[1], color[2], alpha ? color[3] : 1.0f);
+		bool changed = false;
+
+		const ImGuiColorEditFlags alphaFlags = alpha ? ImGuiColorEditFlags_AlphaPreviewHalf : ImGuiColorEditFlags_NoAlpha;
+		if (ImGui::ColorButton("##swatch", shown, alphaFlags | ImGuiColorEditFlags_Float | (tooltip != nullptr ? ImGuiColorEditFlags_NoTooltip : ImGuiColorEditFlags_None), ImVec2(std::max(1.0f, room - hexWidth - spacing), ImGui::GetFrameHeight())))
+		{
+			ImGui::OpenPopup("##picker");
+			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2.0f), ImGuiCond_Appearing);
+		}
+		if (ImGui::BeginPopup("##picker"))
+		{
+			ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 12.0f);
+			const ImGuiColorEditFlags pickerFlags = ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_DisplayHex;
+			changed |= alpha ? ImGui::ColorPicker4("##pick", color, pickerFlags | ImGuiColorEditFlags_AlphaBar) : ImGui::ColorPicker3("##pick", color, pickerFlags);
+			ImGui::EndPopup();
+		}
+		else if (ImGui::BeginDragDropTarget())
+		{
+			// Any other swatch can be dropped here, as onto a stock ImGui colour field.
+			for (const auto& [type, count]: {std::pair{IMGUI_PAYLOAD_TYPE_COLOR_3F, 3}, std::pair{IMGUI_PAYLOAD_TYPE_COLOR_4F, 4}})
+			{
+				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(type))
+				{
+					std::copy_n(static_cast<const float*>(payload->Data), std::min(count, channels), color);
+					changed = true;
+				}
+			}
+			ImGui::EndDragDropTarget();
+		}
 		ItemTooltip(tooltip);
+
+		ImGui::SameLine(0.0f, spacing);
+		ImGui::SetNextItemWidth(hexWidth);
+		std::string hex;
+		for (int i = 0; i < channels && !mixed; ++i)
+		{
+			char byte[4]{};
+			std::snprintf(byte, sizeof(byte), "%02X", static_cast<int>(std::clamp(color[i], 0.0f, 1.0f) * 255.0f + 0.5f));
+			hex += byte;
+		}
+		// Applied as soon as every digit is there; anything shorter is still being typed.
+		if (ImGui::InputTextWithHint("##hex", mixed ? kMixedText : "", &hex, ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_AutoSelectAll) && hex.size() == static_cast<std::size_t>(channels) * 2)
+		{
+			for (int i = 0; i < channels; ++i)
+			{
+				color[i] = static_cast<float>(std::stoi(hex.substr(static_cast<std::size_t>(i) * 2, 2), nullptr, 16)) / 255.0f;
+			}
+			changed = true;
+		}
 		ImGui::PopID();
 		return changed;
 	}
 
-	inline bool PropColor4(const char* label, float* rgba)
+	inline bool PropColor3(const char* label, float* rgb, const char* tooltip = nullptr, const bool mixed = false)
 	{
-		ImGui::PushID(label);
-		PropLabel(label);
-		const bool changed = ImGui::ColorEdit4("##col4", rgba, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_Float);
-		ImGui::PopID();
-		return changed;
+		return PropColor(label, rgb, 3, tooltip, mixed);
 	}
 
-	inline bool PropCombo(const char* label, int* index, const char* const items[], int count, const char* tooltip = nullptr)
+	inline bool PropColor4(const char* label, float* rgba, const bool mixed = false)
+	{
+		return PropColor(label, rgba, 4, nullptr, mixed);
+	}
+
+	inline bool PropCombo(const char* label, int* index, const char* const items[], int count, const char* tooltip = nullptr, const bool mixed = false)
 	{
 		ImGui::PushID(label);
 		PropLabel(label);
 		bool changed = false;
-		const char* preview = (*index >= 0 && *index < count) ? items[*index] : "";
+		const char* preview = mixed ? kMixedText : (*index >= 0 && *index < count) ? items[*index] : "";
 		if (ImGui::BeginCombo("##combo", preview))
 		{
 			for (int i = 0; i < count; ++i)
@@ -386,7 +545,8 @@ namespace aether::editor::iw
 		va_end(args);
 	}
 
-	inline bool Vec3Row(const char* label, glm::vec3& value, float resetValue = 0.0f, float speed = 0.05f)
+	// Bit i of `mixedAxes` marks an axis the selected entities disagree on.
+	inline bool Vec3Row(const char* label, glm::vec3& value, float resetValue = 0.0f, float speed = 0.05f, const unsigned mixedAxes = 0)
 	{
 		bool changed = false;
 		ImGui::PushID(label);
@@ -452,7 +612,10 @@ namespace aether::editor::iw
 			ImGui::SetNextItemWidth(fieldWidth);
 			char dragId[8];
 			std::snprintf(dragId, sizeof(dragId), "##d%d", i);
-			changed |= ImGui::DragFloat(dragId, axes[i].component, speed);
+			const bool axisMixed = (mixedAxes & (1u << i)) != 0;
+			ImGui::PushStyleColor(ImGuiCol_Text, axisMixed ? chrome::kMuted : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+			changed |= ImGui::DragFloat(dragId, axes[i].component, speed, 0.0f, 0.0f, axisMixed ? kMixedText : "%.3f");
+			ImGui::PopStyleColor();
 			if (!showChips)
 			{
 				ImGui::PopStyleColor();

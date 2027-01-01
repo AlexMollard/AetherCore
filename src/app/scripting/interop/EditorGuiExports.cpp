@@ -9,6 +9,8 @@
 
 #include <string>
 
+#include "debug/DebugPanel.hpp"
+
 using namespace aether::app::scripting::interop;
 
 namespace
@@ -48,7 +50,7 @@ AE_SCRIPT_API std::int32_t aether_editorgui_begin(const char* title, std::int32_
 	return SafeExport([&] -> std::int32_t
 	{
 	bool o = open != nullptr ? (*open != 0) : true;
-	const bool visible = ImGui::Begin(title, open != nullptr ? &o : nullptr);
+	const bool visible = aether::editor::BeginPanelWindow(title != nullptr ? title : "", open != nullptr ? &o : nullptr);
 	if (open != nullptr)
 	{
 		*open = o ? 1 : 0;

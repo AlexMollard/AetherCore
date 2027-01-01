@@ -31,6 +31,11 @@ namespace aether::editor
 		// Opens the File > Open scene dialog (used by the menu and the control
 		// endpoint alike).
 		std::function<void()> openSceneDialog;
+		// Replace the scene in memory on the next frame, asking about unsaved work first.
+		std::function<void(std::string_view name)> openScene;
+		std::function<void(bool twoD)> newScene;
+		// The project's scripts in the user's own code editor.
+		std::function<void()> openScripts;
 		// Built-in workflow dock layouts: list their names, and apply one by name
 		// (case-insensitive). Used by Window > Layouts and the control endpoint.
 		std::function<std::vector<std::string>()> listLayouts;
