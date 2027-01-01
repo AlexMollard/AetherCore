@@ -58,7 +58,12 @@ namespace aether::app::scripting
 			{
 				if (declaration == declarations.end())
 				{
-					return std::unexpected(AetherError::Engine("Unknown script property '" + name + "'."));
+					std::string known;
+					for (const ScriptPropertyInfo& info: declarations)
+					{
+						known += (known.empty() ? "" : ", ") + info.name;
+					}
+					return std::unexpected(AetherError::Engine("Unknown script property '" + name + "'; the loaded script has: " + (known.empty() ? "none" : known) + "."));
 				}
 				property.type = declaration->type;
 			}

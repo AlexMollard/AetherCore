@@ -46,6 +46,12 @@ TEST_CASE("Reference canvas scales offsets once while keeping physical output re
 	settings.scaleMode = UICanvas::ScaleMode::ConstantPixel;
 	ui::ResolveCanvases(world, {2560, 1440});
 	CHECK(world.Get<UIRect>(panel).resolvedRect == glm::vec4(10, 20, 100, 50));
+
+	// A canvas added by hand has no rect, and still lays its children out.
+	world.Remove<UIRect>(canvas);
+	ui::ResolveCanvases(world, {1280, 720});
+	CHECK(world.Get<UIRect>(panel).resolvedRect == glm::vec4(10, 20, 100, 50));
+	CHECK(world.Get<UIRect>(child).resolvedRect == glm::vec4(12, 23, 96, 44));
 }
 
 TEST_CASE("Reference canvas validates scale and isolates nested full screen canvases")

@@ -55,7 +55,10 @@ What a caller can rely on:
 
 - A method answers to its wire name (`scene.entities`) and its tool name (`list_entities`).
 - A misspelt method gets the nearest real names back; a misspelt or mistyped parameter is
-  refused with the list the method accepts. Nothing is silently ignored.
+  refused with the list the method accepts, at any depth of a batch. So is a component value of
+  the wrong kind, with the choices or shape the field takes, and nothing is changed.
+- `create_entities` takes `components`, `scripts` and a `parent` (an id, or a name, also of an
+  earlier item) for each entity. An item that fails leaves nothing of itself behind; the others stay.
 - `ui_click`, `ui_drag`, `ui_hover`, `ui_input_text`, `ui_key` and `ui_scroll` answer once the
   editor has acted on them, so the next `ui_query` or `screenshot` shows the result. A
   disabled widget is refused rather than clicked to no effect.
@@ -85,7 +88,9 @@ needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 | `kenney_import_font` | no | Import a Kenney icon/text font (`.ttf` + optional glyph-map reference) into a project's `assets/fonts/`, baked with the engine's glyph-outline font pipeline. Not a model: no collider, never registered in `PropSpawner.cs`. |
 | `launcher_info` / `list_projects` | Launcher | Inspect hub and recent-project state before handoff. |
 | `gameplay_capabilities` | Launcher + Editor | Inspect desktop project language/profile, implemented operations and structured prerequisites. C# and Rust runtime/build/publish are implemented; inspect prerequisite failures before executing. Web publishing has separate target preflight. |
-| `gameplay_job_start` / `gameplay_job_status` / `gameplay_job_cancel` | no | Persistent Rust/C# project inspection, creation, build, bounded run/relaunch/test, and desktop/Web publishing. Start with `operation: "inspect"`; poll the returned job ID. |
+| `gameplay_job_start` / `gameplay_job_status` / `gameplay_job_cancel` | no | Persistent Rust/C# project inspection, creation, build, bounded run/relaunch/test, and desktop/Web publishing. Start with `operation: "inspect"`. Answers with the finished report, or the running one after `waitSeconds` (100 by default), which `gameplay_job_status` then follows. |
+| `script_api` | no | The public C# gameplay API, read from the SDK source: every type with no `query`, a type's members by name, or the members that mention some words. |
+| `reload_scripts` | yes | Build and load the project's C# scripts, answering with their names or the compile errors. |
 | `open_project` / `create_project` | Launcher | Open an existing project or create a project, then hand the same control port to the Editor. `create_project.language` is `csharp` (default) or `rust`; Rust supports `blank_2d` / `blank_3d` authoring. |
 | `engine_info` | yes | Scene name and 2D/3D kind, entity count, frame index, fps. |
 | `get_console_log` | yes | Bounded, filterable live console tail with levels, categories, source locations, and monotonic sequence ids for polling. |
@@ -235,6 +240,13 @@ cd tools/mcp
 python -c "import json, mcp_request as m; print(json.dumps(m.request('server/discover'))); print(json.dumps(m.call('engine_describe', {'filter': 'prefab'}, 2)))" \
   | python aethercore_mcp.py
 ```
+
+## Claude Code in a game's own folder
+
+A project created from a source checkout gets a `.mcp.json` that starts this server and a
+`CLAUDE.md` on building and testing the game with it (`new-project/CLAUDE.md` is the template), so
+`claude` opened in that folder is ready to work. Copy both by hand into an older project. The server's
+path is the checkout that made the project; set `AETHER_REPO` to use another.
 
 ## Gameplay jobs and owned editors
 

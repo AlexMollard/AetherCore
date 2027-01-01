@@ -825,6 +825,27 @@ TEST_CASE("Reflected List field round-trips through MCP JSON (gradient stops)") 
     CHECK(restored.gradientStops[0].colour.r == doctest::Approx(1.0f));
     CHECK(restored.gradientStops[1].position == doctest::Approx(0.5f));
     CHECK(restored.gradientStops[2].colour.b == doctest::Approx(1.0f));
+
+    CHECK(editor::FieldValueNeeds(j, *field).empty());
+    CHECK_FALSE(editor::FieldValueNeeds(nlohmann::json::array({5}), *field).empty());
+}
+
+TEST_CASE("A component value of the wrong kind says what the field takes")
+{
+    const auto needs = [](const char* component, const char* field, const nlohmann::json& value)
+    {
+        const reflect::ComponentType* type = reflect::FindComponentType(component);
+        REQUIRE(type != nullptr);
+        const reflect::FieldDesc* desc = type->FindField(field);
+        REQUIRE(desc != nullptr);
+        return editor::FieldValueNeeds(value, *desc);
+    };
+    CHECK(needs("Rigid Body 2D", "body_type", "dynamic").empty());
+    CHECK(needs("Rigid Body 2D", "body_type", "Dynamic") == "one of static|kinematic|dynamic");
+    CHECK(needs("Rigid Body 2D", "gravity_scale", 2).empty());
+    CHECK(needs("Rigid Body 2D", "gravity_scale", "heavy") == "a number");
+    CHECK(needs("Collider 2D", "size", {1, 2}).empty());
+    CHECK(needs("Collider 2D", "size", 2) == "an array of 2 numbers");
 }
 
 #ifdef AETHER_SCENES_SOURCE_DIR

@@ -39,6 +39,22 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("A wrong parameter is named at the place it stands, however deep")
+{
+	const json position{{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 3}, {"maxItems", 3}};
+	const json item{{"type", "object"}, {"properties", {{"name", {{"type", "string"}}}, {"position", position}, {"fields", {{"type", "object"}}}}}, {"required", {"name"}}};
+	const json schema{{"type", "object"}, {"properties", {{"items", {{"type", "array"}, {"items", item}}}}}, {"required", {"items"}}};
+	const auto problem = [&schema](const json& params) { return aether::editor::DescribeParameterProblem(params, schema, "scene.create_many"); };
+
+	CHECK(problem({{"items", {{{"name", "a"}, {"position", {1, 2, 3}}}}}, {"_meta", 1}}).empty());
+	CHECK(problem({{"items", {{{"name", "a"}, {"fields", {{"anything", 1}}}}}}}).empty());
+	CHECK(problem({{"items", {{{"name", "a"}}, {{"name", "b"}, {"position", {1, 2}}}}}}).contains("items[1].position"));
+	CHECK(problem({{"items", {{{"name", "a"}, {"parnet", 4}}}}}).contains("parnet"));
+	CHECK(problem({{"items", {{{"position", {1, 2, 3}}}}}}).contains("name"));
+	CHECK(problem({{"items", "a"}}).contains("items"));
+	CHECK_FALSE(problem(json::object()).empty());
+}
+
 TEST_CASE("DescribeUnknownMethod suggests a near miss the caller can act on")
 {
 	// entity/entities and scrol/scroll are the shape a caller actually produces, and

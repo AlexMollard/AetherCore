@@ -241,6 +241,64 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 		}
 	} // namespace
 
+	json AddGameplayScript(const json& p, MethodContext& ctx)
+	{
+		auto* scenes = ctx.services.TryGet<SceneSubsystem>();
+		if (scenes == nullptr)
+		{
+			return json{{"error", "no scene loaded"}};
+		}
+		World& world = scenes->GetWorld();
+		const Entity entity{p.value("id", std::uint32_t{0})};
+		if (!world.GetRegistry().valid(World::ToEntt(entity)))
+		{
+			return json{{"error", "entity not found"}};
+		}
+		const std::string type = p.value("type", std::string{});
+		if (type.empty())
+		{
+			return json{{"error", "'type' must be a script class name"}};
+		}
+		// Reject a name that is not a loaded script type. Attaching one used to
+		// succeed and only fail on Play, by which point the dead entry is in the
+		// saved scene. Skipped while the assembly is unloaded (no project built
+		// yet) so this cannot reject every name just because nothing is loaded.
+		const auto* gameplay = ctx.services.TryGet<app::scripting::GameplayHost>();
+		bool loaded = false;
+		if (gameplay != nullptr)
+		{
+			const std::vector<std::string>& known = gameplay->GetScriptTypeNames();
+			loaded = std::find(known.begin(), known.end(), type) != known.end();
+			if (!known.empty() && !loaded)
+			{
+				std::string message = "unknown script type '" + type + "'; loaded types: ";
+				for (std::size_t i = 0; i < known.size(); ++i)
+				{
+					message += (i > 0 ? ", " : "") + known[i];
+				}
+				return json{{"error", message + ". reload_scripts loads one you have just written"}};
+			}
+		}
+		const bool rust = gameplay != nullptr && gameplay->Language() == "rust";
+		const auto declarations = gameplay != nullptr ? gameplay->GetScriptProperties(type) : std::vector<app::scripting::ScriptPropertyInfo>{};
+		auto parsed = app::scripting::ParseGameplayScriptProperties(p.value("properties", json::object()), declarations, rust || loaded);
+		if (!parsed)
+		{
+			return json{{"error", parsed.error().message}};
+		}
+		ScriptEntry authored;
+		authored.path = type;
+		authored.properties = std::move(*parsed);
+		auto* existing = world.TryGet<ScriptComponent>(entity);
+		ScriptComponent& sc = existing != nullptr ? *existing : world.Emplace<ScriptComponent>(entity);
+		ScriptEntry& script = sc.scripts.emplace_back(std::move(authored));
+		if (auto* undo = ctx.services.TryGet<UndoStack>())
+		{
+			undo->Record(std::make_unique<AddScriptCommand>(entity.id, type, script));
+		}
+		return json{{"id", entity.id}, {"type", type}, {"scriptCount", sc.scripts.size()}};
+	}
+
 	void Append2DAuthoringMethods(std::vector<ControlMethod>& methods)
 	{
 		methods.push_back({"tiles.create",
@@ -933,66 +991,7 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 		        "references accept {entity, component} or an entity integer for a declared component type.",
 		        true,
 		        Obj({{"id", IntProp()}, {"type", StrProp()}, {"properties", json{{"type", "object"}}}}, {"id", "type"}),
-		        [](const json& p, MethodContext& ctx) -> json
-		        {
-			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
-			        if (scenes == nullptr)
-			        {
-				        return json{{"error", "no scene loaded"}};
-			        }
-			        World& world = scenes->GetWorld();
-			        const Entity entity{p.value("id", std::uint32_t{0})};
-			        if (!world.GetRegistry().valid(World::ToEntt(entity)))
-			        {
-				        return json{{"error", "entity not found"}};
-			        }
-			        const std::string type = p.value("type", std::string{});
-			        if (type.empty())
-			        {
-				        return json{{"error", "'type' must be a script class name"}};
-			        }
-			        // Reject a name that is not a loaded script type. Attaching one used to
-			        // succeed and only fail on Play, by which point the dead entry is in the
-			        // saved scene. Skipped while the assembly is unloaded (no project built
-			        // yet) so this cannot reject every name just because nothing is loaded.
-			        if (const auto* gameplay = ctx.services.TryGet<app::scripting::GameplayHost>())
-			        {
-				        const std::vector<std::string>& known = gameplay->GetScriptTypeNames();
-				        if (!known.empty() && std::find(known.begin(), known.end(), type) == known.end())
-				        {
-					        std::string message = "unknown script type '" + type + "'; loaded types: ";
-					        for (std::size_t i = 0; i < known.size(); ++i)
-					        {
-						        message += (i > 0 ? ", " : "") + known[i];
-					        }
-					        return json{{"error", std::move(message)}};
-				        }
-			        }
-			        const auto* gameplay = ctx.services.TryGet<app::scripting::GameplayHost>();
-			        const bool rust = gameplay != nullptr && gameplay->Language() == "rust";
-			        const auto declarations = rust ? gameplay->GetScriptProperties(type) : std::vector<app::scripting::ScriptPropertyInfo>{};
-			        json input = p.value("properties", json::object());
-			        if (!rust && !input.is_object())
-			        {
-				        input = json::object();
-			        }
-			        auto parsed = app::scripting::ParseGameplayScriptProperties(input, declarations, rust);
-			        if (!parsed)
-			        {
-				        return json{{"error", parsed.error().message}};
-			        }
-			        ScriptEntry authored;
-			        authored.path = type;
-			        authored.properties = std::move(*parsed);
-			        auto* existing = world.TryGet<ScriptComponent>(entity);
-			        ScriptComponent& sc = existing != nullptr ? *existing : world.Emplace<ScriptComponent>(entity);
-			        ScriptEntry& script = sc.scripts.emplace_back(std::move(authored));
-			        if (auto* undo = ctx.services.TryGet<UndoStack>())
-			        {
-				        undo->Record(std::make_unique<AddScriptCommand>(entity.id, type, script));
-			        }
-			        return json{{"id", entity.id}, {"type", type}, {"scriptCount", sc.scripts.size()}};
-		        }});
+		        AddGameplayScript});
 
 		methods.push_back({"scene.scripts",
 		        "list_scripts",
@@ -1012,8 +1011,6 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        {
 				        return json{{"error", "entity not found"}};
 			        }
-			        const auto* gameplay = ctx.services.TryGet<app::scripting::GameplayHost>();
-			        const bool rust = gameplay != nullptr && gameplay->Language() == "rust";
 			        json scripts = json::array();
 			        if (auto* sc = world.TryGet<ScriptComponent>(entity))
 			        {
@@ -1060,7 +1057,7 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 								        properties[name] = json::array({value.f4[0], value.f4[1], value.f4[2]});
 								        break;
 							        case ScriptPropertyValue::Type::Component:
-								        properties[name] = rust ? json{{"entity", value.i64}, {"component", value.str}} : json(value.str);
+								        properties[name] = json{{"entity", value.i64}, {"component", value.str}};
 								        break;
 							        case ScriptPropertyValue::Type::String:
 								        properties[name] = value.str;

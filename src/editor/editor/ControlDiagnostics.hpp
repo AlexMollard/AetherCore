@@ -33,6 +33,10 @@ namespace aether::editor
 	// declared type passes: the handler is left to judge what the schema did not say.
 	[[nodiscard]] bool JsonMatchesDeclaredType(const nlohmann::json& value, std::string_view declared);
 
+	// What is wrong with a request's parameters against the schema its method declares, at any
+	// depth, or empty. Names starting with '_' are client metadata and pass.
+	[[nodiscard]] std::string DescribeParameterProblem(const nlohmann::json& params, const nlohmann::json& schema, std::string_view method);
+
 	// One short line on what a request was aimed at, for the log a person reads. Says
 	// nothing of a request that mentions a password.
 	[[nodiscard]] std::string DescribeParams(const nlohmann::json& params);

@@ -1,0 +1,33 @@
+# AetherCore game
+
+`ProjectSettings.toml` names this project. Gameplay is in `scripts/`, scenes in `scenes/`, art and
+sound in `assets/`. `Builds/` and `data/` are generated.
+
+The `aethercore` MCP server (in `.mcp.json`) builds, edits, plays and tests the game. Pass it this
+folder's absolute path as `project`.
+
+## Making a change
+
+1. **Look.** `gameplay_job_start` with operation `inspect` and a `scene` lists the scripts, scenes and entities.
+2. **Write the script.** Look up names with `script_api` rather than guessing. `script_api` with no
+   query lists every type; `script_api {"query": "Physics2D"}` shows its members.
+3. **Build the scene in an editor of your own**: `agent_editor_launch`, then `agent_editor_call` with
+   its `receiptPath`.
+   - `reload_scripts` compiles and loads the scripts, and answers with any compile errors.
+   - `list_component_types {"filter": "2D"}` gives the fields and the allowed values of each choice.
+   - `create_entities` takes components, scripts, and a parent for each entity, so one call can make a level.
+   - `play {"wait": true}`, `send_input`, then `screenshot` to see it and `list_scripts` to read a script's live fields.
+   - `stop`, `save_scene`, then `agent_editor_close`.
+4. **Prove it.** `gameplay_job_start` with operation `test` runs a scene for a set number of ticks with
+   scheduled key presses and checks script fields. It needs no editor. Keep each test's request in
+   `tests/` so the next change can run it again.
+
+## Worth knowing
+
+- Save the scene with the editor before running a job: jobs read the files on disk.
+- Scene transforms are world-space, also for children. 2D is the XY plane, Y up, with positions still `[x, y, z]`.
+- A 2D body that should fall or be pushed needs `body_type: dynamic`. Move it with `Physics2D`, not `Self.Position`.
+- A 2D collider's `size` is multiplied by the entity's scale, so a scaled sprite keeps a size of 1.
+- UI needs a `UI Canvas` entity with the `UI Rect` elements as its children.
+- Public script fields show in the Inspector and save with the scene. Tests can read them too.
+- Use the headless test profile for logic, and `native-desktop-2d-v1` when the scene has UI or audio.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -162,6 +163,95 @@ namespace aether::editor
 				break;
 		}
 		return v;
+	}
+
+	// The names an enum field takes, as "static|kinematic|dynamic".
+	inline std::string EnumChoices(const reflect::EnumTable& table)
+	{
+		std::string choices;
+		for (const auto& [name, value]: table.values)
+		{
+			choices += (choices.empty() ? "" : "|") + name;
+		}
+		return choices;
+	}
+
+	// What a field needs when `j` cannot be read as one, or empty. JsonToFieldValue reads a value
+	// of the wrong kind as zero, so a caller that wants the truth asks this first.
+	inline std::string FieldValueNeeds(const nlohmann::json& j, const reflect::FieldDesc& field)
+	{
+		using FT = reflect::FieldType;
+		const auto numbers = [&j](std::size_t count) -> std::string
+		{
+			const bool ok = j.is_array() && j.size() == count && std::all_of(j.begin(), j.end(), [](const nlohmann::json& n) { return n.is_number(); });
+			return ok ? std::string{} : "an array of " + std::to_string(count) + " numbers";
+		};
+		switch (field.type)
+		{
+			case FT::Float:
+			case FT::Int:
+			case FT::UInt:
+				return j.is_number() ? "" : "a number";
+			case FT::Bool:
+				return j.is_boolean() ? "" : "true or false";
+			case FT::Vec2:
+				return numbers(2);
+			case FT::Vec3:
+			case FT::Color3:
+				return numbers(3);
+			case FT::Vec4:
+			case FT::Color4:
+				return numbers(4);
+			case FT::Enum:
+			{
+				if (field.meta.enumTable == nullptr)
+				{
+					return j.is_number_integer() ? "" : "a whole number";
+				}
+				const auto& values = field.meta.enumTable->values;
+				const bool known = std::any_of(values.begin(), values.end(), [&j](const auto& v) { return j.is_string() ? j.get_ref<const std::string&>() == v.first : j.is_number_integer() && j.get<std::int64_t>() == v.second; });
+				return known ? "" : "one of " + EnumChoices(*field.meta.enumTable);
+			}
+			case FT::String:
+				return j.is_string() ? "" : "a string";
+			case FT::EntityRef:
+				return j.is_number_unsigned() ? "" : "an entity id";
+			case FT::List:
+			{
+				if (!j.is_array())
+				{
+					return "an array";
+				}
+				const bool flat = field.elementFields.size() == 1 && field.elementFields[0].name.empty();
+				std::string names;
+				for (const reflect::ListElementDesc& ed: field.elementFields)
+				{
+					names += (names.empty() ? "" : ", ") + ed.name;
+				}
+				for (const nlohmann::json& element: j)
+				{
+					if (!flat && !element.is_object())
+					{
+						return "an array of objects with " + names;
+					}
+					for (const reflect::ListElementDesc& ed: field.elementFields)
+					{
+						reflect::FieldDesc ef;
+						ef.type = ed.type;
+						if (!flat && !element.contains(ed.name))
+						{
+							continue;
+						}
+						if (const std::string needs = FieldValueNeeds(flat ? element : element[ed.name], ef); !needs.empty())
+						{
+							return "an array where each " + (flat ? std::string("entry") : ed.name) + " is " + needs;
+						}
+					}
+				}
+				return "";
+			}
+		}
+		return "";
 	}
 
 	inline std::string FieldTypeName(reflect::FieldType t)

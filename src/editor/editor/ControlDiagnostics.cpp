@@ -54,6 +54,87 @@ namespace aether::editor
 		return true; // no declared type, or one we do not model - leave it to the handler
 	}
 
+	namespace
+	{
+		// `path` is where in the request this value sits, such as "items[2].position".
+		std::string ProblemAt(const json& value, const json& schema, const std::string& path, std::string_view method)
+		{
+			const std::string owner(method);
+			if (const auto type = schema.find("type"); type != schema.end() && type->is_string() && !JsonMatchesDeclaredType(value, type->get<std::string>()))
+			{
+				return "parameter '" + path + "' of " + owner + " must be " + type->get<std::string>() + ", got " + std::string(JsonTypeName(value));
+			}
+			if (value.is_array())
+			{
+				const std::size_t least = schema.value("minItems", std::size_t{0});
+				const std::size_t most = schema.value("maxItems", value.size());
+				if (value.size() < least || value.size() > most)
+				{
+					return "parameter '" + path + "' of " + owner + " must have " + (least == most ? std::to_string(least) : std::to_string(least) + " to " + std::to_string(most)) + " entries, got " + std::to_string(value.size());
+				}
+				if (const auto items = schema.find("items"); items != schema.end())
+				{
+					for (std::size_t i = 0; i < value.size(); ++i)
+					{
+						if (std::string problem = ProblemAt(value[i], *items, path + "[" + std::to_string(i) + "]", method); !problem.empty())
+						{
+							return problem;
+						}
+					}
+				}
+				return {};
+			}
+			if (!value.is_object())
+			{
+				return {};
+			}
+			const std::string prefix = path.empty() ? std::string{} : path + ".";
+			if (const auto required = schema.find("required"); required != schema.end())
+			{
+				for (const json& key: *required)
+				{
+					if (!value.contains(key.get<std::string>()))
+					{
+						return "missing required parameter: " + prefix + key.get<std::string>();
+					}
+				}
+			}
+			// An object that declares no properties takes any.
+			const auto props = schema.find("properties");
+			if (props == schema.end() || !props->is_object())
+			{
+				return {};
+			}
+			for (const auto& [key, child]: value.items())
+			{
+				if (key.starts_with('_'))
+				{
+					continue;
+				}
+				const auto declared = props->find(key);
+				if (declared == props->end())
+				{
+					std::string accepted;
+					for (const auto& [name, ignored]: props->items())
+					{
+						accepted += (accepted.empty() ? "" : ", ") + name;
+					}
+					return "unknown parameter: " + prefix + key + " (" + (path.empty() ? owner : path) + " accepts: " + (accepted.empty() ? "none" : accepted) + ")";
+				}
+				if (std::string problem = ProblemAt(child, *declared, prefix + key, method); !problem.empty())
+				{
+					return problem;
+				}
+			}
+			return {};
+		}
+	} // namespace
+
+	std::string DescribeParameterProblem(const json& params, const json& schema, std::string_view method)
+	{
+		return ProblemAt(params.is_object() ? params : json::object(), schema, {}, method);
+	}
+
 	// A bare "unknown method" hands back nothing the caller can act on, even though
 	// the server knows every name it would have accepted. Callers reach for a
 	// plausible-but-wrong name far more often than they misspell one, so the useful

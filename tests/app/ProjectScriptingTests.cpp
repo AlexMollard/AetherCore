@@ -139,6 +139,14 @@ TEST_CASE("CSharp project scaffolding remains the default with legacy script ass
 	CHECK(std::filesystem::exists(fixture.root / "scripts/AetherGame.csproj"));
 	CHECK(std::filesystem::exists(fixture.root / "scripts/Player.cs"));
 	CHECK_FALSE(std::filesystem::exists(fixture.root / "scripts/Cargo.toml"));
+	// Claude Code opened in the new folder finds its guide and the engine's tools.
+	CHECK(std::filesystem::exists(fixture.root / "CLAUDE.md"));
+	const auto servers = aether::io::file_util::ReadText(fixture.root / ".mcp.json");
+	REQUIRE(servers);
+	const std::size_t engine = servers->find("${AETHER_REPO:-");
+	REQUIRE(engine != std::string::npos);
+	const std::string server = servers->substr(engine + 15, servers->find('"', engine) - engine - 15);
+	CHECK(std::filesystem::exists(std::string(server).replace(server.find('}'), 1, "")));
 	fixture.Write("ProjectSettings.toml", "[project]\nname = 'legacy'\n[paths]\nscripts = 'scripts'");
 	REQUIRE(project::ReadProjectDescriptor(fixture.root));
 	CHECK(project::ReadProjectDescriptor(fixture.root)->language == GameplayLanguage::CSharp);
