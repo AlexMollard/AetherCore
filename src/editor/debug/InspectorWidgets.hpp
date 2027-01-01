@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -379,6 +380,19 @@ namespace aether::editor::iw
 		ImGui::PushID(label);
 		PropLabel(label);
 		const bool changed = ImGui::DragInt("##i", v, speed, min, max, mixed ? kMixedText : "%d");
+		ItemTooltip(tooltip);
+		ImGui::PopID();
+		return changed;
+	}
+
+	// Covers the whole range, which a mask with every bit set needs. That one reads "All".
+	inline bool PropUInt(const char* label, std::uint32_t* v, const char* tooltip = nullptr, const bool mixed = false)
+	{
+		constexpr std::uint32_t kMin = 0;
+		constexpr std::uint32_t kMax = (std::numeric_limits<std::uint32_t>::max)();
+		ImGui::PushID(label);
+		PropLabel(label);
+		const bool changed = ImGui::DragScalar("##i", ImGuiDataType_U32, v, 1.0f, &kMin, &kMax, mixed ? kMixedText : *v == kMax ? "All" : "%u");
 		ItemTooltip(tooltip);
 		ImGui::PopID();
 		return changed;

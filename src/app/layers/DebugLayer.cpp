@@ -296,6 +296,10 @@ namespace aether::editor
 		m_projects.SetProjectOpenedHandler([this](const app::EditorProjectContext& project)
 		{
 			ApplyProjectFlavor(project);
+			if (m_viewportPanel != nullptr && m_layerContext != nullptr)
+			{
+				m_viewportPanel->ChangeProject(m_debugConfig, *m_layerContext);
+			}
 		});
 		LoadSettings(context);
 
@@ -1998,6 +2002,18 @@ namespace aether::editor
 				}
 			}
 			ImGui::SetWindowFocus(std::string(builtLayout->Tabs(LayoutSlot::Center)[0]).c_str());
+		}
+
+		// A saved layout can keep the centre for a window that is closed now, which leaves a hole
+		// there and the Viewport in a side column. Judged once, when every window has settled.
+		if (m_centreCheckFrames > 0 && --m_centreCheckFrames == 0 && m_viewportPanel != nullptr && m_viewportPanel->IsVisible())
+		{
+			const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dockspace_id);
+			const std::string title(m_viewportPanel->GetWindowTitle());
+			if (const ImGuiWindow* window = ImGui::FindWindowByName(title.c_str()); centre != nullptr && centre->Windows.empty() && window != nullptr && window->DockNode != nullptr)
+			{
+				ImGui::DockBuilderDockWindow(title.c_str(), centre->ID);
+			}
 		}
 
 		// Project-defined editor windows (IEditorWindow): pump their ImGui after the built-in panels.

@@ -63,10 +63,10 @@ namespace aether::editor
 				}
 				case FieldType::UInt:
 				{
-					int x = static_cast<int>(v.num);
-					if (iw::PropInt(lbl, &x, 1.0f, 0, 0, tip, mixed))
+					auto x = static_cast<std::uint32_t>(v.num);
+					if (iw::PropUInt(lbl, &x, tip, mixed))
 					{
-						v.num = x < 0 ? 0 : x;
+						v.num = x;
 						changed = true;
 					}
 					break;

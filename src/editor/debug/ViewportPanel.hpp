@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -35,6 +36,9 @@ namespace aether::editor
 		// rewrite EditorState.toml - with a log line - on every single frame. The camera
 		// only has to survive to the next session, so it is written once on the way out.
 		void PersistCamera(TomlConfig& config, app::LayerContext& context) const;
+
+		// Keeps the last project's view for next time and goes to the new project's own.
+		void ChangeProject(TomlConfig& config, app::LayerContext& context);
 
 		std::string_view GetName() const override
 		{
@@ -290,6 +294,10 @@ namespace aether::editor
 		// Edit-mode camera carried across sessions. Owned here because this panel is
 		// what seeds the editor camera when it first creates one; persisting from
 		// anywhere else gets overwritten by that seed on the next project open.
+		void LoadCamera(const TomlConfig& config, app::LayerContext& context);
+
+		std::string m_cameraKey; // where this project's view is kept in the editor state
+		bool m_reseedCameras = false;
 		bool m_hasPersistedCamera = false;
 		glm::vec3 m_persistedCamPosition{0.0f};
 		float m_persistedCamYaw = 0.0f;

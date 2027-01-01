@@ -172,6 +172,7 @@ namespace aether::editor
 		// Periodic crash insurance; writes a recovery copy, never the scene file itself.
 		editor::AutosaveService m_autosave;
 		bool m_dockspaceBuilt = false;
+		int m_centreCheckFrames = 5;
 		// Built-in layout to rebuild the dockspace with on the next frame.
 		const WorkflowLayoutDef* m_pendingWorkflowLayout = nullptr;
 

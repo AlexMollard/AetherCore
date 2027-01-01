@@ -32,10 +32,12 @@
 #include "SceneSelection.hpp"
 #include "debug/SelectionBounds.hpp"
 #include "debug/ScenePicker.hpp"
+#include "editor/EditorProjectContext.hpp"
 #include "editor/UndoStack.hpp"
 #include "animation/SpriteAnimationSystem.hpp"
 #include "assets/AssetDatabase.hpp"
 #include "imgui/ImguiSubsystem.hpp"
+#include "io/PlatformPaths.hpp"
 #include "layers/AppLayer.hpp"
 #include "passes/PostProcessStack.hpp"
 #include "physics/PhysicsDebugShared.hpp"
@@ -51,6 +53,7 @@
 #include "scene/LightComponents.hpp"
 #include "scene/TransformUtils.hpp"
 #include "scene/World.hpp"
+#include "utils/Hash.hpp"
 #include "utils/Profiler.hpp"
 #include "utils/Ray.hpp"
 #include "vulkan/Swapchain.hpp"
@@ -318,8 +321,9 @@ namespace aether::editor
 		for (std::size_t i = 0; i < m_panes.size(); ++i)
 		{
 			Pane& pane = m_panes[i];
-			const bool created = cameras.TryGet(pane.freeCamera) == nullptr;
-			if (created)
+			const bool missing = cameras.TryGet(pane.freeCamera) == nullptr;
+			const bool created = missing || m_reseedCameras;
+			if (missing)
 			{
 				CameraDesc desc;
 				desc.mode = CameraMode::Manual;
@@ -382,6 +386,7 @@ namespace aether::editor
 				}
 			}
 		}
+		m_reseedCameras = false;
 
 		for (Pane& pane: m_panes)
 		{
@@ -632,7 +637,7 @@ namespace aether::editor
 
 	// ── Settings ─────────────────────────────────────────────────────────────
 
-	void ViewportPanel::LoadSettings(TomlConfig& config, app::LayerContext& /*context*/)
+	void ViewportPanel::LoadSettings(TomlConfig& config, app::LayerContext& context)
 	{
 		const auto number = [&config](const std::string& key, int fallback, int limit)
 		{
@@ -661,19 +666,30 @@ namespace aether::editor
 			m_snapStep[i] = std::max(config.GetFloat(std::format("viewport.snap{}_step", i), m_snapStep[i]), 0.001f);
 		}
 
-		const float sentinel = std::numeric_limits<float>::max();
-		const float x = config.GetFloat("viewport.camera_x", sentinel);
-		const float y = config.GetFloat("viewport.camera_y", sentinel);
-		const float z = config.GetFloat("viewport.camera_z", sentinel);
-		if (x == sentinel || y == sentinel || z == sentinel)
+		// One view was once shared by every project.
+		for (const char* retired: {"viewport.camera_x", "viewport.camera_y", "viewport.camera_z", "viewport.camera_yaw", "viewport.camera_pitch"})
 		{
-			// First run, or a config predating this: keep the scene's own framing.
-			return;
+			config.Erase(retired);
 		}
-		m_persistedCamPosition = glm::vec3(x, y, z);
-		m_persistedCamYaw = config.GetFloat("viewport.camera_yaw", 0.0f);
-		m_persistedCamPitch = config.GetFloat("viewport.camera_pitch", 0.0f);
-		m_hasPersistedCamera = true;
+		LoadCamera(config, context);
+	}
+
+	void ViewportPanel::LoadCamera(const TomlConfig& config, app::LayerContext& context)
+	{
+		const auto* project = context.TryGet<app::EditorProjectContext>();
+		m_cameraKey = project != nullptr && project->IsLoaded() ? std::format("viewport.camera_{:016x}_", utils::Fnv1a(io::PlatformPaths::PathToUtf8(project->root))) : std::string{};
+		// Nothing kept for this project yet: start from the scene's own framing.
+		m_hasPersistedCamera = !m_cameraKey.empty() && config.Has(m_cameraKey + "x");
+		m_persistedCamPosition = {config.GetFloat(m_cameraKey + "x", 0.0f), config.GetFloat(m_cameraKey + "y", 0.0f), config.GetFloat(m_cameraKey + "z", 0.0f)};
+		m_persistedCamYaw = config.GetFloat(m_cameraKey + "yaw", 0.0f);
+		m_persistedCamPitch = config.GetFloat(m_cameraKey + "pitch", 0.0f);
+	}
+
+	void ViewportPanel::ChangeProject(TomlConfig& config, app::LayerContext& context)
+	{
+		PersistCamera(config, context);
+		LoadCamera(config, context);
+		m_reseedCameras = true;
 	}
 
 	void ViewportPanel::SaveSettings(TomlConfig& config, app::LayerContext& /*context*/) const
@@ -714,14 +730,16 @@ namespace aether::editor
 	{
 		const auto* cameras = context.TryGet<CameraManager>();
 		const Camera* camera = cameras != nullptr ? cameras->TryGet(m_panes[0].freeCamera) : nullptr;
-		if (camera == nullptr)
+		// A flat scene is framed afresh each time, and its camera would be a poor start for a 3D one.
+		if (camera == nullptr || m_cameraKey.empty() || camera->GetProjection() == CameraProjection::Orthographic)
 		{
 			return;
 		}
 		// Written only when the value actually moved, so an untouched camera never
 		// dirties the config and turns every frame into a settings save.
-		const auto store = [&config](const char* key, const float value)
+		const auto store = [&](const char* name, const float value)
 		{
+			const std::string key = m_cameraKey + name;
 			if (std::abs(config.GetFloat(key, std::numeric_limits<float>::max()) - value) >= 1e-4f)
 			{
 				config.Set(key, value);
@@ -730,11 +748,11 @@ namespace aether::editor
 		// A flight borrows this camera, so keep the view it will return to.
 		const bool flying = m_panes[0].flying;
 		const glm::vec3 position = flying ? m_viewBeforeFlight : camera->GetPosition();
-		store("viewport.camera_x", position.x);
-		store("viewport.camera_y", position.y);
-		store("viewport.camera_z", position.z);
-		store("viewport.camera_yaw", flying ? m_lookBeforeFlight.x : camera->GetYaw());
-		store("viewport.camera_pitch", flying ? m_lookBeforeFlight.y : camera->GetPitch());
+		store("x", position.x);
+		store("y", position.y);
+		store("z", position.z);
+		store("yaw", flying ? m_lookBeforeFlight.x : camera->GetYaw());
+		store("pitch", flying ? m_lookBeforeFlight.y : camera->GetPitch());
 	}
 
 	// ── Editing in a view ────────────────────────────────────────────────────
