@@ -1,12 +1,12 @@
 #pragma once
 
-#include <chrono>
+#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include <PakFormat.hpp>
@@ -15,122 +15,71 @@ namespace aether::assetpipeline
 {
 	namespace fs = std::filesystem;
 
-	inline constexpr int kManifestVersion = 7;
+	inline constexpr int kManifestVersion = 8;
 
-	// on-disk pak format + pipeline versions, so bumping any of them invalidates a
-	inline std::string ManifestHeaderLine(std::string_view target = "desktop")
+	// Names everything besides the sources that decides a pak's bytes, so changing any of it repacks.
+	inline std::string ManifestHeaderLine(std::string_view target, int compressionLevel)
 	{
-		return "# AetherPak manifest v" + std::to_string(kManifestVersion) + " pak" + std::to_string(PAK_VERSION) + " pipeline" + std::to_string(PAK_PIPELINE_VERSION) + (target == "desktop" ? std::string{} : " target=" + std::string(target));
+		return "# AetherPak manifest v" + std::to_string(kManifestVersion) + " pak" + std::to_string(PAK_VERSION) + " pipeline" + std::to_string(PAK_PIPELINE_VERSION) + " level" + std::to_string(compressionLevel) + " target=" + std::string(target);
 	}
 
 	struct ManifestEntry
 	{
-		int64_t mtimeSec;
-		uint64_t contentHash;
+		int64_t mtime = 0;
+		uint64_t size = 0;
+		bool operator==(const ManifestEntry&) const = default;
 	};
 
 	using ManifestMap = std::unordered_map<std::string, ManifestEntry>;
 
-	inline ManifestMap LoadManifest(const fs::path& manifestPath, std::string_view target = "desktop")
+	inline ManifestMap LoadManifest(const fs::path& manifestPath, std::string_view target, int compressionLevel)
 	{
 		ManifestMap map;
 		std::ifstream in(manifestPath);
-		if (!in)
+		std::string line;
+		if (!std::getline(in, line) || line != ManifestHeaderLine(target, compressionLevel))
 		{
 			return map;
 		}
 
-		std::string line;
 		while (std::getline(in, line))
 		{
-			if (line.empty())
-			{
-				continue;
-			}
-			if (line != ManifestHeaderLine(target))
-			{
-				return {};
-			}
-			break;
-		}
-
-		while (std::getline(in, line))
-		{
-			if (line.empty() || line[0] == '#')
-			{
-				continue;
-			}
-
 			const auto t1 = line.find('\t');
-			const auto t2 = line.find('\t', t1 + 1);
-			if (t1 == std::string::npos || t2 == std::string::npos)
+			const auto t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
+			if (t2 == std::string::npos)
 			{
 				continue;
 			}
-
-			const std::string vpath = line.substr(0, t1);
-			const std::string_view mstr = {line.data() + t1 + 1, t2 - t1 - 1};
-			const std::string_view hstr = {line.data() + t2 + 1, line.size() - t2 - 1};
-
-			ManifestEntry e{};
-			std::from_chars(mstr.data(), mstr.data() + mstr.size(), e.mtimeSec);
-			std::from_chars(hstr.data(), hstr.data() + hstr.size(), e.contentHash, 16);
-			map.emplace(vpath, e);
+			ManifestEntry e;
+			std::from_chars(line.data() + t1 + 1, line.data() + t2, e.mtime);
+			std::from_chars(line.data() + t2 + 1, line.data() + line.size(), e.size);
+			map.emplace(line.substr(0, t1), e);
 		}
 		return map;
 	}
 
-	inline void SaveManifest(const fs::path& manifestPath, const ManifestMap& map, std::string_view target = "desktop")
+	template<typename FileRecord>
+	inline void SaveManifest(const fs::path& manifestPath, const std::vector<FileRecord>& files, std::string_view target, int compressionLevel)
 	{
 		std::ofstream out(manifestPath);
-		if (!out)
+		out << ManifestHeaderLine(target, compressionLevel) << "\n";
+		for (const auto& file: files)
 		{
-			return;
-		}
-
-		out << ManifestHeaderLine(target) << "\n";
-		for (const auto& [vpath, e]: map)
-		{
-			out << vpath << '\t' << std::dec << e.mtimeSec << '\t' << std::hex << e.contentHash << '\n';
+			out << file.virtualPath << '\t' << file.stamp.mtime << '\t' << file.stamp.size << '\n';
 		}
 	}
 
 	template<typename FileRecord>
 	inline bool IsUpToDate(const fs::path& pakPath, const ManifestMap& manifest, const std::vector<FileRecord>& files)
 	{
-		if (!fs::exists(pakPath))
+		if (!fs::exists(pakPath) || manifest.size() != files.size())
 		{
 			return false;
 		}
-
-		std::unordered_set<std::string> currentSources;
-		currentSources.reserve(files.size());
 		for (const auto& file: files)
 		{
-			currentSources.insert(file.virtualPath);
 			const auto it = manifest.find(file.virtualPath);
-			if (it == manifest.end())
-			{
-				return false;
-			}
-
-			std::error_code ec;
-			const auto mtime = fs::last_write_time(file.diskPath, ec);
-			if (ec)
-			{
-				return false;
-			}
-
-			const auto mtimeSec = std::chrono::duration_cast<std::chrono::seconds>(mtime.time_since_epoch()).count();
-			if (mtimeSec != it->second.mtimeSec)
-			{
-				return false;
-			}
-		}
-
-		for (const auto& [virtualPath, entry]: manifest)
-		{
-			if (entry.mtimeSec != 0 && !currentSources.contains(virtualPath))
+			if (it == manifest.end() || it->second != file.stamp)
 			{
 				return false;
 			}

@@ -76,7 +76,7 @@ static std::optional<Args> ParseArgs(int argc, char* argv[])
 			}
 			const std::string val = argv[argOffset + 1];
 			auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), args.compressionLevel);
-			if (ec != std::errc{})
+			if (ec != std::errc{} || ptr != val.data() + val.size() || args.compressionLevel < 0 || args.compressionLevel > 22)
 			{
 				std::cerr << "AssetPacker: invalid compression level '" << val << "'\n";
 				return std::nullopt;

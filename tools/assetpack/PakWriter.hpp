@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "PakFormat.hpp"
+#include "PakManifest.hpp"
 
 namespace aether::assetpipeline
 {
@@ -18,12 +19,14 @@ namespace aether::assetpipeline
 		{
 		}
 
-		void AddDirectory(const fs::path& sourceDir);
+		// outPath, when it lies inside sourceDir, keeps the pak from packing its own previous output.
+		void AddDirectory(const fs::path& sourceDir, const fs::path& outPath = {});
 
 		// ship (no project-layout exclusion rules apply otherwise).
 		void AddDirectoryAs(const fs::path& sourceDir, std::string_view vpathPrefix);
 
-		bool Write(const fs::path& outPath) const;
+		// On failure the previous pak is untouched and `error`, when given, says which files and why.
+		bool Write(const fs::path& outPath, std::string* error = nullptr) const;
 
 		std::size_t FileCount() const
 		{
@@ -35,9 +38,12 @@ namespace aether::assetpipeline
 			std::string virtualPath;
 			fs::path diskPath;
 			fs::path sourceDir;
+			ManifestEntry stamp; // taken before the file is read, so an edit during a pack repacks next time
 		};
 
 	private:
+		void AddFile(std::string virtualPath, const fs::path& diskPath, const fs::path& sourceDir);
+
 		std::vector<FileRecord> m_files;
 		fs::path m_sourceDir;
 		int m_compressionLevel;

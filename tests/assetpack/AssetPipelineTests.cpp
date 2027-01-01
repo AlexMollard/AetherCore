@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -153,6 +156,129 @@ TEST_CASE("PackProject with shaderSpirvDir packs compiled shaders into the same 
 	REQUIRE(bytes.has_value());
 	const std::string text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 	CHECK(text == "compiled-spirv-bytes");
+}
+
+namespace
+{
+	std::string PackedText(const std::filesystem::path& pak, const std::string& path)
+	{
+		const auto bytes = io::PakBackend(pak).Read(path);
+		return bytes ? std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()) : std::string("<missing>");
+	}
+
+	// A 64x64 one-colour BMP: its texture compresses to almost nothing.
+	std::string FlatBmp()
+	{
+		std::string bmp(54 + 64 * 64 * 3, '\x40');
+		const std::uint32_t header[] = {static_cast<std::uint32_t>(bmp.size()), 0, 54, 40, 64, 64, 1 | (24 << 16), 0, 0, 0, 0, 0, 0};
+		bmp.replace(0, 2, "BM");
+		std::memcpy(bmp.data() + 2, header, sizeof(header));
+		return bmp;
+	}
+}
+
+TEST_CASE("A failed pack names the files at fault and never passes for a finished one")
+{
+	const auto src = MakeTempDir("failed_src");
+	const auto pak = MakeTempDir("failed_out") / "game.pak";
+	WriteFile(src / "story.txt", "old");
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+
+	WriteFile(src / "story.txt", "new");
+	WriteFile(src / "art/broken.png", "not an image");
+	WriteFile(src / "art/photo.webp", "not supported");
+	WriteFile(src / "rock.material/properties.toml", "[material\n");
+	const auto failed = assetpipeline::PackDirectory(src, pak, {});
+	CHECK_FALSE(failed.ok);
+	CHECK(failed.message.find("art/broken.png: ") != std::string::npos);
+	CHECK(failed.message.find("art/photo.webp: WebP") != std::string::npos);
+	CHECK(failed.message.find("rock.material/properties.toml: TOML error on line 1") != std::string::npos);
+	CHECK(PackedText(pak, "story.txt") == "old");
+
+	std::filesystem::remove_all(src / "art");
+	std::filesystem::remove_all(src / "rock.material");
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	CHECK(PackedText(pak, "story.txt") == "new");
+}
+
+TEST_CASE("An incremental pack notices a new size, a new time and a new compression level")
+{
+	const auto src = MakeTempDir("fresh_src");
+	const auto pak = MakeTempDir("fresh_out") / "game.pak";
+	const auto file = src / "story.txt";
+	WriteFile(file, "aaaa");
+	const auto time = std::filesystem::last_write_time(file);
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+
+	WriteFile(file, "bbbbb");
+	std::filesystem::last_write_time(file, time);
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	CHECK(PackedText(pak, "story.txt") == "bbbbb");
+
+	WriteFile(file, "ccccc");
+	std::filesystem::last_write_time(file, time + std::chrono::milliseconds(1));
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	CHECK(PackedText(pak, "story.txt") == "ccccc");
+
+	const auto packedAt = std::filesystem::last_write_time(pak);
+	std::filesystem::last_write_time(pak, packedAt - std::chrono::hours(1));
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	CHECK(std::filesystem::last_write_time(pak) < packedAt);
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {.compressionLevel = 9}).ok);
+	CHECK(std::filesystem::last_write_time(pak) >= packedAt);
+}
+
+TEST_CASE("Desktop textures are compressed inside the pak")
+{
+	const auto src = MakeTempDir("texture_src");
+	const auto pak = MakeTempDir("texture_out") / "game.pak";
+	const std::string bmp = FlatBmp();
+	WriteFile(src / "flat.png", bmp); // the decoder goes by content, the packer's old shortcut by extension
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	const auto texture = io::PakBackend(pak).Read("flat.texture");
+	REQUIRE(texture.has_value());
+	CHECK(texture->size() > 4096);
+	CHECK(std::filesystem::file_size(pak) < texture->size());
+}
+
+TEST_CASE("A pack keeps a game's own .bin files and leaves out its own output and outdated scene cooks")
+{
+	const auto src = MakeTempDir("bins_src");
+	const auto pak = src / "out/game.pak";
+	WriteFile(src / "data/levels.bin", "levels");
+	for (const char* name: {"fresh", "stale"})
+	{
+		WriteFile(src / "scenes" / (std::string(name) + ".scene.toml"), "source");
+		WriteFile(src / "scenes" / (std::string(name) + ".scene.bin"), "cooked");
+	}
+	const auto now = std::filesystem::last_write_time(src / "data/levels.bin");
+	std::filesystem::last_write_time(src / "scenes/fresh.scene.toml", now - std::chrono::hours(1));
+	std::filesystem::last_write_time(src / "scenes/stale.scene.bin", now - std::chrono::hours(1));
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		REQUIRE(assetpipeline::PackDirectory(src, pak, {.compressionLevel = pass}).ok);
+		const io::PakBackend backend(pak);
+		CHECK(backend.Exists("data/levels.bin"));
+		CHECK(backend.Exists("scenes/fresh.scene.bin"));
+		CHECK_FALSE(backend.Exists("scenes/stale.scene.bin"));
+		CHECK(backend.Exists("scenes/stale.scene.toml"));
+		CHECK_FALSE(backend.Exists("out/game.pak"));
+		CHECK_FALSE(backend.Exists("out/game.pak.manifest"));
+		CHECK_FALSE(backend.Exists("out/game.pak.log"));
+	}
+}
+
+TEST_CASE("A pak can be written to a bare file name")
+{
+	const auto src = MakeTempDir("bare_src");
+	const auto out = MakeTempDir("bare_out");
+	WriteFile(src / "story.txt", "text");
+	const auto previous = std::filesystem::current_path();
+	std::filesystem::current_path(out);
+	const auto result = assetpipeline::PackDirectory(src, "game.pak", {});
+	std::filesystem::current_path(previous);
+	CHECK(result.ok);
+	CHECK(std::filesystem::exists(out / "game.pak"));
 }
 
 TEST_CASE("PackProject fails cleanly when the descriptor is missing")

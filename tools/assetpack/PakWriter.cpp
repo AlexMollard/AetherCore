@@ -13,7 +13,9 @@
 #include <future>
 #include <iomanip>
 #include <iostream>
+#include <set>
 #include <sstream>
+#include <system_error>
 
 #include <PakFormat.hpp>
 
@@ -72,12 +74,42 @@ namespace aether::assetpipeline
 			}
 			return p + "/" + relStr;
 		}
+
+		// The game trusts a packed .scene.bin / .prefab.bin over its TOML, and a pak has no file times to
+		// tell it which is newer, so a cook older than its source must not ship. Web reads the TOML only.
+		bool IsUnusedCookedScene(const fs::path& path, bool web)
+		{
+			const std::string name = PathUtf8(path.filename());
+			if (!name.ends_with(".scene.bin") && !name.ends_with(".prefab.bin"))
+			{
+				return false;
+			}
+			auto source = path;
+			source.replace_extension(".toml");
+			std::error_code ec;
+			const auto sourceTime = fs::last_write_time(source, ec);
+			return !ec && (web || sourceTime > fs::last_write_time(path));
+		}
+
+		constexpr std::size_t kMaxListedFailures = 5;
 	} // namespace
 
-	void PakWriter::AddDirectory(const fs::path& sourceDir)
+	void PakWriter::AddFile(std::string virtualPath, const fs::path& diskPath, const fs::path& sourceDir)
+	{
+		const ManifestEntry stamp{fs::last_write_time(diskPath).time_since_epoch().count(), fs::file_size(diskPath)};
+		m_files.push_back({std::move(virtualPath), diskPath, sourceDir, stamp});
+	}
+
+	void PakWriter::AddDirectory(const fs::path& sourceDir, const fs::path& outPath)
 	{
 		m_sourceDir = sourceDir;
+		const bool web = m_target != "desktop";
 
+		std::error_code ec;
+		const std::string ownPak = outPath.empty() ? std::string{} : PathUtf8(fs::relative(outPath, sourceDir, ec));
+
+		std::vector<fs::path> files;
+		std::set<fs::path> modelBuffers;
 		for (fs::recursive_directory_iterator it(sourceDir), end; it != end; ++it)
 		{
 			const auto& entry = *it;
@@ -87,24 +119,43 @@ namespace aether::assetpipeline
 				it.disable_recursion_pending();
 				continue;
 			}
-			if (entry.is_regular_file() && (IsExcludedProjectFile(rel) || rel.generic_string() == "ProjectSettings.toml" || rel.extension() == ".slang" || rel.extension() == ".uid"))
+			if (!entry.is_regular_file() || IsExcludedProjectFile(rel) || rel.generic_string() == "ProjectSettings.toml" || rel.extension() == ".slang" || rel.extension() == ".uid")
 			{
 				continue;
 			}
-			if (m_target == "webgpu-3d-v1" && (entry.path().extension() == ".gltf" || entry.path().extension() == ".glb" || entry.path().extension() == ".vrm"))
+			if (!ownPak.empty())
 			{
+				const std::string vpath = PathUtf8(rel);
+				if (vpath == ownPak || vpath == ownPak + ".manifest" || vpath == ownPak + ".log" || vpath == ownPak + ".tmp")
+				{
+					continue;
+				}
+			}
+			if (IsModelSource(entry.path()))
+			{
+				for (const auto& dependency: MeshProcessor::CollectExternalSourceFiles(entry.path()))
+				{
+					if (LowerExtension(dependency) == ".bin")
+					{
+						modelBuffers.insert(dependency);
+					}
+				}
 				if (HasCurrentModelBake(entry.path(), sourceDir))
 				{
 					continue; // Source, settings, dependencies and ALL output bytes verified.
 				}
 			}
-			if (!entry.is_regular_file())
+			files.push_back(entry.path());
+		}
+
+		for (const auto& path: files)
+		{
+			// A glTF's buffers are already inside its cooked mesh and clips.
+			if (modelBuffers.contains(path.lexically_normal()) || IsUnusedCookedScene(path, web))
 			{
 				continue;
 			}
-
-			const auto vpath = PathUtf8(rel);
-			m_files.push_back({vpath, entry.path(), sourceDir});
+			AddFile(PathUtf8(path.lexically_relative(sourceDir)), path, sourceDir);
 		}
 
 		std::sort(m_files.begin(), m_files.end(), [](const FileRecord& a, const FileRecord& b) { return a.virtualPath < b.virtualPath; });
@@ -127,26 +178,32 @@ namespace aether::assetpipeline
 			}
 
 			const auto rel = entry.path().lexically_relative(sourceDir);
-			m_files.push_back({ApplyPrefix(vpathPrefix, rel), entry.path(), sourceDir});
+			AddFile(ApplyPrefix(vpathPrefix, rel), entry.path(), sourceDir);
 		}
 
 		std::sort(m_files.begin(), m_files.end(), [](const FileRecord& a, const FileRecord& b) { return a.virtualPath < b.virtualPath; });
 	}
 
-	bool PakWriter::Write(const fs::path& outPath) const
+	bool PakWriter::Write(const fs::path& outPath, std::string* error) const
 	{
+		const auto fail = [error](std::string message)
+		{
+			if (error != nullptr)
+			{
+				*error = std::move(message);
+			}
+			return false;
+		};
 		const auto wallStart = std::chrono::steady_clock::now();
 		const auto manifestPath = fs::path(outPath.string() + ".manifest");
 		const auto logPath = fs::path(outPath.string() + ".log");
 
-		const ManifestMap manifest = LoadManifest(manifestPath, m_target);
+		const ManifestMap manifest = LoadManifest(manifestPath, m_target, m_compressionLevel);
 		// Model cooking/receipts use content identity. The legacy package shortcut only
-		// compares whole-second mtimes and must not bypass those stronger checks (even
-		// an ordinary edit/rebake can happen within one timestamp bucket).
+		// compares times and sizes and must not bypass those stronger checks.
 		const bool hasModels = std::any_of(m_files.begin(), m_files.end(), [](const FileRecord& file)
 		{
-			const auto extension = file.diskPath.extension();
-			return extension == ".gltf" || extension == ".glb" || extension == ".vrm" || extension == ".mesh";
+			return IsModelSource(file.diskPath) || LowerExtension(file.diskPath) == ".mesh";
 		});
 		if (!hasModels && IsUpToDate(outPath, manifest, m_files))
 		{
@@ -174,17 +231,25 @@ namespace aether::assetpipeline
 
 		std::vector<PakFileResult> allResults;
 		allResults.reserve(futures.size());
-		bool anyError = false;
+		std::string failures;
+		std::size_t failed = 0;
 
-		for (auto& future: futures)
+		for (std::size_t i = 0; i < futures.size(); ++i)
 		{
-			PakFileResult res = future.get();
-			if (!res.ok)
+			PakFileResult res = futures[i].get();
+			if (!res.ok && ++failed <= kMaxListedFailures)
 			{
-				std::cerr << "  ! WARNING: " << res.errorMsg << " - skipping\n";
-				anyError = true;
+				failures += (failures.empty() ? "" : "; ") + m_files[i].virtualPath + ": " + res.errorMsg;
 			}
 			allResults.push_back(std::move(res));
+		}
+		if (failed > 0)
+		{
+			if (failed > kMaxListedFailures)
+			{
+				failures += "; and " + std::to_string(failed - kMaxListedFailures) + " more";
+			}
+			return fail(std::to_string(failed) + " file(s) could not be packed: " + failures);
 		}
 
 		struct PackItem
@@ -202,26 +267,22 @@ namespace aether::assetpipeline
 
 		for (std::size_t sourceIndex = 0; sourceIndex < allResults.size(); ++sourceIndex)
 		{
-			const auto& res = allResults[sourceIndex];
-			if (!res.ok)
-			{
-				continue;
-			}
+			auto& res = allResults[sourceIndex];
 
 			if (res.hasPrimary)
 			{
 				// Authored material overrides outrank fresh cooks, which outrank baked caches.
 				const int priority = res.virtualPath == m_files[sourceIndex].virtualPath ? 0 : res.virtualPath.ends_with(".material") ? 2 : 1;
-				items.push_back({res.virtualPath, res.data, res.flags, res.rawSize, res.contentHash, priority});
+				items.push_back({res.virtualPath, std::move(res.data), res.flags, res.rawSize, res.contentHash, priority});
 			}
 
-			for (const auto& extra: res.extraFiles)
+			for (auto& extra: res.extraFiles)
 			{
 				if (extra.data.empty())
 				{
 					continue;
 				}
-				items.push_back({extra.virtualPath, extra.data, extra.flags, extra.rawSize, extra.contentHash, 1});
+				items.push_back({extra.virtualPath, std::move(extra.data), extra.flags, extra.rawSize, extra.contentHash, 1});
 			}
 		}
 
@@ -247,8 +308,7 @@ namespace aether::assetpipeline
 				const auto& winner = items[uniqueCount - 1];
 				if (winner.sourcePriority == item.sourcePriority && (winner.contentHash != item.contentHash || winner.rawSize != item.rawSize))
 				{
-					std::cerr << "AssetPacker: conflicting sources for package path '" << item.virtualPath << "'\n";
-					return false;
+					return fail("conflicting sources for package path '" + item.virtualPath + "'");
 				}
 				continue;
 			}
@@ -277,8 +337,7 @@ namespace aether::assetpipeline
 			        [](const PackItem& item, std::string_view path) { return item.virtualPath < path; });
 			if (position != items.end() && position->virtualPath == PAK_MANIFEST_PATH)
 			{
-				std::cerr << "AssetPacker: reserved package manifest path is present in source assets\n";
-				return false;
+				return fail("reserved package manifest path is present in source assets");
 			}
 			items.insert(position, PackItem{PAK_MANIFEST_PATH, std::move(manifestData), 0, static_cast<uint64_t>(manifestText.size()), manifestHash});
 		}
@@ -287,10 +346,8 @@ namespace aether::assetpipeline
 		std::vector<std::byte> assetData;
 		std::vector<PakEntry> entries;
 		std::vector<LogEntry> logEntries;
-		ManifestMap newManifest;
 		entries.reserve(items.size());
 		logEntries.reserve(items.size());
-		newManifest.reserve(m_files.size() + items.size());
 
 		auto PushPathString = [&](std::string_view s)
 		{
@@ -309,8 +366,7 @@ namespace aether::assetpipeline
 			PakEntry entry;
 			if (pathData.size() > kMaxPathDataSize)
 			{
-				std::cerr << "AssetPacker: path data exceeds 4 GiB (too many entries); cannot write " << outPath << "\n";
-				return false;
+				return fail("path data exceeds 4 GiB (too many entries)");
 			}
 			entry.pathOffset = static_cast<uint32_t>(pathData.size());
 			entry.pathLen = static_cast<uint32_t>(item.virtualPath.size());
@@ -338,31 +394,6 @@ namespace aether::assetpipeline
 			}
 		}
 
-		for (std::size_t ri = 0; ri < allResults.size(); ++ri)
-		{
-			const PakFileResult& res = allResults[ri];
-			if (!res.ok)
-			{
-				continue;
-			}
-
-			{
-				std::error_code ec;
-				const auto mtime = fs::last_write_time(m_files[ri].diskPath, ec);
-				const int64_t mtimeSec = ec ? 0 : std::chrono::duration_cast<std::chrono::seconds>(mtime.time_since_epoch()).count();
-				newManifest[m_files[ri].virtualPath] = {mtimeSec, res.contentHash};
-			}
-
-			for (const auto& extra: res.extraFiles)
-			{
-				if (extra.data.empty())
-				{
-					continue;
-				}
-				newManifest[extra.virtualPath] = {0, extra.contentHash};
-			}
-		}
-
 		const uint64_t entryTableSize = sizeof(PakEntry) * entries.size();
 		const uint64_t pathDataOffset = sizeof(PakHeader) + entryTableSize;
 		const uint64_t assetDataOffset = pathDataOffset + static_cast<uint64_t>(pathData.size());
@@ -382,7 +413,10 @@ namespace aether::assetpipeline
 		header.assetDataSize = static_cast<uint64_t>(assetData.size());
 		header.indexHash = indexHash;
 
-		fs::create_directories(outPath.parent_path());
+		if (outPath.has_parent_path())
+		{
+			fs::create_directories(outPath.parent_path());
+		}
 
 		const auto wallEnd = std::chrono::steady_clock::now();
 		const double elapsedSecs = std::chrono::duration<double>(wallEnd - wallStart).count();
@@ -397,8 +431,7 @@ namespace aether::assetpipeline
 			std::ofstream out(tmpPath, std::ios::binary);
 			if (!out)
 			{
-				std::cerr << "AssetPacker: failed to create output file: " << outPath << "\n";
-				return false;
+				return fail("cannot create output file " + PathUtf8(tmpPath));
 			}
 
 			out.write(reinterpret_cast<const char*>(&header), sizeof(header));
@@ -406,33 +439,26 @@ namespace aether::assetpipeline
 			out.write(reinterpret_cast<const char*>(pathData.data()), static_cast<std::streamsize>(pathData.size()));
 			out.write(reinterpret_cast<const char*>(assetData.data()), static_cast<std::streamsize>(assetData.size()));
 
+			out.flush();
 			if (!out)
 			{
-				std::cerr << "AssetPacker: write error on " << outPath << "\n";
+				out.close();
 				std::error_code ec;
 				fs::remove(tmpPath, ec);
-				return false;
+				return fail("write error on " + PathUtf8(tmpPath));
 			}
 		}
 
-		if (!anyError)
+		std::error_code ec;
+		fs::rename(tmpPath, outPath, ec);
+		if (ec)
 		{
-			std::error_code ec;
-			fs::rename(tmpPath, outPath, ec);
-			if (ec)
-			{
-				std::cerr << "AssetPacker: failed to rename temp file to " << outPath << ": " << ec.message() << "\n";
-				fs::remove(tmpPath, ec);
-				return false;
-			}
-		}
-		else
-		{
-			std::error_code ec;
+			const std::string reason = ec.message();
 			fs::remove(tmpPath, ec);
+			return fail("cannot replace " + PathUtf8(outPath) + ": " + reason);
 		}
 
-		SaveManifest(manifestPath, newManifest, m_target);
+		SaveManifest(manifestPath, m_files, m_target, m_compressionLevel);
 		SaveLog(logPath, m_sourceDir, outPath, m_compressionLevel, logEntries, totalRawBytes, pakBytes, elapsedSecs);
 
 		const double savings = totalRawBytes > 0 ? 100.0 * (1.0 - static_cast<double>(pakBytes) / static_cast<double>(totalRawBytes)) : 0.0;
@@ -449,6 +475,6 @@ namespace aether::assetpipeline
 		std::cout << "  Time:     " << FormatDuration(elapsedSecs) << "\n";
 		std::cout << "  Log:      " << logPath.generic_string() << "\n";
 
-		return !anyError;
+		return true;
 	}
 } // namespace aether::assetpipeline

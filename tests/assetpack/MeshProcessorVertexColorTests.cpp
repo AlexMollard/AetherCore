@@ -326,6 +326,32 @@ TEST_CASE("Baked glTF materials modulate by vertex colour exactly where a primit
 	std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Baked vertex colours without alpha are opaque")
+{
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / "aether_vtxcolor_rgb";
+	std::filesystem::create_directories(dir);
+	std::vector<std::byte> bin(92);
+	const float pos[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+	const std::uint16_t idx[3] = {0, 1, 2};
+	std::memcpy(bin.data(), pos, sizeof(pos));
+	std::memcpy(bin.data() + 84, idx, sizeof(idx));
+	std::ofstream(dir / "tri.bin", std::ios::binary).write(reinterpret_cast<const char*>(bin.data()), static_cast<std::streamsize>(bin.size()));
+
+	std::string text = kGltf;
+	text.replace(text.find("VEC4"), 4, "VEC3");
+	const auto* p = reinterpret_cast<const std::byte*>(text.data());
+	const auto result = assetpipeline::MeshProcessor::Process(std::span<const std::byte>(p, text.size()), dir / "tri.gltf", "models/tri.gltf", dir);
+	REQUIRE_FALSE(result.meshData.empty());
+	BinaryReader reader(result.meshData);
+	const auto header = reader.Read<MeshHeaderDisk>();
+	REQUIRE(header.vertexCount > 0);
+	for (std::uint32_t i = 0; i < header.vertexCount; ++i)
+	{
+		CHECK((reader.Read<DiskMeshVertex>().color >> 24) == 0xff);
+	}
+	std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Baked GLB extracts embedded material textures")
 {
 	const std::vector<std::byte> glb = EmbeddedTextureGlb();

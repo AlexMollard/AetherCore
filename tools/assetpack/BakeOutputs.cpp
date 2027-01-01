@@ -26,7 +26,7 @@ namespace aether::assetpipeline
 	namespace
 	{
 		// Increment when importer behavior/default settings change without a format bump.
-		constexpr std::uint32_t kModelBakeRevision = 3;
+		constexpr std::uint32_t kModelBakeRevision = 4;
 		constexpr std::size_t kMaxReceiptEntries = 100000;
 
 		struct Fingerprint

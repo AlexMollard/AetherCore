@@ -4,23 +4,11 @@
 #include "MeshProcessor.hpp"
 #include "PipelineUtils.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <span>
 #include <system_error>
 
 namespace aether::assetpipeline
 {
-	namespace
-	{
-		bool IsModelFile(const fs::path& p)
-		{
-			std::string ext = p.extension().string();
-			std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return ext == ".glb" || ext == ".gltf" || ext == ".vrm";
-		}
-	} // namespace
-
 	BakeAllResult BakeAllModels(const std::filesystem::path& projectRoot)
 	{
 		BakeAllResult result;
@@ -43,7 +31,7 @@ namespace aether::assetpipeline
 			}
 
 			std::error_code fileEc;
-			if (!it->is_regular_file(fileEc) || fileEc || !IsModelFile(it->path()))
+			if (!it->is_regular_file(fileEc) || fileEc || !IsModelSource(it->path()))
 			{
 				continue;
 			}

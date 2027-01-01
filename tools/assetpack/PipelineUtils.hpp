@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +50,22 @@ namespace aether::assetpipeline
 		out.resize(size);
 		std::ifstream in(path, std::ios::binary);
 		return static_cast<bool>(in && in.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(size)));
+	}
+
+	inline std::string LowerExtension(const fs::path& path)
+	{
+		std::string ext = path.extension().string();
+		for (char& c: ext)
+		{
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		}
+		return ext;
+	}
+
+	inline bool IsModelSource(const fs::path& path)
+	{
+		const std::string ext = LowerExtension(path);
+		return ext == ".gltf" || ext == ".glb" || ext == ".vrm";
 	}
 
 	inline std::string Stem(const fs::path& p)

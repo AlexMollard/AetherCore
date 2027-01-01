@@ -8,8 +8,6 @@
 #include "WebAssetFormat.hpp"
 #include "PakFormat.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -38,19 +36,12 @@ namespace aether::assetpipeline
 
 	inline bool IsAlreadyCompressed(const fs::path& path)
 	{
-		const auto ext = path.extension().string();
-		std::string lower;
-		lower.reserve(ext.size());
-		for (const char c: ext)
-		{
-			lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		}
+		const std::string lower = LowerExtension(path);
 
 		static constexpr std::string_view kSkip[] = {
 		        ".jpg",
 		        ".jpeg",
 		        ".png",
-		        ".dds",
 		        ".ktx",
 		        ".ktx2",
 		        ".basis",
@@ -94,15 +85,7 @@ namespace aether::assetpipeline
 
 	inline ProcessAssetResult ProcessAsset(const std::vector<std::byte>& raw, const fs::path& diskPath, const std::string& virtualPath, const fs::path& sourceDir, bool webTarget = false)
 	{
-		const auto ext = [&]
-		{
-			std::string e = diskPath.extension().string();
-			for (char& c: e)
-			{
-				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-			}
-			return e;
-		}();
+		const std::string ext = LowerExtension(diskPath);
 
 		if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".webp")
 		{
@@ -126,7 +109,7 @@ namespace aether::assetpipeline
 			{
 				return {.error = "WEB_ASSET_TEXTURE: invalid image or unsupported texture extent"};
 			}
-			return {};
+			return {.error = ext == ".webp" ? "WebP images are not supported; convert it to PNG" : "the image is damaged or in a format that is not supported"};
 		}
 		if (webTarget && (ext == ".dds" || ext == ".texture" || ext == ".ktx" || ext == ".ktx2"))
 		{
@@ -151,12 +134,13 @@ namespace aether::assetpipeline
 			const bool isMaterialOverride = filename.size() > kOverrideSuffix.size() && filename.substr(filename.size() - kOverrideSuffix.size()) == kOverrideSuffix;
 			if (diskPath.filename() == "properties.toml" || isMaterialOverride)
 			{
-				auto d = MaterialProcessor::Process(raw, diskPath, sourceDir);
+				std::string error;
+				auto d = MaterialProcessor::Process(raw, diskPath, sourceDir, &error);
 				if (!d.empty())
 				{
 					return {std::move(d), ".material", {}};
 				}
-				return {.error = "Material processing failed: " + diskPath.generic_string()};
+				return {.error = std::move(error)};
 			}
 			return {};
 		}
@@ -167,11 +151,11 @@ namespace aether::assetpipeline
 			return {std::move(d), {}, {}};
 		}
 
-		if (ext == ".gltf" || ext == ".glb" || ext == ".vrm")
+		if (IsModelSource(diskPath))
 		{
 			auto meshResult = MeshProcessor::Process(raw, diskPath, virtualPath, sourceDir);
 			if (!meshResult.error.empty())
-				return {.error = "Model processing failed: " + diskPath.generic_string() + ": " + meshResult.error};
+				return {.error = meshResult.error};
 
 			const std::string stem = Stem(diskPath);
 			const std::string dir = Utf8Path(virtualPath).parent_path().generic_string();
@@ -209,11 +193,6 @@ namespace aether::assetpipeline
 			}
 
 			return {{}, {}, std::move(extraFiles), /*skipSource=*/true};
-		}
-
-		if (ext == ".bin")
-		{
-			return {{}, {}, {}, /*skipSource=*/true};
 		}
 
 		return {};
@@ -358,8 +337,8 @@ namespace aether::assetpipeline
 			}
 		}
 
-		// Web textures cook to raw pixels, so the source image extension says nothing about them.
-		const bool skipCompression = IsAlreadyCompressed(diskPath) && !(webTarget && procResult.outExt == ".texture");
+		// Textures cook to BC7 blocks or raw pixels, so the source image extension says nothing about them.
+		const bool skipCompression = IsAlreadyCompressed(diskPath) && procResult.outExt != ".texture";
 
 		for (auto& extra: procResult.extraFiles)
 		{

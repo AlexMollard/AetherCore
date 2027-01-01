@@ -1793,7 +1793,7 @@ namespace aether::assetpipeline
 
 							if (colorAcc)
 							{
-								float color[4];
+								float color[4] = {1, 1, 1, 1}; // a VEC3 COLOR_0 leaves alpha untouched
 								cgltf_accessor_read_float(colorAcc, v, color, 4);
 								dst.color = PackColorRGBA8(color);
 							}

@@ -203,6 +203,54 @@ TEST_CASE("MaterialProcessor accepts TOML integers for numeric material factors"
 	}
 }
 
+TEST_CASE("A material the editor saves cooks to the same settings the engine reads from its TOML")
+{
+	MaterialAsset authored;
+	authored.baseColorFactor = {0.25f, 0.5f, 0.75f, 0.5f};
+	authored.emissiveFactor = {1.0f, 2.0f, 3.0f};
+	authored.metallicFactor = 0.25f;
+	authored.roughnessFactor = 0.75f;
+	authored.alphaCutoff = 0.3f;
+	authored.uvScroll = {0.1f, 0.2f};
+	authored.doubleSided = authored.alphaBlend = authored.additiveBlend = true;
+	authored.foliage = authored.objectLit = authored.water = authored.gem = true;
+
+	for (const MaterialAsset& asset: {authored, MaterialAsset{}})
+	{
+		const auto blob = assetpipeline::MaterialProcessor::Process(ToBytes(MaterialSerializer::ToToml({.material = asset})), "materials/preset.material/properties.toml", "materials");
+		REQUIRE_FALSE(blob.empty());
+		BinaryReader reader(blob);
+		const auto header = reader.Read<MaterialHeaderDisk>();
+		for (int i = 0; i < 4; ++i)
+		{
+			CHECK(header.baseColorFactor[i] == doctest::Approx(asset.baseColorFactor[i]));
+		}
+		CHECK(header.emissiveFactor[2] == doctest::Approx(asset.emissiveFactor.z));
+		CHECK(header.metallicFactor == doctest::Approx(asset.metallicFactor));
+		CHECK(header.roughnessFactor == doctest::Approx(asset.roughnessFactor));
+		CHECK(header.alphaCutoff == doctest::Approx(asset.alphaCutoff));
+		CHECK(header.uvScroll[1] == doctest::Approx(asset.uvScroll.y));
+		CHECK((header.doubleSided != 0) == asset.doubleSided);
+		CHECK(header.alphaBlend == (asset.additiveBlend ? 2 : 0));
+		CHECK((header.foliage != 0) == asset.foliage);
+		CHECK((header.objectLit != 0) == asset.objectLit);
+		CHECK(header.bakedLighting == (asset.water ? kMaterialDiskWater | kMaterialDiskGem : 0));
+	}
+}
+
+TEST_CASE("A material file's missing keys cook to the engine's defaults")
+{
+	const auto blob = assetpipeline::MaterialProcessor::Process(ToBytes("[textures]\nbasecolor = 'a.png'\nao = 'b.png'\n"), "materials/bare.material/properties.toml", "materials");
+	REQUIRE_FALSE(blob.empty());
+	BinaryReader reader(blob);
+	const auto header = reader.Read<MaterialHeaderDisk>();
+	const MaterialAsset defaults;
+	CHECK(header.texturePathCount == 2);
+	CHECK(header.metallicFactor == defaults.metallicFactor);
+	CHECK(header.roughnessFactor == defaults.roughnessFactor);
+	CHECK(header.alphaCutoff == defaults.alphaCutoff);
+}
+
 // uvScroll was carved from the old header's _pad[11] (size still 64): a header written
 // before the field has zeros there, and zeros mean a static texture - exactly how those
 // files rendered. Covers both the bake of the new key and the read of an old blob.

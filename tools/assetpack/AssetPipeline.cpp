@@ -1,5 +1,6 @@
 #include "AssetPipeline.hpp"
 
+#include <exception>
 #include <system_error>
 
 #include "MaterialImporter.hpp"
@@ -16,6 +17,7 @@ namespace aether::assetpipeline
 		}
 
 		PackResult RunPack(const std::filesystem::path& sourceDir, const std::filesystem::path& outputPak, const PackOptions& options)
+		try
 		{
 			if (options.target != "desktop" && options.target != "webgpu-2d-v1" && options.target != "webgpu-3d-v1")
 			{
@@ -37,7 +39,7 @@ namespace aether::assetpipeline
 			}
 
 			PakWriter writer(options.compressionLevel, options.target);
-			writer.AddDirectory(sourceDir);
+			writer.AddDirectory(sourceDir, outputPak);
 
 			if (!options.shaderSpirvDir.empty() && std::filesystem::is_directory(options.shaderSpirvDir, ec))
 			{
@@ -46,9 +48,9 @@ namespace aether::assetpipeline
 
 			const std::uint64_t sourceFiles = static_cast<std::uint64_t>(writer.FileCount());
 
-			if (!writer.Write(outputPak))
+			if (std::string error; !writer.Write(outputPak, &error))
 			{
-				return {.ok = false, .message = "Pack failed; see " + std::filesystem::path(outputPak.string() + ".log").generic_string(), .sourceFiles = sourceFiles, .outputPath = outputPak};
+				return {.ok = false, .message = std::move(error), .sourceFiles = sourceFiles, .outputPath = outputPak};
 			}
 
 			std::uintmax_t bytes = std::filesystem::file_size(outputPak, ec);
@@ -57,6 +59,10 @@ namespace aether::assetpipeline
 				bytes = 0;
 			}
 			return {.ok = true, .message = "Packed " + std::to_string(sourceFiles) + " file(s) (" + std::to_string(bytes / 1024) + " KB).", .sourceFiles = sourceFiles, .pakBytes = bytes, .outputPath = outputPak};
+		}
+		catch (const std::exception& error)
+		{
+			return {.ok = false, .message = error.what(), .outputPath = outputPak};
 		}
 	} // namespace
 

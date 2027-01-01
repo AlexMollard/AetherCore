@@ -553,6 +553,40 @@ TEST_CASE("Web 3D packing never skips a source behind an incomplete model cache"
 	CHECK(fixture.LoadMesh(*mesh));
 }
 
+TEST_CASE("Desktop packing ships a current bake as it stands and recooks an outdated one")
+{
+	using namespace aether;
+	ModelBakeFixture fixture;
+	std::filesystem::rename(fixture.root / "assets/models/first.gltf", fixture.root / "assets/models/first.GLTF");
+	REQUIRE(assetpipeline::BakeAllModels(fixture.root).baked == 1);
+
+	assetpipeline::PakWriter current(0);
+	current.AddDirectory(fixture.root);
+	const auto packagePath = fixture.root / "out.pak";
+	REQUIRE(current.Write(packagePath));
+	const auto currentBytes = ReadBakeBytes(packagePath);
+	const auto currentPackage = io::MemoryPak::Open(currentBytes, "desktop");
+	REQUIRE(currentPackage.has_value());
+	CHECK_FALSE(currentPackage->Read("assets/models/geometry.bin").has_value());
+	CHECK(currentPackage->Read("assets/models/first.skel").has_value());
+	CHECK(*currentPackage->Read("assets/models/first.mesh") == ReadBakeBytes(fixture.root / "assets/models/first.mesh"));
+
+	{
+		std::fstream file(fixture.root / "assets/models/geometry.bin", std::ios::binary | std::ios::in | std::ios::out);
+		const float width = 2;
+		file.seekp(12);
+		file.write(reinterpret_cast<const char*>(&width), sizeof(width));
+	}
+	assetpipeline::PakWriter outdated(0);
+	outdated.AddDirectory(fixture.root, packagePath);
+	CHECK(outdated.FileCount() == current.FileCount() + 1); // the model source is back
+	REQUIRE(outdated.Write(packagePath));
+	const auto outdatedBytes = ReadBakeBytes(packagePath);
+	const auto outdatedPackage = io::MemoryPak::Open(outdatedBytes, "desktop");
+	REQUIRE(outdatedPackage.has_value());
+	CHECK(*outdatedPackage->Read("assets/models/first.mesh") != ReadBakeBytes(fixture.root / "assets/models/first.mesh"));
+}
+
 TEST_CASE("Generated material ownership never claims legacy or hand edited bytes")
 {
 	using namespace aether;
