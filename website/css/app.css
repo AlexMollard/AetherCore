@@ -110,6 +110,8 @@ h3{font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-.6px}
 .code-note{color:var(--muted)}
 .start-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:48px}
 .start-grid .feature-list b{font-weight:600;color:var(--text)}
+.start-grid :is(.feature-list,.start-licence) a{color:var(--text);text-decoration:underline;text-decoration-color:#66584a;text-underline-offset:4px}
+.start-grid :is(.feature-list,.start-licence) a:hover{color:var(--accent)}
 .start-licence{margin:32px 0 18px;padding-top:18px;border-top:1px solid var(--border);font-size:14px;line-height:1.8;color:var(--muted)}
 .start-licence strong{color:var(--text);font-weight:600}
 .start-grid .project-links{display:flex;flex-wrap:wrap;gap:12px 24px}

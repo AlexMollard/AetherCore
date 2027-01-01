@@ -579,6 +579,10 @@ endif()
 if(WIN32 AND AETHER_NETHOST_DLL)
     list(APPEND _aether_payload "file|${AETHER_NETHOST_DLL}|nethost.dll")
 endif()
+if(TARGET velopack AND AETHERCORE_BUILD_LAUNCHER)
+    # Renamed: this is the name its import library asks Windows for.
+    list(APPEND _aether_payload "file|${AETHER_VELOPACK_DLL}|velopack_libc.dll")
+endif()
 
 set(_aether_stage_cmds "")
 foreach(_entry IN LISTS _aether_payload)
@@ -660,6 +664,15 @@ target_link_libraries(Launcher PRIVATE Engine imgui nlohmann_json::nlohmann_json
 if(WIN32)
     target_link_libraries(Launcher PRIVATE ws2_32 winmm)
 endif()
+if(TARGET velopack)
+    target_link_libraries(Launcher PRIVATE velopack)
+    target_compile_definitions(Launcher PRIVATE AETHERCORE_UPDATE_URL="${AETHERCORE_UPDATE_URL}")
+endif()
+if(MSVC)
+    # The installed entry point must not open a console; development builds keep theirs.
+    set_target_properties(Launcher PROPERTIES WIN32_EXECUTABLE "$<CONFIG:Release,MinSizeRel>")
+    target_link_options(Launcher PRIVATE /ENTRY:mainCRTStartup)
+endif()
 
 # Same Windows icon as the Editor (reuse the .rc configured above). 101 ICON is the
 # Explorer/taskbar icon; GLFW_ICON is the runtime window icon GLFW loads.
@@ -710,5 +723,11 @@ if(AETHERCORE_BUILD_EDITOR)
     install(TARGETS Editor RUNTIME DESTINATION "." COMPONENT Runtime)
 endif()
 install(TARGETS GameRuntime RUNTIME DESTINATION "." COMPONENT Runtime)
+if(MSVC)
+    # Beside the exes, so neither the installer nor the portable zip needs the redistributable.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)
+    include(InstallRequiredSystemLibraries)
+endif()
 
 target_link_libraries(RuntimeFramework PUBLIC ${CMAKE_DL_LIBS})

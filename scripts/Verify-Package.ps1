@@ -67,6 +67,10 @@ function Require-Dir([string]$relative, [string]$why) {
 if (-not $RuntimeOnly) {
     Require-File "Launcher$exeSuffix" 'the project hub is the entry point users start from'
     Require-File "Editor$exeSuffix"   'the editor'
+    if ($env:OS -eq 'Windows_NT') {
+        Require-File 'velopack_libc.dll' 'the Launcher cannot start without it'
+        Require-File 'vcruntime140.dll' 'nothing starts without it where Visual C++ was never installed'
+    }
 }
 Require-File "AetherGame$exeSuffix" 'the runtime the editor copies when publishing a game'
 # Windows links the nethost import library; non-Windows links libnethost.a

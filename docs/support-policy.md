@@ -1,7 +1,7 @@
 # Desktop support and release policy
 
-The source repository is public. The engine distribution license is deferred, and
-release packages are not published. The first production platform targets are Windows and Linux desktop.
+The source repository is public, and use is covered by the [AetherCore terms](DISTRIBUTION.md).
+Releases are for Windows x64. The first production platform targets are Windows and Linux desktop.
 This policy defines release gates, not a claim that every gate has passed.
 
 ## Support contract

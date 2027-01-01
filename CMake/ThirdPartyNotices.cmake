@@ -2,7 +2,7 @@
 # without a root license must be reviewed rather than silently omitted.
 set(_aether_notices "${CMAKE_BINARY_DIR}/data/THIRD_PARTY_NOTICES.txt")
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/data")
-file(WRITE "${_aether_notices}" "AetherCore third-party notices\n\nOriginal AetherCore code has no distribution license yet; see DISTRIBUTION.md.\nDependency licenses below apply to their respective components.\n\nThis software uses the FreeType Project, https://freetype.org/.\nFreeType is used under the FreeType License (FTL).\n\n")
+file(WRITE "${_aether_notices}" "AetherCore third-party notices\n\nThe terms for AetherCore itself are in DISTRIBUTION.md.\nDependency licenses below apply to their respective components.\n\nThis software uses the FreeType Project, https://freetype.org/.\nFreeType is used under the FreeType License (FTL).\n\n")
 set(_aether_notice_packages ${CPM_PACKAGES})
 list(SORT _aether_notice_packages)
 foreach(_package IN LISTS _aether_notice_packages)

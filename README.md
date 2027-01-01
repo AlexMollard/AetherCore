@@ -31,7 +31,9 @@
 
 ## Quick start
 
-There is no installer yet, so you build from source. On Windows you need:
+**[Download for Windows](https://github.com/AlexMollard/AetherCore/releases/latest)**: run `AetherCoreEngine-win-Setup.exe`. It needs Windows 10 or 11 and a graphics card and driver that support Vulkan 1.4. The installer is not code-signed yet, so Windows may ask you to confirm.
+
+To build from source on Windows instead, you need:
 
 - **Visual Studio 2022 or 2026** with the C++ desktop workload
 - **CMake 4.0** or newer (4.2 for Visual Studio 2026)
@@ -89,4 +91,4 @@ Run the checks locally with `./scripts/Run-DebugGauntlet.ps1`. GitHub workflows 
 
 ## Licence
 
-The source is public to read, but it has no licence yet, so ask before you reuse or redistribute it. See the [distribution terms](docs/DISTRIBUTION.md) and [support policy](docs/support-policy.md).
+AetherCore is free to use, and you can sell games made with it without paying royalties. You can't redistribute or resell the engine itself. See the [full terms](docs/DISTRIBUTION.md) and [support policy](docs/support-policy.md).

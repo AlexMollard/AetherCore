@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "editor/EditorProjectContext.hpp"
+#include "launcher/LauncherUpdater.hpp"
 #include "material/Texture.hpp"
 #include "project/ProjectCommon.hpp"
 
@@ -69,6 +70,7 @@ namespace aether::app
 		std::span<const EditorProjectContext> nearbyProjects;
 		std::function<ProjectPreview(const EditorProjectContext&)> preview;
 		std::function<std::string(const EditorProjectContext&)> modifiedLabel;
+		launcher::UpdateStatus update;
 	};
 
 	struct ProjectLauncherWindowActions
@@ -83,6 +85,7 @@ namespace aether::app
 		std::function<void(std::filesystem::path)> revealProjectFolder;
 		std::function<void(std::filesystem::path)> relocateRecent;
 		std::function<void()> cancelAutoOpen;
+		std::function<void()> installUpdate;
 	};
 
 	// The projects' saved pictures, each loaded the first time its card is drawn.

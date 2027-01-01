@@ -593,6 +593,31 @@ namespace aether::app
 			}
 
 			float gridStart = leftMin.y + buttonHeight + dp(24.0f);
+			if (const launcher::UpdateStatus& update = model.update; !update.version.empty())
+			{
+				const bool downloading = update.downloadPercent >= 0;
+				const std::string title = downloading ? "Downloading AetherCore " + update.version + "… " + std::to_string(update.downloadPercent) + "%" : "AetherCore " + update.version + " is available";
+				const bool failed = !update.error.empty();
+				const char* detail = failed ? update.error.c_str() : update.mayChangeProjects ? "Back up your projects first: this version may change project files." : "The Launcher restarts to finish the update.";
+				TextSized(dl, dp(15.0f), ImVec2(leftMin.x, gridStart), kText, title.c_str());
+				TextSized(dl, dp(13.0f), ImVec2(leftMin.x, gridStart + dp(21.0f)), failed ? kError : kMuted, detail);
+
+				const float notesWidth = dp(130.0f);
+				const float updateWidth = dp(100.0f);
+				ImGui::SetCursorScreenPos(ImVec2(leftMax.x - updateWidth - actionGap - notesWidth, gridStart));
+				if (OutlineButton("Release notes", ImVec2(notesWidth, buttonHeight)))
+				{
+					ImGui::GetPlatformIO().Platform_OpenInShellFn(ImGui::GetCurrentContext(), ("https://github.com/AlexMollard/AetherCore/releases/tag/v" + update.version).c_str());
+				}
+				ImGui::SameLine(0.0f, actionGap);
+				ImGui::BeginDisabled(downloading);
+				if (PrimaryButton("Update", ImVec2(updateWidth, buttonHeight)) && actions.installUpdate)
+				{
+					actions.installUpdate();
+				}
+				ImGui::EndDisabled();
+				gridStart += buttonHeight + dp(20.0f);
+			}
 			if (!state.error.empty())
 			{
 				TextSized(dl, dp(14.0f), ImVec2(leftMin.x, gridStart - dp(6.0f)), kError, state.error.c_str());

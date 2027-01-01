@@ -4,6 +4,7 @@
 #include "Application.hpp"
 #include "debug/ProjectLauncherWindow.hpp"
 #include "launcher/LauncherLayer.hpp"
+#include "launcher/LauncherUpdater.hpp"
 #include "platform/CrashHandler.hpp"
 #include "platform/Window.hpp"
 #include "utils/AetherExceptions.hpp"
@@ -35,6 +36,7 @@ namespace
 
 int main(int /*argc*/, char** /*argv*/)
 {
+	aether::app::launcher::RunInstallerHooks();
 	aether::Window::EnableHighDpiAwareness();
 
 	const RuntimeSystemsGuard runtimeSystemsGuard;

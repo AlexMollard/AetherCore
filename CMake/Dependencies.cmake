@@ -421,6 +421,27 @@ if(TARGET enet)
     set_target_properties(enet PROPERTIES FOLDER "Dependencies")
 endif()
 
+# ── Installer and updates (Launcher) ──────────────────────────────────────────
+# The DLL, because the static library is /MT and clashes with AetherCore's /MD, like nethost.
+# Not a CPM package: the archive carries no licence file, which ThirdPartyNotices.cmake
+# requires of those, so its licence is in resources/licenses/.
+# Keep the version equal to vpk's in .config/dotnet-tools.json.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "AMD64")
+    set(AETHERCORE_UPDATE_URL "https://github.com/AlexMollard/AetherCore/releases/latest/download"
+        CACHE STRING "Folder URL or local directory the installed Launcher reads updates from")
+    include(FetchContent)
+    FetchContent_Declare(velopack
+        URL      https://github.com/velopack/velopack/releases/download/1.2.161/velopack_libc_1.2.161.zip
+        URL_HASH SHA256=31de8f2cf05a47bd5328a9f98b0c41aec1582156f6075f1058b26941f7f17c20)
+    FetchContent_MakeAvailable(velopack)
+    set(AETHER_VELOPACK_DLL "${velopack_SOURCE_DIR}/lib/velopack_libc_win_x64_msvc.dll")
+    add_library(velopack SHARED IMPORTED GLOBAL)
+    set_target_properties(velopack PROPERTIES
+        IMPORTED_LOCATION "${AETHER_VELOPACK_DLL}"
+        IMPORTED_IMPLIB "${AETHER_VELOPACK_DLL}.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${velopack_SOURCE_DIR}/include")
+endif()
+
 # ── Solution folder organisation (Visual Studio only) ─────────────────────────
 # USE_FOLDERS / PREDEFINED_TARGETS_FOLDER are set once in the root CMakeLists.
 foreach(_dep IN ITEMS

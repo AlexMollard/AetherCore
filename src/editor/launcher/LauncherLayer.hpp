@@ -13,6 +13,7 @@
 #include "layers/AppLayer.hpp"
 #include "editor/ControlServer.hpp"
 #include "launcher/LauncherProcess.hpp"
+#include "launcher/LauncherUpdater.hpp"
 #include "debug/ProjectLauncherWindow.hpp"
 #include "editor/EditorProjectContext.hpp"
 #include "material/Texture.hpp"
@@ -91,6 +92,7 @@ namespace aether::app
 		int m_controlBasePort = 0;
 		std::optional<PendingControlAction> m_pendingControlAction;
 		std::optional<launcher::EditorLaunch> m_pendingEditor;
+		launcher::LauncherUpdater m_updater;
 		double m_editorStartupSeconds = 0.0;
 	};
 } // namespace aether::app

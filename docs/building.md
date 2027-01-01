@@ -79,32 +79,61 @@ build already happens locally. Verification is
 [`scripts/Run-DebugGauntlet.ps1`](../scripts/Run-DebugGauntlet.ps1); GitHub Actions is a
 manual, deliberate button.
 
-Dispatch [`.github/workflows/release.yml`](../.github/workflows/release.yml) manually
-from the Actions tab with the intended ref selected. It builds `Release`, stages the
-payload, bundles a .NET runtime, verifies the result, and retains installer, portable
-ZIP, symbols and provenance as workflow artifacts. It does not create or
-publish a GitHub Release, including when a tag is selected. Engine redistribution
-terms remain deferred; see [distribution policy](DISTRIBUTION.md).
+### Publishing a release
+
+1. Set the new version in `project(AetherCore VERSION ...)` in the root `CMakeLists.txt`.
+   Nothing else holds a version. Push it.
+2. Run [`release.yml`](../.github/workflows/release.yml) from the Actions tab. It builds and
+   tests `Release`, packages it, and uploads a **draft** GitHub release.
+3. Download `AetherCoreEngine-win-Setup.exe` from the draft, install it and open a project.
+4. Write the release notes and publish the draft as the latest release, not as a
+   pre-release. Installed copies then offer the update, and the website's Download button
+   serves it.
+
+Never rename or remove the files `vpk` uploaded: installed copies read `releases.win.json`
+from the latest release and download the packages it names. To withdraw a bad release,
+publish a fixed one with a higher version.
+
+### Packaging locally
+
+To test a package without GitHub, from a Visual Studio developer prompt:
+
+```powershell
+cmake --preset ci-windows-release
+```
+
+```powershell
+cmake --build --preset ci-windows-release --target Editor GameRuntime Launcher
+```
+
+```powershell
+python scripts/package_release.py
+```
+
+The result is in `dist/`. Do not publish a local package: its provenance manifest records
+this computer's paths and tools.
 
 What ships is declared in one place - the `_aether_payload` list in
 [`src/app/CMakeLists.txt`](../src/app/CMakeLists.txt) - which drives both the build-tree
-staging and the install rules, so the two cannot disagree. To reproduce a package locally:
-
-```powershell
-cmake --install build/vs2022-msvc --config Release --component Runtime --prefix staging
-```
-
-```powershell
-./scripts/Verify-Package.ps1 -PayloadDir staging
-```
+staging and the install rules, so the two cannot disagree.
 
 The verifier is the guard against the failure mode that matters here: a package missing a
 file that every developer's machine happens to have anyway, from a source tree or a
 system-wide install, and which is therefore invisible until a stranger tries to use it.
 
-The installer is per-user (`%LOCALAPPDATA%\Programs\AetherCore`), so it needs no
-elevation. Projects and their generated build artifacts belong in the user's project
-directory, outside the install directory.
+### Installing and updating
+
+The installer and the updates are made with [Velopack](https://docs.velopack.io). It
+installs for the current user, without elevation, to `%LOCALAPPDATA%\AetherCoreEngine`.
+An update replaces that folder's `current` directory and an uninstall empties the whole
+folder, so nothing of the user's may be written there. Settings stay in
+`%LOCALAPPDATA%\AetherCore`, which is why the package must never be renamed to
+`AetherCore`: Velopack would install over them and delete them.
+
+Only the installed Launcher looks for updates. It downloads one when asked, and refuses
+while an Editor or game is running from the install, because the updater closes those
+without saving. One version is installed at a time. To keep an older one for a project,
+use that release's `AetherCoreEngine-win-Portable.zip` beside it.
 
 **The .NET split.** A complete release package bundles the runtime and Roslyn compiler.
 The editor compiles desktop C# gameplay in process for Play without an installed .NET
@@ -116,7 +145,7 @@ the Rust toolchain, and browser Rust requires its WebAssembly target and the exp
 tools in [Web exports](web-export.md). These are separate actions: launching a complete
 desktop package does not prove that an external toolchain or browser export is installed.
 
-Release packages are not published yet. See [support and release policy](support-policy.md)
+See [support and release policy](support-policy.md)
 for target platforms, qualification gates and version/migration rules. A package should
 only be described as SDK-free after its isolated delivered-product test passes.
 

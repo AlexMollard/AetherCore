@@ -7,7 +7,6 @@ import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
-import shutil
 import subprocess
 import struct
 import uuid
@@ -269,7 +268,7 @@ def verify_stage_payload(payload):
     require(isinstance(cache, dict) and sha256(cache.get('sha256')) and isinstance(cache.get('settings'), list)
             and bool(cache['settings']) and all(isinstance(line, str) for line in cache['settings']), 'CMake cache identity required')
     tools = staged.get('tools')
-    require(isinstance(tools, dict) and all(command_record(tools.get(name)) for name in ('cmake', 'ctest', 'dotnet', 'rust', 'vulkan', 'slang', 'innoSetup')), 'tool version/status records required')
+    require(isinstance(tools, dict) and all(command_record(tools.get(name)) for name in ('cmake', 'ctest', 'dotnet', 'rust', 'vulkan', 'slang', 'vpk')), 'tool version/status records required')
     dependencies = staged.get('dependencyInputs')
     require(isinstance(dependencies, list) and bool(dependencies), 'dependency input identities required')
     by_path = {entry['path']: entry for entry in files}
@@ -369,16 +368,11 @@ def main():
         report['source']['files'] = snapshot['files']
         report['source']['untrackedFiles'] = [{"path": name, "sha256": digest(repo / name), "bytes": (repo / name).stat().st_size}
                                                 for name in untracked if name and (repo / name).is_file()]
-        inno = shutil.which('ISCC')
-        if not inno and os.name == 'nt':
-            candidate = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Inno Setup 6/ISCC.exe'
-            if candidate.is_file():
-                inno = str(candidate)
         report['tools'] = {name: command(cmd) for name, cmd in {
             'cmake': ['cmake', '--version'], 'ctest': ['ctest', '--version'],
             'dotnet': ['dotnet', '--info'], 'rust': ['rustc', '-Vv'],
             'vulkan': ['vulkaninfo', '--summary'], 'slang': ['slangc', '-version'],
-            'innoSetup': [inno or 'ISCC', '/?']}.items()}
+            'vpk': ['dotnet', 'tool', 'list', '--local']}.items()}
         report['vulkanSdkRoot'] = os.environ.get('VULKAN_SDK')
         cache = args.build_dir / 'CMakeCache.txt'
         if not cache.is_file():

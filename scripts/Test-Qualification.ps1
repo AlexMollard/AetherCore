@@ -366,7 +366,7 @@ Check ($LASTEXITCODE -ne 0) 'Mismatched assembly notice identity accepted'
 # not a runnable engine and never production qualification evidence.
 $suffix=if ($env:OS -eq 'Windows_NT') { '.exe' } else { '' }
 $required=@("Launcher$suffix","Editor$suffix","AetherGame$suffix",'DISTRIBUTION.md','data/config/EngineSettings.toml','data/scripts/managed/AetherCore.dll','data/scripts/managed/AetherCore.Interop.dll','data/scripts/managed/AetherCore.Interop.runtimeconfig.json','data/templates/scenes/default.scene.toml','data/templates/scenes/default2d.scene.toml','data/sdk/managed/AetherCore/AetherCore.csproj','data/sdk/managed/Directory.Build.props')
-if ($env:OS -eq 'Windows_NT') { $required += 'nethost.dll' }
+if ($env:OS -eq 'Windows_NT') { $required += 'nethost.dll', 'velopack_libc.dll', 'vcruntime140.dll' }
 foreach ($relative in $required) {
     $path=Join-Path $payload $relative
     New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null

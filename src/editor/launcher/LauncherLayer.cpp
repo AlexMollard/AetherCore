@@ -445,6 +445,14 @@ namespace aether::app
 
 	void LauncherLayer::OnUpdate(LayerContext& context)
 	{
+		if (m_updater.InstallWhenReady())
+		{
+			if (auto* window = context.services.TryGet<Window>())
+			{
+				window->RequestClose();
+			}
+			return;
+		}
 		if (!m_windowState.autoOpenName.empty())
 		{
 			if (m_pendingControlAction.has_value() || m_pendingEditor.has_value())
@@ -537,8 +545,10 @@ namespace aether::app
 		{
 			return project::LastModifiedLabel(project.root);
 		};
+		model.update = m_updater.Status();
 
 		ProjectLauncherWindowActions actions;
+		actions.installUpdate = [this]() { m_updater.Download(); };
 		actions.openProject = [this](const std::filesystem::path& root)
 		{
 			OpenProject(root);
