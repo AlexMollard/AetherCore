@@ -1144,6 +1144,9 @@
           "items": {
             "items": {
               "properties": {
+                "fields": {
+                  "type": "object"
+                },
                 "id": {
                   "type": "integer"
                 },
@@ -1299,11 +1302,15 @@
       "tool": "apply_prefab_instance"
     },
     {
-      "description": "List every component (name + category), plus, for components with editable fields, the field list get_component / set_component accept.",
+      "description": "List every component with its category and the fields get_component / set_component accept, each with its type or, for a choice, its allowed values. 'filter' keeps the ones whose name or category contains it, such as '2D' or 'UI'.",
       "mutates": false,
       "name": "scene.component_types",
       "paramsSchema": {
-        "properties": {},
+        "properties": {
+          "filter": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "tool": "list_component_types"
@@ -1347,7 +1354,7 @@
       "tool": "create_entity"
     },
     {
-      "description": "Create up to 10,000 entities in one request. Each item accepts name/transform plus optional components with initial reflected values. Processing is one editor-frame command; failures are reported per item and a failed item's partial entity is rolled back.",
+      "description": "Create up to 10,000 entities in one request and one undo step. Each item takes a name, a transform, a parent (id or name), components with their starting values, and scripts with their starting properties, so a whole level fits in one call. Failures are reported per item and a failed item leaves nothing behind.",
       "mutates": true,
       "name": "scene.create_many",
       "paramsSchema": {
@@ -1358,6 +1365,9 @@
                 "components": {
                   "items": {
                     "properties": {
+                      "fields": {
+                        "type": "object"
+                      },
                       "type": {
                         "type": "string"
                       },
@@ -1375,6 +1385,9 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "parent": {
+                  "description": "Entity id, or the name of one in the scene or earlier in this request. Transforms stay world-space."
                 },
                 "position": {
                   "items": {
@@ -1398,6 +1411,24 @@
                   },
                   "maxItems": 3,
                   "minItems": 3,
+                  "type": "array"
+                },
+                "scripts": {
+                  "items": {
+                    "properties": {
+                      "properties": {
+                        "type": "object"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 64,
                   "type": "array"
                 }
               },
@@ -2653,6 +2684,16 @@
         "type": "object"
       },
       "tool": "twinsanity_convert"
+    },
+    {
+      "description": "Build the project's C# scripts and load them, as F5 does, so a script you have just written can be attached and its properties set. Answers with the script types, or with the compile errors. Stop Play first.",
+      "mutates": true,
+      "name": "engine.reload_scripts",
+      "paramsSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "tool": "reload_scripts"
     }
   ]
 }

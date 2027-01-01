@@ -422,58 +422,12 @@ namespace aether::editor
 		{
 			if (m.name == method || m.tool == method)
 			{
-				// Enforce the schema's required fields BEFORE the handler runs. Handlers read declared
-				// fields with the plain `p["key"]`, which on a const json asserts when the key is absent -
-				// so a caller that merely misspelled an argument took the whole editor down with it. The
-				// required list was already declared on every method and simply nobody checked it; doing
-				// it here covers every method at once instead of hardening call sites one at a time.
-				if (const auto req = m.paramsSchema.find("required"); req != m.paramsSchema.end() && req->is_array())
+				// Check the whole request before the handler runs. A handler reads declared fields with a
+				// plain p["key"], which asserts when the key is absent, and a name it does not know it
+				// drops in silence - so the caller reads a success for something that did not happen.
+				if (std::string problem = DescribeParameterProblem(params, m.paramsSchema, m.name); !problem.empty())
 				{
-					for (const auto& key: *req)
-					{
-						if (!key.is_string())
-						{
-							continue;
-						}
-						const auto name = key.get<std::string>();
-						if (!params.is_object() || !params.contains(name))
-						{
-							return json{{"error", "missing required parameter: " + name}}.dump();
-						}
-					}
-				}
-
-				// And reject parameters the method does not declare. A misspelled or wrong-named
-				// argument was silently dropped, so the handler ran with its default and the
-				// caller read the answer to a question it never asked - a level filter that
-				// filters nothing makes an error hunt look clean. Names starting with '_' are
-				// left alone by convention for client metadata.
-				if (const auto props = m.paramsSchema.find("properties");
-				    props != m.paramsSchema.end() && props->is_object() && params.is_object())
-				{
-					for (const auto& [key, value]: params.items())
-					{
-						if (key.starts_with('_'))
-						{
-							continue;
-						}
-						if (const auto declared = props->find(key); declared != props->end())
-						{
-							const auto type = declared->find("type");
-							if (type != declared->end() && type->is_string() && !JsonMatchesDeclaredType(value, type->get<std::string>()))
-							{
-								return json{{"error", "parameter '" + key + "' of " + m.name + " must be " + type->get<std::string>() + ", got " + std::string(JsonTypeName(value))}}.dump();
-							}
-							continue;
-						}
-						std::string accepted;
-						for (const auto& [name, ignored]: props->items())
-						{
-							accepted += accepted.empty() ? "" : ", ";
-							accepted += name;
-						}
-						return json{{"error", "unknown parameter: " + key + " (" + m.name + " accepts: " + (accepted.empty() ? "none" : accepted) + ")"}}.dump();
-					}
+					return json{{"error", std::move(problem)}}.dump();
 				}
 
 				MethodContext ctx{m_services, m_frameIndex.load(std::memory_order_relaxed), m_fps.load(std::memory_order_relaxed)};

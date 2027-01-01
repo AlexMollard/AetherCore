@@ -98,6 +98,9 @@ namespace aether::editor
 
 	[[nodiscard]] std::vector<ControlMethod> BuildControlMethods();
 
+	// scene.add_script, also used by scene.create_many. Defined in ControlMethods2D.cpp.
+	[[nodiscard]] nlohmann::json AddGameplayScript(const nlohmann::json& params, MethodContext& ctx);
+
 	// 2D authoring group (tile painting, atlas slicing, animation creation,
 	// editor camera, asset discovery) - defined in ControlMethods2D.cpp.
 	void Append2DAuthoringMethods(std::vector<ControlMethod>& methods);

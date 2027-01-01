@@ -38,6 +38,7 @@
 #include "PlayState.hpp"
 #include "GameplayPrerequisites.hpp"
 #include "RuntimeProjectSettings.hpp"
+#include "scripting/CSharpScriptingSubsystem.hpp"
 #include "scripting/RustScriptingSubsystem.hpp"
 #include "assets/AssetManager.hpp"
 #include "camera/Camera.hpp"
@@ -211,6 +212,21 @@ namespace aether::editor
 			}
 			const std::int64_t value = id.get<std::int64_t>();
 			return value >= 0 && value <= static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max()) ? static_cast<std::uint32_t>(value) : kInvalidWireEntityId;
+		}
+
+		json NoEditableFields(const std::string& type)
+		{
+			if (type == "Script")
+			{
+				return json{{"error", "scripts have their own methods: read them with scene.scripts, attach one with scene.add_script"}};
+			}
+			return json{{"error", "component '" + type + "' has no editable fields"}};
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::ranges::transform(text, text.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return text;
 		}
 
 		glm::vec3 ReadVec3(const json& obj, const char* key, glm::vec3 fallback)
@@ -542,12 +558,7 @@ namespace aether::editor
 			        {
 				        return json{{"error", "unknown component '" + component + "' (names come from list_component_types)"}};
 			        }
-			        const auto lower = [](std::string text)
-			        {
-				        std::ranges::transform(text, text.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
-				        return text;
-			        };
-			        const std::string wanted = lower(p.value("name", std::string{}));
+			        const std::string wanted = Lower(p.value("name", std::string{}));
 			        const std::size_t limit = p.contains("limit") ? static_cast<std::size_t>(std::max(1, p["limit"].get<int>())) : std::numeric_limits<std::size_t>::max();
 
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
@@ -563,7 +574,7 @@ namespace aether::editor
 					        {
 						        continue;
 					        }
-					        if (!wanted.empty() && !lower(world.Get<NameComponent>(entity).name).contains(wanted))
+					        if (!wanted.empty() && !Lower(world.Get<NameComponent>(entity).name).contains(wanted))
 					        {
 						        continue;
 					        }
@@ -1086,53 +1097,49 @@ namespace aether::editor
 			        return json{{"id", entity.id}, {"name", name}};
 		        }});
 
-		methods.push_back({"scene.parent",
-		        "parent_entity",
-		        "Set an entity's parent by id. parent=0 unparents it to the scene root.",
-		        true,
-		        Obj({{"id", IntProp()}, {"parent", IntProp()}}, {"id"}),
-		        [](const json& p, MethodContext& ctx) -> json
-		        {
-			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
-			        if (scenes == nullptr)
-			        {
-				        return ErrNoScene();
-			        }
-			        World& world = scenes->GetWorld();
-			        const Entity child{IdOf(p)};
-			        const Entity parent{IdOf(p, "parent")};
-			        if (!world.GetRegistry().valid(World::ToEntt(child)))
-			        {
-				        return ErrNoEntity(child);
-			        }
-			        if (parent.id != 0 && !world.GetRegistry().valid(World::ToEntt(parent)))
-			        {
-				        return json{{"error", "no such parent"}};
-			        }
-			        // Say WHY a reparent was refused. The two ways it can fail are the two ways a
-			        // hierarchy stops being a tree, and from a bare ok:false they are
-			        // indistinguishable from each other and from a no-op.
-			        if (child == parent)
-			        {
-				        return json{{"error", "an entity cannot be its own parent"}, {"id", child.id}, {"ok", false}};
-			        }
-			        if (parent.id != 0 && aether::ecs::IsAncestor(world, parent, child))
-			        {
-				        return json{{"error", "that would make a cycle: the chosen parent is already a descendant of this entity"},
-				                {"id", child.id},
-				                {"parent", parent.id},
-				                {"ok", false}};
-			        }
-			        const auto* hc = world.TryGet<HierarchyComponent>(child);
-			        const std::uint32_t oldParentId = hc != nullptr ? hc->parent.id : 0;
-			        const bool ok = aether::ecs::SetParent(world, child, parent);
-			        auto* undo = ctx.services.TryGet<UndoStack>();
-			        if (ok && undo)
-			        {
-				        undo->Record(std::make_unique<ReparentCommand>(child.id, oldParentId, parent.id));
-			        }
-			        return json{{"id", child.id}, {"parent", parent.id}, {"ok", ok}};
-		        }});
+		const auto parentEntity = [](const json& p, MethodContext& ctx) -> json
+		{
+			auto* scenes = ctx.services.TryGet<SceneSubsystem>();
+			if (scenes == nullptr)
+			{
+				return ErrNoScene();
+			}
+			World& world = scenes->GetWorld();
+			const Entity child{IdOf(p)};
+			const Entity parent{IdOf(p, "parent")};
+			if (!world.GetRegistry().valid(World::ToEntt(child)))
+			{
+				return ErrNoEntity(child);
+			}
+			if (parent.id != 0 && !world.GetRegistry().valid(World::ToEntt(parent)))
+			{
+				return json{{"error", "no such parent"}};
+			}
+			// Say WHY a reparent was refused. The two ways it can fail are the two ways a
+			// hierarchy stops being a tree, and from a bare ok:false they are
+			// indistinguishable from each other and from a no-op.
+			if (child == parent)
+			{
+				return json{{"error", "an entity cannot be its own parent"}, {"id", child.id}, {"ok", false}};
+			}
+			if (parent.id != 0 && aether::ecs::IsAncestor(world, parent, child))
+			{
+				return json{{"error", "that would make a cycle: the chosen parent is already a descendant of this entity"},
+				        {"id", child.id},
+				        {"parent", parent.id},
+				        {"ok", false}};
+			}
+			const auto* hc = world.TryGet<HierarchyComponent>(child);
+			const std::uint32_t oldParentId = hc != nullptr ? hc->parent.id : 0;
+			const bool ok = aether::ecs::SetParent(world, child, parent);
+			auto* undo = ctx.services.TryGet<UndoStack>();
+			if (ok && undo)
+			{
+				undo->Record(std::make_unique<ReparentCommand>(child.id, oldParentId, parent.id));
+			}
+			return json{{"id", child.id}, {"parent", parent.id}, {"ok", ok}};
+		};
+		methods.push_back({"scene.parent", "parent_entity", "Set an entity's parent by id. parent=0 unparents it to the scene root.", true, Obj({{"id", IntProp()}, {"parent", IntProp()}}, {"id"}), parentEntity});
 
 		const auto setTransform = [](const json& p, MethodContext& ctx) -> json
 		{
@@ -1351,7 +1358,7 @@ namespace aether::editor
 			        const auto* fields = editor::FindComponentFields(type);
 			        if (fields == nullptr)
 			        {
-				        return json{{"error", "component '" + type + "' has no editable fields"}};
+				        return NoEditableFields(type);
 			        }
 			        json out = json::object();
 			        if (!fields->read(world, entity, ctx.services, out))
@@ -1395,6 +1402,31 @@ namespace aether::editor
 				{
 					return json{{"error", "entity has no '" + type + "' component"}};
 				}
+				// Judge every value before setting any, so a refused call leaves the component alone.
+				std::string problem = values.empty() ? "'values' is empty" : "";
+				for (const auto& [key, value]: values.items())
+				{
+					const auto field = std::find_if(rt->fields.begin(), rt->fields.end(), [&key](const reflect::FieldDesc& f) { return f.name == key; });
+					if (field == rt->fields.end())
+					{
+						std::string known;
+						for (const auto& f: rt->fields)
+						{
+							known += (known.empty() ? "" : ", ") + f.name;
+						}
+						problem = "'" + type + "' has no field '" + key + "'; its fields are: " + known;
+						break;
+					}
+					if (const std::string needs = editor::FieldValueNeeds(value, *field); !needs.empty())
+					{
+						problem = "'" + key + "' of '" + type + "' must be " + needs + ", got " + value.dump().substr(0, 80);
+						break;
+					}
+				}
+				if (!problem.empty())
+				{
+					return json{{"error", problem + ". Nothing was changed"}};
+				}
 				json applied = json::array();
 				for (const auto& f: rt->fields)
 				{
@@ -1404,17 +1436,6 @@ namespace aether::editor
 						applied.push_back(f.name);
 					}
 				}
-				if (applied.empty())
-				{
-					// Name the fields that do exist. Guessing them from the component name is
-					// exactly the loop this error used to send a caller into.
-					std::string known;
-					for (const auto& f: rt->fields)
-					{
-						known += (known.empty() ? "" : ", ") + f.name;
-					}
-					return json{{"error", "'values' named no known fields of '" + type + "'; its fields are: " + known}};
-				}
 				if (rt->postSet)
 				{
 					rt->postSet(world, entity);
@@ -1423,39 +1444,31 @@ namespace aether::editor
 				{
 					undo->Record(std::make_unique<SetComponentCommand>(entity.id, type, std::move(beforeSnapshot), values, isReflected));
 				}
-				// Name what was NOT applied. A caller that typos one field among several used to
-				// get a plain success with that field quietly dropped - only an all-wrong call
-				// reported anything. Partial silence is the worse half of the two.
-				json ignored = json::array();
-				for (const auto& [key, unused]: values.items())
-				{
-					if (std::none_of(rt->fields.begin(), rt->fields.end(), [&key](const reflect::FieldDesc& f) { return f.name == key; }))
-					{
-						ignored.push_back(key);
-					}
-				}
-				json result{{"id", entity.id}, {"type", type}, {"applied", applied}};
-				if (!ignored.empty())
-				{
-					std::string known;
-					for (const auto& f: rt->fields)
-					{
-						known += (known.empty() ? "" : ", ") + f.name;
-					}
-					result["ignored"] = ignored;
-					AE_WARN(LogCategory::App, "set_component '{}': ignored unknown field(s) {}; its fields are: {}", type, ignored.dump(), known);
-				}
-				return result;
+				return json{{"id", entity.id}, {"type", type}, {"applied", applied}};
 			}
 			const auto* fields = editor::FindComponentFields(type);
 			if (fields == nullptr)
 			{
-				return json{{"error", "component '" + type + "' has no editable fields"}};
+				return NoEditableFields(type);
+			}
+			json current = json::object();
+			if (!fields->read(world, entity, ctx.services, current))
+			{
+				return json{{"error", "entity has no '" + type + "' component"}};
+			}
+			// These have no reflected types, so a value must look like the one it replaces.
+			for (const auto& [key, value]: values.items())
+			{
+				const auto now = current.find(key);
+				if (now == current.end() || now->is_number() != value.is_number() || now->is_boolean() != value.is_boolean() || now->is_array() != value.is_array() || (now->is_array() && now->size() != value.size()))
+				{
+					return json{{"error", "'" + key + "' of '" + type + "' cannot be " + value.dump().substr(0, 80) + "; its fields are: " + fields->fields + ". Nothing was changed"}};
+				}
 			}
 			const auto applied = fields->write(world, entity, values, ctx.services);
 			if (applied.empty())
 			{
-				return json{{"error", "entity has no '" + type + "' component, or 'values' named no known fields"}};
+				return json{{"error", "'values' is empty"}};
 			}
 			// Capture the after-state for redo.
 			json afterSnapshot;
@@ -1475,13 +1488,19 @@ namespace aether::editor
 		        Obj({{"id", IntProp()}, {"type", StrProp()}, {"values", json{{"type", "object"}}}, {"fields", json{{"type", "object"}}}}, {"id", "type"}),
 		        setComponent});
 
-		const json componentSpec = Obj({{"type", StrProp()}, {"values", json{{"type", "object"}}}}, {"type"});
-		const json entitySpec = Obj({{"name", StrProp()}, {"position", kVec3}, {"rotationEuler", kVec3}, {"scale", kVec3}, {"components", json{{"type", "array"}, {"items", componentSpec}, {"maxItems", 64}}}});
+		const json componentSpec = Obj({{"type", StrProp()}, {"values", json{{"type", "object"}}}, {"fields", json{{"type", "object"}}}}, {"type"});
+		const json scriptSpec = Obj({{"type", StrProp()}, {"properties", json{{"type", "object"}}}}, {"type"});
+		const json entitySpec = Obj({{"name", StrProp()},
+		        {"position", kVec3},
+		        {"rotationEuler", kVec3},
+		        {"scale", kVec3},
+		        {"parent", json{{"description", "Entity id, or the name of one in the scene or earlier in this request. Transforms stay world-space."}}},
+		        {"components", json{{"type", "array"}, {"items", componentSpec}, {"maxItems", 64}}},
+		        {"scripts", json{{"type", "array"}, {"items", scriptSpec}, {"maxItems", 64}}}});
 		const json transformSpec = Obj({{"id", IntProp()}, {"position", kVec3}, {"rotationEuler", kVec3}, {"scale", kVec3}}, {"id"});
-		const json componentItemSpec = Obj({{"id", IntProp()}, {"type", StrProp()}, {"values", json{{"type", "object"}}}}, {"id", "type"});
-		const json setComponentSpec = Obj({{"id", IntProp()}, {"type", StrProp()}, {"values", json{{"type", "object"}}}, {"fields", json{{"type", "object"}}}}, {"id", "type"});
+		const json componentItemSpec = Obj({{"id", IntProp()}, {"type", StrProp()}, {"values", json{{"type", "object"}}}, {"fields", json{{"type", "object"}}}}, {"id", "type"});
 
-		const auto addComponentWithValues = [addComponent, setComponent](const json& p, MethodContext& ctx) -> json
+		const auto addComponentWithValues = [addComponent, setComponent, removeComponent](const json& p, MethodContext& ctx) -> json
 		{
 			json added = addComponent(p, ctx);
 			if (added.contains("error") || (!p.contains("values") && !p.contains("fields")))
@@ -1491,45 +1510,107 @@ namespace aether::editor
 			json updated = setComponent(p, ctx);
 			if (updated.contains("error"))
 			{
+				if (added.value("added", false))
+				{
+					removeComponent(p, ctx);
+				}
 				return updated;
 			}
 			added["applied"] = std::move(updated["applied"]);
 			return added;
 		};
 
-		const auto createEntityWithComponents = [createEntity, addComponentWithValues, deleteEntity](const json& p, MethodContext& ctx) -> json
+		// The entity a 'parent' means: an id, or a name that only one entity has.
+		const auto findParent = [](const json& parent, MethodContext& ctx) -> json
 		{
-			if (p.contains("components") && (!p["components"].is_array() || p["components"].size() > 64))
+			if (parent.is_number_unsigned())
 			{
-				return json{{"error", "'components' must be an array with at most 64 entries"}};
+				return parent;
+			}
+			if (!parent.is_string())
+			{
+				return json{{"error", "'parent' must be an entity id or name"}};
+			}
+			auto* scenes = ctx.services.TryGet<SceneSubsystem>();
+			if (scenes == nullptr)
+			{
+				return ErrNoScene();
+			}
+			std::vector<std::uint32_t> found;
+			for (auto&& [entity, name]: scenes->GetWorld().GetRegistry().view<NameComponent>().each())
+			{
+				if (name.name == parent.get_ref<const std::string&>())
+				{
+					found.push_back(World::FromEntt(entity).id);
+				}
+			}
+			if (found.size() != 1)
+			{
+				return json{{"error", std::to_string(found.size()) + " entities are named " + parent.dump() + "; 'parent' needs exactly one, or an id"}};
+			}
+			return found.front();
+		};
+
+		const auto createEntityWithComponents = [createEntity, addComponentWithValues, deleteEntity, findParent, parentEntity](const json& p, MethodContext& ctx) -> json
+		{
+			json parent;
+			if (p.contains("parent"))
+			{
+				parent = findParent(p["parent"], ctx);
+				if (parent.is_object())
+				{
+					return parent;
+				}
 			}
 			json created = createEntity(p, ctx);
-			if (created.contains("error") || !p.contains("components"))
+			if (created.contains("error"))
 			{
 				return created;
 			}
 			const std::uint32_t id = created.value("id", std::uint32_t{0});
-			std::size_t componentCount = 0;
-			for (const json& component: p["components"])
+			// Anything that fails takes the half-made entity with it.
+			const auto undone = [&](const json& result, const char* part, std::size_t index) -> json
 			{
-				json request = component;
-				request["id"] = id;
-				json result = addComponentWithValues(request, ctx);
-				if (result.contains("error"))
+				deleteEntity(json{{"id", id}}, ctx);
+				return json{{"error", result["error"]}, {part, index}};
+			};
+			if (!parent.is_null() && parent != 0u)
+			{
+				if (const json result = parentEntity(json{{"id", id}, {"parent", parent}}, ctx); result.contains("error"))
 				{
-					deleteEntity(json{{"id", id}}, ctx);
-					return json{{"error", result["error"]}, {"componentIndex", componentCount}};
+					return undone(result, "parent", parent.get<std::size_t>());
 				}
-				++componentCount;
+				created["parent"] = parent;
 			}
-			created["componentsAdded"] = componentCount;
+			const auto addAll = [&](const char* list, const char* part, const auto& add) -> json
+			{
+				std::size_t index = 0;
+				for (json request: p.value(list, json::array()))
+				{
+					request["id"] = id;
+					if (const json result = add(request, ctx); result.contains("error"))
+					{
+						return undone(result, part, index);
+					}
+					++index;
+				}
+				return {};
+			};
+			if (json failed = addAll("components", "componentIndex", addComponentWithValues); !failed.is_null())
+			{
+				return failed;
+			}
+			if (json failed = addAll("scripts", "scriptIndex", AddGameplayScript); !failed.is_null())
+			{
+				return failed;
+			}
 			return created;
 		};
 
 		methods.push_back({"scene.create_many",
 		        "create_entities",
-		        "Create up to 10,000 entities in one request. Each item accepts name/transform plus optional components with initial reflected values. Processing is one editor-frame command; failures are reported per item and a failed item's "
-		        "partial entity is rolled back.",
+		        "Create up to 10,000 entities in one request and one undo step. Each item takes a name, a transform, a parent (id or name), components with their starting values, and scripts with their starting properties, so a whole "
+		        "level fits in one call. Failures are reported per item and a failed item leaves nothing behind.",
 		        true,
 		        BatchSchema(entitySpec),
 		        BatchOperation(createEntityWithComponents)});
@@ -1557,7 +1638,7 @@ namespace aether::editor
 		        "set_components",
 		        "Apply reflected component field updates to up to 10,000 entities in one request, with ordered per-item applied-field or error results.",
 		        true,
-		        BatchSchema(setComponentSpec),
+		        BatchSchema(componentItemSpec),
 		        BatchOperation(setComponent)});
 
 		methods.push_back({"scene.assets",
@@ -1577,17 +1658,18 @@ namespace aether::editor
 
 		methods.push_back({"scene.component_types",
 		        "list_component_types",
-		        "List every component (name + category), plus, for components with editable fields, the field list get_component / set_component accept.",
+		        "List every component with its category and the fields get_component / set_component accept, each with its type or, for a choice, its allowed values. 'filter' keeps the ones whose name or category contains it, such as '2D' or 'UI'.",
 		        false,
-		        Obj(),
-		        [](const json&, MethodContext&) -> json
+		        Obj({{"filter", StrProp()}}),
+		        [](const json& p, MethodContext&) -> json
 		        {
+			        const std::string filter = Lower(p.value("filter", std::string{}));
 			        const auto reflectedHint = [](const reflect::ComponentType& rt) -> std::string
 			        {
 				        std::string h;
 				        for (const auto& f: rt.fields)
 				        {
-					        h += (h.empty() ? "" : ", ") + f.name + ":" + editor::FieldTypeName(f.type);
+					        h += (h.empty() ? "" : ", ") + f.name + ":" + (f.meta.enumTable != nullptr ? editor::EnumChoices(*f.meta.enumTable) : editor::FieldTypeName(f.type));
 				        }
 				        return h;
 			        };
@@ -1619,6 +1701,7 @@ namespace aether::editor
 				        }
 				        arr.push_back(json{{"name", rt.name}, {"category", rt.category}, {"fields", reflectedHint(rt)}});
 			        }
+			        std::erase_if(arr.get_ref<json::array_t&>(), [&filter](const json& c) { return !Lower(c["name"].get<std::string>()).contains(filter) && !Lower(c["category"].get<std::string>()).contains(filter); });
 			        return json{{"components", arr}};
 		        }});
 
@@ -1831,7 +1914,8 @@ namespace aether::editor
 				if (w == "play" && ok && playState != nullptr && params.value("wait", false))
 				{
 					// Shorter than aether-ctl's own 30 s, so a long build is answered, not timed out.
-					ctx.later = [playState, report, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25)]() -> std::optional<json>
+					const auto* scripting = ctx.services.TryGet<app::scripting::CSharpScriptingSubsystem>();
+					ctx.later = [playState, scripting, report, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25)]() -> std::optional<json>
 					{
 						if (playState->IsCompiling() && std::chrono::steady_clock::now() < deadline)
 						{
@@ -1839,6 +1923,10 @@ namespace aether::editor
 						}
 						if (!playState->IsPlaying() && !playState->IsCompiling())
 						{
+							if (scripting != nullptr && !scripting->ScriptErrors().empty())
+							{
+								return json{{"error", "Play did not start. " + scripting->ScriptErrors().back()}};
+							}
 							return json{{"error", "Play did not start; read console.logs with minimumLevel 'error' for the reason"}};
 						}
 						return report();
@@ -1853,6 +1941,46 @@ namespace aether::editor
 		        true,
 		        Obj({{"wait", BoolProp()}}),
 		        playHandler("play")});
+		methods.push_back({"engine.reload_scripts",
+		        "reload_scripts",
+		        "Build the project's C# scripts and load them, as F5 does, so a script you have just written can be attached and its properties set. Answers with the script types, or with the compile errors. Stop Play first.",
+		        true,
+		        Obj(),
+		        [](const json&, MethodContext& ctx) -> json
+		        {
+			        auto* scripting = ctx.services.TryGet<app::scripting::CSharpScriptingSubsystem>();
+			        if (scripting == nullptr)
+			        {
+				        return json{{"error", "this project has no C# scripts to reload; a Rust project loads its module on Play"}};
+			        }
+			        const auto* playState = ctx.services.TryGet<app::PlayState>();
+			        if (playState != nullptr && (playState->IsPlaying() || playState->IsCompiling()))
+			        {
+				        return json{{"error", "scripts cannot reload while the game runs: call engine.stop first"}};
+			        }
+			        ctx.later = [scripting, requested = false, before = std::uint32_t{0}, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25)]() mutable -> std::optional<json>
+			        {
+				        // Opening a project builds and loads its scripts too. Idle means that is over, so
+				        // the next load is this one's.
+				        std::string ignored;
+				        if (!requested && scripting->PollRebuildStatus(ignored) == app::scripting::CSharpScriptingSubsystem::BuildStatus::Idle)
+				        {
+					        before = scripting->ScriptReloadGeneration();
+					        scripting->RequestReload();
+					        requested = true;
+				        }
+				        if (!requested || scripting->HasReloadRequest())
+				        {
+					        return std::chrono::steady_clock::now() < deadline ? std::nullopt : std::optional<json>{json{{"error", "the scripts are still building; call this again"}}};
+				        }
+				        if (scripting->ScriptReloadGeneration() == before)
+				        {
+					        return json{{"error", scripting->ScriptErrors().empty() ? "the scripts did not build" : scripting->ScriptErrors().back()}};
+				        }
+				        return json{{"types", scripting->GetScriptTypeNames()}};
+			        };
+			        return {};
+		        }});
 		methods.push_back({"engine.stop", "stop", "Exit Play mode and restore the pre-play scene snapshot.", true, Obj(), playHandler("stop")});
 		methods.push_back({"engine.toggle_play", "toggle_play", "Toggle Play/Stop.", true, Obj(), playHandler("toggle")});
 		methods.push_back({"engine.pause", "pause", "Freeze the running simulation (state='paused'). Session stays live; no-op unless playing.", true, Obj(), playHandler("pause")});
