@@ -63,11 +63,14 @@ namespace aether
 		void Tally(LogLevel level, int delta);
 	};
 
-	struct CollapsedRecord
+	struct StackedRecord
 	{
-		LogRingBuffer::Record record;
+		LogRingBuffer::Record record; // the latest of them
 		std::size_t count = 1;
+		std::uint64_t firstSeq = 0; // stays the same as more of them arrive
 	};
 
-	[[nodiscard]] std::vector<CollapsedRecord> CollapseConsecutive(const std::vector<LogRingBuffer::Record>& records);
+	// Folds a message that repeats within a few lines into one. Information that differs only in
+	// its numbers counts as a repeat; a warning or an error must be the same word for word.
+	[[nodiscard]] std::vector<StackedRecord> StackRepeats(const std::vector<LogRingBuffer::Record>& records);
 } // namespace aether

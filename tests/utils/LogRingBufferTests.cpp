@@ -45,28 +45,44 @@ TEST_CASE("LogRingBuffer Clear empties the buffer") {
     CHECK(out.empty());
 }
 
-TEST_CASE("CollapseConsecutive folds runs of identical level+category+message") {
+TEST_CASE("StackRepeats folds the same message, showing the latest") {
     using R = LogRingBuffer::Record;
     const std::vector<R> in = {
-        {LogLevel::Info, "A", "m1", "", 0, "", 1},
-        {LogLevel::Info, "A", "m1", "", 0, "", 2},
-        {LogLevel::Info, "A", "m1", "", 0, "", 3},
-        {LogLevel::Warn, "A", "m1", "", 0, "", 4},
-        {LogLevel::Info, "B", "m1", "", 0, "", 5},
-        {LogLevel::Info, "B", "m2", "", 0, "", 6},
-        {LogLevel::Info, "B", "m2", "", 0, "", 7},
+        {LogLevel::Info, "A", "one", "", 0, "", 1},
+        {LogLevel::Info, "A", "one", "", 0, "", 2},
+        {LogLevel::Warn, "A", "one", "", 0, "", 3},
+        {LogLevel::Info, "B", "one", "", 0, "", 4},
+        {LogLevel::Info, "B", "two", "", 0, "", 5},
+        {LogLevel::Info, "A", "one", "", 0, "", 6},
     };
-    const auto out = CollapseConsecutive(in);
+    const auto out = StackRepeats(in);
     REQUIRE(out.size() == 4);
     CHECK(out[0].count == 3);
-    CHECK(out[0].record.seq == 3);
-    CHECK(out[1].count == 1);
+    CHECK(out[0].record.seq == 6);
+    CHECK(out[0].firstSeq == 1);
     CHECK(out[1].record.level == LogLevel::Warn);
-    CHECK(out[2].count == 1);
-    CHECK(out[3].count == 2);
-    CHECK(out[3].record.seq == 7);
+    CHECK(out[2].record.category == "B");
+    CHECK(out[3].record.message == "two");
 }
 
-TEST_CASE("CollapseConsecutive on empty input yields nothing") {
-    CHECK(CollapseConsecutive(std::vector<LogRingBuffer::Record>{}).empty());
+TEST_CASE("StackRepeats folds information that differs only in its numbers, and no problem that does") {
+    using R = LogRingBuffer::Record;
+    const auto both = [](LogLevel level, const char* a, const char* b) {
+        return StackRepeats(std::vector<R>{{level, "R", a, "", 0, "", 1}, {level, "R", b, "", 0, "", 2}}).size();
+    };
+    CHECK(both(LogLevel::Info, "heap 23 ranges, 265.2 MB", "heap 128 ranges, 3.7 MB") == 1);
+    CHECK(both(LogLevel::Info, "slot 1", "slot") == 2);
+    CHECK(both(LogLevel::Info, "slot 1a", "slot 1b") == 2);
+    CHECK(both(LogLevel::Error, "line 10 is wrong", "line 20 is wrong") == 2);
+    CHECK(both(LogLevel::Warn, "line 10", "line 10") == 1);
+}
+
+TEST_CASE("StackRepeats leaves far apart repeats where they happened") {
+    std::vector<LogRingBuffer::Record> in = {{LogLevel::Info, "A", "start", "", 0, "", 1}};
+    for (const char* other: {"a", "b", "c", "d", "e", "f", "g", "h"}) {
+        in.push_back({LogLevel::Info, "A", other, "", 0, "", in.size() + 1});
+    }
+    in.push_back({LogLevel::Info, "A", "start", "", 0, "", in.size() + 1});
+    CHECK(StackRepeats(in).size() == 10);
+    CHECK(StackRepeats({}).empty());
 }

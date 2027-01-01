@@ -1,11 +1,38 @@
 #include "utils/LogRingBuffer.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace aether
 {
 	namespace
 	{
+		bool SameButForNumbers(std::string_view a, std::string_view b)
+		{
+			const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+			std::size_t i = 0;
+			std::size_t j = 0;
+			while (i < a.size() && j < b.size())
+			{
+				if (isDigit(a[i]) && isDigit(b[j]))
+				{
+					while (i < a.size() && isDigit(a[i]))
+					{
+						++i;
+					}
+					while (j < b.size() && isDigit(b[j]))
+					{
+						++j;
+					}
+				}
+				else if (a[i++] != b[j++])
+				{
+					return false;
+				}
+			}
+			return i == a.size() && j == b.size();
+		}
+
 		// Thread-safe (each call fills its own tm) "HH:MM:SS" from a time_t.
 		std::string FormatClock(std::time_t t)
 		{
@@ -103,23 +130,29 @@ namespace aether
 		m_counts = {};
 	}
 
-	std::vector<CollapsedRecord> CollapseConsecutive(const std::vector<LogRingBuffer::Record>& records)
+	std::vector<StackedRecord> StackRepeats(const std::vector<LogRingBuffer::Record>& records)
 	{
-		std::vector<CollapsedRecord> out;
+		constexpr std::size_t kReach = 8;
+		std::vector<StackedRecord> out;
 		out.reserve(records.size());
 		for (const LogRingBuffer::Record& r: records)
 		{
-			if (!out.empty())
+			const bool numbersMayDiffer = r.level != LogLevel::Error && r.level != LogLevel::Warn;
+			bool stacked = false;
+			for (std::size_t back = 1; back <= std::min(kReach, out.size()) && !stacked; ++back)
 			{
-				CollapsedRecord& prev = out.back();
-				if (prev.record.level == r.level && prev.record.category == r.category && prev.record.message == r.message)
+				StackedRecord& earlier = out[out.size() - back];
+				if (earlier.record.level == r.level && earlier.record.category == r.category && (numbersMayDiffer ? SameButForNumbers(earlier.record.message, r.message) : earlier.record.message == r.message))
 				{
-					prev.record = r;
-					++prev.count;
-					continue;
+					earlier.record = r;
+					++earlier.count;
+					stacked = true;
 				}
 			}
-			out.push_back(CollapsedRecord{r, 1});
+			if (!stacked)
+			{
+				out.push_back({r, 1, r.seq});
+			}
 		}
 		return out;
 	}

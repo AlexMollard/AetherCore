@@ -5,19 +5,19 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <set>
-#include <string>
-#include <vector>
+#include <format>
+#include <ranges>
+#include <utility>
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
 #include "debug/OpenInEditor.hpp"
+#include "debug/ViewportWidgets.hpp"
+#include "editor/TextMatch.hpp"
 #include "io/FileUtil.hpp"
 #include "io/PlatformPaths.hpp"
-#include "utils/FuzzyMatch.hpp"
 #include "utils/LogCategory.hpp"
-#include "utils/LogRingBuffer.hpp"
 #include "utils/Logger.hpp"
 
 namespace aether::editor
@@ -29,14 +29,24 @@ namespace aether::editor
 			switch (level)
 			{
 				case LogLevel::Error:
-					return ImVec4(0.96f, 0.45f, 0.45f, 1.0f);
+					return chrome::kError;
 				case LogLevel::Warn:
-					return ImVec4(0.96f, 0.80f, 0.35f, 1.0f);
-				case LogLevel::Info:
-					return ImVec4(0.88f, 0.85f, 0.79f, 1.0f);
-				case LogLevel::Verbose:
+					return ImVec4(0.96f, 0.73f, 0.25f, 1.0f);
 				default:
-					return ImVec4(0.59f, 0.55f, 0.50f, 1.0f);
+					return chrome::kMuted;
+			}
+		}
+
+		const char* LevelIcon(LogLevel level)
+		{
+			switch (level)
+			{
+				case LogLevel::Error:
+					return ICON_FA_CIRCLE_EXCLAMATION;
+				case LogLevel::Warn:
+					return ICON_FA_TRIANGLE_EXCLAMATION;
+				default:
+					return ICON_FA_CIRCLE_INFO;
 			}
 		}
 
@@ -50,71 +60,77 @@ namespace aether::editor
 					return "WRN";
 				case LogLevel::Info:
 					return "INF";
-				case LogLevel::Verbose:
 				default:
 					return "VRB";
 			}
 		}
 
-		std::string Basename(const std::string& path)
-		{
-			if (path.empty())
-			{
-				return {};
-			}
-			return std::filesystem::path(path).filename().string();
-		}
-
-		// The source location is the part of a row you act on, so it is composed
-		// separately from the message and pinned to the right edge when drawing.
+		// "Swapchain.cpp:116", or nothing when the message names no file.
 		std::string LocationText(const LogRingBuffer::Record& record)
 		{
-			if (record.line <= 0)
-			{
-				return {};
-			}
-			return '(' + Basename(record.file) + ':' + std::to_string(record.line) + ')';
+			return record.line > 0 ? std::format("{}:{}", std::filesystem::path(record.file).filename().string(), record.line) : std::string{};
 		}
 
+		// A whole line as text, for the clipboard and for a saved log.
+		std::string LineText(const StackedRecord& line)
+		{
+			const LogRingBuffer::Record& r = line.record;
+			std::string text = r.time.empty() ? std::string{} : std::format("[{}] ", r.time);
+			text += std::format("[{}] {}: {}", LevelTag(r.level), r.category, r.message);
+			if (line.count > 1)
+			{
+				text += std::format("  x{}", line.count);
+			}
+			if (const std::string location = LocationText(r); !location.empty())
+			{
+				text += std::format("  ({})", location);
+			}
+			return text;
+		}
+
+		// Rows are all one line high, which is what lets the clipper skip those out of view.
 		std::string ToSingleLine(const std::string& text)
 		{
 			std::string out;
 			out.reserve(text.size());
-			bool inBreak = false;
 			for (const char c: text)
 			{
-				if (c == '\n' || c == '\r')
-				{
-					if (!inBreak)
-					{
-						out += "  |  ";
-						inBreak = true;
-					}
-				}
-				else
+				if (c != '\n' && c != '\r')
 				{
 					out += c;
-					inBreak = false;
+				}
+				else if (!out.ends_with("  |  "))
+				{
+					out += "  |  ";
 				}
 			}
 			return out;
 		}
 
-		void LevelBadge(const char* tag, int count, bool* shown, ImVec4 color)
+		// Shows or hides the messages of one severity, and counts them.
+		void LevelButton(const char* id, LogLevel level, std::size_t count, bool& shown, const char* tooltip)
 		{
-			char label[48];
-			std::snprintf(label, sizeof(label), "%s %d", tag, count);
-			ImGui::PushStyleColor(ImGuiCol_Button, *shown ? ImVec4(color.x, color.y, color.z, 0.16f) : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x, color.y, color.z, 0.30f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(color.x, color.y, color.z, 0.45f));
-			ImGui::PushStyleColor(ImGuiCol_Text, *shown ? color : chrome::kFaint);
-			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
-			if (ImGui::Button(label))
+			const std::string number = std::to_string(count);
+			const char* icon = LevelIcon(level);
+			const float iconWidth = ImGui::CalcTextSize(icon).x;
+			const ImVec2 padding = ImGui::GetStyle().FramePadding;
+			const ImVec2 size(iconWidth + 6.0f + ImGui::CalcTextSize(number.c_str()).x + padding.x * 2.0f, ImGui::GetFrameHeight());
+			if (ImGui::InvisibleButton(id, size))
 			{
-				*shown = !*shown;
+				shown = !shown;
 			}
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor(4);
+			ImGui::SetItemTooltip("%s %s", shown ? "Hide" : "Show", tooltip);
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const float fade = shown ? 1.0f : 0.4f;
+			if (ImGui::IsItemHovered())
+			{
+				drawList->AddRectFilled(min, max, chrome::U32(chrome::WithAlpha(chrome::kAccent, 0.12f)), 3.0f);
+			}
+			drawList->AddRect(min, max, chrome::U32(shown && count > 0 ? chrome::WithAlpha(chrome::kAccent, 0.65f) : chrome::kStroke), 3.0f);
+			drawList->AddText(ImVec2(min.x + padding.x, min.y + padding.y), chrome::U32(chrome::WithAlpha(LevelColor(level), fade)), icon);
+			drawList->AddText(ImVec2(min.x + padding.x + iconWidth + 6.0f, min.y + padding.y), chrome::U32(chrome::WithAlpha(chrome::kText, fade)), number.c_str());
 		}
 	} // namespace
 
@@ -136,359 +152,346 @@ namespace aether::editor
 	{
 		// Anything that could hide the entry we are about to jump to has to come off, or the
 		// jump silently lands on nothing - which is exactly how "clicking the badge does
-		// nothing" looked. The text filter is cleared for the same reason.
+		// nothing" looked.
 		m_showError = true;
 		m_showWarn = true;
-		// Following the tail would immediately undo the jump.
-		m_autoScroll = false;
+		m_hiddenCategories.clear();
+		// Following new lines would immediately undo the jump.
+		m_following = false;
 		m_revealProblem = true;
+	}
+
+	bool ConsolePanel::Shows(const LogRingBuffer::Record& record) const
+	{
+		const bool level = record.level == LogLevel::Error ? m_showError : record.level == LogLevel::Warn ? m_showWarn : record.level == LogLevel::Info ? m_showInfo : m_showVerbose;
+		// Letters scattered along a message say nothing: almost any word is in a long one that way.
+		const auto contains = [this](std::string_view text)
+		{
+			const auto match = MatchText(m_filter, text);
+			return match && match->length > 0;
+		};
+		return level && !m_hiddenCategories.contains(record.category) && (m_filter[0] == '\0' || contains(record.message) || contains(record.category));
 	}
 
 	void ConsolePanel::OnImGui(app::LayerContext& /*context*/)
 	{
-		ImGui::Begin(GetName().data(), VisiblePtr());
+		BeginWindow();
 
 		std::vector<LogRingBuffer::Record> records;
 		LogRingBuffer::Get().Snapshot(records);
-
-		int nErr = 0, nWarn = 0, nInfo = 0, nVerbose = 0;
+		const LogRingBuffer::LevelCounts counts = LogRingBuffer::Get().Counts();
 		std::set<std::string> categories;
 		for (const auto& r: records)
 		{
-			switch (r.level)
-			{
-				case LogLevel::Error:
-					++nErr;
-					break;
-				case LogLevel::Warn:
-					++nWarn;
-					break;
-				case LogLevel::Info:
-					++nInfo;
-					break;
-				case LogLevel::Verbose:
-				default:
-					++nVerbose;
-					break;
-			}
 			if (!r.category.empty())
 			{
 				categories.insert(r.category);
 			}
 		}
 
-		LevelBadge("ERR", nErr, &m_showError, LevelColor(LogLevel::Error));
-		ImGui::SameLine();
-		LevelBadge("WRN", nWarn, &m_showWarn, LevelColor(LogLevel::Warn));
-		ImGui::SameLine();
-		LevelBadge("INF", nInfo, &m_showInfo, LevelColor(LogLevel::Info));
-		ImGui::SameLine();
-		LevelBadge("VRB", nVerbose, &m_showVerbose, LevelColor(LogLevel::Verbose));
-
-		// Everything else shares the badges' row. Three rows of chrome above six visible log
-		// lines is a panel that spends more height describing itself than showing the log.
-		ImGui::SameLine();
-		if (chrome::GhostButton(ICON_FA_SLIDERS "##consoleView"))
+		// Filtered before stacking, so a count covers only lines that can be seen.
+		std::erase_if(records, [this](const LogRingBuffer::Record& r) { return !Shows(r); });
+		std::vector<StackedRecord> display;
+		if (m_stack)
 		{
-			ImGui::OpenPopup("##consoleView");
-		}
-		ImGui::SetItemTooltip("View options");
-		if (ImGui::BeginPopup("##consoleView"))
-		{
-			// Set once and then left alone, which is what makes them menu items rather than
-			// something occupying the toolbar permanently.
-			ImGui::Checkbox("Collapse repeats", &m_collapse);
-			ImGui::Checkbox("Timestamps", &m_showTime);
-			ImGui::Checkbox("Autoscroll", &m_autoScroll);
-			ImGui::EndPopup();
-		}
-
-		ImGui::SameLine();
-		if (chrome::GhostButton("Categories"))
-		{
-			ImGui::OpenPopup("##catpopup");
-		}
-		if (ImGui::BeginPopup("##catpopup"))
-		{
-			if (ImGui::SmallButton("All"))
-			{
-				m_categoryHidden.clear();
-			}
-			ImGui::SameLine();
-			if (ImGui::SmallButton("None"))
-			{
-				for (const auto& cat: categories)
-				{
-					m_categoryHidden[cat] = true;
-				}
-			}
-			ImGui::Separator();
-			if (categories.empty())
-			{
-				ImGui::TextDisabled("(no categories yet)");
-			}
-			for (const auto& cat: categories)
-			{
-				const auto it = m_categoryHidden.find(cat);
-				bool shown = (it == m_categoryHidden.end()) || !it->second;
-				if (ImGui::Checkbox(cat.c_str(), &shown))
-				{
-					m_categoryHidden[cat] = !shown;
-				}
-			}
-			ImGui::EndPopup();
-		}
-
-		const auto levelShown = [this](LogLevel level)
-		{
-			switch (level)
-			{
-				case LogLevel::Error:
-					return m_showError;
-				case LogLevel::Warn:
-					return m_showWarn;
-				case LogLevel::Info:
-					return m_showInfo;
-				case LogLevel::Verbose:
-				default:
-					return m_showVerbose;
-			}
-		};
-		const auto categoryShown = [this](const std::string& cat)
-		{
-			const auto it = m_categoryHidden.find(cat);
-			return (it == m_categoryHidden.end()) || !it->second;
-		};
-
-		// Filter (level + category + fuzzy text), then optionally collapse. Filter
-		// first so collapse counts reflect only the visible lines.
-		std::vector<LogRingBuffer::Record> filtered;
-		filtered.reserve(records.size());
-		for (auto& r: records)
-		{
-			if (!levelShown(r.level) || !categoryShown(r.category))
-			{
-				continue;
-			}
-			if (m_filter[0] != '\0' && !FuzzyMatch(m_filter, r.message).has_value() && !FuzzyMatch(m_filter, r.category).has_value())
-			{
-				continue;
-			}
-			filtered.push_back(r);
-		}
-
-		std::vector<CollapsedRecord> display;
-		if (m_collapse)
-		{
-			display = CollapseConsecutive(filtered);
+			display = StackRepeats(records);
 		}
 		else
 		{
-			display.reserve(filtered.size());
-			for (auto& r: filtered)
+			display.reserve(records.size());
+			for (auto& r: records)
 			{
-				display.push_back(CollapsedRecord{r, 1});
+				const std::uint64_t seq = r.seq;
+				display.push_back({std::move(r), 1, seq});
 			}
 		}
 
-		// Compose one visible row as text (shared by rendering, copy and save).
-		// Rendering draws the location itself so it can pin it to the right edge,
-		// so it asks for the message half only; copy and save want the whole line.
-		const auto rowText = [this](const CollapsedRecord& cr, bool includeLocation = true)
-		{
-			const auto& r = cr.record;
-			std::string s;
-			if (m_showTime && !r.time.empty())
-			{
-				s += '[';
-				s += r.time;
-				s += "] ";
-			}
-			s += '[';
-			s += LevelTag(r.level);
-			s += "] ";
-			s += r.category;
-			s += ": ";
-			s += r.message;
-			if (cr.count > 1)
-			{
-				s += "  x" + std::to_string(cr.count);
-			}
-			if (includeLocation && r.line > 0)
-			{
-				s += "  " + LocationText(r);
-			}
-			return s;
-		};
-
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, ImGui::GetStyle().ItemSpacing.y));
+		LevelButton("##errors", LogLevel::Error, counts.error, m_showError, "errors");
 		ImGui::SameLine();
-		if (chrome::GhostButton(ICON_FA_ELLIPSIS "##consoleActions"))
-		{
-			ImGui::OpenPopup("##consoleActions");
-		}
-		ImGui::SetItemTooltip("Copy or save the log");
-		if (ImGui::BeginPopup("##consoleActions"))
-		{
-		if (ImGui::MenuItem("Copy to clipboard"))
-		{
-			std::string all;
-			for (const auto& cr: display)
-			{
-				all += rowText(cr);
-				all += '\n';
-			}
-			ImGui::SetClipboardText(all.c_str());
-		}
-		if (ImGui::MenuItem("Save to a file"))
-		{
-			const auto dir = io::PlatformPaths::GetUserConfigDir();
-			if (!dir.empty())
-			{
-				std::string content;
-				for (const auto& cr: display)
-				{
-					content += std::string(rowText(cr)) + '\n';
-				}
-				const auto path = dir / "console-log.txt";
-				if (io::file_util::WriteText(path, content))
-				{
-					AE_INFO(LogCategory::UI, "Console log saved to {}", path.string());
-				}
-			}
-		}
-			ImGui::EndPopup();
-		}
-
-		// Clear stays on the toolbar: it is the one action reached often enough to be worth
-		// the width.
+		LevelButton("##warnings", LogLevel::Warn, counts.warn, m_showWarn, "warnings");
 		ImGui::SameLine();
-		if (chrome::GhostButton(ICON_FA_TRASH "##consoleClear"))
+		LevelButton("##info", LogLevel::Info, counts.info, m_showInfo, "information");
+		ImGui::SameLine();
+
+		const char* follow = m_following ? ICON_FA_CARET_DOWN "  Following" : ICON_FA_CARET_DOWN "  Follow";
+		const float buttons = ImGui::CalcTextSize(follow).x + ImGui::GetStyle().FramePadding.x * 2.0f + 2.0f * (ImGui::GetFrameHeight() + 4.0f) + 18.0f;
+		// The filter drops to a row of its own in a narrow window.
+		if (ImGui::GetContentRegionAvail().x < buttons + ImGui::GetFontSize() * 7.0f)
+		{
+			ImGui::NewLine();
+		}
+		viewportui::SearchInput("##logfilter", "Filter", m_filter, sizeof(m_filter), std::max(ImGui::GetFontSize() * 4.0f, ImGui::GetContentRegionAvail().x - buttons));
+		ImGui::SameLine();
+
+		ImGui::PushStyleColor(ImGuiCol_Button, chrome::WithAlpha(chrome::kAccent, m_following ? 0.26f : 0.0f));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, chrome::WithAlpha(chrome::kAccent, 0.34f));
+		ImGui::PushStyleColor(ImGuiCol_Text, m_following ? chrome::kAccentHi : chrome::kMuted);
+		if (ImGui::Button(std::format("{}###follow", follow).c_str()))
+		{
+			m_following = !m_following;
+		}
+		ImGui::PopStyleColor(3);
+		ImGui::SetItemTooltip("%s", m_following ? "The newest line stays in view. Scroll up to stop." : "Jump to the newest line and stay there");
+		ImGui::SameLine();
+
+		const ImVec2 square(ImGui::GetFrameHeight() + 4.0f, ImGui::GetFrameHeight());
+		const bool options = chrome::GhostIconButton(ICON_FA_SLIDERS, "##options", square);
+		ImGui::SetItemTooltip("Options");
+		ImGui::PopStyleVar();
+		const bool optionsOpen = viewportui::BeginMenu("ConsoleOptions", options);
+		if (optionsOpen)
+		{
+			DrawOptions(display, categories);
+		}
+		viewportui::EndMenu(optionsOpen);
+		ImGui::SameLine(0.0f, 6.0f);
+		if (chrome::GhostIconButton(ICON_FA_TRASH, "##clear", square))
 		{
 			LogRingBuffer::Get().Clear();
+			display.clear();
 		}
 		ImGui::SetItemTooltip("Clear the log");
 
-		// The filter takes what is left of the same row rather than a row of its own.
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputTextWithHint("##logfilter", "Filter (message / category)...", m_filter, sizeof(m_filter));
-		chrome::AccentHairline(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, 0.22f);
-		ImGui::Dummy(ImVec2(0.0f, 3.0f));
-
-		// ── Log rows ──
-		ImGui::BeginChild("##loglines", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
-		if (m_revealProblem)
+		if (std::exchange(m_revealProblem, false))
 		{
-			m_revealProblem = false;
+			m_scrollToSelected = true;
 			// The newest error, or the newest warning when there is no error.
-			int target = -1;
-			for (int i = static_cast<int>(display.size()) - 1; i >= 0 && target < 0; --i)
+			for (const LogLevel level: {LogLevel::Error, LogLevel::Warn})
 			{
-				if (display[static_cast<std::size_t>(i)].record.level == LogLevel::Error)
+				const auto newest = std::ranges::find(display | std::views::reverse, level, [](const StackedRecord& line) { return line.record.level; });
+				if (newest != display.rend())
 				{
-					target = i;
+					m_selected = newest->firstSeq;
+					break;
 				}
-			}
-			for (int i = static_cast<int>(display.size()) - 1; i >= 0 && target < 0; --i)
-			{
-				if (display[static_cast<std::size_t>(i)].record.level == LogLevel::Warn)
-				{
-					target = i;
-				}
-			}
-			if (target >= 0)
-			{
-				// Rows are deliberately single-line and uniform, which is what makes this
-				// arithmetic valid even though the clipper never builds the skipped ones.
-				const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
-				const float centred = static_cast<float>(target) * rowHeight - ImGui::GetContentRegionAvail().y * 0.5f;
-				ImGui::SetScrollY(std::max(0.0f, centred));
 			}
 		}
+
+		const auto picked = std::ranges::find(display, m_selected, &StackedRecord::firstSeq);
+		const bool detail = picked != display.end();
+		const float detailHeight = detail ? std::min(ImGui::GetFontSize() * 5.6f, ImGui::GetContentRegionAvail().y * 0.5f) : 0.0f;
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		if (ImGui::BeginChild("##loglines", ImVec2(0.0f, ImGui::GetContentRegionAvail().y - detailHeight)))
+		{
+			DrawRows(display);
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+		if (detail)
+		{
+			DrawDetail(*picked);
+		}
+		ImGui::End();
+	}
+
+	void ConsolePanel::DrawOptions(const std::vector<StackedRecord>& display, const std::set<std::string>& categories)
+	{
+		if (viewportui::MenuRow("", "Stack Repeats", {.checked = m_stack, .keepOpen = true}))
+		{
+			m_stack = !m_stack;
+		}
+		if (viewportui::MenuRow("", "Verbose Messages", {.checked = m_showVerbose, .keepOpen = true}))
+		{
+			m_showVerbose = !m_showVerbose;
+		}
+		const std::string hidden = m_hiddenCategories.empty() ? "All" : std::format("{} hidden", m_hiddenCategories.size());
+		viewportui::SubMenu(ICON_FA_LIST_UL, "Categories", hidden.c_str(), [&]
+		{
+			if (viewportui::MenuRow("", "Show All", {.keepOpen = true}))
+			{
+				m_hiddenCategories.clear();
+			}
+			if (viewportui::MenuRow("", "Hide All", {.keepOpen = true}))
+			{
+				m_hiddenCategories = categories;
+			}
+			viewportui::MenuDivider();
+			for (const std::string& category: categories)
+			{
+				const bool shown = !m_hiddenCategories.contains(category);
+				if (viewportui::MenuRow("", category.c_str(), {.checked = shown, .keepOpen = true}))
+				{
+					shown ? (void) m_hiddenCategories.insert(category) : (void) m_hiddenCategories.erase(category);
+				}
+			}
+		});
+		viewportui::MenuDivider();
+		const auto everything = [&]
+		{
+			std::string text;
+			for (const StackedRecord& line: display)
+			{
+				text += LineText(line) + '\n';
+			}
+			return text;
+		};
+		if (viewportui::MenuRow(ICON_FA_COPY, "Copy All Lines"))
+		{
+			ImGui::SetClipboardText(everything().c_str());
+		}
+		if (viewportui::MenuRow(ICON_FA_FLOPPY_DISK, "Save to a File"))
+		{
+			if (const auto dir = io::PlatformPaths::GetUserConfigDir(); !dir.empty())
+			{
+				const auto path = dir / "console-log.txt";
+				if (io::file_util::WriteText(path, everything()))
+				{
+					AE_INFO(LogCategory::UI, "Console log saved to {}", path.string());
+				}
+				else
+				{
+					AE_ERROR(LogCategory::UI, "Could not save the console log to {}", path.string());
+				}
+			}
+		}
+	}
+
+	void ConsolePanel::DrawRows(const std::vector<StackedRecord>& display)
+	{
+		const float rowHeight = ImGui::GetFontSize() + 7.0f;
+		const float categoryX = 32.0f;
+		const float messageX = categoryX + ImGui::GetFontSize() * 6.2f;
+		if (std::exchange(m_scrollToSelected, false))
+		{
+			if (const auto it = std::ranges::find(display, m_selected, &StackedRecord::firstSeq); it != display.end())
+			{
+				// Only as far as it takes to show the whole row.
+				const float rowTop = static_cast<float>(it - display.begin()) * rowHeight;
+				const float lowest = std::max(0.0f, rowTop + rowHeight - ImGui::GetWindowHeight());
+				ImGui::SetScrollY(std::clamp(ImGui::GetScrollY(), lowest, std::max(lowest, rowTop)));
+			}
+		}
+
 		ImGuiListClipper clipper;
-		clipper.Begin(static_cast<int>(display.size()));
+		clipper.Begin(static_cast<int>(display.size()), rowHeight);
 		while (clipper.Step())
 		{
 			for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
 			{
-				const auto& cr = display[static_cast<std::size_t>(i)];
-				const auto& r = cr.record;
+				const StackedRecord& line = display[static_cast<std::size_t>(i)];
+				const LogRingBuffer::Record& r = line.record;
 				ImGui::PushID(i);
-
-				const std::string label = rowText(cr);
-				// Display each entry on one line so multi-line messages don't break the
-				// clipper's uniform-row-height assumption (which corrupts scrolling).
-				// `label` keeps the full text for the copy actions below.
-				const std::string displayLabel = ToSingleLine(rowText(cr, false));
-				const std::string location = LocationText(r);
-
-				// The location is drawn right-aligned rather than appended, so a long
-				// message is what gets ellipsised. Appending it meant the one part of
-				// the row you can act on was the first thing clipped away.
-				const float avail = ImGui::GetContentRegionAvail().x;
-				// Never let the location take more than half the row: on a narrow panel a
-				// long filename would otherwise leave the message no width at all, which
-				// is a worse row than the clipped location this replaced.
-				const float locationWidth = location.empty() ? 0.0f : std::min(ImGui::CalcTextSize(location.c_str()).x, avail * 0.5f);
-				const float gap = location.empty() ? 0.0f : ImGui::GetStyle().ItemSpacing.x * 2.0f;
-				const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-
-				ImGui::Selectable("##row", false, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(avail, 0.0f));
-
+				const ImVec2 pos = ImGui::GetCursorScreenPos();
+				const float width = ImGui::GetContentRegionAvail().x;
+				const bool selected = line.firstSeq == m_selected;
+				if (ImGui::InvisibleButton("##row", ImVec2(std::max(width, 1.0f), rowHeight)))
+				{
+					// A second click on the line closes its details.
+					m_selected = selected ? kNone : line.firstSeq;
+					// The details take room from the list, which could cover the line they are about.
+					m_scrollToSelected = !selected;
+					m_following &= selected;
+				}
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				const float messageMaxX = rowMin.x + std::max(0.0f, avail - locationWidth - gap);
-				ImGui::PushStyleColor(ImGuiCol_Text, LevelColor(r.level));
-				// Pass an explicit end: imgui would otherwise treat a "##" inside a log
-				// message as the start of a hidden label and drop the rest of the line.
-				ImGui::RenderTextEllipsis(drawList, rowMin, ImVec2(messageMaxX, rowMin.y + ImGui::GetTextLineHeight()), messageMaxX, displayLabel.c_str(), displayLabel.c_str() + displayLabel.size(), nullptr);
-				ImGui::PopStyleColor();
-				if (!location.empty())
+				const ImVec2 max(pos.x + width, pos.y + rowHeight);
+				if (selected || ImGui::IsItemHovered())
 				{
-					// Ellipsised into its reserved box rather than drawn raw, so a clamped
-					// location shortens instead of spilling past the right edge.
-					const ImVec2 locationMin(rowMin.x + avail - locationWidth, rowMin.y);
-					const ImVec2 locationMax(rowMin.x + avail, rowMin.y + ImGui::GetTextLineHeight());
-					ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-					ImGui::RenderTextEllipsis(drawList, locationMin, locationMax, locationMax.x, location.c_str(), location.c_str() + location.size(), nullptr);
-					ImGui::PopStyleColor();
+					drawList->AddRectFilled(pos, max, chrome::U32(chrome::WithAlpha(chrome::kAccent, selected ? 0.24f : 0.08f)));
+				}
+				if (selected)
+				{
+					drawList->AddRectFilled(pos, ImVec2(pos.x + 3.0f, max.y), chrome::U32(chrome::kAccent));
 				}
 
-				if (r.line > 0)
+				const float y = pos.y + (rowHeight - ImGui::GetFontSize()) * 0.5f;
+				const char* icon = LevelIcon(r.level);
+				drawList->AddText(ImVec2(pos.x + 17.0f - ImGui::CalcTextSize(icon).x * 0.5f, y), chrome::U32(LevelColor(r.level)), icon);
+				drawList->PushClipRect(pos, ImVec2(pos.x + messageX - 6.0f, max.y), true);
+				drawList->AddText(ImVec2(pos.x + categoryX, y), chrome::U32(chrome::kMuted), r.category.c_str());
+				drawList->PopClipRect();
+
+				float right = max.x - 8.0f;
+				if (line.count > 1)
 				{
-					if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-					{
-						OpenInEditor(r.file, r.line);
-					}
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-					{
-						ImGui::SetTooltip("Double-click to open %s:%d", Basename(r.file).c_str(), r.line);
-					}
+					const std::string count = std::format("\xc3\x97{}", line.count);
+					const float size = ImGui::GetFontSize() * 0.85f;
+					const ImVec2 text = chrome::MeasureSized(size, count.c_str());
+					const ImVec2 chip(right - text.x - 10.0f, pos.y + 3.0f);
+					drawList->AddRectFilled(chip, ImVec2(right, max.y - 3.0f), chrome::U32(chrome::WithAlpha(chrome::kText, 0.08f)), 3.0f);
+					chrome::TextSized(drawList, size, ImVec2(chip.x + 5.0f, pos.y + (rowHeight - text.y) * 0.5f), chrome::kMuted, count.c_str());
+					right = chip.x - 8.0f;
 				}
-				if (ImGui::BeginPopupContextItem("##rowctx"))
+				const std::string message = ToSingleLine(r.message);
+				ImGui::PushStyleColor(ImGuiCol_Text, r.level == LogLevel::Verbose ? chrome::kMuted : r.level == LogLevel::Error ? chrome::kError : chrome::kText);
+				// Given an explicit end, or ImGui would drop everything after a "##" in the message.
+				ImGui::RenderTextEllipsis(drawList, ImVec2(pos.x + messageX, y), ImVec2(right, max.y), right, message.c_str(), message.c_str() + message.size(), nullptr);
+				ImGui::PopStyleColor();
+
+				if (r.line > 0 && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 				{
-					if (ImGui::MenuItem("Copy line"))
-					{
-						ImGui::SetClipboardText(label.c_str());
-					}
-					if (ImGui::MenuItem("Copy message"))
-					{
-						ImGui::SetClipboardText(r.message.c_str());
-					}
-					if (r.line > 0 && ImGui::MenuItem("Open in editor"))
-					{
-						OpenInEditor(r.file, r.line);
-					}
-					ImGui::EndPopup();
+					m_selected = line.firstSeq;
+					OpenInEditor(r.file, r.line);
 				}
 				ImGui::PopID();
 			}
 		}
-		if (m_autoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f)
+
+		const bool wheeled = ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f;
+		const bool scrollbarHeld = ImGui::GetActiveID() == ImGui::GetWindowScrollbarID(ImGui::GetCurrentWindow(), ImGuiAxis_Y);
+		if (wheeled || scrollbarHeld)
 		{
-			ImGui::SetScrollHereY(1.0f);
+			m_following = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
+		}
+		else if (m_following)
+		{
+			ImGui::SetScrollY(ImGui::GetScrollMaxY());
+		}
+	}
+
+	void ConsolePanel::DrawDetail(const StackedRecord& line)
+	{
+		const LogRingBuffer::Record& r = line.record;
+		const ImVec2 top = ImGui::GetCursorScreenPos();
+		const float width = ImGui::GetContentRegionAvail().x;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(top, ImVec2(top.x + width, top.y + ImGui::GetContentRegionAvail().y), chrome::U32(chrome::kPanel));
+		drawList->AddLine(top, ImVec2(top.x + width, top.y), chrome::U32(chrome::kStroke));
+
+		const bool opens = r.line > 0;
+		constexpr const char* kOpen = ICON_FA_FILE_CODE "  Open in IDE";
+		constexpr const char* kCopy = ICON_FA_COPY "  Copy";
+		const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+		const float copyWidth = ImGui::CalcTextSize(kCopy).x + padding;
+		const float openWidth = opens ? ImGui::CalcTextSize(kOpen).x + padding + 8.0f : 0.0f;
+
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
+		const bool open = ImGui::BeginChild("##detail", ImVec2(width - copyWidth - openWidth - 24.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoBackground);
+		ImGui::PopStyleVar();
+		if (open)
+		{
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextUnformatted(r.message.c_str(), r.message.c_str() + r.message.size());
+			std::string source = r.time.empty() ? r.category : std::format("{}    {}", r.time, r.category);
+			if (opens)
+			{
+				source += "    " + LocationText(r);
+			}
+			if (line.count > 1)
+			{
+				source += std::format("    Latest of {}", line.count);
+			}
+			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
+			ImGui::TextUnformatted(source.c_str());
+			ImGui::PopStyleColor();
+			ImGui::PopTextWrapPos();
 		}
 		ImGui::EndChild();
 
-		ImGui::End();
+		const float buttonY = top.y + std::max(0.0f, (ImGui::GetItemRectSize().y - ImGui::GetFrameHeight()) * 0.5f);
+		if (opens)
+		{
+			ImGui::SetCursorScreenPos(ImVec2(top.x + width - copyWidth - openWidth - 12.0f, buttonY));
+			if (chrome::OutlineButton(kOpen))
+			{
+				OpenInEditor(r.file, r.line);
+			}
+			ImGui::SetItemTooltip("%s", r.file.c_str());
+		}
+		ImGui::SetCursorScreenPos(ImVec2(top.x + width - copyWidth - 12.0f, buttonY));
+		if (chrome::GhostButton(kCopy))
+		{
+			ImGui::SetClipboardText(LineText(line).c_str());
+		}
 	}
 } // namespace aether::editor
