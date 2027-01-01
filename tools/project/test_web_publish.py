@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -36,6 +37,36 @@ class WebPreflightTests(unittest.TestCase):
   notice.unlink()
   with self.assertRaises(self.api.PreflightError) as error:self.api.stage_distribution_notices(build,stage,terms)
   self.assertEqual(error.exception.code,'WEB_NOTICES_MISSING')
+ def test_project_icon_becomes_the_tab_icon_and_keeps_the_engine_mark(self):
+  stage=self.root/'stage';stage.mkdir();page=stage/'index.html'
+  source=(Path(SPEC.origin).parents[2]/'resources/web/index.html').read_bytes();page.write_bytes(source)
+  self.api.use_project_icon(self.root,stage);self.assertEqual(page.read_bytes(),source)
+  (self.root/'assets/icon.png').write_bytes(b'picture')
+  self.api.use_project_icon(self.root,stage)
+  self.assertEqual((stage/'icon.png').read_bytes(),b'picture')
+  self.assertIn(b'<link rel="icon" type="image/png" href="icon.png">',page.read_bytes())
+  self.assertIn(b'src="aethercore-icon.png"',page.read_bytes())
+ def test_failed_commands_name_the_reason(self):
+  log=self.root/'configure.log'
+  log.write_text('-- Found Python3\nCMake Error at CMake/WebRuntime.cmake:15 (message):\n\n  Browser runtime requires Emscripten 6\nmore\n',encoding='utf-8')
+  self.assertEqual(self.api.first_error(log),'CMake Error at CMake/WebRuntime.cmake:15 (message): Browser runtime requires Emscripten 6')
+  log.write_text('stopped\n',encoding='utf-8');self.assertEqual(self.api.first_error(log),'')
+ def test_installed_emscripten_version_is_read(self):
+  self.assertEqual(self.api.installed_emscripten(self.root),'an unknown version')
+  folder=self.root/'upstream/emscripten';folder.mkdir(parents=True);(folder/'emscripten-version.txt').write_text('"6.0.12"\n',encoding='utf-8')
+  self.assertEqual(self.api.installed_emscripten(self.root),'6.0.12')
+ def test_a_build_configured_for_another_sdk_is_noticed(self):
+  sdk=self.root/'emsdk';self.assertFalse(self.api.configured_for_another_sdk(self.root,sdk))
+  system=self.root/'CMakeFiles/4.2.1/CMakeSystem.cmake';system.parent.mkdir(parents=True)
+  system.write_text('include("'+sdk.as_posix()+'/upstream/x.cmake")\n',encoding='utf-8')
+  self.assertFalse(self.api.configured_for_another_sdk(self.root,sdk))
+  self.assertTrue(self.api.configured_for_another_sdk(self.root,self.root/'ems'))
+ def test_asset_packer_is_found_in_the_newest_build(self):
+  name='AssetPacker.exe' if os.name=='nt' else 'AssetPacker'
+  self.assertIsNone(self.api.find_asset_packer(self.root))
+  for age,folder in ((200,'build/default/tools/RelWithDebInfo'),(100,'build/linux-clang/tools')):
+   (self.root/folder).mkdir(parents=True);tool=self.root/folder/name;tool.write_bytes(b'tool');os.utime(tool,(1e9-age,1e9-age))
+  self.assertEqual(self.api.find_asset_packer(self.root),self.root/'build/linux-clang/tools'/name)
  def test_dynamic_font_families_and_existing_curves_are_packaged(self):
   fonts=self.root/'assets/fonts';fonts.mkdir()
   source=fonts/'Custom-Regular.ttf';source.write_bytes(b'font')

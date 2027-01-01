@@ -33,6 +33,42 @@ def stage_distribution_notices(build, stage, distribution=None):
         shutil.copytree(notice_dir, Path(stage) / 'notices', dirs_exist_ok=True)
 
 
+def find_asset_packer(root=REPO):
+    chosen = os.environ.get('AETHER_WEB_ASSETPACKER')
+    if chosen:
+        return Path(chosen) if Path(chosen).is_file() else None
+    name = 'AssetPacker.exe' if os.name == 'nt' else 'AssetPacker'
+    built = [*root.glob('build/*/tools/' + name), *root.glob('build/*/tools/*/' + name)]
+    return max(built, key=lambda path: path.stat().st_mtime, default=None)
+
+
+def installed_emscripten(sdk):
+    version = sdk / 'upstream/emscripten/emscripten-version.txt'
+    return version.read_text(encoding='utf-8').strip().strip('"') if version.is_file() else 'an unknown version'
+
+
+def configured_for_another_sdk(build, sdk):
+    """CMake keeps the toolchain it first saw, whatever EMSDK says later."""
+    return any(sdk.as_posix().lower() + '/' not in system.read_text(encoding='utf-8', errors='replace').replace('\\', '/').lower()
+        for system in build.glob('CMakeFiles/*/CMakeSystem.cmake'))
+
+
+def first_error(log):
+    """The first line that says what went wrong, with the one after it: CMake puts the reason there."""
+    lines = [line.strip() for line in log.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
+    at = next((i for i, line in enumerate(lines) if re.search(r'\berror\b', line, re.IGNORECASE)), None)
+    return '' if at is None else ' '.join(lines[at:at + 2])[:400]
+
+
+def use_project_icon(project, stage):
+    """The same assets/icon.png a desktop build uses becomes the browser tab's icon."""
+    icon = project / 'assets/icon.png'
+    if icon.is_file():
+        shutil.copy2(icon, stage / 'icon.png')
+        page = stage / 'index.html'
+        page.write_bytes(page.read_bytes().replace(b'type="image/png" href="aethercore-icon.png"', b'type="image/png" href="icon.png"', 1))
+
+
 def graphics_for_web(graphics):
     # Native TOML lookup folds keys; the browser graphics manifest uses these
     # case-sensitive field names (WebScene::ExtractPostSettings).
@@ -546,7 +582,7 @@ def publish(request, directory, output=None):
                         reject('WEB_TIMEOUT', 'Web publish exceeded its shared deadline')
                     time.sleep(.025)
                 if owned.poll() != 0:
-                    reject('WEB_' + name.upper().replace('-', '_'), 'Command failed; inspect ' + str(log))
+                    reject('WEB_' + name.upper().replace('-', '_'), 'Command failed: ' + first_error(log) + ' Inspect ' + str(log))
             finally:
                 owned.close()
         report['artifacts'].append(dict(path=str(log), bytes=log.stat().st_size))
@@ -568,15 +604,20 @@ def publish(request, directory, output=None):
         sdk = Path(os.environ.get('EMSDK', REPO / '.temp/toolchains/emsdk-main')).resolve()
         if not (sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake').is_file():
             reject('WEB_TOOLCHAIN_MISSING', 'Install the pinned Emscripten SDK; no tools are installed automatically')
+        installed = installed_emscripten(sdk)
+        if installed != pins['emscripten']:
+            reject('WEB_TOOLCHAIN_VERSION', f'Emscripten {pins["emscripten"]} is needed, and {sdk} has {installed}. In a separate emsdk folder run: emsdk install {pins["emscripten"]}, then: emsdk activate {pins["emscripten"]}, and set EMSDK to that folder')
         os.environ['EMSDK'] = str(sdk)
         os.environ['EM_CONFIG'] = str(sdk / '.emscripten')
         os.environ['PATH'] = str(sdk / 'upstream/emscripten') + os.pathsep + os.environ['PATH']
-        packer = Path(os.environ.get('AETHER_WEB_ASSETPACKER', REPO / ('build/default/tools/RelWithDebInfo/AssetPacker.exe' if os.name == 'nt' else 'build/linux-clang/tools/AssetPacker')))
+        packer = find_asset_packer()
         slang = os.environ.get('AETHER_WEB_SLANGC') or shutil.which('slangc')
         if not slang and os.environ.get('VULKAN_SDK'):
             slang = str(Path(os.environ['VULKAN_SDK']) / 'Bin/slangc.exe')
-        if not packer.is_file() or not slang or not Path(slang).is_file():
-            reject('WEB_TOOLCHAIN_MISSING', 'Build native AssetPacker and install pinned Slang; set AETHER_WEB_ASSETPACKER/AETHER_WEB_SLANGC')
+        if packer is None:
+            reject('WEB_TOOLCHAIN_MISSING', 'AssetPacker is not built. Run: cmake --build --preset default --target AssetPacker')
+        if not slang or not Path(slang).is_file():
+            reject('WEB_TOOLCHAIN_MISSING', 'The Slang shader compiler was not found. Install the Vulkan SDK, or set AETHER_WEB_SLANGC to slangc')
         for tool in ('cmake', 'node') + (('cargo',) if data['language'] == 'rust' else ()):
             if not shutil.which(tool):
                 reject('WEB_TOOLCHAIN_MISSING', tool + ' is unavailable')
@@ -596,7 +637,7 @@ def publish(request, directory, output=None):
             reject('WEB_OUTPUT_PATH', 'Builds/Web escapes the project root')
         parent.mkdir(parents=True, exist_ok=True)
         destination = Path(output) if output else parent / product
-        if destination.is_symlink() or destination.is_junction() or destination.parent.resolve() != parent.resolve():
+        if os.path.normcase(destination.resolve()) != os.path.normcase(parent.resolve() / destination.name):
             reject('WEB_OUTPUT_PATH', 'Export destination must remain in the project Builds/Web folder')
         stage = Path(tempfile.mkdtemp(prefix='.web-stage-', dir=parent))
         inputs = directory / 'web-inputs'
@@ -619,6 +660,8 @@ def publish(request, directory, output=None):
             '-DAETHERCORE_WEB_TEST_BRIDGE=OFF', '-DAETHER_WEB_PROJECT=' + str(project),
             '-DAETHER_WEB_STAGED_PROJECT=' + str(inputs), '-DAETHER_WEB_ASSETPACKER=' + str(packer), '-DAETHER_WEB_SLANGC=' + slang,
             '-DAETHER_WEB_PROFILE=' + data['profile']]
+        if configured_for_another_sdk(build, sdk):
+            configure.insert(1, '--fresh')
         if data['language'] == 'rust':
             manifest_path = data['scripts'] / 'Cargo.toml'
             cargo = tomllib.loads(manifest_path.read_text(encoding='utf-8'))
@@ -646,6 +689,7 @@ def publish(request, directory, output=None):
                 for key in ('sdk', 'runtime', 'manifest', 'mode'))
         for name in names:
             shutil.copy2(build / 'web' / name, stage / name)
+        use_project_icon(project, stage)
         stage_distribution_notices(build, stage)
         if data['region_references']:
             sys.path.insert(0, str(REPO / 'tools/web-runtime'))
@@ -704,7 +748,14 @@ def publish(request, directory, output=None):
         verify_command = ['node', REPO / 'tools/browser-tests/verify-export.mjs', '--root=' + str(relocated), '--report=' + str(verification)]
         if data['profile'] == 'webgpu-3d-v1':
             verify_command.append('--zipBytes=' + str(package.stat().st_size))
-        run('verify', verify_command)
+        try:
+            run('verify', verify_command)
+        except PreflightError as error:
+            # The browser script keeps its reason in the evidence file, not in its output.
+            reason = json.loads(verification.read_text(encoding='utf-8')).get('error') if verification.is_file() else None
+            if not reason:
+                raise
+            reject(error.code, 'Browser verification failed: ' + reason.split('\n    at ')[0] + ' Inspect ' + str(verification))
         evidence = json.loads(verification.read_text(encoding='utf-8'))
         if evidence.get('status') != 'passed':
             reject('WEB_VERIFICATION', 'Relocated Web export did not pass browser/iframe verification')
