@@ -83,6 +83,10 @@ namespace aether::app
 			// Games only. The editor stays a normal desktop window whatever the project asks
 			// for - a borderless editor covering the monitor would be unusable.
 			cfg.windowMode = aether::ParseWindowMode(settings.window.mode);
+			if (!settings.window.title.empty())
+			{
+				cfg.appName = settings.window.title.c_str();
+			}
 #endif
 			if (cfg.profile == aether::RuntimeProfile::UiShell)
 			{

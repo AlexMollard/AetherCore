@@ -86,7 +86,7 @@ namespace aether
 			return m_dirty;
 		}
 
-		void Save(std::string_view userFile = "UserSettings.toml");
+		void Save(std::string_view userFile = {});
 
 	private:
 		void ApplyLive(std::string_view key);

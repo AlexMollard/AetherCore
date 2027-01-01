@@ -31,6 +31,12 @@ namespace aether::app::scripting
 		{
 			source = source.parent_path();
 		}
+		// A player may rename or move the game's folder; the executable keeps the game's name,
+		// which is also what the folder is called when published.
+		if (project.empty() && io::PlatformPaths::IsPublishedGame())
+		{
+			source = io::PlatformPaths::GetExecutableName();
+		}
 		constexpr char kHex[] = "0123456789abcdef";
 		std::string nameSpace = "project-";
 		for (unsigned char byte: source.filename().u8string())

@@ -31,6 +31,7 @@ namespace aether
 		// One line per key. Ranges are what the engine will actually honour, so the UI can
 		// stop a value being typed that the loader would silently clamp or reject.
 		const std::array kSettingInfo = std::to_array<std::pair<std::string_view, SettingInfo>>({
+		        {"window.title", {.description = "Title of the game's window. Empty uses the project's name when published.", .restartRequired = true}},
 		        {"window.width", {.description = "Window width in pixels. Ignored in borderless and fullscreen, which match the display.", .minValue = 320.0, .maxValue = 16384.0}},
 		        {"window.height", {.description = "Window height in pixels. Ignored in borderless and fullscreen, which match the display.", .minValue = 240.0, .maxValue = 16384.0}},
 		        {"window.mode", {.description = "Borderless is the only mode besides fullscreen that can win DWM independent flip; composition costs about a frame of latency.", .choices = kWindowModes}},
@@ -466,6 +467,19 @@ namespace aether
 		return candidates.empty() ? requested : candidates.front();
 	}
 
+	namespace
+	{
+		std::filesystem::path UserSettingsPath(const std::filesystem::path& userDir, std::string_view userFile)
+		{
+			if (!userFile.empty())
+			{
+				return userDir / userFile;
+			}
+			// The editor and every published game would otherwise change each other's settings.
+			return (io::PlatformPaths::IsPublishedGame() ? userDir / "games" / io::PlatformPaths::GetExecutableName() : userDir) / "UserSettings.toml";
+		}
+	}
+
 	LoadedEngineSettings EngineSettingsIO::LoadLayered(std::string_view shippedFile, const std::filesystem::path& projectFile, std::string_view userFile)
 	{
 		AE_PROFILE_ZONE();
@@ -501,7 +515,7 @@ namespace aether
 
 		if (const auto userDir = io::PlatformPaths::GetUserConfigDir(); !userDir.empty())
 		{
-			const auto userPath = userDir / userFile;
+			const auto userPath = UserSettingsPath(userDir, userFile);
 			if (auto text = io::file_util::ReadText(userPath))
 			{
 				Apply(*text, result.values, SettingsScope::UserOverridable);
@@ -536,7 +550,7 @@ namespace aether
 			return std::unexpected(AetherError::FileSystem("No user config directory available; settings not saved."));
 		}
 
-		const auto path = userDir / userFile;
+		const auto path = UserSettingsPath(userDir, userFile);
 		const std::string text = SerializeOverrides(settings, base);
 
 		if (auto result = io::file_util::WriteTextAtomic(path, text); !result)

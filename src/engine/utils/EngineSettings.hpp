@@ -26,6 +26,8 @@ namespace aether
 	{
 		struct Window
 		{
+			// The game's own window title. Publishing fills it from the project's name when empty.
+			std::string title;
 			int width = 2560;
 			int height = 1440;
 			// "windowed" | "borderless" | "fullscreen". Borderless is the one worth reaching
@@ -316,6 +318,7 @@ namespace aether
 	template<class S, class F>
 	void ForEachSettingField(S& settings, F&& f)
 	{
+		f("window.title", settings.window.title);
 		f("window.width", settings.window.width);
 		f("window.height", settings.window.height);
 		f("window.mode", settings.window.mode);
@@ -545,7 +548,7 @@ namespace aether
 	// every published build. So the user layer neither writes these nor reads them back.
 	[[nodiscard]] inline bool IsProjectOnlySettingKey(std::string_view key) noexcept
 	{
-		return key == "app.startupScene" || key == "scripting.language";
+		return key == "app.startupScene" || key == "scripting.language" || key == "window.title";
 	}
 
 	// Where the EDITOR saves a setting the user changed.
@@ -612,12 +615,13 @@ namespace aether
 	class EngineSettingsIO
 	{
 	public:
-		[[nodiscard]] static LoadedEngineSettings LoadLayered(std::string_view shippedFile = "EngineSettings.toml", const std::filesystem::path& projectFile = {}, std::string_view userFile = "UserSettings.toml");
+		// An empty `userFile` means UserSettings.toml, or a published game's own copy of it.
+		[[nodiscard]] static LoadedEngineSettings LoadLayered(std::string_view shippedFile = "EngineSettings.toml", const std::filesystem::path& projectFile = {}, std::string_view userFile = {});
 
-		[[nodiscard]] static EngineSettings LoadOrCreate(std::string_view shippedFile = "EngineSettings.toml", const std::filesystem::path& projectFile = {}, std::string_view userFile = "UserSettings.toml");
+		[[nodiscard]] static EngineSettings LoadOrCreate(std::string_view shippedFile = "EngineSettings.toml", const std::filesystem::path& projectFile = {}, std::string_view userFile = {});
 
 		// settings file (io::PlatformPaths::GetUserConfigDir()/userFile). Never
-		[[nodiscard]] static Expected<void> SaveUserOverrides(const EngineSettings& settings, const EngineSettings& base, std::string_view userFile = "UserSettings.toml");
+		[[nodiscard]] static Expected<void> SaveUserOverrides(const EngineSettings& settings, const EngineSettings& base, std::string_view userFile = {});
 
 		// Merges the project-homed settings that differ from the shipped baseline into an
 		// existing ProjectSettings.toml, leaving its other sections untouched. Refuses to

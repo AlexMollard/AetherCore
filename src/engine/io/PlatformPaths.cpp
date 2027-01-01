@@ -159,6 +159,12 @@ namespace aether::io
 		    || std::filesystem::is_regular_file(executableDir / "aether-product", ec);
 	}
 
+	bool PlatformPaths::IsPublishedGame()
+	{
+		std::error_code ec;
+		return std::filesystem::is_regular_file(GetExecutableDir() / "aether-product", ec);
+	}
+
 	void PlatformPaths::SetExplicitProjectDirectory(const std::filesystem::path& directory)
 	{
 		std::error_code ec;

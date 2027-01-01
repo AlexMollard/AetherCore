@@ -114,7 +114,8 @@ digits, underscores or hyphens. Values may contain embedded NUL characters.
 
 The historical `rust-saves/project-<hex UTF-8 project directory name>/` location is
 retained so existing Rust saves remain readable. Project directories with the same
-basename share that historical namespace. The reference overwrites its own two
+basename share that historical namespace. A published game uses its executable's name
+instead, so its folder may be renamed or moved. The reference overwrites its own two
 keys before reading them, making its outcomes independent of prior fixture runs.
 Headless/desktop automation disables prior-save reads unless `readSaves` is true;
 the reference explicitly enables it for the second-scene readback.

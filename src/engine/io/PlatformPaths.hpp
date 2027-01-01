@@ -22,6 +22,10 @@ namespace aether::io
 		[[nodiscard]] static bool IsIsolatedProduct();
 		[[nodiscard]] static bool IsIsolatedProduct(const std::filesystem::path& executableDir, std::string_view forceFlag);
 
+		// A game the publisher made. Its executable carries the game's name, which is what
+		// keeps one game's settings and saves apart from another's.
+		[[nodiscard]] static bool IsPublishedGame();
+
 		// Established from an explicit --project argument before engine startup;
 		// isolated mode never treats inherited project environment as this authority.
 		static void SetExplicitProjectDirectory(const std::filesystem::path& directory);
