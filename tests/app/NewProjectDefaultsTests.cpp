@@ -27,6 +27,16 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("DistinctFolder names what sets two same-named projects apart")
+{
+	using aether::app::project::DistinctFolder;
+	CHECK(DistinctFolder("/work/main/projects/Game", "/work/copy/projects/Game") == "main");
+	CHECK(DistinctFolder("/work/GameOld", "/work/Game") == "GameOld");
+	// One path runs out first.
+	CHECK(DistinctFolder("/work/projects/Game", "/projects/Game") == "work");
+	CHECK(DistinctFolder("/projects/Game", "/work/projects/Game") == "/");
+}
+
 TEST_CASE("DefaultNewProjectParent returns the folder that HOLDS the newest project, not the project")
 {
 	const std::filesystem::path root = MakeTempDir("holds");

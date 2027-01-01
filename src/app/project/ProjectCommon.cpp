@@ -1283,17 +1283,8 @@ namespace aether::app::project
 		}
 		if (io::file_util::Exists(ProjectFilePath(root)))
 		{
-			const auto existing = ReadProjectDescriptor(root);
-			if (!existing)
-			{
-				error = existing.error().message;
-				return false;
-			}
-			if (existing->language != language)
-			{
-				error = "Cannot replace an existing project's scripting language during project creation; create a separate project.";
-				return false;
-			}
+			error = "There is already a project in this folder. Open it, or choose another name.";
+			return false;
 		}
 		if (auto validated = ValidateProjectGameplayManifests(language, root / "scripts"); !validated)
 		{

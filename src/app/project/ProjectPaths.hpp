@@ -17,6 +17,10 @@ namespace aether::app::project
 	// normalized. Empty parent or empty sanitized name -> empty path.
 	[[nodiscard]] std::filesystem::path ComposeNewProjectRoot(const std::filesystem::path& parent, std::string_view name);
 
+	// The folder nearest the end of `root` that `other` does not share, which is what tells
+	// two projects with the same name apart. Empty when the paths are the same.
+	[[nodiscard]] std::filesystem::path DistinctFolder(const std::filesystem::path& root, const std::filesystem::path& other);
+
 	// Parent folder to propose for a new project, given the recent-project roots newest
 	// first: the folder holding the newest one that still exists, else documentsDir, else
 	// empty. Note "parent" - ComposeNewProjectRoot appends the name, and seeding this with

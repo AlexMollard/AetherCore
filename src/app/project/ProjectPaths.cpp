@@ -47,6 +47,18 @@ namespace aether::app::project
 		return (parent / folder).lexically_normal();
 	}
 
+	std::filesystem::path DistinctFolder(const std::filesystem::path& root, const std::filesystem::path& other)
+	{
+		std::filesystem::path mine = root;
+		std::filesystem::path theirs = other;
+		while (mine.has_relative_path() && mine.filename() == theirs.filename())
+		{
+			mine = mine.parent_path();
+			theirs = theirs.parent_path();
+		}
+		return mine.has_relative_path() ? mine.filename() : mine.root_path();
+	}
+
 	std::filesystem::path DefaultNewProjectParent(std::span<const std::filesystem::path> recentRoots, const std::filesystem::path& documentsDir)
 	{
 		for (const std::filesystem::path& root: recentRoots)

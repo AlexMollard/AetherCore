@@ -449,10 +449,16 @@ namespace aether::app
 					ImGui::TextWrapped("Creates: %s", project::DisplayPath(composed).c_str());
 					ImGui::PopStyleColor();
 					std::error_code existsEc;
-					if (std::filesystem::exists(composed, existsEc) && !std::filesystem::is_empty(composed, existsEc))
+					if (project::HasProjectDescriptor(composed))
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, kError);
+						ImGui::TextWrapped("There is already a project here. Choose another name.");
+						ImGui::PopStyleColor();
+					}
+					else if (std::filesystem::exists(composed, existsEc) && !std::filesystem::is_empty(composed, existsEc))
 					{
 						ImGui::PushStyleColor(ImGuiCol_Text, kWarning);
-						ImGui::TextWrapped("A non-empty folder already exists here - files may be overwritten.");
+						ImGui::TextWrapped("This folder already has files in it. The project is added beside them.");
 						ImGui::PopStyleColor();
 					}
 				}
@@ -475,7 +481,7 @@ namespace aether::app
 			ImGui::Spacing();
 			const bool openReady = opening && state.openPath[0] != '\0' && project::HasProjectDescriptor(project::ResolveProjectRoot(std::filesystem::u8path(state.openPath.data())));
 			const std::filesystem::path createRoot = opening ? std::filesystem::path{} : project::ComposeNewProjectRoot(std::filesystem::u8path(state.newPath.data()), state.newName.data());
-			const bool incomplete = opening ? !openReady : createRoot.empty();
+			const bool incomplete = opening ? !openReady : createRoot.empty() || project::HasProjectDescriptor(createRoot);
 			const float cancelWidth = dp(100.0f);
 			const float actionWidth = dp(108.0f);
 			const float buttonHeight = dp(38.0f);
@@ -609,6 +615,15 @@ namespace aether::app
 				ProjectCard card{.project = &project, .recent = recent};
 				card.preview = model.preview ? model.preview(project) : ProjectPreview{};
 				card.caption = recent && model.modifiedLabel ? model.modifiedLabel(project) : DisplayPath(project.root.filename());
+				for (const auto& projects: {model.recentProjects, std::span<const EditorProjectContext>(model.nearbyProjects)})
+				{
+					const auto twin = std::ranges::find_if(projects, [&project](const EditorProjectContext& other) { return other.name == project.name && other.root != project.root; });
+					if (twin != projects.end())
+					{
+						card.caption += "  in " + DisplayPath(project::DistinctFolder(project.root, twin->root));
+						break;
+					}
+				}
 				card.current = model.hasCurrentProject && model.currentProject != nullptr && model.currentProject->root == project.root;
 				return card;
 			};

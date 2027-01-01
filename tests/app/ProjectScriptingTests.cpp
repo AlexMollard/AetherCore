@@ -171,6 +171,20 @@ TEST_CASE("Rust blank3d project retains the starter scene type and round trips")
 	CHECK(scene->find("type = 'Player'") != std::string::npos);
 }
 
+TEST_CASE("Project creation leaves an existing project's settings alone")
+{
+	ProjectFixture fixture;
+	fixture.Write("ProjectSettings.toml", "[project]\nname = 'Mine'\n[graphics]\nexposure = 2.5\n");
+	const auto before = aether::io::file_util::ReadText(fixture.root / "ProjectSettings.toml");
+	REQUIRE(before);
+	std::string error;
+	CHECK_FALSE(project::WriteProjectDescriptor(fixture.root, "New", error));
+	CHECK_FALSE(error.empty());
+	const auto kept = aether::io::file_util::ReadText(fixture.root / "ProjectSettings.toml");
+	REQUIRE(kept);
+	CHECK(*kept == *before);
+}
+
 TEST_CASE("Project creation does not replace another language descriptor")
 {
 	ProjectFixture fixture;

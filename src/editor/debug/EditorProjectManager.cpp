@@ -615,9 +615,9 @@ namespace aether::editor
 		{
 			OpenProject(std::move(root));
 		};
-		actions.createProject = [this](std::filesystem::path root, std::string_view name, ProjectTemplate projectTemplate, app::GameplayLanguage language)
+		actions.createProject = [this](const std::filesystem::path& parent, std::string_view name, ProjectTemplate projectTemplate, app::GameplayLanguage language)
 		{
-			CreateProject(std::move(root), name, projectTemplate, language);
+			CreateProject(ComposeNewProjectRoot(parent, name), name, projectTemplate, language);
 		};
 		actions.browseFolder = []() -> std::optional<std::filesystem::path>
 		{
