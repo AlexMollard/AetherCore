@@ -129,6 +129,13 @@ public abstract class EntityScript
                 _physicsDispatch = 2;
                 return;
             }
+            // The wrong twin compiles and never fires.
+            if (_dispatch3D != _dispatch2D && new ComponentAccess(Self, _dispatch3D ? "Collider 2D" : "Collider").Exists)
+            {
+                Log.Warn(_dispatch3D
+                    ? $"{t.Name} on '{Self.Name}' has a 2D collider but overrides only 3D callbacks, which never fire for it. Use OnTriggerEnter2D or OnCollisionEnter2D."
+                    : $"{t.Name} on '{Self.Name}' has a 3D collider but overrides only 2D callbacks, which never fire for it. Use OnTriggerEnter or OnCollisionEnter.");
+            }
             if (_dispatch3D) { Physics.EnableEvents(Self); }
             if (_dispatch2D) { Physics2D.EnableEvents(Self); }
             _physicsDispatch = 1;

@@ -502,6 +502,36 @@ TEST_CASE("Physics2D: ray casts pass through triggers and hit solid geometry beh
 	CHECK(hit.point.x == doctest::Approx(3.5f).epsilon(0.01));
 }
 
+TEST_CASE("Physics2D: a collider without a rigid body is static in play and untouched while editing")
+{
+	Physics2DFixture fx;
+	const auto lone = [&fx](glm::vec3 pos, aether::Collider2DComponent collider)
+	{
+		const aether::Entity e = fx.MakeBody(pos, aether::Body2DType::Static, std::move(collider));
+		fx.world.Remove<aether::RigidBody2DComponent>(e);
+		return e;
+	};
+	const aether::Entity ground = lone({0.0f, -1.0f, 0.0f}, {.size = {20.0f, 1.0f}});
+	const aether::Entity coin = lone({0.0f, 1.0f, 0.0f}, {.size = {1.0f, 1.0f}, .isTrigger = true});
+	const aether::Entity faller = fx.MakeBody({0.0f, 3.0f, 0.0f}, aether::Body2DType::Dynamic);
+
+	fx.physics->FlushPendingOnly(fx.world);
+	CHECK_FALSE(fx.world.Has<aether::RigidBody2DComponent>(ground));
+
+	int collected = 0;
+	for (int i = 0; i < 240; ++i)
+	{
+		fx.physics->Update(fx.world, aether::Physics2DSystem::kFixedTimestep);
+		if (const auto* ev = fx.world.TryGet<aether::CollisionEvents2DComponent>(coin))
+		{
+			collected += static_cast<int>(std::count(ev->triggerEnter.begin(), ev->triggerEnter.end(), faller));
+		}
+	}
+	CHECK(collected == 1);
+	CHECK(fx.PositionOf(faller).y == doctest::Approx(0.0f).epsilon(0.05));
+	CHECK(fx.PositionOf(ground).y == doctest::Approx(-1.0f));
+}
+
 TEST_CASE("Box2D world steps and a dynamic body falls")
 {
 	b2WorldDef worldDef = b2DefaultWorldDef();
