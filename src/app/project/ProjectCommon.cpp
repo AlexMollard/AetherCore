@@ -148,7 +148,7 @@ namespace aether::app::project
 			// thing a new user reads must not be an instruction to do what is already done.
 			src += "// Already attached to the Player in this scene - press Play and move with WASD.\n";
 			src += "// Speed below shows up in the Inspector and saves with the scene. Change it, Play again.\n";
-			src += "// F5 rebuilds and hot-reloads this file while Play is still running.\n";
+			src += "// Play rebuilds this file. F5 does too while nothing is playing.\n";
 			src += "// To use it elsewhere: select an entity, then Add Component > Script > Player.\n";
 			src += "public sealed class Player : EntityScript\n";
 			src += "{\n";
@@ -769,6 +769,36 @@ namespace aether::app::project
 			return toml;
 		}
 
+		// Lets Claude Code opened in the project folder reach the engine's tools. Only a source
+		// checkout has them, so a packaged install writes nothing. Never fatal: the game works without.
+		void SeedAgentFiles(const std::filesystem::path& root)
+		{
+			const std::filesystem::path engine = ManagedSdkProjectPath().parent_path().parent_path().parent_path();
+			const std::filesystem::path guide = engine / "tools" / "mcp" / "new-project" / "CLAUDE.md";
+			if (!io::file_util::Exists(guide))
+			{
+				return;
+			}
+			const auto text = io::file_util::ReadText(guide);
+			if (!text)
+			{
+				return;
+			}
+			const auto enginePath = engine.generic_u8string();
+			const std::string servers = "{\n  \"mcpServers\": {\n    \"aethercore\": {\n      \"type\": \"stdio\",\n      \"command\": \"python\",\n      \"args\": [\"${AETHER_REPO:-" + std::string(enginePath.begin(), enginePath.end())
+			                            + "}/tools/mcp/aethercore_mcp.py\"],\n      \"env\": {\n        \"AETHER_CONTROL_PORT\": \"8787\"\n      }\n    }\n  }\n}\n";
+			for (const auto& [name, content]: {std::pair<const char*, const std::string&>{"CLAUDE.md", *text}, {".mcp.json", servers}})
+			{
+				if (!io::file_util::Exists(root / name))
+				{
+					if (auto written = io::file_util::WriteText(root / name, content); !written)
+					{
+						AE_WARN(LogCategory::App, "Could not write {}: {}", name, written.error().message);
+					}
+				}
+			}
+		}
+
 		bool SeedProjectTemplateFiles(const std::filesystem::path& root, ProjectTemplate projectTemplate, GameplayLanguage language, std::string& error)
 		{
 			const bool isMultiplayer = projectTemplate == ProjectTemplate::Multiplayer2D || projectTemplate == ProjectTemplate::Multiplayer3D;
@@ -876,6 +906,8 @@ namespace aether::app::project
 					return false;
 				}
 			}
+
+			SeedAgentFiles(root);
 
 			const std::filesystem::path seedScene = root / "scenes" / "default.scene.toml";
 			if (!io::file_util::Exists(seedScene))
