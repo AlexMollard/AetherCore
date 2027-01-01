@@ -70,6 +70,12 @@ namespace aether
 
 		void ApplyAll();
 
+		// For the editor, which has a window size of its own: the settings hold the game's.
+		void LeaveWindowSizeAlone()
+		{
+			m_appliesWindowSize = false;
+		}
+
 		void MarkDirty()
 		{
 			m_dirty = true;
@@ -98,5 +104,6 @@ namespace aether
 		std::map<std::string, Preview, std::less<>> m_previewed;
 		ServiceContainer& m_services;
 		bool m_dirty = false;
+		bool m_appliesWindowSize = true;
 	};
 } // namespace aether

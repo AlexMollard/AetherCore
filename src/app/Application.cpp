@@ -161,6 +161,9 @@ namespace aether::app
 		m_engine.SetUiOverlay(std::move(imgui));
 		m_engine.GetServiceContainer().Register<aether::ImguiSubsystem>(imguiRef);
 #endif
+#ifdef AETHERCORE_EDITOR_APP
+		m_settingsService.LeaveWindowSizeAlone();
+#endif
 
 		AE_INFO(LogCategory::App, "Application created.");
 	}
@@ -410,6 +413,11 @@ namespace aether::app
 			if (m_windowCenterX != INT_MIN && m_windowCenterY != INT_MIN)
 			{
 				window.CenterOnDesktopPoint(m_windowCenterX, m_windowCenterY);
+			}
+			else
+			{
+				// The settings just put the configured size back, whether or not the screen has room.
+				window.FitToPrimaryWorkArea();
 			}
 			window.Show();
 		}

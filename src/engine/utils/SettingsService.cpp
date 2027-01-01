@@ -312,7 +312,7 @@ namespace aether
 		else if (key == "window.width" || key == "window.height")
 		{
 			// content at the entry point and must not be stretched to the configured
-			if (const auto* engine = m_services.TryGet<AetherCore>(); engine != nullptr && engine->GetProfile() != RuntimeProfile::Full)
+			if (const auto* engine = m_services.TryGet<AetherCore>(); !m_appliesWindowSize || (engine != nullptr && engine->GetProfile() != RuntimeProfile::Full))
 			{
 				return;
 			}
