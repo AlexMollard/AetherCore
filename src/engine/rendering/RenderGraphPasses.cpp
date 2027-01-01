@@ -228,7 +228,7 @@ namespace aether
 	{
 		const std::scoped_lock lock(m_debugStateMutex);
 		PassRecord rec{};
-#ifndef NDEBUG
+#if AE_DEV_TOOLING
 		rec.declaredAt = loc;
 #else
 		(void) loc;
@@ -243,7 +243,7 @@ namespace aether
 	{
 		const std::scoped_lock lock(m_debugStateMutex);
 		PassRecord rec{};
-#ifndef NDEBUG
+#if AE_DEV_TOOLING
 		rec.declaredAt = loc;
 #else
 		(void) loc;

@@ -717,7 +717,12 @@ namespace aether
 				// touch that. UiRenderer covers the gap on its own by rotating between several
 				// command buffers per slot, so a rebuild never lands on memory still being read.
 				// If anything else ever writes GPU memory from this thread, it needs the same.
+				const CameraPreviewService::Request& canvasView = m_rendering->GetUiCanvasView().GetRequest();
+				const gpu::Extent2D canvasExtent = canvasView.enabled ? canvasView.extent : gpu::Extent2D{};
+				uiRenderer.BuildFrame({static_cast<float>(canvasExtent.width), static_cast<float>(canvasExtent.height)}, packet.drawSlot, ui::UiRenderer::View::Canvas, canvasView.disabledUi);
+				std::vector<ui::UiDrawCommand> uiCommands = uiRenderer.BuiltCommands();
 				uiRenderer.BuildFrame({static_cast<float>(packet.uiExtent.width), static_cast<float>(packet.uiExtent.height)}, packet.drawSlot);
+				uiCommands.insert(uiCommands.end(), uiRenderer.BuiltCommands().begin(), uiRenderer.BuiltCommands().end());
 				auto& assets = m_services.Get<AssetSubsystem>();
 				auto& textures = assets.GetTextureRegistry();
 				auto& streaming = assets.GetAssetManager().GetStreaming();
@@ -744,7 +749,7 @@ namespace aether
 					if ((occluder.flags & kOccluder2DCapsule) == 0) retainTexture(occluder.textureIndex);
 				}
 				std::unordered_set<std::uint32_t> seenFonts;
-				for (const auto& command: uiRenderer.BuiltCommands())
+				for (const auto& command: uiCommands)
 				{
 					if (command.type == ui::kShapeTexturedRect) retainTexture(command.textureSlot);
 					else if (command.type == ui::kShapeGlyph && seenFonts.insert(command.textureSlot).second)
@@ -1345,7 +1350,12 @@ namespace aether
 		// feature flag, which every scene carries whether or not it has the content.
 		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
 		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
-		m_rendering->GetCameraPreview().PrepareQueue(drawSlot, world);
+		bool extraViews = false;
+		for (CameraPreviewService& view: m_rendering->GetSceneViews())
+		{
+			view.PrepareQueue(drawSlot, world, !collisionOnly);
+			extraViews = extraViews || view.GetRequest().enabled;
+		}
 		m_rendering->GetModelPreview().PrepareQueue(drawSlot);
 		m_rendering->GetMaterialThumbnailBaker().PrepareQueue(drawSlot);
 
@@ -1423,7 +1433,8 @@ namespace aether
 				const glm::vec2 halfExtent{cam->GetOrthographicHeight() * aspect * 0.5f, cam->GetOrthographicHeight() * 0.5f};
 				tileView.min = glm::vec2(cam->GetPosition()) - halfExtent;
 				tileView.max = glm::vec2(cam->GetPosition()) + halfExtent;
-				tileView.valid = true;
+				// The chunks are shared by every view, and an extra one looks elsewhere.
+				tileView.valid = !extraViews;
 			}
 		}
 		// Tiles append into the same instance stream as sprites; one shared sort
@@ -1483,11 +1494,6 @@ namespace aether
 			WorldRenderer::GatherDarknessVolumes(world, blobEye ? blobEye->GetPosition() : glm::vec3(0.0f), packet.darknessVolumes);
 			packet.grassBenders = ExtractGrassBenders(world, blobEye ? blobEye->GetPosition() : glm::vec3(0.0f));
 			rttService.ExtractGrassFrames(world, packet.targetGrassBenders);
-			glm::vec3 previewPosition;
-			if (m_rendering->GetCameraPreview().TryGetCameraPosition(previewPosition))
-			{
-				packet.previewGrassBenders = ExtractGrassBenders(world, previewPosition);
-			}
 		}
 		packet.skyHorizonColor = renderer.GetSkyHorizonColorVector();
 		packet.skyZenithColor = renderer.GetSkyZenithColorVector();
@@ -1553,6 +1559,7 @@ namespace aether
 
 		// presence-or-absence. The render thread reads neither global.
 		packet.debugRenderingEnabled = IsDebugRenderingEnabled() || collisionOnly;
+		packet.mainViewOverlays = m_rendering->GetMainViewOverlays();
 		m_rendering->GetPhysicsDebugRenderer().ExtractShapes(world, packet.physicsDebugShapes);
 		// 2D collider wireframes ride the immediate-mode line channel, gated by
 		// the same physics-debug toggle as the 3D shapes.
@@ -1604,6 +1611,7 @@ namespace aether
 			debugRenderer.SetFrameDebugVertices(&packet.debugVertices);
 			debugRenderer.SetFramePhysicsShapes(&packet.physicsDebugShapes);
 			debugRenderer.SetFrameDebugEnabled(packet.debugRenderingEnabled);
+			m_rendering->SetFrameOverlays(packet.mainViewOverlays);
 			if (m_profile == RuntimeProfile::Full)
 			{
 				m_rendering->GetRenderer2D().BeginFrame(packet.render2D, packet.drawSlot);
@@ -1791,12 +1799,16 @@ namespace aether
 
 		m_currentCmdList.BeginDebugLabel("Frame.RenderGraph", 0.35f, 0.55f, 0.95f, 1.0f);
 		m_rendering->GetRenderGraph().BeginFrame(frameIdx);
-		fc.resourceTableAddr = static_cast<std::uint64_t>(m_rendering->PublishFrameResourceTable(frameIdx));
+		std::array<ResourceEntry, kFrameResourceCount> resourceTable{};
+		fc.resourceTableAddr = static_cast<std::uint64_t>(m_rendering->PublishFrameResourceTable(frameIdx, resourceTable));
 		m_rendering->GetFrameConstantsBuffer().Write(frameIdx, fc);
 		if (fullRuntime)
 		{
 			m_rendering->GetRenderTargetService().SetGrassFrame(fc, packet.targetGrassBenders);
-			m_rendering->GetCameraPreview().BuildFrameConstants(fc, frameIdx, &m_cameras->GetLightingManager(), packet.previewGrassBenders);
+			for (CameraPreviewService& view: m_rendering->GetSceneViews())
+			{
+				view.BuildFrameConstants(fc, frameIdx, &m_cameras->GetLightingManager(), resourceTable);
+			}
 			m_rendering->GetModelPreview().BuildFrameConstants(fc, frameIdx);
 			m_rendering->GetMaterialThumbnailBaker().BuildFrameConstants(fc, frameIdx);
 		}

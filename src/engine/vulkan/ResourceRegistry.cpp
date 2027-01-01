@@ -1,6 +1,7 @@
 #include "vulkan/ResourceRegistry.hpp"
 
 #include <algorithm>
+#include <array>
 
 #include "utils/Assert.hpp"
 #include "utils/Backtrace.hpp"
@@ -429,15 +430,66 @@ namespace aether
 		return handle;
 	}
 
+	namespace
+	{
+		VkFormat UnormFormOf(const VkFormat format)
+		{
+			switch (format)
+			{
+				case VK_FORMAT_R8G8B8A8_SRGB:
+					return VK_FORMAT_R8G8B8A8_UNORM;
+				case VK_FORMAT_B8G8R8A8_SRGB:
+					return VK_FORMAT_B8G8R8A8_UNORM;
+				case VK_FORMAT_BC7_SRGB_BLOCK:
+					return VK_FORMAT_BC7_UNORM_BLOCK;
+				default:
+					return VK_FORMAT_UNDEFINED;
+			}
+		}
+	} // namespace
+
+	gpu::ImageView ResourceRegistry::DisplayView(const gpu::ImageView view) noexcept
+	{
+		for (TextureSlot& slot: m_textures)
+		{
+			if (!slot.entry.has_value() || static_cast<gpu::ImageView>(slot.entry->view) != view)
+			{
+				continue;
+			}
+			TextureEntry& entry = *slot.entry;
+			if (entry.hasDisplayForm && entry.displayView == VK_NULL_HANDLE)
+			{
+				VkImageViewCreateInfo info = entry.viewCreateInfo;
+				info.format = UnormFormOf(entry.format);
+				if (vkCreateImageView(entry.device, &info, nullptr, &entry.displayView) != VK_SUCCESS)
+				{
+					entry.displayView = VK_NULL_HANDLE;
+				}
+			}
+			return entry.displayView != VK_NULL_HANDLE ? static_cast<gpu::ImageView>(entry.displayView) : view;
+		}
+		return view;
+	}
+
 	gpu::TextureHandle ResourceRegistry::CreateTexture(const gpu::TextureDesc& desc, std::source_location loc) noexcept
 	{
 		AE_ASSERT(m_device != VK_NULL_HANDLE, "ResourceRegistry not initialized");
 		AE_ASSERT(m_allocator != VK_NULL_HANDLE, "ResourceRegistry not initialized");
 
+		// Naming both formats lets DisplayView read the stored bytes, and lets the driver keep its compression.
+		const std::array<VkFormat, 2> formats{gpu::ToVk(desc.format), UnormFormOf(gpu::ToVk(desc.format))};
+		const bool hasDisplayForm = formats[1] != VK_FORMAT_UNDEFINED;
+		const VkImageFormatListCreateInfo formatList{
+		        .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
+		        .viewFormatCount = static_cast<std::uint32_t>(formats.size()),
+		        .pViewFormats = formats.data(),
+		};
 		const VkImageCreateInfo imageInfo{
 		        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+		        .pNext = hasDisplayForm ? &formatList : nullptr,
+		        .flags = hasDisplayForm ? VkImageCreateFlags{VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT} : VkImageCreateFlags{0},
 		        .imageType = VK_IMAGE_TYPE_2D,
-		        .format = gpu::ToVk(desc.format),
+		        .format = formats[0],
 		        .extent = {.width = desc.extent.width, .height = desc.extent.height, .depth = 1u},
 		        .mipLevels = desc.mipLevels,
 		        .arrayLayers = desc.arrayLayers,
@@ -501,6 +553,7 @@ namespace aether
 		entry.mipLevels = desc.mipLevels;
 		entry.arrayLayers = desc.arrayLayers;
 		entry.viewCreateInfo = viewInfo;
+		entry.hasDisplayForm = hasDisplayForm;
 
 		const gpu::TextureHandle handle = RegisterTexture(entry, desc.debugName ? std::string_view(desc.debugName) : std::string_view{}, loc);
 		if (!handle.IsValid())
@@ -1408,6 +1461,10 @@ namespace aether
 		{
 			vkDestroyImageView(entry.device, entry.view, nullptr);
 		}
+		if (entry.displayView != VK_NULL_HANDLE && entry.device != VK_NULL_HANDLE)
+		{
+			vkDestroyImageView(entry.device, entry.displayView, nullptr);
+		}
 		if (entry.storageView != VK_NULL_HANDLE && entry.device != VK_NULL_HANDLE && entry.ownsStorageView)
 		{
 			vkDestroyImageView(entry.device, entry.storageView, nullptr);
@@ -1805,6 +1862,12 @@ namespace aether::gpu
 			return false;
 		}
 		return true;
+	}
+
+	ImageView ResourceRegistry::DisplayView(const ImageView view) noexcept
+	{
+		const std::lock_guard lock(BufferMutex());
+		return s_reg->DisplayView(view);
 	}
 
 	std::vector<DebugTextureInfo> ResourceRegistry::ListDebugTextures()

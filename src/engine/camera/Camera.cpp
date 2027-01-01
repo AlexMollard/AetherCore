@@ -63,13 +63,15 @@ namespace aether
 
 	glm::vec3 Camera::GetRight() const
 	{
-		return glm::normalize(glm::cross(GetForward(), glm::vec3{0.0f, 1.0f, 0.0f}));
+		// From the yaw alone, so it still exists when looking straight up or down.
+		const float yr = glm::radians(m_yaw);
+		return {std::cos(yr), 0.0f, -std::sin(yr)};
 	}
 
 	void Camera::SetYawPitch(float yaw, float pitch)
 	{
 		m_yaw = yaw;
-		m_pitch = std::clamp(pitch, -kPitchLimit, kPitchLimit);
+		m_pitch = std::clamp(pitch, -90.0f, 90.0f);
 	}
 
 	void Camera::FocusOn(glm::vec3 target, float distance)
@@ -86,7 +88,8 @@ namespace aether
 			return glm::lookAt(GetPosition(), m_orbitTarget, {0.0f, 1.0f, 0.0f});
 		}
 
-		return glm::lookAt(m_position, m_position + GetForward(), {0.0f, 1.0f, 0.0f});
+		const glm::vec3 forward = GetForward();
+		return glm::lookAt(m_position, m_position + forward, glm::cross(GetRight(), forward));
 	}
 
 	glm::mat4 Camera::GetProjectionMatrix(float aspect) const
@@ -111,6 +114,41 @@ namespace aether
 		return GetProjectionMatrix(aspect) * GetViewMatrix();
 	}
 
+	void Camera::FreeLook(const FreeLookInput& input, float dt)
+	{
+		const glm::vec2 delta = input.mouseDelta;
+		if (input.look)
+		{
+			m_yaw -= delta.x * m_lookSpeed;
+			m_pitch = std::clamp(m_pitch - delta.y * m_lookSpeed, -kPitchLimit, kPitchLimit);
+			m_position += (GetRight() * input.move.x + glm::vec3{0.0f, input.move.y, 0.0f} + GetForward() * input.move.z) * m_moveSpeed * dt;
+			SetMoveSpeed(m_moveSpeed + input.scroll * 0.5f);
+			return;
+		}
+
+		if (input.orbit)
+		{
+			const glm::vec3 pivot = m_position + GetForward() * m_focusDistance;
+			m_yaw -= delta.x * m_orbitSpeed;
+			m_pitch = std::clamp(m_pitch - delta.y * m_orbitSpeed, -kPitchLimit, kPitchLimit);
+			m_position = pivot - GetForward() * m_focusDistance;
+		}
+		else if (input.pan)
+		{
+			const glm::vec3 right = GetRight();
+			const glm::vec3 up = glm::normalize(glm::cross(right, GetForward()));
+			const float panScale = m_focusDistance * 0.0015f + 0.001f;
+			m_position += (right * -delta.x + up * delta.y) * panScale;
+		}
+
+		if (input.scroll != 0.0f)
+		{
+			const glm::vec3 pivot = m_position + GetForward() * m_focusDistance;
+			m_focusDistance = std::clamp(m_focusDistance * std::pow(0.85f, input.scroll), 0.2f, 5000.0f);
+			m_position = pivot - GetForward() * m_focusDistance;
+		}
+	}
+
 	void Camera::Update(const Input& input, float dt)
 	{
 		AE_PROFILE_ZONE();
@@ -125,73 +163,17 @@ namespace aether
 
 		if (m_mode == CameraMode::Free)
 		{
-			const glm::vec2 delta = input.GetMouseDelta();
-			const float scroll = input.GetScrollDelta().y;
-			const bool alt = input.IsKeyDown(Key::LeftAlt) || input.IsKeyDown(Key::RightAlt);
-			const bool rmb = input.IsMouseButtonDown(MouseButton::Right);
-			const bool mmb = input.IsMouseButtonDown(MouseButton::Middle);
-			const bool lmb = input.IsMouseButtonDown(MouseButton::Left);
-
-			if (rmb)
+			const auto axis = [&input](Key positive, Key negative)
 			{
-				m_yaw -= delta.x * m_lookSpeed;
-				m_pitch -= delta.y * m_lookSpeed;
-				m_pitch = std::clamp(m_pitch, -kPitchLimit, kPitchLimit);
-
-				const glm::vec3 fwd = GetForward();
-				const glm::vec3 right = GetRight();
-				if (input.IsKeyDown(Key::W))
-				{
-					m_position += fwd * m_moveSpeed * dt;
-				}
-				if (input.IsKeyDown(Key::S))
-				{
-					m_position -= fwd * m_moveSpeed * dt;
-				}
-				if (input.IsKeyDown(Key::D))
-				{
-					m_position += right * m_moveSpeed * dt;
-				}
-				if (input.IsKeyDown(Key::A))
-				{
-					m_position -= right * m_moveSpeed * dt;
-				}
-				if (input.IsKeyDown(Key::E))
-				{
-					m_position.y += m_moveSpeed * dt;
-				}
-				if (input.IsKeyDown(Key::Q))
-				{
-					m_position.y -= m_moveSpeed * dt;
-				}
-
-				if (scroll != 0.0f)
-				{
-					m_moveSpeed = std::clamp(m_moveSpeed + scroll * 0.5f, 0.5f, 200.0f);
-				}
-			}
-			else if (alt && lmb)
-			{
-				const glm::vec3 pivot = m_position + GetForward() * m_focusDistance;
-				m_yaw -= delta.x * m_orbitSpeed;
-				m_pitch -= delta.y * m_orbitSpeed;
-				m_pitch = std::clamp(m_pitch, -kPitchLimit, kPitchLimit);
-				m_position = pivot - GetForward() * m_focusDistance;
-			}
-			else if (mmb)
-			{
-				const glm::vec3 right = GetRight();
-				const glm::vec3 up = glm::normalize(glm::cross(right, GetForward()));
-				const float panScale = m_focusDistance * 0.0015f + 0.001f;
-				m_position += (right * -delta.x + up * delta.y) * panScale;
-			}
-
-			if (!rmb && scroll != 0.0f)
-			{
-				const glm::vec3 pivot = m_position + GetForward() * m_focusDistance;
-				m_focusDistance = std::clamp(m_focusDistance * std::pow(0.85f, scroll), 0.2f, 5000.0f);
-				m_position = pivot - GetForward() * m_focusDistance;
-			}
+				return (input.IsKeyDown(positive) ? 1.0f : 0.0f) - (input.IsKeyDown(negative) ? 1.0f : 0.0f);
+			};
+			FreeLook({.mouseDelta = input.GetMouseDelta(),
+			                 .scroll = input.GetScrollDelta().y,
+			                 .look = input.IsMouseButtonDown(MouseButton::Right),
+			                 .orbit = input.IsMouseButtonDown(MouseButton::Left) && (input.IsKeyDown(Key::LeftAlt) || input.IsKeyDown(Key::RightAlt)),
+			                 .pan = input.IsMouseButtonDown(MouseButton::Middle),
+			                 .move = {axis(Key::D, Key::A), axis(Key::E, Key::Q), axis(Key::W, Key::S)}},
+			        dt);
 		}
 		else if (m_mode == CameraMode::Orbit)
 		{

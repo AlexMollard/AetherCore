@@ -16,6 +16,7 @@
 #include "include/LocalShadow.slangh"
 #include "include/PBRUtilities.slangh"
 #include "include/AnimeShading.slangh"
+#include "include/SceneViewMode.slangh"
 #define AETHER_VS_ANIME 1
 #define AETHER_VS_VERTEX_OPACITY 1
 #define AETHER_VS_SHADE_ANCHOR 1
@@ -208,5 +209,9 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint 
         emissive *= g_textures[material.emissiveSlot].Sample(g_linearSampler, uv).rgb;
     }
     color = ApplyAnimeAtmosphere(fc, color + emissive, input.worldPos, L);
+    if (fc->viewMode != kSceneViewModeLit)
+    {
+        color = SceneViewModeColor(fc->viewMode, baseColor.rgb, N, 1.0, lit * openSky, input.worldPos, fc->cameraWorldPos.xyz);
+    }
     return float4(color, (material.flags & kFlagAlphaBlend) != 0u ? saturate(baseColor.a) : 1.0);
 }

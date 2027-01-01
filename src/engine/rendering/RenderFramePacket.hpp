@@ -99,6 +99,14 @@ namespace aether
 		bool enabled = false;
 	};
 
+	// What the main view draws over the scene. Always everything outside the editor.
+	struct MainViewOverlays
+	{
+		bool debugLines = true;
+		bool debugShapes = true;
+		bool gameUi = true;
+	};
+
 	// Per-frame render data snapshot produced by the game thread and consumed by
 	// the render thread. All dynamic arrays are packet-owned.
 	struct RenderFramePacket
@@ -113,7 +121,6 @@ namespace aether
 		GrassBenderFrame grassBenders{};
 #if !defined(AETHERCORE_WEB_RUNTIME)
 		GrassStreamingCommands grassStreaming;
-		GrassBenderFrame previewGrassBenders{};
 		std::vector<GrassTargetFrame> targetGrassBenders;
 #endif
 		float cameraNearPlane = 0.1f;
@@ -216,6 +223,7 @@ namespace aether
 
 		// the debug toggle and puts the decision here; the render thread branches on
 		bool debugRenderingEnabled = false;
+		MainViewOverlays mainViewOverlays;
 
 		std::uint64_t materialBufferAddr = 0;
 		std::uint64_t effectParamBufferAddr = 0;

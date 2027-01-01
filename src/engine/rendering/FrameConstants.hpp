@@ -15,6 +15,19 @@ namespace aether
 	// Darkness volumes (DarknessVolumeComponent), two vec4 each, see darknessVolumes below.
 	inline constexpr std::uint32_t kMaxDarknessVolumes = 16u;
 
+	// What a scene view paints on its surfaces. Everything past Lit is an editor view of one part
+	// of the picture. Values match kSceneViewMode* in shaders/include/SceneViewMode.slangh.
+	enum class SceneViewMode : std::uint32_t
+	{
+		Lit = 0,
+		Unlit = 1,
+		Wireframe = 2,
+		Depth = 3,
+		Normals = 4,
+		AmbientOcclusion = 5,
+		Shadows = 6,
+	};
+
 	// Layout (2848 bytes):
 	struct FrameConstants
 	{
@@ -23,7 +36,7 @@ namespace aether
 		glm::mat4 proj{1.0f};
 		std::uint64_t materialBufferAddr = 0;
 		float elapsedTime = 0.0f;
-		std::uint32_t _pad0 = 0;
+		std::uint32_t viewMode = 0; // SceneViewMode
 		glm::vec4 sunDirectionIntensity{std::numbers::egamma_v<float>, std::numbers::egamma_v<float>, std::numbers::egamma_v<float>, 3.0f};
 		glm::vec4 ambientColor{0.03f, 0.04f, 0.06f, 1.0f};
 		glm::vec4 cameraWorldPos{0.0f, 0.0f, 0.0f, 1.0f};
@@ -144,7 +157,7 @@ namespace aether
 	static_assert(offsetof(FrameConstants, proj) == 128);
 	static_assert(offsetof(FrameConstants, materialBufferAddr) == 192);
 	static_assert(offsetof(FrameConstants, elapsedTime) == 200);
-	static_assert(offsetof(FrameConstants, _pad0) == 204);
+	static_assert(offsetof(FrameConstants, viewMode) == 204);
 	static_assert(offsetof(FrameConstants, sunDirectionIntensity) == 208);
 	static_assert(offsetof(FrameConstants, ambientColor) == 224);
 	static_assert(offsetof(FrameConstants, cameraWorldPos) == 240);

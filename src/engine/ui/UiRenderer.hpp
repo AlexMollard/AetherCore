@@ -78,12 +78,27 @@ namespace aether::ui
 		[[nodiscard]] std::uint32_t StreamedFontSlot(std::string_view name) const;
 		void RetireStreamedFont(std::string_view name, std::function<void()> onGpuRetired = {});
 
-		// Resolves layout + builds draw commands for m_world, uploads into frame
-		void BuildFrame(glm::vec2 outputExtent, std::uint32_t frameSlot);
+		// The game's picture, and the editor's canvas: the same UI laid out for a size of its own.
+		enum class View : std::uint8_t
+		{
+			Main,
+			Canvas
+		};
+
+		// Resolves layout + builds draw commands for m_world, uploads into frame. No extent leaves
+		// the frame empty. Main goes last: pointer input reads the layout it leaves behind.
+		void BuildFrame(glm::vec2 outputExtent, std::uint32_t frameSlot, View view = View::Main, bool includeDisabled = false);
 		// Producer-thread commands from the most recent BuildFrame.
 		[[nodiscard]] const std::vector<UiDrawCommand>& BuiltCommands() const { return m_scratch; }
 
-		void RegisterPass(RenderGraph& graph, RGImage color, gpu::Extent2D extent, BindlessManager& bindless);
+		void RegisterPass(RenderGraph& graph, RGImage color, gpu::Extent2D extent, BindlessManager& bindless, View view = View::Main);
+
+		// Render thread: whether the frame about to be recorded shows the game's UI. The editor
+		// turns it off for a view that should show the scene alone.
+		void SetFrameVisible(bool visible)
+		{
+			m_frameVisible = visible;
+		}
 
 	private:
 		static constexpr std::uint32_t kFrames = aether::kMaxFramesInFlight;
@@ -220,7 +235,9 @@ namespace aether::ui
 		std::unordered_map<std::string, gpu::PipelineHandle> m_materialPipelines;
 		std::vector<RetiringPipeline> m_effectPipelinesRetiring;
 		std::uint64_t m_shaderGen = 0;
-		std::array<Frame, kFrames> m_frames{};
+		// Per view, then per slot.
+		std::array<std::array<Frame, kFrames>, 2> m_frames{};
+		bool m_frameVisible = true;
 		/// Monotonic count of BuildFrame calls, stamped into each frame so a drift report says
 		/// how stale the data it recorded against actually was.
 		std::uint64_t m_buildSeq = 0;

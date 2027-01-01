@@ -310,9 +310,21 @@ namespace aether
 			m_bgStops = stops;
 		}
 
+		// Where the main tonemap pass puts the background this frame, for an extra scene view to
+		// composite too. 0 when the sky is drawn instead.
+		[[nodiscard]] gpu::DeviceAddress GetBackgroundParamsAddress(std::uint32_t frameSlot) const
+		{
+			return m_bgMode != 2u ? gpu::ResourceRegistry::ResolveBuffer(m_backgroundBuffer[frameSlot % kMaxFramesInFlight]).deviceAddress : 0;
+		}
+
 		[[nodiscard]] gpu::PipelineView GetTonemapPipeline() const
 		{
 			return m_tonemapPipeline.GetPipeline();
+		}
+
+		[[nodiscard]] gpu::PipelineView GetFxaaPipeline() const
+		{
+			return m_fxaaPipeline.GetPipeline();
 		}
 
 		void SetFxaaEnabled(bool enabled)

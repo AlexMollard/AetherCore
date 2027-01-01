@@ -38,6 +38,9 @@ namespace aether
 			VkImage image = VK_NULL_HANDLE;
 			VkImageView view = VK_NULL_HANDLE;
 			VkImageView storageView = VK_NULL_HANDLE;
+			// Made by DisplayView the first time something asks for it.
+			VkImageView displayView = VK_NULL_HANDLE;
+			bool hasDisplayForm = false;
 			VkFormat format = VK_FORMAT_UNDEFINED;
 			VkExtent2D extent{};
 			VkImageUsageFlags usage = 0;
@@ -200,6 +203,7 @@ namespace aether
 		Expected<void> BindSampledToSlot(gpu::TextureHandle handle, std::uint32_t slot, gpu::ImageAspect aspectMask, gpu::ImageLayout descriptorLayout);
 
 		[[nodiscard]] std::vector<gpu::DebugTextureInfo> ListDebugTextures() const;
+		[[nodiscard]] gpu::ImageView DisplayView(gpu::ImageView view) noexcept;
 		[[nodiscard]] std::vector<gpu::DebugBufferInfo> ListDebugBuffers() const;
 		[[nodiscard]] gpu::GpuMemoryReport QueryMemoryReport() const;
 		// Resources destroyed but still held for the frames-in-flight ring.

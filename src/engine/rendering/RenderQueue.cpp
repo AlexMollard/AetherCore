@@ -1306,9 +1306,10 @@ namespace aether
 	        const gpu::DeviceAddress overrideFrameAddr,
 	        const GraphicsPipeline* overridePipeline,
 	        std::uint32_t cascadeOffset,
-	        const gpu::CullMode* cullModeOverride)
+	        const gpu::CullMode* cullModeOverride,
+	        bool wireframe)
 	{
-		FlushDrawImpl(cmd, frameIndex, overrideFrameAddr, lighting, overridePipeline, cascadeOffset, cullModeOverride, "RenderQueue.FlushDrawWithAddr", 0.85f, 0.40f, 0.60f);
+		FlushDrawImpl(cmd, frameIndex, overrideFrameAddr, lighting, overridePipeline, cascadeOffset, cullModeOverride, "RenderQueue.FlushDrawWithAddr", 0.85f, 0.40f, 0.60f, false, wireframe);
 	}
 
 	void RenderQueue::FlushScenePrepass(gpu::CommandList& cmd, std::uint32_t frameIndex, gpu::DeviceAddress frameAddr, const GraphicsPipeline* fallback, const gpu::CullMode* cullModeOverride)
@@ -1327,7 +1328,8 @@ namespace aether
 	        float r,
 	        float g,
 	        float b,
-	        bool scenePrepass)
+	        bool scenePrepass,
+	        bool wireframe)
 	{
 		AE_PROFILE_ZONE();
 		if (!cmd.IsValid())
@@ -1369,6 +1371,10 @@ namespace aether
 				if (cullModeOverride != nullptr)
 				{
 					cmd.SetCullMode(*cullModeOverride);
+				}
+				if (wireframe)
+				{
+					cmd.SetPolygonMode(gpu::PolygonMode::Line);
 				}
 				lastPipeline = activePipeline;
 			}

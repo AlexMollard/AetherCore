@@ -263,6 +263,9 @@ namespace aether::gpu
 		static bool BindSampledToSlot(TextureHandle handle, std::uint32_t slot, ImageAspect aspectMask = ImageAspect::Color, ImageLayout descriptorLayout = ImageLayout::ShaderReadOnly);
 
 		[[nodiscard]] static std::vector<DebugTextureInfo> ListDebugTextures();
+		// The view to draw a texture with straight onto the window, which does not encode colours:
+		// an sRGB texture comes back with its stored bytes unconverted, anything else as it is.
+		[[nodiscard]] static ImageView DisplayView(ImageView view) noexcept;
 		[[nodiscard]] static std::vector<DebugBufferInfo> ListDebugBuffers();
 		[[nodiscard]] static GpuMemoryReport QueryMemoryReport();
 		[[nodiscard]] static std::uint32_t GetPendingDestructionCount();

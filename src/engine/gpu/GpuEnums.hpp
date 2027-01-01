@@ -249,7 +249,7 @@ namespace aether::gpu
 
 		Extent2D() = default;
 
-		Extent2D(std::uint32_t w, std::uint32_t h) noexcept
+		constexpr Extent2D(std::uint32_t w, std::uint32_t h) noexcept
 		      : width(w), height(h)
 		{
 		}

@@ -1,0 +1,43 @@
+#ifndef AETHER_SCENE_VIEW_MODE_SLANGH
+#define AETHER_SCENE_VIEW_MODE_SLANGH
+
+// Editor views of one part of the picture. Values match aether::SceneViewMode (FrameConstants.hpp).
+static const uint kSceneViewModeLit = 0u;
+static const uint kSceneViewModeUnlit = 1u;
+static const uint kSceneViewModeWireframe = 2u;
+static const uint kSceneViewModeDepth = 3u;
+static const uint kSceneViewModeNormals = 4u;
+static const uint kSceneViewModeAmbientOcclusion = 5u;
+static const uint kSceneViewModeShadows = 6u;
+
+// The surface as `mode` shows it, in linear light: the view encodes it without a tonemap curve.
+float3 SceneViewModeColor(uint mode, float3 albedo, float3 normal, float occlusion, float sunVisibility, float3 worldPos, float3 cameraPos)
+{
+    float3 display = float3(0.72f, 0.75f, 0.80f); // wireframe lines
+    switch (mode)
+    {
+        case kSceneViewModeUnlit:
+            return albedo;
+        case kSceneViewModeDepth:
+        {
+            // Half white at 20 m, so a room and a landscape both show their steps.
+            const float eyeDistance = distance(worldPos, cameraPos);
+            display = float3(eyeDistance / (eyeDistance + 20.0f));
+            break;
+        }
+        case kSceneViewModeNormals:
+            display = normal * 0.5f + 0.5f;
+            break;
+        case kSceneViewModeAmbientOcclusion:
+            display = float3(occlusion);
+            break;
+        case kSceneViewModeShadows:
+            display = float3(lerp(0.12f, 1.0f, sunVisibility));
+            break;
+        default:
+            break;
+    }
+    return pow(display, float3(2.2f));
+}
+
+#endif

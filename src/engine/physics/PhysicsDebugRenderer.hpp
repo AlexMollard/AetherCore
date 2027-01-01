@@ -1,10 +1,13 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 #include "physics/PhysicsDebugShared.hpp"
 #include "gpu/GpuHandles.hpp"
 #include "gpu/GpuEnums.hpp"
+#include "rendering/FrameConstantsBuffer.hpp"
 #include "rendering/RenderGraph.hpp"
 
 namespace aether::gpu
@@ -74,7 +77,16 @@ namespace aether
 		}
 
 		//   1. game-thread immediate-mode primitives from RenderFramePacket::debugVertices
-		void RegisterPass(RenderGraph& graph, RGImage color = {}, RGImage depth = {}, gpu::Extent2D extent = {});
+		// Runs once per scene view. `frameConstants` is the view's own (null = the main view's);
+		// `lines` and `shapes` let a view leave either out (null = always drawn).
+		void RegisterPass(RenderGraph& graph,
+		        RGImage color = {},
+		        RGImage depth = {},
+		        gpu::Extent2D extent = {},
+		        std::string_view name = "$Debug",
+		        const FrameConstantsBuffer* frameConstants = nullptr,
+		        const std::atomic<bool>* lines = nullptr,
+		        const std::atomic<bool>* shapes = nullptr);
 
 	private:
 		void CreateWireframePipeline(GpuDevice& gpu, gpu::Format colorFormat, gpu::Format depthFormat);

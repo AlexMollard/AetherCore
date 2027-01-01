@@ -50,9 +50,21 @@ namespace aether
 		[[nodiscard]] Camera* TryGetMainCamera();
 		[[nodiscard]] const Camera* TryGetMainCamera() const;
 
+		// The camera a person steers in an editor, where the main one may be showing the game
+		// beside it. Never set outside an editor.
+		void SetEditorCamera(CameraHandle handle)
+		{
+			m_editorCamera = handle;
+		}
+
+		// That camera, or the main one when there is none.
+		[[nodiscard]] const Camera* TryGetEditorCamera() const;
+		[[nodiscard]] Camera* TryGetEditorCamera();
+
 		void Update(const Input& input, float dt);
 
 	private:
+		CameraHandle m_editorCamera{};
 		uint32_t m_nextId = 1;
 		std::unordered_map<uint32_t, Camera> m_cameras;
 		CameraHandle m_mainCamera{};

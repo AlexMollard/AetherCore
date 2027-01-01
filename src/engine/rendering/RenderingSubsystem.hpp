@@ -132,7 +132,8 @@ namespace aether
 		// Non-consuming peek: true when a gate wants targets created or released.
 		[[nodiscard]] bool IsLazyTargetRebuildPending() const
 		{
-			return m_lazyTargetRebuildPending.load(std::memory_order_acquire) || m_renderTargetService.IsRebuildPending();
+			return m_lazyTargetRebuildPending.load(std::memory_order_acquire) || m_renderTargetService.IsRebuildPending()
+			       || std::ranges::any_of(m_sceneViews, &CameraPreviewService::IsRebuildPending);
 		}
 
 		// Consumes the pending request and commits the gates. Returns true when the
@@ -313,9 +314,37 @@ namespace aether
 			return m_physicsDebug;
 		}
 
-		[[nodiscard]] CameraPreviewService& GetCameraPreview()
+		// Extra views of the scene beside the main one: the camera thumbnail first, then one per
+		// editor viewport pane that the main view does not fill, then the UI canvas.
+		static constexpr std::size_t kSceneViewCount = 6;
+
+		[[nodiscard]] std::span<CameraPreviewService, kSceneViewCount> GetSceneViews()
 		{
-			return m_cameraPreview;
+			return m_sceneViews;
+		}
+
+		// The game camera with the game's UI over it, at a size the editor picks.
+		[[nodiscard]] CameraPreviewService& GetUiCanvasView()
+		{
+			return m_sceneViews.back();
+		}
+
+		// Game thread. The render thread sees them through the frame packet.
+		void SetMainViewOverlays(const MainViewOverlays& overlays)
+		{
+			m_mainViewOverlays = overlays;
+		}
+
+		[[nodiscard]] const MainViewOverlays& GetMainViewOverlays() const
+		{
+			return m_mainViewOverlays;
+		}
+
+		void SetFrameOverlays(const MainViewOverlays& overlays)
+		{
+			m_frameDebugLines.store(overlays.debugLines, std::memory_order_relaxed);
+			m_frameDebugShapes.store(overlays.debugShapes, std::memory_order_relaxed);
+			m_uiRenderer.SetFrameVisible(overlays.gameUi);
 		}
 
 		[[nodiscard]] ModelPreviewService& GetModelPreview()
@@ -340,7 +369,8 @@ namespace aether
 		// Visits all main, shadow, preview and render-target queues.
 		void ForEachRenderQueue(const std::function<void(RenderQueue&)>& fn);
 
-		[[nodiscard]] gpu::DeviceAddress PublishFrameResourceTable(std::uint32_t frameIndex);
+		// Fills `table` with what it published, for the extra views to start from.
+		[[nodiscard]] gpu::DeviceAddress PublishFrameResourceTable(std::uint32_t frameIndex, std::span<ResourceEntry, kFrameResourceCount> table);
 
 		[[nodiscard]] gpu::DeviceAddress GetResourceTableAddress(std::uint32_t frameIndex) const
 		{
@@ -385,7 +415,10 @@ namespace aether
 		std::array<PerFrameResourceTable, kMaxFramesInFlight> m_resourceTableBuffers{};
 		ShadowService m_shadowService;
 		LocalShadowService m_localShadowService;
-		CameraPreviewService m_cameraPreview;
+		std::array<CameraPreviewService, kSceneViewCount> m_sceneViews;
+		MainViewOverlays m_mainViewOverlays;
+		std::atomic<bool> m_frameDebugLines{true};
+		std::atomic<bool> m_frameDebugShapes{true};
 		ModelPreviewService m_modelPreview;
 		ModelPreviewService m_materialThumbnailBaker;
 		RenderTargetService m_renderTargetService;

@@ -72,6 +72,18 @@ namespace aether
 		return TryGet(m_mainCamera);
 	}
 
+	const Camera* CameraManager::TryGetEditorCamera() const
+	{
+		const Camera* const editor = TryGet(m_editorCamera);
+		return editor != nullptr ? editor : TryGetMainCamera();
+	}
+
+	Camera* CameraManager::TryGetEditorCamera()
+	{
+		Camera* const editor = TryGet(m_editorCamera);
+		return editor != nullptr ? editor : TryGetMainCamera();
+	}
+
 	void CameraManager::Update(const Input& input, float dt)
 	{
 		AE_PROFILE_ZONE();

@@ -563,7 +563,7 @@ namespace aether
 #if defined(AETHERCORE_WEB_RUNTIME)
 			m_currKeys[i] = m_syntheticKeys[i];
 #else
-			m_currKeys[i] = (focused && glfwGetKey(m_window, i) == GLFW_PRESS) || m_syntheticKeys[i];
+			m_currKeys[i] = (focused && !m_deviceInputWithheld && glfwGetKey(m_window, i) == GLFW_PRESS) || m_syntheticKeys[i];
 #endif
 			m_modalSuppressedKeys[i] = m_editorModalInputBlocked ? m_currKeys[i] : m_modalSuppressedKeys[i] && (m_currKeys[i] || m_prevKeys[i]);
 		}
@@ -575,7 +575,7 @@ namespace aether
 #if defined(AETHERCORE_WEB_RUNTIME)
 			m_currMouseButtons[i] = m_syntheticMouseButtons[i];
 #else
-			m_currMouseButtons[i] = (focused && glfwGetMouseButton(m_window, i) == GLFW_PRESS) || m_syntheticMouseButtons[i];
+			m_currMouseButtons[i] = (focused && !m_deviceInputWithheld && glfwGetMouseButton(m_window, i) == GLFW_PRESS) || m_syntheticMouseButtons[i];
 #endif
 			m_modalSuppressedMouseButtons[i] = m_editorModalInputBlocked ? m_currMouseButtons[i] : m_modalSuppressedMouseButtons[i] && (m_currMouseButtons[i] || m_prevMouseButtons[i]);
 		}
@@ -610,6 +610,11 @@ namespace aether
 
 		m_typedChars = std::move(m_pendingChars);
 		m_pendingChars.clear();
+		if (m_deviceInputWithheld)
+		{
+			m_scrollDelta = {};
+			m_typedChars.clear();
+		}
 
 		UpdateGamepads();
 		ApplyRumble(); // a pulse whose time ran out switches the motors off here

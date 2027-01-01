@@ -33,6 +33,7 @@
 #include "include/Water.slangh"
 #include "include/Foliage.slangh"
 #include "include/DistanceFade.slangh"
+#include "include/SceneViewMode.slangh"
 #define AETHER_VS_SKY_DEPTH 1
 #define AETHER_VS_FOLIAGE_WIND 1
 #include "include/DefaultVertex.slangh"
@@ -791,5 +792,9 @@ float4 fragmentMain(VSOutput input, bool isFrontFace : SV_IsFrontFace, out uint 
     // Scenery foliage reports its soft edge (its pipeline blends; inside the cutoff this is 1).
     const float coverage = ((mat.flags & kFlagAlphaBlend) != 0u) ? saturate(baseColor.a) : edgeCoverage;
     if (DistanceFadeDiscard(mat.distanceFade.xy, input.worldPos, fc->visibilityCameraWorldPos.xyz, input.svPosition.xy)) { discard; }
+    if (fc->viewMode != kSceneViewModeLit)
+    {
+        finalColor = SceneViewModeColor(fc->viewMode, baseColor.rgb, N, ambientAo, sunVisibility, input.worldPos, fc->cameraWorldPos.xyz);
+    }
     return float4(finalColor, coverage);
 }

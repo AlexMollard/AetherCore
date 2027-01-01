@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "gpu/BindlessManager.hpp"
 #include "gpu/CommandList.hpp"
@@ -110,7 +112,7 @@ namespace aether::ui
 	{
 		AE_PROFILE_ZONE();
 
-		for (Frame& frame: m_frames)
+		for (Frame& frame: m_frames | std::views::join)
 		{
 			for (SlotBuffer& buf: frame.buffers)
 			{
@@ -551,11 +553,11 @@ namespace aether::ui
 		}
 	}
 
-	void UiRenderer::BuildFrame(glm::vec2 outputExtent, std::uint32_t frameSlot)
+	void UiRenderer::BuildFrame(glm::vec2 outputExtent, std::uint32_t frameSlot, const View view, const bool includeDisabled)
 	{
 		AE_PROFILE_ZONE();
 
-		Frame& frame = m_frames[frameSlot % kFrames];
+		Frame& frame = m_frames[std::to_underlying(view)][frameSlot % kFrames];
 		frame.builtForSlot = frameSlot;
 		frame.buildSeq = ++m_buildSeq;
 		frame.count = 0;
@@ -564,6 +566,11 @@ namespace aether::ui
 		frame.groups.clear();
 		// thread later executes the pass.
 		frame.extent = outputExtent;
+		m_scratch.clear();
+		if (outputExtent.x <= 0.0f || outputExtent.y <= 0.0f)
+		{
+			return;
+		}
 
 		// When the shader overlay changes (a project shader recompiled), retire cached effect
 		// pipelines so they rebuild from the fresh .spv; destroy the old ones a few frames later
@@ -588,7 +595,8 @@ namespace aether::ui
 			}
 			m_materialPipelines.clear();
 		}
-		for (std::size_t i = 0; i < m_effectPipelinesRetiring.size();)
+		// Counted in frames, and only the main view is built exactly once in each.
+		for (std::size_t i = 0; view == View::Main && i < m_effectPipelinesRetiring.size();)
 		{
 			if (--m_effectPipelinesRetiring[i].framesLeft <= 0)
 			{
@@ -615,7 +623,7 @@ namespace aether::ui
 		for (auto&& [ent, effect, rect]: m_world->View<UIEffect, UIRect>().each())
 		{
 			const Entity e = World::FromEntt(ent);
-			if (ecs::HasDisabledAncestor(*m_world, e))
+			if (!includeDisabled && ecs::HasDisabledAncestor(*m_world, e))
 			{
 				continue;
 			}
@@ -658,8 +666,11 @@ namespace aether::ui
 			EnsureFontReady(box.fontName);
 		}
 
-		BuildDrawCommands(*m_world, m_scratch, frame.materials, m_defaultFontReady ? &m_fontRegistry : nullptr, m_textures);
-		AppendCursor();
+		BuildDrawCommands(*m_world, m_scratch, frame.materials, m_defaultFontReady ? &m_fontRegistry : nullptr, m_textures, includeDisabled);
+		if (view == View::Main)
+		{
+			AppendCursor();
+		}
 
 		const auto count = static_cast<std::uint32_t>(m_scratch.size());
 		if (count == 0)
@@ -806,14 +817,14 @@ namespace aether::ui
 		m_scratch.push_back(cmd);
 	}
 
-	void UiRenderer::RegisterPass(RenderGraph& graph, RGImage color, gpu::Extent2D extent, BindlessManager& bindless)
+	void UiRenderer::RegisterPass(RenderGraph& graph, RGImage color, gpu::Extent2D extent, BindlessManager& bindless, const View view)
 	{
 		if (!color.IsValid())
 		{
 			color = aether::RenderGraph::GetSwapchainColor();
 		}
 
-		auto pass = graph.AddPass("$UiOverlay");
+		auto pass = graph.AddPass(view == View::Main ? "$UiOverlay" : "$UiCanvas");
 		if (extent.width != 0 && extent.height != 0)
 		{
 			pass.SetExtent(extent);
@@ -821,9 +832,9 @@ namespace aether::ui
 
 		pass.WriteColor(color, gpu::LoadOp::Load, gpu::StoreOp::Store)
 		        .Execute(
-		                [this, &bindless](PassContext& ctx)
+		                [this, &bindless, view](PassContext& ctx)
 		                {
-			                const Frame& frame = m_frames[ctx.frameSlot % kFrames];
+			                const Frame& frame = m_frames[std::to_underlying(view)][ctx.frameSlot % kFrames];
 
 			                // The build side indexes this array by packet.drawSlot and the record side
 			                // by ctx.frameSlot. Nothing in the types ties those together, so if they
@@ -840,7 +851,7 @@ namespace aether::ui
 				                        ctx.frameSlot, ctx.frameSlot % kFrames, frame.builtForSlot, frame.buildSeq);
 			                }
 
-			                if (frame.count == 0 && frame.effects.empty())
+			                if ((view == View::Main && !m_frameVisible) || (frame.count == 0 && frame.effects.empty()))
 			                {
 				                return;
 			                }

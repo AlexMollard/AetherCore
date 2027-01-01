@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Defines.hpp"
 #include "gpu/CommandList.hpp"
 #include "gpu/GpuEnums.hpp"
 #include "gpu/Semaphore.hpp"
@@ -339,6 +340,8 @@ namespace aether
 				std::uint32_t id = 0;
 				std::string usage;
 				bool writes = false;
+				// The n in "RenderGraph.Transient.Aliased[n]", for an image the graph owns.
+				std::optional<std::uint32_t> transientImage;
 			};
 
 			std::size_t index = 0;
@@ -551,7 +554,7 @@ namespace aether
 			std::vector<FrameProductRef> consumedFrameProducts;
 			std::vector<ShaderResourceBinding> shaderResourceBindings;
 			std::vector<std::string> contractWarnings;
-#ifndef NDEBUG
+#if AE_DEV_TOOLING
 			std::source_location declaredAt;
 #endif
 		};

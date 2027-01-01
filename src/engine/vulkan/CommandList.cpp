@@ -239,6 +239,15 @@ namespace aether::gpu
 		vkCmdSetCullModeEXT(AsVkCmd(m_cmd), ToVk(cullMode));
 	}
 
+	void CommandList::SetPolygonMode(PolygonMode polygonMode) noexcept
+	{
+		if (m_cmd == nullptr)
+		{
+			return;
+		}
+		vkCmdSetPolygonModeEXT(AsVkCmd(m_cmd), ToVk(polygonMode));
+	}
+
 	void CommandList::DrawIndirect(void* vkBuffer, DeviceAddress offset, std::uint32_t drawCount, std::uint32_t stride)
 	{
 		if (m_cmd == nullptr || vkBuffer == nullptr)

@@ -164,8 +164,29 @@ float ComputeDirectionalShadowCascade(
     return visibility / float(kCsmFilterSamples);
 }
 
+// The cascades are fitted to the main camera, so its view depth says nothing in an extra scene
+// view (shadowCascadeSplits.w set). There, take the sharpest map that covers the point.
+uint SharpestCascadeCovering(FrameConstantsData* fc, float3 worldPos)
+{
+    for (uint i = 0u; i < 2u; ++i)
+    {
+        const float4 clip = mul(fc->shadowViewProjCascades[i], float4(worldPos, 1.0));
+        const float3 ndc = clip.xyz / clip.w;
+        // The margin leaves room for the filter's own radius.
+        if (all(abs(ndc.xy) < 0.95) && ndc.z > 0.0 && ndc.z < 1.0)
+        {
+            return i;
+        }
+    }
+    return 2u;
+}
+
 float ComputeDirectionalShadow(FrameConstantsData* fc, float3 worldPos, float3 worldNormal, float3 lightDir, float2 pixelCoord)
 {
+    if (fc->shadowCascadeSplits.w > 0.0)
+    {
+        return ComputeDirectionalShadowCascade(fc, SharpestCascadeCovering(fc, worldPos), worldPos, worldNormal, lightDir, pixelCoord);
+    }
     const float viewDepth = max(-mul(fc->view, float4(worldPos, 1.0)).z, 0.0);
     const float split0 = fc->shadowCascadeSplits.x;
     const float split1 = fc->shadowCascadeSplits.y;
@@ -217,7 +238,8 @@ float ComputeDirectionalShadow(FrameConstantsData* fc, float3 worldPos, float3 w
 float SmoothDirectionalShadow(FrameConstantsData* fc, float3 samplePos, float biasScale)
 {
     const float viewDepth = max(-mul(fc->view, float4(samplePos, 1.0)).z, 0.0);
-    const uint cascade = viewDepth > fc->shadowCascadeSplits.y ? 2u : (viewDepth > fc->shadowCascadeSplits.x ? 1u : 0u);
+    const uint cascade = fc->shadowCascadeSplits.w > 0.0 ? SharpestCascadeCovering(fc, samplePos)
+                         : viewDepth > fc->shadowCascadeSplits.y ? 2u : (viewDepth > fc->shadowCascadeSplits.x ? 1u : 0u);
     const ResourceEntry entry = LoadResourceEntry(fc->resourceTableAddr, kFrameResourceId_DirectionalShadowC0 + cascade);
     if (entry.type != kResourceTypeBindlessTexture || uint(entry.address) == 0xFFFFFFFFu || entry.width == 0u || entry.height == 0u)
     {

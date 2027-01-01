@@ -614,10 +614,10 @@ namespace aether::ui
 	}
 
 	// shared across the whole canvas, so it must be threaded through by reference.
-	static void Walk(World& world, Entity entity, FontRegistry* fonts, TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, UiClipState clip)
+	static void Walk(World& world, Entity entity, FontRegistry* fonts, TextureRegistry* textures, int& layer, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, UiClipState clip, const bool includeDisabled)
 	{
 		// walk simply stops recursing, so its children never emit either.
-		if (world.Has<DisabledComponent>(entity))
+		if (!includeDisabled && world.Has<DisabledComponent>(entity))
 		{
 			return;
 		}
@@ -759,7 +759,7 @@ namespace aether::ui
 			{
 				if (!world.Has<UICanvas>(child))
 				{
-					Walk(world, child, fonts, textures, layer, out, materials, clip);
+					Walk(world, child, fonts, textures, layer, out, materials, clip, includeDisabled);
 				}
 			}
 		}
@@ -865,7 +865,7 @@ namespace aether::ui
 		return {lo.x, lo.y, hi.x - lo.x, hi.y - lo.y};
 	}
 
-	void BuildDrawCommands(World& world, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, FontRegistry* fonts, TextureRegistry* textures)
+	void BuildDrawCommands(World& world, std::vector<UiDrawCommand>& out, std::vector<UiMaterialDraw>& materials, FontRegistry* fonts, TextureRegistry* textures, const bool includeDisabled)
 	{
 		out.clear();
 		materials.clear();
@@ -896,11 +896,11 @@ namespace aether::ui
 		int layer = 0;
 		for (const auto& [bias, canvas]: canvases)
 		{
-			if (ecs::HasDisabledAncestor(world, canvas))
+			if (!includeDisabled && ecs::HasDisabledAncestor(world, canvas))
 			{
 				continue;
 			}
-			Walk(world, canvas, fonts, textures, layer, out, materials, UiClipState{});
+			Walk(world, canvas, fonts, textures, layer, out, materials, UiClipState{}, includeDisabled);
 		}
 	}
 } // namespace aether::ui

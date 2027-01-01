@@ -198,7 +198,10 @@ namespace aether
 		fn(m_renderQueue);
 		fn(m_shadowService.GetShadowQueue());
 		fn(m_localShadowService.GetShadowQueue());
-		fn(m_cameraPreview.GetRenderQueue());
+		for (CameraPreviewService& view: m_sceneViews)
+		{
+			fn(view.GetRenderQueue());
+		}
 		fn(m_modelPreview.GetRenderQueue());
 		fn(m_materialThumbnailBaker.GetRenderQueue());
 		m_renderTargetService.ForEachRenderQueue(fn);
@@ -230,7 +233,7 @@ namespace aether
 	bool RenderingSubsystem::CommitPendingLazyTargets()
 	{
 		// Camera render textures ride the same quiesced rebuild; OnRenderGraphReset consumes the flag.
-		const bool renderTargets = m_renderTargetService.IsRebuildPending();
+		const bool renderTargets = m_renderTargetService.IsRebuildPending() || std::ranges::any_of(m_sceneViews, &CameraPreviewService::IsRebuildPending);
 		if (!m_lazyTargetRebuildPending.exchange(false, std::memory_order_acq_rel))
 		{
 			return renderTargets;
@@ -441,7 +444,10 @@ namespace aether
 
 		m_shadowService.Initialize(vk, swapchain, bindless, m_renderQueuePipelines);
 		m_localShadowService.Initialize(vk, bindless, swapchain, m_renderQueuePipelines);
-		m_cameraPreview.Initialize(vk, bindless, m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat());
+		for (std::size_t i = 0; i < m_sceneViews.size(); ++i)
+		{
+			m_sceneViews[i].Initialize(i == 0 ? "CameraPreview" : "SceneView" + std::to_string(i), m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat(), swapchain.GetImageFormat());
+		}
 		m_modelPreview.Initialize(vk, bindless, m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat());
 		// 128px: a content-browser tile is around a hundred pixels, and a thumbnail per
 		// material adds up, so it is baked at the size it is shown rather than the
@@ -647,7 +653,10 @@ namespace aether
 			m_volumetricPipeline.Destroy();
 			m_volumetricCompositePipeline.Destroy();
 			m_cullPass.Shutdown();
-			m_cameraPreview.Shutdown();
+			for (CameraPreviewService& view: m_sceneViews)
+			{
+				view.Shutdown();
+			}
 			m_modelPreview.Shutdown(nullptr);
 			m_materialThumbnailBaker.Shutdown(nullptr);
 			m_shadowService.Shutdown();
@@ -768,6 +777,10 @@ namespace aether
 		m_postProcessStack.SetOutputToTexture(m_sceneViewportEnabled);
 
 		m_renderTargetService.OnRenderGraphReset(gpu.GetDevice(), swapchain.GetDepthFormat(), PostProcessStack::GetForwardColorFormat());
+		for (CameraPreviewService& view: m_sceneViews)
+		{
+			view.OnRenderGraphReset();
+		}
 
 		services.Get<LightingManager>().RegisterPasses(m_renderGraph);
 		RegisterPasses(services);
@@ -825,7 +838,10 @@ namespace aether
 		m_shadowService.DiscardPendingQueue(slot);
 		m_localShadowService.DiscardPendingQueue(slot);
 		m_renderTargetService.DiscardPendingQueues(slot);
-		m_cameraPreview.DiscardPendingQueue(slot);
+		for (CameraPreviewService& view: m_sceneViews)
+		{
+			view.DiscardPendingQueue(slot);
+		}
 		m_modelPreview.DiscardPendingQueue(slot);
 		m_materialThumbnailBaker.DiscardPendingQueue(slot);
 	}
@@ -1445,8 +1461,11 @@ namespace aether
 		// being darkened by it (a glowing ink stroke lights the cave without being dimmed by the cave).
 		m_customPassRenderer.RegisterPass(m_renderGraph, CustomPassStage::EmissiveOverLight2D, hdrColor, sceneExtent, kSceneColorFormat, bindless, "$CustomPassEmissive2D");
 
-		m_cameraPreview.RegisterComputePasses(m_renderGraph, m_cullPass);
-		m_cameraPreview.RegisterGraphicsPasses(m_renderGraph, frame.lighting, bindless, m_postProcessStack, m_skyboxPipeline.GetPipeline(), m_renderer2D);
+		for (CameraPreviewService& view: m_sceneViews)
+		{
+			view.RegisterComputePasses(m_renderGraph, m_cullPass);
+			view.RegisterGraphicsPasses(m_renderGraph, frame.lighting, bindless, m_postProcessStack, m_skyboxPipeline.GetPipeline(), m_renderer2D, m_billboardParticles, m_physicsDebug, &view == &GetUiCanvasView() ? &m_uiRenderer : nullptr);
+		}
 		m_modelPreview.RegisterComputePasses(m_renderGraph, m_cullPass);
 		m_materialThumbnailBaker.RegisterComputePasses(m_renderGraph, m_cullPass);
 		m_modelPreview.RegisterGraphicsPasses(m_renderGraph, bindless, m_postProcessStack);
@@ -1458,7 +1477,7 @@ namespace aether
 		// that keeps this producer from being culled.
 		m_postProcessStack.SetDepthOfFieldImage(m_dofColor);
 		m_postProcessStack.RegisterPasses(m_renderGraph, *frame.bindless);
-		m_physicsDebug.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? m_forwardDepth : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{});
+		m_physicsDebug.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? m_forwardDepth : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{}, "$Debug", nullptr, &m_frameDebugLines, &m_frameDebugShapes);
 		// SetFrameDebugVertices there). Must run before $SceneViewportReady below
 		m_uiRenderer.RegisterPass(m_renderGraph, m_sceneViewportEnabled ? m_postProcessStack.GetFinalColor() : RGImage{}, m_sceneViewportEnabled ? sceneExtent : gpu::Extent2D{}, *frame.bindless);
 		if (m_sceneViewportEnabled)
@@ -1549,13 +1568,12 @@ namespace aether
 		gpu::ResourceRegistry::FlushMappedBuffer(m_resourceTableBuffers[frameIndex].handle, 0, static_cast<gpu::DeviceSize>(byteCount));
 	}
 
-	gpu::DeviceAddress RenderingSubsystem::PublishFrameResourceTable(std::uint32_t frameIndex)
+	gpu::DeviceAddress RenderingSubsystem::PublishFrameResourceTable(std::uint32_t frameIndex, std::span<ResourceEntry, kFrameResourceCount> resourceTable)
 	{
 		AE_PROFILE_ZONE();
-		std::array<ResourceEntry, kFrameResourceCount> resourceTable{};
-		resourceTable.fill(ResourceEntry{});
+		std::ranges::fill(resourceTable, ResourceEntry{});
 
-		m_renderGraph.PopulateResourceTable(std::span(resourceTable));
+		m_renderGraph.PopulateResourceTable(resourceTable);
 
 		if constexpr (kEnableForwardGtao)
 		{
@@ -1582,7 +1600,7 @@ namespace aether
 			}
 		}
 
-		WriteResourceTable(frameIndex, std::span(resourceTable));
+		WriteResourceTable(frameIndex, resourceTable);
 		return GetResourceTableAddress(frameIndex);
 	}
 } // namespace aether

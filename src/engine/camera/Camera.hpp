@@ -39,6 +39,18 @@ namespace aether
 		float zoomSpeed = 0.5f;
 	};
 
+	// One frame of steering a free camera, from whoever reads the mouse and keys: the engine's
+	// Input, or an editor view with its own idea of who has them.
+	struct FreeLookInput
+	{
+		glm::vec2 mouseDelta{0.0f};
+		float scroll = 0.0f;
+		bool look = false;  // turn, and fly along `move`
+		bool orbit = false; // around the focus point
+		bool pan = false;
+		glm::vec3 move{0.0f}; // right, up, forward: -1..1 each
+	};
+
 	class Camera
 	{
 	public:
@@ -143,7 +155,21 @@ namespace aether
 			m_mode = mode;
 		}
 
+		[[nodiscard]] float GetMoveSpeed() const
+		{
+			return m_moveSpeed;
+		}
+
+		void SetMoveSpeed(float metresPerSecond)
+		{
+			m_moveSpeed = glm::clamp(metresPerSecond, kMinMoveSpeed, kMaxMoveSpeed);
+		}
+
 		void Update(const Input& input, float dt);
+		void FreeLook(const FreeLookInput& input, float dt);
+
+		static constexpr float kMinMoveSpeed = 0.5f;
+		static constexpr float kMaxMoveSpeed = 200.0f;
 
 	private:
 		CameraMode m_mode;

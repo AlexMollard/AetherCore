@@ -308,6 +308,14 @@ namespace aether
 			return m_mouseViewportInputActive;
 		}
 
+		// An editor view beside the running game has the real mouse and keyboard, so the game
+		// reads neither: flying around it must not also walk the player. Injected input still
+		// arrives, because a playtest drives the game, not the editor.
+		void SetDeviceInputWithheld(bool withheld)
+		{
+			m_deviceInputWithheld = withheld;
+		}
+
 		// True when mouse coordinates are being remapped into a game viewport, i.e. the game is being
 		// hosted inside a tool rather than owning the window. A shipped game never sets one.
 		[[nodiscard]] bool HasMouseViewportTransform() const
@@ -818,6 +826,7 @@ namespace aether
 		std::array<bool, kMaxKeys> m_modalSuppressedKeys{};
 		std::array<bool, kMaxMouseButtons> m_modalSuppressedMouseButtons{};
 		bool m_mouseViewportInputActive = false;
+		bool m_deviceInputWithheld = false;
 
 		std::vector<InputSequenceEvent> m_inputSequence;
 		std::size_t m_inputSequenceNext = 0;

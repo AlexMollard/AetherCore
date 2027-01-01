@@ -357,7 +357,14 @@ namespace aether
 		}
 	}
 
-	void PhysicsDebugRenderer::RegisterPass(RenderGraph& graph, RGImage color, RGImage depth, gpu::Extent2D extent)
+	void PhysicsDebugRenderer::RegisterPass(RenderGraph& graph,
+	        RGImage color,
+	        RGImage depth,
+	        gpu::Extent2D extent,
+	        std::string_view name,
+	        const FrameConstantsBuffer* frameConstants,
+	        const std::atomic<bool>* lines,
+	        const std::atomic<bool>* shapes)
 	{
 		if (!m_enabled)
 		{
@@ -373,7 +380,7 @@ namespace aether
 			depth = aether::RenderGraph::GetSwapchainDepth();
 		}
 
-		auto pass = graph.AddPass("$Debug");
+		auto pass = graph.AddPass(std::string(name));
 		if (extent.width != 0 && extent.height != 0)
 		{
 			pass.SetExtent(extent);
@@ -381,20 +388,29 @@ namespace aether
 		pass.WriteColor(color, gpu::LoadOp::Load, gpu::StoreOp::Store)
 		        .WriteDepth(depth, gpu::LoadOp::Load, gpu::StoreOp::DontCare)
 		        .Execute(
-		                [this](PassContext& ctx)
+		                [this, frameConstants, lines, shapes](PassContext& ctx)
 		                {
-			                if (!m_frameDebugEnabled || !m_pipelineHandle.IsValid())
+			                const bool drawLines = lines == nullptr || lines->load(std::memory_order_relaxed);
+			                const bool drawShapes = shapes == nullptr || shapes->load(std::memory_order_relaxed);
+			                if (!m_frameDebugEnabled || !m_pipelineHandle.IsValid() || (!drawLines && !drawShapes))
 			                {
 				                return;
 			                }
+			                const std::uint64_t frameAddr = frameConstants != nullptr ? frameConstants->GetDeviceAddressU64(ctx.frameSlot) : ctx.frameConstantsAddr;
 
 			                const auto resolved = gpu::ResourceRegistry::ResolvePipeline(m_pipelineHandle);
 			                gpu::CommandList& cmd = ctx.recorder;
 			                cmd.BindPipeline(resolved.state);
 			                cmd.SetLineWidth(2.0f);
 
-			                DrawImmediateDebugPrimitives(cmd, ctx.frameConstantsAddr);
-			                DrawPhysicsDebugShapes(cmd, ctx.frameConstantsAddr);
+			                if (drawLines)
+			                {
+				                DrawImmediateDebugPrimitives(cmd, frameAddr);
+			                }
+			                if (drawShapes)
+			                {
+				                DrawPhysicsDebugShapes(cmd, frameAddr);
+			                }
 		                });
 	}
 } // namespace aether

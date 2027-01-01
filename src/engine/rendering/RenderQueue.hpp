@@ -224,7 +224,8 @@ namespace aether
 		        gpu::DeviceAddress overrideFrameAddr,
 		        const GraphicsPipeline* overridePipeline = nullptr,
 		        std::uint32_t cascadeOffset = 0,
-		        const gpu::CullMode* cullModeOverride = nullptr);
+		        const gpu::CullMode* cullModeOverride = nullptr,
+		        bool wireframe = false);
 
 		void FlushScenePrepass(gpu::CommandList& cmd, std::uint32_t frameIndex, gpu::DeviceAddress frameAddr, const GraphicsPipeline* fallback, const gpu::CullMode* cullModeOverride = nullptr);
 
@@ -415,7 +416,8 @@ namespace aether
 		        float r,
 		        float g,
 		        float b,
-		        bool scenePrepass = false);
+		        bool scenePrepass = false,
+		        bool wireframe = false);
 
 		const RenderQueueSharedPipelines* m_sharedPipelines = nullptr;
 

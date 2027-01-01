@@ -290,7 +290,7 @@ namespace aether
 			        .lastGpuTimeMs = pass.lastGpuTimeMs,
 			};
 
-#ifndef NDEBUG
+#if AE_DEV_TOOLING
 			info.declaredFile = pass.declaredAt.file_name();
 			info.declaredLine = pass.declaredAt.line();
 #endif
@@ -383,6 +383,13 @@ namespace aether
 				        .usage = bufferAccessName(access.type),
 				        .writes = bufferAccessWrites(access.type),
 				});
+			}
+			for (PassInfo::ResourceAccessInfo& resource: info.resources)
+			{
+				if (resource.kind == PassInfo::ResourceAccessInfo::Kind::Image && IsTransientId(resource.id))
+				{
+					resource.transientImage = TransientIndex(resource.id);
+				}
 			}
 			result.push_back(std::move(info));
 		}
