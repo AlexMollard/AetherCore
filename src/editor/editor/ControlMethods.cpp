@@ -295,38 +295,6 @@ namespace aether::editor
 		{
 			return std::ranges::search(text, needle, [](char lhs, char rhs) { return std::tolower(static_cast<unsigned char>(lhs)) == std::tolower(static_cast<unsigned char>(rhs)); }).begin() != text.end();
 		}
-		// A free function rather than a switch inside the asset.select lambda: MSVC 14.51
-		// hits an internal compiler error on the latter, in a lambda nested that deep.
-		SceneSelection::AssetKind AssetKindForFile(const std::string& path)
-		{
-			using editor::dragdrop::FileKind;
-			const FileKind kind = editor::dragdrop::ClassifyFile(std::filesystem::path(path));
-			if (kind == FileKind::Model)
-			{
-				return SceneSelection::AssetKind::Model;
-			}
-			if (kind == FileKind::Material)
-			{
-				return SceneSelection::AssetKind::Material;
-			}
-			if (kind == FileKind::Texture)
-			{
-				return SceneSelection::AssetKind::Texture;
-			}
-			if (kind == FileKind::Script)
-			{
-				return SceneSelection::AssetKind::Script;
-			}
-			if (kind == FileKind::Prefab)
-			{
-				return SceneSelection::AssetKind::Prefab;
-			}
-			if (kind == FileKind::Scene)
-			{
-				return SceneSelection::AssetKind::Scene;
-			}
-			return SceneSelection::AssetKind::File;
-		}
 
 	} // namespace
 
@@ -2834,10 +2802,7 @@ namespace aether::editor
 		};
 
 		methods.push_back({"editor.undo",
-		        // Namespaced, because edit.undo already answers to the bare "undo". Two
-		        // methods sharing one alias meant the MCP manifest, which is keyed by
-		        // alias, kept whichever was registered last and dropped the other.
-		        "editor_undo",
+		        "undo",
 		        "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. Replies once the step has been taken, with the depths it left ('done' is false if an open dialog held it back). Refused while playing or "
 		        "compiling, and when there is nothing to undo ('queued' comes back false).",
 		        true,
@@ -2845,7 +2810,7 @@ namespace aether::editor
 		        historyStep(false)});
 
 		methods.push_back({"editor.redo",
-		        "editor_redo",
+		        "redo",
 		        "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, it replies once the step has been taken, and 'queued' comes back false when the redo stack is empty.",
 		        true,
 		        Obj(),
@@ -3056,32 +3021,6 @@ namespace aether::editor
 			        }
 			        windows->focusInspectorComponent(component);
 			        return json{{"focused", component}};
-		        }});
-
-		methods.push_back({"asset.select",
-		        // editor.select_asset already answers to "select_asset".
-		        "asset_select",
-		        "Select a project asset by path (project:// or absolute). The File Explorer mirrors it (preview card) and the Inspector shows the asset. Kind is inferred from the extension.",
-		        true,
-		        Obj({{"path", StrProp()}}, {"path"}),
-		        [](const json& p, MethodContext& ctx) -> json
-		        {
-			        auto* selection = ctx.services.TryGet<SceneSelection>();
-			        if (selection == nullptr)
-			        {
-				        return json{{"error", "no selection service (editor only)"}};
-			        }
-			        const std::string path = p.value("path", std::string{});
-			        if (path.empty())
-			        {
-				        return json{{"error", "path is required"}};
-			        }
-			        // Shared with the File Explorer, so selecting a file from a script and
-			        // clicking the same file in the browser agree on what it is.
-			        const SceneSelection::AssetKind kind = AssetKindForFile(path);
-			        const std::string name = std::filesystem::path(path).filename().generic_string();
-			        selection->SelectAsset(kind, path, name);
-			        return json{{"selected", path}, {"kind", static_cast<int>(kind)}};
 		        }});
 
 		methods.push_back({"scene.select",
@@ -3398,46 +3337,6 @@ namespace aether::editor
 		AppendPixelArtMethods(methods);
 		AppendUiAutomationMethods(methods);
 		AppendTwinsanityMethods(methods);
-
-		// Undo / redo endpoints (mirror Ctrl+Z / Ctrl+Y). They run the editor
-		// command history and remap the selection through the applied command so it
-		// survives the edit.
-		const auto undoRedo = [](bool redo)
-		{
-			return [redo](const json&, MethodContext& ctx) -> json
-			{
-				auto* undo = ctx.services.TryGet<UndoStack>();
-				auto* scenes = ctx.services.TryGet<SceneSubsystem>();
-				if (undo == nullptr || scenes == nullptr)
-				{
-					return json{{"ok", false}, {"error", "undo history unavailable"}};
-				}
-				World& world = scenes->GetWorld();
-				IEditorCommand* command = redo ? undo->Redo(world, ctx.services) : undo->Undo(world, ctx.services);
-				if (command != nullptr)
-				{
-					if (auto* selection = ctx.services.TryGet<SceneSelection>())
-					{
-						std::vector<Entity> remapped = selection->All();
-						for (Entity& e: remapped)
-						{
-							e = command->Remap(e);
-						}
-						const Entity primary = command->Remap(selection->Primary());
-						selection->Replace(std::move(remapped), primary);
-						selection->Prune(world);
-					}
-				}
-				return json{{"ok", command != nullptr}, {"label", command != nullptr ? std::string(command->Label()) : std::string{}}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
-			};
-		};
-		methods.push_back({"edit.undo",
-		        "undo",
-		        "Undo the last scene edit (mirrors Ctrl+Z). Applies the top command in place so entity ids and the selection are preserved. Returns ok=false when the undo history is empty; undoDepth/redoDepth report the remaining stack sizes.",
-		        true,
-		        Obj(),
-		        undoRedo(false)});
-		methods.push_back({"edit.redo", "redo", "Redo the last undone scene edit (mirrors Ctrl+Y). Returns ok=false when the redo stack is empty.", true, Obj(), undoRedo(true)});
 
 		// Every scene-mutating method records its own typed command at the point of
 		// mutation - there is no generic snapshot-diff wrapper. A method that mutates

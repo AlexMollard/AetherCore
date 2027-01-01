@@ -28,11 +28,18 @@ This server only spawns subprocesses — it imports nothing beyond the stdlib.
 
 ## Tools
 
-The live endpoint's `describe` is authoritative for that running app's wire
-methods; the MCP server generates the corresponding live tools from it. The server
-also defines offline tools such as gameplay jobs and gauntlets, which are available
-without that endpoint. MCP `tools/list` describes the tools exposed by the connected
-server; reconnect after server/schema updates. The table below is a **selection**.
+A client sees under 50 tools, because models choose worse from longer lists: the offline
+ones (gameplay jobs, gauntlets, Kenney packs, owned editors), the 33 engine methods used
+most (`_LISTED_ENGINE_TOOLS`), and two that reach everything else:
+
+- `engine_describe {filter}` searches every method and gives its description and parameters,
+  with or without an editor running. No filter lists them all, one line each.
+- `engine_call {method, arguments}` runs any of them in the editor the user has open;
+  `agent_editor_call` does the same in an editor you launched.
+
+The endpoint's own `describe` is where these come from, so a new C++ method is found and
+callable with no change here. `manifest.json` caches it, and `engine_describe` refreshes
+the cache. The table below is a **selection**; those without a tool go through `engine_call`.
 
 For gameplay authoring, start with [Script APIs and examples](../../docs/getting-started.md#script-apis-and-examples).
 The public SDK declarations and reference games answer which calls belong inside a
@@ -52,10 +59,21 @@ What a caller can rely on:
 - `ui_click`, `ui_drag`, `ui_hover`, `ui_input_text`, `ui_key` and `ui_scroll` answer once the
   editor has acted on them, so the next `ui_query` or `screenshot` shows the result. A
   disabled widget is refused rather than clicked to no effect.
-- `editor_undo` / `editor_redo` answer once the step is taken, with `done` and the new depths.
+- `ui_query` gives every widget the name a person would use (a field's label, a row's text, a
+  tool button's tooltip), and `ui_click` takes it. A panel whose widget has only an `##id`
+  label names it with `app::NameNextWidget` or `app::NameRow`.
+- `undo` / `redo` answer once the step is taken, with `done` and the new depths.
   Every scene edit made through a tool is undoable; a batch is one step.
 - `play` with `wait: true` answers once the game runs, or with the reason it did not.
-- Tools that only read carry `readOnlyHint`.
+- Tools that only read carry `readOnlyHint`; of the others, those that only add or are
+  trivially reversed carry `destructiveHint: false`.
+- Cancelling a gauntlet ends its build and test processes too.
+
+## Protocol
+
+The server speaks MCP [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
+and nothing older. A client that still opens with `initialize` is told so (error -32022) and
+needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 
 | Tool | Needs editor running? | Purpose |
 |------|:---:|---------|
@@ -213,10 +231,9 @@ python -m unittest discover -s tools/mcp
 ## Quick manual check (no MCP client)
 
 ```bash
-printf '%s\n%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  | python tools/mcp/aethercore_mcp.py
+cd tools/mcp
+python -c "import json, mcp_request as m; print(json.dumps(m.request('server/discover'))); print(json.dumps(m.call('engine_describe', {'filter': 'prefab'}, 2)))" \
+  | python aethercore_mcp.py
 ```
 
 ## Gameplay jobs and owned editors

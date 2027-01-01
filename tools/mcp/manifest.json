@@ -185,26 +185,6 @@
       "tool": "get_console_log"
     },
     {
-      "description": "Redo the last undone scene edit (mirrors Ctrl+Y). Returns ok=false when the redo stack is empty.",
-      "mutates": true,
-      "name": "edit.redo",
-      "paramsSchema": {
-        "properties": {},
-        "type": "object"
-      },
-      "tool": "redo"
-    },
-    {
-      "description": "Undo the last scene edit (mirrors Ctrl+Z). Applies the top command in place so entity ids and the selection are preserved. Returns ok=false when the undo history is empty; undoDepth/redoDepth report the remaining stack sizes.",
-      "mutates": true,
-      "name": "edit.undo",
-      "paramsSchema": {
-        "properties": {},
-        "type": "object"
-      },
-      "tool": "undo"
-    },
-    {
       "description": "Move the edit-mode viewport camera: 'position' ([x, y] keeps z, [x, y, z] sets it), 'height' sets the orthographic view height, 'frame' centres on an entity, and 'lookAt' ([x, y, z], 3D only) turns the camera to face a world point. Call it with no arguments to read the camera without moving it - it returns the current position and orthographic height either way. 'height' only lands in a 2D scene; a 3D edit camera is perspective and keeps the value it had. Edit mode only - the play camera belongs to the game.",
       "mutates": true,
       "name": "editor.camera",
@@ -964,7 +944,7 @@
       "tool": "render_benchmark"
     },
     {
-      "description": "Capture a registered texture / render target (name from list_textures) to a .png and return its path - use it to SEE any GPU texture, not just the viewport. Handles 8-bit color, depth (normalized grayscale) and HDR (tonemapped) targets.",
+      "description": "Capture a registered texture / render target (name from list_textures) to a .png and return its path - use it to SEE any GPU texture, not just the viewport. Handles 8-bit color, depth (normalized grayscale) and HDR (tonemapped) targets. Also writes the small JPEG 'preview' that screenshot does; preview:false skips it.",
       "mutates": false,
       "name": "render.capture_texture",
       "paramsSchema": {
@@ -974,6 +954,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2253,7 +2236,7 @@
       "tool": "ui_hover"
     },
     {
-      "description": "Focus a text field ({window,label} or {x,y}) and replace its contents with 'text' (select-all, delete, then type).",
+      "description": "Type into a text or number field ({window,label} or {x,y}), replacing what it holds with 'text'. Follow with ui_key enter to commit it. Refused if the widget takes no text.",
       "mutates": true,
       "name": "ui.input_text",
       "paramsSchema": {
@@ -2308,11 +2291,14 @@
       "tool": "ui_key"
     },
     {
-      "description": "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active/disabled state, and whether the widget was clipped by its window (part of it is not visible). Rects are in desktop space: a pixel (px, py) of viewport.screenshot is the point (viewport.x + px, viewport.y + py), with 'viewport' as returned here. Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
+      "description": "List on-screen editor widgets from the last frame: 'name' (what a person would call it, such as a field's label or a row's text), window and screen rect, plus ImGui's raw 'label' where that says more. Pass any of these names to ui_click. The states hovered, active, disabled, clipped and clippedHorizontally appear only when true: clippedHorizontally means drawn past the side of its panel, while plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Narrow it with the 'window' and 'label' filters (contains; label looks at names too), because a full editor lists hundreds. Rects are in desktop space: a pixel (px, py) of the full-size screenshot is the point (viewport.x + px, viewport.y + py). 'unnamed' counts widgets left out for having no name at all, mostly splitters and scrollbars; includeUnnamed:true lists them, to be driven by {x, y}. What is scrolled out of view is not listed, so a missing name may only need ui_scroll.",
       "mutates": false,
       "name": "ui.query",
       "paramsSchema": {
         "properties": {
+          "includeUnnamed": {
+            "type": "boolean"
+          },
           "label": {
             "type": "string"
           },
@@ -2325,13 +2311,16 @@
       "tool": "ui_query"
     },
     {
-      "description": "Capture the current editor frame to a .png on disk and return its path - use it to SEE what the editor is rendering. Pass 'path' or get a default under %LOCALAPPDATA%/AetherCore/screenshots.",
+      "description": "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
       "mutates": false,
       "name": "viewport.screenshot",
       "paramsSchema": {
         "properties": {
           "path": {
             "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2393,7 +2382,7 @@
         "properties": {},
         "type": "object"
       },
-      "tool": "editor_undo"
+      "tool": "undo"
     },
     {
       "description": "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, it replies once the step has been taken, and 'queued' comes back false when the redo stack is empty.",
@@ -2403,7 +2392,7 @@
         "properties": {},
         "type": "object"
       },
-      "tool": "editor_redo"
+      "tool": "redo"
     },
     {
       "description": "How deep the editor's undo and redo stacks are, and whether the scene has unsaved edits. Pair it with editor.undo / editor.redo to tell what they will do, and whether one actually consumed an entry.",
@@ -2448,23 +2437,6 @@
         "type": "object"
       },
       "tool": "set_setting"
-    },
-    {
-      "description": "Select a project asset by path (project:// or absolute). The File Explorer mirrors it (preview card) and the Inspector shows the asset. Kind is inferred from the extension.",
-      "mutates": true,
-      "name": "asset.select",
-      "paramsSchema": {
-        "properties": {
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "tool": "asset_select"
     },
     {
       "description": "List the gameplay script type names add_script accepts, as loaded from the project's gameplay module. Empty while no module is loaded (a project that has not been built yet), which is also when add_script stops checking the name.",

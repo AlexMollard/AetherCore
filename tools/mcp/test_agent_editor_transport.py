@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import mcp_request
+
 SPEC = importlib.util.spec_from_file_location('agent_editor_mcp', Path(__file__).with_name('aethercore_mcp.py'))
 mcp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mcp)
@@ -30,7 +32,7 @@ class AgentEditorTransportTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv, code)
         with mock.patch.object(mcp.subprocess, 'run', side_effect=helper) as run, \
                 mock.patch.object(mcp, '_engine_tools', side_effect=AssertionError('default endpoint must not be queried')):
-            result = mcp._handle(dict(id=1, method='tools/call', params=dict(name=name, arguments=arguments)))
+            result = mcp._handle(mcp_request.call(name, arguments))
         return result['result'], run.call_args
 
     def test_static_tools_are_available_without_an_editor(self):

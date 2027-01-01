@@ -10,8 +10,9 @@ A dependency-free (stdlib-only) Model Context Protocol server over stdio.
                    editor endpoint required.
   * engine/launcher tools - GENERATED from the editor control endpoint's "describe"
                    manifest. The endpoint (src/editor/editor/ControlMethods.cpp) is
-                   the single source of truth; adding a capability there makes the
-                   MCP tool appear automatically, with zero changes here. The
+                   the single source of truth; a capability added there is found by
+                   engine_describe and run by engine_call with zero changes here.
+                   Only the common ones (_LISTED_ENGINE_TOOLS) get their own tool. The
                    manifest is merged into manifest.json next to this file so
                    Launcher and Editor tools stay visible across handoff and
                    even when neither endpoint is running.
@@ -138,6 +139,62 @@ def _ctl(method: str, params: dict | None = None, *, ctl: str | None = None, por
         return {"result": out}
 
 
+class _Job:
+    """One slow request, and the process it waits on, so that cancelling stops the work."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cancelled = False
+        self.process = None
+
+    def watch(self, process: subprocess.Popen | None) -> None:
+        with self.lock:
+            self.process = process
+            if self.cancelled and process is not None:
+                _kill_tree(process)
+
+    def cancel(self) -> None:
+        with self.lock:
+            self.cancelled = True
+            if self.process is not None:
+                _kill_tree(self.process)
+
+
+_CURRENT = threading.local()
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=30,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _run_tree(args: list[str], timeout: float) -> tuple[int, str]:
+    """Run a script that starts others, returning its exit code and output. Running out of
+    time, or the client cancelling the request, ends all of them."""
+    job = getattr(_CURRENT, 'job', None) or _Job()
+    # A file, because a grandchild can hold a pipe open after the script is gone.
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen(args, cwd=REPO, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
+                                   creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else 0,
+                                   start_new_session=os.name != 'nt')
+        job.watch(process)
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(process)
+            process.wait(timeout=30)
+            raise
+        finally:
+            job.watch(None)
+        output.seek(0)
+        return code, output.read().decode('utf-8-sig', errors='replace')
+
+
 def _kenney(args: list[str]) -> dict:
     """Invoke `AssetPacker kenney <args>`; return a result dict ({"result": ...} on
     success, {"error": ...} on failure). Every invocation prints exactly one line of
@@ -170,14 +227,14 @@ def _run_gauntlet(mode: str, config: str) -> dict:
     try:
         # A run that dies early writes no report, and the last run's must not stand in for it.
         report.unlink(missing_ok=True)
-        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1200)
+        code, output = _run_tree(args, timeout=1200)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"gauntlet failed to run: {exc}"}
     try:
         response = {"result": json.loads(report.read_text(encoding="utf-8-sig"))}
     except (OSError, json.JSONDecodeError) as exc:
-        return {"error": f"gauntlet wrote no readable report ({exc}). Its last output:\n{(proc.stdout + proc.stderr)[-3000:]}"}
-    if proc.returncode != 0:
+        return {"error": f"gauntlet wrote no readable report ({exc}). Its last output:\n{output[-3000:]}"}
+    if code != 0:
         response["error"] = "gauntlet failed"
     return response
 
@@ -283,7 +340,7 @@ AGENT_EDITOR_TOOLS = [
          'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 600, 'default': 90},
      }, 'required': ['project', 'name', 'port']}},
     {'name': 'agent_editor_call',
-     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. Method "describe" with {"filter": "scene."} lists what the editor offers, with parameters. Keep the receipt for agent_editor_close cleanup.',
+     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. engine_describe lists the methods and their parameters. Keep the receipt for agent_editor_close cleanup.',
      'inputSchema': {'type': 'object', 'properties': {
          'receiptPath': {'type': 'string'}, 'method': {'type': 'string'},
          'arguments': {'type': 'object', 'default': {}},
@@ -325,24 +382,12 @@ def _run_browser_gauntlet(arguments: dict) -> dict:
         if arguments.get(key):
             params.extend([flag, arguments[key]])
     report.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryFile() as output:
-        process = subprocess.Popen(params, cwd=REPO, stdout=output, stderr=output,
-                                   creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else 0,
-                                   start_new_session=os.name != 'nt')
-        try:
-            code = process.wait(timeout=seconds + 30)
-            output.seek(0)
-            response_text = output.read().decode('utf-8-sig')
-        except subprocess.TimeoutExpired:
-            if os.name == 'nt':
-                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=30,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
-            else:
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait(timeout=30)
-            return {'result': {'schemaVersion': 1, 'status': 'cancelled', 'target': 'web', 'phase': 'timeout',
-                               'diagnostics': [{'code': 'BROWSER_TIMEOUT', 'message': 'Owned browser process tree exceeded its bound'}]},
-                    'error': 'Browser verification timed out'}
+    try:
+        code, response_text = _run_tree(params, timeout=seconds + 30)
+    except subprocess.TimeoutExpired:
+        return {'result': {'schemaVersion': 1, 'status': 'cancelled', 'target': 'web', 'phase': 'timeout',
+                           'diagnostics': [{'code': 'BROWSER_TIMEOUT', 'message': 'Owned browser process tree exceeded its bound'}]},
+                'error': 'Browser verification timed out'}
     try:
         payload = json.loads(response_text)
     except (OSError, ValueError) as exc:
@@ -561,20 +606,82 @@ def _engine_tools(live: bool = True) -> list:
             "wire": m["name"],
             "description": m["description"],
             "inputSchema": m.get("paramsSchema") or {"type": "object", "properties": {}},
-            "annotations": {"readOnlyHint": not m.get("mutates", True)},
+            "readOnly": not m.get("mutates", True),
         })
     return tools
 
 
-# Static tools that change nothing, so a client may run them without asking.
-_READ_ONLY_TOOLS = {"kenney_list_packs", "kenney_list_models", "gameplay_job_status"}
+# The engine methods that get a tool of their own. Models pick worse from a long list, so
+# the rest are found with engine_describe and called with engine_call.
+_LISTED_ENGINE_TOOLS = (
+    "engine_info", "list_entities", "get_entity", "create_entities", "delete_entities", "set_transforms",
+    "list_component_types", "get_component", "add_components", "set_components", "add_model", "select_entity",
+    "load_scene", "save_scene", "undo", "play", "stop", "send_input", "play_input_sequence",
+    "screenshot", "capture_texture", "get_console_log", "get_settings", "set_setting", "set_window", "set_editor_camera",
+    "ui_query", "ui_click", "ui_input_text", "ui_key", "ui_scroll", "list_projects", "open_project",
+)
+
+ENGINE_DESCRIBE = {
+    "name": "engine_describe",
+    "description": "Search every engine and editor method, including those without a tool of their own: prefabs, scripts, tiles, sprites, animation, pixel art, publishing, streaming, lights, cameras, render graph and GPU memory, layouts, recovery, windows, pause and step. Without a filter it lists each method in one line; with one it gives the matching methods' descriptions and parameters. Works with no editor running.",
+    "inputSchema": {"type": "object", "properties": {
+        "filter": {"type": "string", "description": "Text in the method or tool name, such as 'prefab' or 'scene.'. When no name has it, descriptions are searched."},
+    }},
+}
+
+ENGINE_CALL = {
+    "name": "engine_call",
+    "description": "Call any method engine_describe lists, by either of its names, in the editor or Launcher the user has open. For an editor you launched yourself, use agent_editor_call.",
+    "inputSchema": {"type": "object", "properties": {
+        "method": {"type": "string", "description": "Such as 'render.stats' or 'render_stats'."},
+        "arguments": {"type": "object", "default": {}},
+    }, "required": ["method"]},
+}
+
+
+def _engine_describe(text: str) -> dict:
+    methods = _fetch_manifest(live=True)
+    text = text.strip().lower()
+    if text:
+        found = [m for m in methods if text in m["name"].lower() or text in m["tool"].lower()] \
+            or [m for m in methods if text in m["description"].lower()]
+        if not found:
+            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all."}
+        if len(found) <= 20:
+            return {"result": {"methods": found}}
+        methods = found
+    return {"result": {
+        "methods": [f"{m['name']} ({m['tool']}): {m['description'].split('. ')[0][:140]}" for m in methods],
+        "hint": "Narrow the filter to see parameters.",
+    }}
+
+
+# What a client may run without asking, and what it need not warn about. MCP takes a tool
+# with no hints for one that may destroy things and reach the internet.
+_READ_ONLY_TOOLS = {"kenney_list_packs", "kenney_list_models", "gameplay_job_status", "engine_describe"}
+_HARMLESS_TOOLS = {"agent_editor_launch", "create_entities", "add_components", "add_model", "select_entity", "play", "set_window", "set_editor_camera", "run_gauntlet"}
+
+
+def _annotations(tool: dict) -> dict:
+    name = tool["name"]
+    hints = {"readOnlyHint": tool.get("readOnly", name in _READ_ONLY_TOOLS), "openWorldHint": name.startswith("kenney_")}
+    if not hints["readOnlyHint"]:
+        hints["destructiveHint"] = name not in _HARMLESS_TOOLS
+    return hints
 
 
 def _list_tools() -> list:
-    return [RUN_GAUNTLET, RUN_BROWSER_GAUNTLET, KENNEY_LIST_PACKS, KENNEY_LIST_MODELS, KENNEY_IMPORT, KENNEY_IMPORT_PACK, KENNEY_IMPORT_FONT] + GAMEPLAY_JOB_TOOLS + AGENT_EDITOR_TOOLS + _engine_tools()
+    # From the cache: with no editor open, asking would hold up a client's start by 3 s.
+    engine = {tool["name"]: tool for tool in _engine_tools(live=False)}
+    return [RUN_GAUNTLET, RUN_BROWSER_GAUNTLET, KENNEY_LIST_PACKS, KENNEY_LIST_MODELS, KENNEY_IMPORT, KENNEY_IMPORT_PACK, KENNEY_IMPORT_FONT] \
+        + GAMEPLAY_JOB_TOOLS + AGENT_EDITOR_TOOLS + [ENGINE_DESCRIBE, ENGINE_CALL] + [engine[name] for name in _LISTED_ENGINE_TOOLS if name in engine]
 
 
 def _call_tool(name: str, arguments: dict) -> dict:
+    if name == "engine_describe":
+        return _engine_describe(arguments.get("filter", ""))
+    if name == "engine_call":
+        return _engine_call(arguments.get("method", ""), arguments.get("arguments") or {})
     if name in ('agent_editor_launch', 'agent_editor_call', 'agent_editor_close'):
         return _agent_editor(name, arguments)
     if name in ('gameplay_job_start', 'gameplay_job_status', 'gameplay_job_cancel'):
@@ -627,6 +734,10 @@ def _call_tool(name: str, arguments: dict) -> dict:
             arguments.get("charMapZipMemberPath") or "-", str(project_root), arguments.get("fontName", ""),
             str(KENNEY_CACHE_DIR),
         ])
+    return _engine_call(name, arguments)
+
+
+def _engine_call(name: str, arguments: dict) -> dict:
     # The cached manifest is enough to route a call. A name it lacks goes to the endpoint
     # as it is: that takes tool names too, and suggests the nearest when it has no such one.
     wire = next((tool["wire"] for tool in _engine_tools(live=False) if tool["name"] == name), name)
@@ -634,32 +745,38 @@ def _call_tool(name: str, arguments: dict) -> dict:
 
 
 # ── Minimal MCP (JSON-RPC 2.0 over newline-delimited stdio) ───────────────────
+# https://modelcontextprotocol.io/specification/2026-07-28 - stateless: no handshake, every
+# request says which version it speaks.
 
-PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "aethercore", "version": "0.3.0"}
+PROTOCOL_VERSION = "2026-07-28"
+SERVER_INFO = {"name": "aethercore", "version": "0.4.0"}
+_META = "io.modelcontextprotocol/"
+# The list follows the editor's build, which a developer may change at any time.
+_CACHE = {"ttlMs": 60000, "cacheScope": "private"}
 
-# Sent once at connect; clients put it in front of the model.
+# Part of server/discover; clients put it in front of the model.
 INSTRUCTIONS = """AetherCore engine tools. Three ways in:
 - No editor needed: gameplay_job_start (begin with operation "inspect", then poll gameplay_job_status), run_gauntlet, run_browser_gauntlet, kenney_*.
 - Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
 - The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
+The common methods have a tool each. For the rest (prefabs, scripts, tiles, sprites, pixel art, publishing, lights, render graph, pause and step, and more) search with engine_describe, then use engine_call or agent_editor_call.
 
 Working in an editor:
 - Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
 - See the result with screenshot, which shows you a picture and returns the path of the full-size .png. Check get_console_log with minimumLevel "warn" after changes.
 - play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
-- describe and these tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
+- These tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
 
 # These run for minutes, so they get a thread each and the server keeps answering.
 _SLOW_TOOLS = {"run_gauntlet", "run_browser_gauntlet", "kenney_import", "kenney_import_pack", "kenney_import_font"}
 
 
 def _result(msg_id, result):
-    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+    return {"jsonrpc": "2.0", "id": msg_id, "result": {"resultType": "complete", **result, "_meta": {_META + "serverInfo": SERVER_INFO}}}
 
 
-def _error(msg_id, code, message):
-    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+def _error(msg_id, code, message, data=None):
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message} | ({"data": data} if data else {})}
 
 
 def _pictures(payload: dict) -> list:
@@ -680,22 +797,26 @@ def _handle(msg: dict):
     method = msg.get("method")
     msg_id = msg.get("id")
     params = msg.get("params") or {}
-
-    if method == "initialize":
-        return _result(msg_id, {
-            "protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
-            "capabilities": {"tools": {}},
-            "serverInfo": SERVER_INFO,
-            "instructions": INSTRUCTIONS,
-        })
-    if method in ("notifications/initialized", "initialized"):
+    if msg_id is None:
         return None
-    if method == "ping":
-        return _result(msg_id, {})
+
+    # Each request names its protocol version. One that does not is from an older client,
+    # whose own "initialize" carries the version it wanted.
+    meta = params.get("_meta") or {}
+    requested = meta.get(_META + "protocolVersion", params.get("protocolVersion") if method == "initialize" else None)
+    if requested is not None and requested != PROTOCOL_VERSION or method == "initialize":
+        return _error(msg_id, -32022, f"Unsupported protocol version: this server speaks only MCP {PROTOCOL_VERSION}. Update the client.",
+                      {"supported": [PROTOCOL_VERSION], "requested": requested})
+    missing = [key for key in ("protocolVersion", "clientCapabilities") if _META + key not in meta]
+    if missing:
+        return _error(msg_id, -32602, "missing _meta: " + ", ".join(_META + key for key in missing))
+
+    if method == "server/discover":
+        return _result(msg_id, {"supportedVersions": [PROTOCOL_VERSION], "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS, **_CACHE})
     if method == "tools/list":
         listed = [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"],
-                   "annotations": t.get("annotations") or {"readOnlyHint": t["name"] in _READ_ONLY_TOOLS}} for t in _list_tools()]
-        return _result(msg_id, {"tools": listed})
+                   "annotations": _annotations(t)} for t in _list_tools()]
+        return _result(msg_id, {"tools": listed, **_CACHE})
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}
@@ -712,20 +833,25 @@ def _handle(msg: dict):
             response['content'] += _pictures(payload)
         return _result(msg_id, response)
 
-    if msg_id is not None:
-        return _error(msg_id, -32601, f"method not found: {method}")
-    return None
+    return _error(msg_id, -32601, f"method not found: {method}")
 
 
 def main():
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
-    writing = threading.Lock()
+    lock = threading.Lock()
+    slow = {}  # request id -> the job its thread works on
 
-    def answer(msg: dict) -> None:
+    def answer(msg: dict, job: "_Job | None" = None) -> None:
+        _CURRENT.job = job
         response = _handle(msg)
-        if response is not None:
-            with writing:
+        with lock:
+            if job is not None:
+                slow.pop(msg.get("id"), None)
+                # A cancelled request must get no answer.
+                if job.cancelled:
+                    return
+            if response is not None:
                 sys.stdout.write(json.dumps(response) + "\n")
                 sys.stdout.flush()
 
@@ -737,8 +863,17 @@ def main():
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if msg.get("method") == "tools/call" and (msg.get("params") or {}).get("name") in _SLOW_TOOLS:
-            threading.Thread(target=answer, args=(msg,)).start()
+        params = msg.get("params") or {}
+        if msg.get("method") == "notifications/cancelled":
+            with lock:
+                job = slow.get(params.get("requestId"))
+            if job is not None:
+                job.cancel()
+        elif msg.get("method") == "tools/call" and params.get("name") in _SLOW_TOOLS:
+            job = _Job()
+            with lock:
+                slow[msg.get("id")] = job
+            threading.Thread(target=answer, args=(msg, job)).start()
         else:
             answer(msg)
 

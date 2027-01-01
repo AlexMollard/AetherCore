@@ -184,7 +184,7 @@ The agent-tool MCP servers this repo expects (Mind, clangd-mcp, codebase-memory,
 
 ## Driving the live app (AetherCore MCP)
 
-The editor exposes a localhost control endpoint (`ControlServer`, ENet) that the AetherCore MCP (`tools/mcp/`) and `aether-ctl` (`tools/control-client/`) drive. `describe` returns the method manifest (`{"filter": "scene."}` narrows it: engine info, entities, selection/windows, play, screenshot/texture capture, render/scene/camera/settings state); each MCP tool maps to a wire method (e.g. the `engine_info` tool → the `info` method). It auto-starts when `AETHER_CONTROL_PORT` is set.
+The editor exposes a localhost control endpoint (`ControlServer`, ENet) that the AetherCore MCP (`tools/mcp/`) and `aether-ctl` (`tools/control-client/`) drive. `describe` returns the method manifest (`{"filter": "scene."}` narrows it: engine info, entities, selection/windows, play, screenshot/texture capture, render/scene/camera/settings state); the common ones are MCP tools of their own (e.g. the `engine_info` tool → the `info` method), and `engine_describe` + `engine_call` reach all the others. It auto-starts when `AETHER_CONTROL_PORT` is set.
 
 **For testing, use an editor of your own:** `agent_editor_launch {project, name, port}`, then `agent_editor_call` with its `receiptPath`, then `agent_editor_close`. It runs hidden and keeps its settings, layout and saves apart from the user's. What the tools guarantee (waiting, refusals, undo) is listed in [tools/mcp/README.md](tools/mcp/README.md#tools).
 

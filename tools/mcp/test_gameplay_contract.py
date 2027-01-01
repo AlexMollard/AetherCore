@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from unittest import mock
 
+import mcp_request
+
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("aethercore_mcp", HERE / "aethercore_mcp.py")
@@ -60,7 +62,7 @@ class GameplayTransportTests(unittest.TestCase):
         tools = [{"name": "engine_play", "wire": "engine.play"}]
         process = subprocess.CompletedProcess(["aether-ctl"], 1, json.dumps(payload, ensure_ascii=False), "")
         with mock.patch.object(mcp, "_engine_tools", return_value=tools), mock.patch.object(mcp.subprocess, "run", return_value=process):
-            response = mcp._handle({"id": 7, "method": "tools/call", "params": {"name": "engine_play"}})
+            response = mcp._handle(mcp_request.call("engine_play", msg_id=7))
         self.assertTrue(response["result"]["isError"])
         self.assertEqual(json.loads(response["result"]["content"][0]["text"]), payload)
 
@@ -69,7 +71,7 @@ class GameplayTransportTests(unittest.TestCase):
         result, _ = self.call_ctl(payload)
         self.assertEqual(result, {"result": payload})
         with mock.patch.object(mcp, "_call_tool", return_value=result):
-            response = mcp._handle({"id": 8, "method": "tools/call", "params": {"name": "gameplay_capabilities"}})
+            response = mcp._handle(mcp_request.call("gameplay_capabilities", msg_id=8))
         self.assertFalse(response["result"]["isError"])
         self.assertEqual(json.loads(response["result"]["content"][0]["text"]), payload)
 
@@ -85,7 +87,7 @@ class GameplayTransportTests(unittest.TestCase):
         result, _ = self.call_ctl("", code=1, stderr="error: unknown method\n")
         self.assertEqual(result, {"error": "error: unknown method"})
         with mock.patch.object(mcp, "_call_tool", return_value=result):
-            response = mcp._handle({"id": 9, "method": "tools/call", "params": {"name": "unknown"}})
+            response = mcp._handle(mcp_request.call("unknown", msg_id=9))
         self.assertTrue(response["result"]["isError"])
         self.assertEqual(json.loads(response["result"]["content"][0]["text"]), "error: unknown method")
 
