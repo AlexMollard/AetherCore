@@ -279,6 +279,10 @@ def _agent_editor_helper(script: str, params: list[str], timeout: float) -> dict
     return response
 
 
+# Editors this server launched and has not closed, oldest first: receipt path -> name.
+_open_editors = {}
+
+
 def _agent_editor(name: str, arguments: dict) -> dict:
     if name == 'agent_editor_launch':
         port = arguments.get('port')
@@ -289,21 +293,30 @@ def _agent_editor(name: str, arguments: dict) -> dict:
         params += ['-BuildDir', arguments.get('buildDir') or str(_build_dir())]
         if arguments.get('background', True) is False:
             params.append('-Visible')
-        return _agent_editor_helper('Start-AgentEditor.ps1', params, timeout + 25)
+        launched = _agent_editor_helper('Start-AgentEditor.ps1', params, timeout + 25)
+        if launched.get('result', {}).get('receiptPath'):
+            _open_editors[launched['result']['receiptPath']] = arguments.get('name', '')
+        return launched
     receipt = arguments.get('receiptPath', arguments.get('receipt', ''))
+    if not receipt:
+        if len(_open_editors) != 1:
+            return {'error': "Pass 'receiptPath': " + (f'several editors are open: {_open_editors}' if _open_editors else 'no editor was launched here; agent_editor_launch starts one')}
+        receipt = next(iter(_open_editors))
     if name == 'agent_editor_close':
         timeout = arguments.get('timeoutSeconds', 30)
         params = ['-Receipt', receipt, '-TimeoutSeconds', str(timeout)]
         if arguments.get('discardChanges', False):
             params.append('-DiscardChanges')
-        return _agent_editor_helper('Stop-AgentEditor.ps1', params, timeout + 5)
+        closed = _agent_editor_helper('Stop-AgentEditor.ps1', params, timeout + 5)
+        if closed.get('result', {}).get('cleanupRequired') is False:
+            _open_editors.pop(receipt, None)
+        return closed
     return _agent_editor_call(receipt, arguments.get('method', ''), arguments.get('arguments', {}), arguments.get('timeoutMs', 45000))
 
 
 def _agent_editor_call(receipt_path: str, method: str, params: dict, timeout_ms: int) -> dict:
     """One call to the editor the receipt names, refused unless it is still that editor."""
-    envelope = {'ok': False, 'receiptPath': receipt_path, 'cleanupRequired': True,
-                'cleanupInstructions': 'Close this owned editor with agent_editor_close using its receiptPath when finished.'}
+    envelope = {'ok': False}
     try:
         if not isinstance(params, dict):
             raise ValueError('Method arguments must be a JSON object.')
@@ -332,7 +345,7 @@ def _agent_editor_call(receipt_path: str, method: str, params: dict, timeout_ms:
 
 AGENT_EDITOR_TOOLS = [
     {'name': 'agent_editor_launch',
-     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call with that receiptPath for every call to this window; default engine tools may address another editor. Its settings, window layout, saves and crash reports live in the receipt\'s userDataDir, apart from the user\'s own. Close it with agent_editor_close when finished.',
+     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call for every call to this window; default engine tools may address another editor. Its settings, window layout, saves and crash reports live in the receipt\'s userDataDir, apart from the user\'s own. Close it with agent_editor_close when finished.',
      'inputSchema': {'type': 'object', 'properties': {
          'project': {'type': 'string', 'description': 'Project root holding ProjectSettings.toml.'},
          'name': {'type': 'string', 'description': 'Shown in the window title, so a person can tell whose editor it is.'},
@@ -342,18 +355,18 @@ AGENT_EDITOR_TOOLS = [
          'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 600, 'default': 90},
      }, 'required': ['project', 'name', 'port']}},
     {'name': 'agent_editor_call',
-     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. engine_describe lists the methods and their parameters. Keep the receipt for agent_editor_close cleanup.',
+     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor you launched. receiptPath is only needed when you have several open. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. engine_describe lists the methods and their parameters.',
      'inputSchema': {'type': 'object', 'properties': {
          'receiptPath': {'type': 'string'}, 'method': {'type': 'string'},
          'arguments': {'type': 'object', 'default': {}},
          'timeoutMs': {'type': 'integer', 'minimum': 1, 'maximum': 120000, 'default': 45000},
-     }, 'required': ['receiptPath', 'method']}},
+     }, 'required': ['method']}},
     {'name': 'agent_editor_close',
-     'description': 'Gracefully close only the editor owned by receiptPath and validate its exit. Saves changes by default; discardChanges must be explicit. Never kills another process. Returns cleanupRequired=false only after this owned editor exits.',
+     'description': 'Gracefully close only the editor you launched (receiptPath picks one of several) and validate its exit. Saves changes by default; discardChanges must be explicit. Never kills another process. Returns cleanupRequired=false only after this owned editor exits.',
      'inputSchema': {'type': 'object', 'properties': {
          'receiptPath': {'type': 'string'}, 'discardChanges': {'type': 'boolean', 'default': False},
          'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 120, 'default': 30},
-     }, 'required': ['receiptPath']}},
+     }}},
 ]
 
 RUN_BROWSER_GAUNTLET = {
@@ -573,6 +586,9 @@ KENNEY_IMPORT_FONT = {
 }
 
 
+_no_endpoint_until = 0.0
+
+
 def _fetch_manifest(live: bool) -> list:
     """Return the union of cached and (when live) the running endpoint's methods.
 
@@ -587,7 +603,11 @@ def _fetch_manifest(live: bool) -> list:
         except (OSError, ValueError):
             pass
 
-    result = _ctl("describe") if live else {}
+    # Nobody answering costs seconds, so a miss stands for a while.
+    global _no_endpoint_until
+    result = _ctl("describe") if live and time.monotonic() >= _no_endpoint_until else {}
+    if "error" in result:
+        _no_endpoint_until = time.monotonic() + 60
     methods = result["result"].get("methods") if isinstance(result.get("result"), dict) else None
     if methods is not None:
         merged = list(cached)
@@ -656,7 +676,7 @@ def _engine_describe(text: str) -> dict:
         found = [m for m in methods if text in m["name"].lower() or text in m["tool"].lower()] \
             or [m for m in methods if text in m["description"].lower()]
         if not found:
-            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all. It may be a component (list_component_types with filter '{text}') or part of the script API (script_api with query '{text}')."}
+            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all. It may be a component (list_component_types with filter '{text}'), a setting (get_settings with no key lists them, such as graphics.exposure) or part of the script API (script_api with query '{text}')."}
         if len(found) <= 20:
             return {"result": {"methods": found}}
         methods = found
@@ -781,7 +801,7 @@ _CACHE = {"ttlMs": 60000, "cacheScope": "private"}
 # Part of server/discover; clients put it in front of the model.
 INSTRUCTIONS = """AetherCore engine tools. Three ways in:
 - No editor needed: gameplay_job_start (create, inspect, build, test and publish a game), script_api, run_gauntlet, run_browser_gauntlet, kenney_*.
-- Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
+- Your own editor: agent_editor_launch, then agent_editor_call for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
 - The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
 The common methods have a tool each. Find the rest (prefabs, scripts, tiles, sprites, publishing, pause and step, ...) with engine_describe, then use engine_call or agent_editor_call.
 

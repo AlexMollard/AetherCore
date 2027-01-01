@@ -5,6 +5,7 @@ from pathlib import Path
 
 _TYPE = re.compile(r'^(?:public|protected)\s+(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe|new)\s+)*(class|struct|interface|enum|record|delegate)\b')
 _MAX_MATCHES = 40
+_LONG_TYPE = 7000
 
 
 def _summary(lines: list[str]) -> str:
@@ -103,7 +104,11 @@ def lookup(sdk: Path, query: str = '') -> dict:
         return {'result': {'types': {name: entry['summary'].split('. ')[0] for name, entry in types.items()}}}
     exact = [name for name in types if name.lower() == query.strip().lower()]
     if exact:
-        return {'result': {'type': exact[0], **types[exact[0]]}}
+        name, entry = exact[0], types[exact[0]]
+        if sum(map(len, entry['members'])) > _LONG_TYPE:
+            entry = entry | {'members': [re.sub(r'(  // .*?\.)\s.*', r'\1', member) for member in entry['members']],
+                             'note': f"Comments are cut to one sentence. For a member's full text, add its name: '{name} {{member}}'"}
+        return {'result': {'type': name, **entry}}
     matches = []
     for name, entry in types.items():
         if all(word in (name + ' ' + entry['summary']).lower() for word in words):

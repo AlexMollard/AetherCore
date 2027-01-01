@@ -120,6 +120,11 @@ class ServerTests(unittest.TestCase):
                                  capture_output=True, text=True, timeout=30)
         return [json.loads(line)['id'] for line in process.stdout.splitlines()]
 
+    def test_a_missing_editor_is_looked_for_once(self):
+        with mock.patch.object(mcp, '_no_endpoint_until', 0.0), mock.patch.object(mcp, '_ctl', return_value={'error': 'no answer'}) as ctl:
+            self.assertEqual(mcp._fetch_manifest(live=True), mcp._fetch_manifest(live=True))
+        self.assertEqual(ctl.call_count, 1)
+
     def test_the_server_answers_while_a_gauntlet_runs(self):
         self.assertEqual(self.serve(1, [mcp_request.call('run_gauntlet'), mcp_request.request('server/discover', 2)]), [2, 1])
 

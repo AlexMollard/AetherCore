@@ -65,6 +65,13 @@ class ScriptApiTests(unittest.TestCase):
         self.assertIn('AddImpulse(Entity entity, Vector2 impulse)', found[0])
         self.assertIn('error', script_api.lookup(SDK, 'no such thing anywhere'))
 
+    def test_a_long_type_keeps_every_member_and_shortens_the_comments(self):
+        full, short = script_api._load(SDK)['Ui']['members'], script_api.lookup(SDK, 'Ui')['result']
+        self.assertIn('Ui {member}', short['note'])
+        self.assertEqual([member.split('  // ')[0] for member in short['members']], [member.split('  // ')[0] for member in full])
+        self.assertLess(sum(map(len, short['members'])), 0.7 * sum(map(len, full)))
+        self.assertNotIn('note', script_api.lookup(SDK, 'Entity')['result'])
+
 
 if __name__ == '__main__':
     unittest.main()
