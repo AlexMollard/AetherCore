@@ -1,6 +1,7 @@
 #include "assets/TileMapAsset.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -119,7 +120,10 @@ namespace aether
 			return;
 		}
 		chunk.cells[index] = value;
-		++chunk.revision;
+		// Never handed out twice: a chunk put back to an older state and edited again must not
+		// match what a cache built from the newer one.
+		static std::atomic<std::uint32_t> s_revision{1};
+		chunk.revision = ++s_revision;
 		dirty = true;
 		if (tilecell::Empty(value) && chunk.IsEmpty())
 		{

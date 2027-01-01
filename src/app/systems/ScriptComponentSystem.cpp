@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "IEngineRuntime.hpp"
+#include "assets/TileAssetStore.hpp"
 #include "net/NetworkContext.hpp"
 #include "net/NetworkSystems.hpp"
 #include "net/ServerConnection.hpp"
@@ -848,6 +849,10 @@ namespace aether::app
 			PruneInstancesForSceneSwitch(world, *host, *sceneCtx);
 			if (scene::LoadSceneFile(sceneName, world, scene::MakeApplySceneDeps(m_services), scene::SceneLoadMode::GameplaySwitch))
 			{
+				if (auto* tiles = m_services.TryGet<TileAssetStore>())
+				{
+					tiles->RevertPlayEdits();
+				}
 				if (auto* scenes = m_services.TryGet<SceneSubsystem>())
 				{
 					scenes->SetCurrentScene(sceneName);

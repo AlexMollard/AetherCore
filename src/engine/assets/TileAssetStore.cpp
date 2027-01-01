@@ -178,6 +178,26 @@ namespace aether
 	void TileAssetStore::RestoreTileMaps(std::unordered_map<std::string, TileMapAsset> snapshot)
 	{
 		m_tileMaps = std::move(snapshot);
+		m_beforePlayEdits.clear();
+	}
+
+	TileMapAsset* TileAssetStore::EditTileMapInPlay(std::string_view path)
+	{
+		TileMapAsset* map = MutableTileMap(path);
+		if (map != nullptr)
+		{
+			m_beforePlayEdits.try_emplace(CacheKey(path), *map);
+		}
+		return map;
+	}
+
+	void TileAssetStore::RevertPlayEdits()
+	{
+		for (auto& [path, map]: m_beforePlayEdits)
+		{
+			m_tileMaps.insert_or_assign(path, std::move(map));
+		}
+		m_beforePlayEdits.clear();
 	}
 
 	void TileAssetStore::Invalidate(std::string_view path)

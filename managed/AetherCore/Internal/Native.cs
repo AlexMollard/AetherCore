@@ -879,6 +879,12 @@ internal static unsafe partial class Native
     internal static partial int aether_physics2d_is_point_solid(Vector2 point);
 
     [LibraryImport(Lib)]
+    internal static partial int aether_tiles_get(uint id, Vector2 point, int layer);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_tiles_set(uint id, Vector2 point, int tile, int layer);
+
+    [LibraryImport(Lib)]
     internal static partial int aether_physics2d_overlap_circle(Vector2 center, float radius);
 
     [LibraryImport(Lib)]
