@@ -30,6 +30,7 @@
 #include "scene/SceneSubsystem.hpp"
 #include "scene/reflection/Reflection.hpp"
 #include "utils/ServiceContainer.hpp"
+#include "utils/SettingsService.hpp"
 
 namespace aether::editor
 {
@@ -327,6 +328,77 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 		const std::size_t at = std::min(m_index, map->layers.size());
 		map->layers.insert(map->layers.begin() + static_cast<std::ptrdiff_t>(at), m_layer);
 		map->dirty = true;
+	}
+
+	TileLayerOptions TileLayerOptions::Of(const TileMapLayer& layer)
+	{
+		return {layer.name, layer.visible, layer.collision, layer.opacity};
+	}
+
+	void TileLayerOptions::ApplyTo(TileMapLayer& layer) const
+	{
+		layer.name = name;
+		layer.visible = visible;
+		layer.collision = collision;
+		layer.opacity = opacity;
+	}
+
+	TileLayerOptionsCommand::TileLayerOptionsCommand(std::string tilemapPath, const std::size_t index, TileLayerOptions before, TileLayerOptions after)
+	      : m_tilemapPath(std::move(tilemapPath)), m_index(index), m_before(std::move(before)), m_after(std::move(after))
+	{
+	}
+
+	void TileLayerOptionsCommand::Undo(World&, ServiceContainer& services)
+	{
+		Apply(services, m_before);
+	}
+
+	void TileLayerOptionsCommand::Redo(World&, ServiceContainer& services)
+	{
+		Apply(services, m_after);
+	}
+
+	void TileLayerOptionsCommand::Apply(ServiceContainer& services, const TileLayerOptions& options) const
+	{
+		auto* tiles = services.TryGet<TileAssetStore>();
+		TileMapAsset* map = tiles != nullptr ? tiles->MutableTileMap(m_tilemapPath) : nullptr;
+		if (map == nullptr || m_index >= map->layers.size())
+		{
+			return;
+		}
+		options.ApplyTo(map->layers[m_index]);
+		map->dirty = true;
+	}
+
+	SettingsCommand::SettingsCommand(std::vector<Item> items)
+	      : m_items(std::move(items))
+	{
+	}
+
+	void SettingsCommand::Undo(World&, ServiceContainer& services)
+	{
+		Apply(services, &Item::before);
+	}
+
+	void SettingsCommand::Redo(World&, ServiceContainer& services)
+	{
+		Apply(services, &Item::after);
+	}
+
+	void SettingsCommand::Apply(ServiceContainer& services, std::string Item::* value) const
+	{
+		auto* settings = services.TryGet<SettingsService>();
+		if (settings == nullptr)
+		{
+			return;
+		}
+		for (const Item& item: m_items)
+		{
+			if (SetSettingValueFromString(settings->Values(), item.key, item.*value))
+			{
+				settings->ApplyField(item.key);
+			}
+		}
 	}
 
 	void TileStrokeCommand::Undo(World&, ServiceContainer& services)

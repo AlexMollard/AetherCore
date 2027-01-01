@@ -351,6 +351,7 @@ namespace aether::editor
 		for (std::size_t i = 0; i < map.layers.size(); ++i)
 		{
 			TileMapLayer& layer = map.layers[i];
+			const TileLayerOptions before = TileLayerOptions::Of(layer);
 			ImGui::PushID(static_cast<int>(i));
 			const ImVec2 min = ImGui::GetCursorScreenPos();
 			const float width = ImGui::GetContentRegionAvail().x;
@@ -447,6 +448,22 @@ namespace aether::editor
 			ImGui::SetCursorScreenPos(after);
 			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 			ImGui::PopID();
+			if (!m_layerEdit && TileLayerOptions::Of(layer) != before)
+			{
+				m_layerEdit = LayerEdit{component.tilemapPath, i, before};
+			}
+		}
+		if (m_layerEdit && !ImGui::IsAnyItemActive())
+		{
+			if (undo != nullptr && m_layerEdit->tilemapPath == component.tilemapPath && m_layerEdit->index < map.layers.size())
+			{
+				TileLayerOptions after = TileLayerOptions::Of(map.layers[m_layerEdit->index]);
+				if (after != m_layerEdit->before)
+				{
+					undo->Record(std::make_unique<TileLayerOptionsCommand>(component.tilemapPath, m_layerEdit->index, std::move(m_layerEdit->before), std::move(after)));
+				}
+			}
+			m_layerEdit.reset();
 		}
 		if (remove >= 0)
 		{

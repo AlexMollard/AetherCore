@@ -1,6 +1,8 @@
 #pragma once
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "debug/DebugPanel.hpp"
 
@@ -38,6 +40,10 @@ namespace aether::editor
 		void DrawAdvanced(PostProcessStack& stack);
 		void EndCompare(PostProcessStack& stack);
 
+		// Turns what this frame's controls changed into one undo step per drag, click or reset.
+		void RecordEdits(app::LayerContext& context, SettingsService& settings, std::vector<std::string> drawnFrom);
+
+		std::vector<std::string> m_editedFrom;
 		std::optional<Look> m_before;
 		int m_drawnFrame = -1;
 		float m_probe = 1.0f;

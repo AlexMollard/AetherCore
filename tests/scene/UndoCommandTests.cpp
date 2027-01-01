@@ -623,6 +623,34 @@ TEST_CASE("RemoveTileLayerCommand restores the layer and its tiles")
 	std::filesystem::remove(mapPath);
 }
 
+TEST_CASE("TileLayerOptionsCommand restores a layer's options and keeps its tiles")
+{
+	const std::string mapPath = (std::filesystem::temp_directory_path() / "aether_undo_layeroptions.atlm").generic_string();
+	TileMapAsset seed;
+	seed.layers.emplace_back();
+	seed.layers[0].name = "Ground";
+	TileAssetStore store;
+	REQUIRE(store.SaveTileMap(mapPath, seed).has_value());
+	ServiceContainer services;
+	services.Register<TileAssetStore>(store);
+	World world;
+
+	TileMapAsset* live = store.MutableTileMap(mapPath);
+	REQUIRE(live != nullptr);
+	const TileLayerOptions before = TileLayerOptions::Of(live->layers[0]);
+	const TileLayerOptions after{.name = "Walls", .visible = false, .collision = false, .opacity = 0.5f};
+	TileLayerOptionsCommand command(mapPath, 0, before, after);
+	command.Redo(world, services);
+	CHECK(TileLayerOptions::Of(live->layers[0]) == after);
+	// Painted after the edit: undoing the options must not take it away.
+	live->SetCell(0, {2, 3}, tilecell::Make(1));
+	command.Undo(world, services);
+	CHECK(TileLayerOptions::Of(live->layers[0]) == before);
+	CHECK(live->GetCell(0, {2, 3}) == tilecell::Make(1));
+
+	std::filesystem::remove(mapPath);
+}
+
 // Removing an entity's effect used to record nothing, so Ctrl+Z skipped past it and the
 // tuning was gone. Only the destructive half is exercised here: restoring goes through
 // ApplyEntityEffect, which needs a live EffectManager, PipelineCache and param buffer.

@@ -218,6 +218,69 @@ namespace aether::editor
 		TileMapLayer m_layer;
 	};
 
+	// The parts of a layer its row edits. Its tiles are left out: strokes have their own command.
+	struct TileLayerOptions
+	{
+		std::string name;
+		bool visible = true;
+		bool collision = true;
+		float opacity = 1.0f;
+
+		[[nodiscard]] static TileLayerOptions Of(const TileMapLayer& layer);
+		void ApplyTo(TileMapLayer& layer) const;
+
+		bool operator==(const TileLayerOptions&) const = default;
+	};
+
+	class TileLayerOptionsCommand final : public IEditorCommand
+	{
+	public:
+		TileLayerOptionsCommand(std::string tilemapPath, std::size_t index, TileLayerOptions before, TileLayerOptions after);
+
+		void Undo(World& world, ServiceContainer& services) override;
+		void Redo(World& world, ServiceContainer& services) override;
+
+		[[nodiscard]] std::string_view Label() const override
+		{
+			return "Change tile layer";
+		}
+
+	private:
+		void Apply(ServiceContainer& services, const TileLayerOptions& options) const;
+
+		std::string m_tilemapPath;
+		std::size_t m_index;
+		TileLayerOptions m_before;
+		TileLayerOptions m_after;
+	};
+
+	// Settings as text, so one command covers every type a setting can have.
+	class SettingsCommand final : public IEditorCommand
+	{
+	public:
+		struct Item
+		{
+			std::string key;
+			std::string before;
+			std::string after;
+		};
+
+		explicit SettingsCommand(std::vector<Item> items);
+
+		void Undo(World& world, ServiceContainer& services) override;
+		void Redo(World& world, ServiceContainer& services) override;
+
+		[[nodiscard]] std::string_view Label() const override
+		{
+			return "Change settings";
+		}
+
+	private:
+		void Apply(ServiceContainer& services, std::string Item::* value) const;
+
+		std::vector<Item> m_items;
+	};
+
 	// Removing an entity's effect drops EffectRefComponent, EffectParamsComponent and the
 	// pipeline it assigned. Captured as the effect NAME plus its parameter values, not as the
 	// components verbatim: paramSlot is a runtime allocation into the effect param buffer, and

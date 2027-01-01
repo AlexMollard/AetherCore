@@ -1,6 +1,8 @@
 #include "debug/PostProcessingPanel.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/EditorCommand.hpp"
 #include "debug/InspectorWidgets.hpp"
+#include "editor/UndoStack.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,8 +10,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -31,6 +35,22 @@ namespace aether::editor
 		constexpr Keys kColourKeys{"graphics.gradeContrast", "graphics.gradeSaturation", "graphics.gradeTemperature", "graphics.gradeTint"};
 		constexpr Keys kBloomKeys{"graphics.bloomStrength", "graphics.bloomRadius"};
 		constexpr Keys kLensKeys{"graphics.vignetteIntensity", "graphics.vignetteRoundness", "graphics.chromaticAberration", "graphics.filmGrain", "graphics.sharpness"};
+
+		constexpr std::array kAllKeys{kExposureKeys, kColourKeys, kBloomKeys, kLensKeys};
+
+		// Every look setting as text, in the order of kAllKeys.
+		std::vector<std::string> LookValues(const SettingsService& settings)
+		{
+			std::vector<std::string> values;
+			for (const Keys keys: kAllKeys)
+			{
+				for (const std::string_view key: keys)
+				{
+					(void) GetSettingValueAsString(settings.Get(), key, values.emplace_back());
+				}
+			}
+			return values;
+		}
 
 		// Calls `body(key, field, default)` for each of `keys` that is not at its default.
 		template<typename Body>
@@ -390,13 +410,46 @@ namespace aether::editor
 		PostProcessStack& stack = context.Get<RenderingSubsystem>().GetPostProcessStack();
 		stack.SetHistogramCaptureEnabled(true);
 
+		std::vector<std::string> drawnFrom = LookValues(*settings);
 		DrawTop(stack, *settings);
 		DrawSections(stack, *settings);
+		RecordEdits(context, *settings, std::move(drawnFrom));
 		if (iw::SectionHeader(ICON_FA_WAVE_SQUARE "  Tonemap curves and HDR probe"))
 		{
 			DrawAdvanced(stack);
 		}
 		ImGui::End();
+	}
+
+	void PostProcessingPanel::RecordEdits(app::LayerContext& context, SettingsService& settings, std::vector<std::string> drawnFrom)
+	{
+		const std::vector<std::string> now = LookValues(settings);
+		if (m_editedFrom.empty() && now != drawnFrom)
+		{
+			m_editedFrom = std::move(drawnFrom);
+		}
+		if (m_editedFrom.empty() || ImGui::IsAnyItemActive())
+		{
+			return;
+		}
+		std::vector<SettingsCommand::Item> items;
+		std::size_t i = 0;
+		for (const Keys keys: kAllKeys)
+		{
+			for (const std::string_view key: keys)
+			{
+				if (m_editedFrom[i] != now[i])
+				{
+					items.push_back({std::string(key), m_editedFrom[i], now[i]});
+				}
+				++i;
+			}
+		}
+		if (auto* undo = context.TryGet<UndoStack>(); undo != nullptr && !items.empty())
+		{
+			undo->Record(std::make_unique<SettingsCommand>(std::move(items)));
+		}
+		m_editedFrom.clear();
 	}
 
 	void PostProcessingPanel::DrawTop(PostProcessStack& stack, SettingsService& settings)
@@ -435,7 +488,7 @@ namespace aether::editor
 			ImGui::SameLine();
 			if (chrome::GhostButton(reset))
 			{
-				for (const Keys keys: {kExposureKeys, kColourKeys, kBloomKeys, kLensKeys})
+				for (const Keys keys: kAllKeys)
 				{
 					ResetAll(settings, keys);
 				}

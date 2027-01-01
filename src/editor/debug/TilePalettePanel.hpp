@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -8,6 +10,7 @@
 #include <imgui.h>
 
 #include "debug/DebugPanel.hpp"
+#include "debug/EditorCommand.hpp"
 
 namespace aether
 {
@@ -63,6 +66,14 @@ namespace aether::editor
 		std::string m_error;
 		// The layer whose name is being typed, or -1.
 		int m_renaming = -1;
+		// A layer edit still in hand, recorded as one undo step once the mouse or keyboard lets go.
+		struct LayerEdit
+		{
+			std::string tilemapPath;
+			std::size_t index = 0;
+			TileLayerOptions before;
+		};
+		std::optional<LayerEdit> m_layerEdit;
 		bool m_darkBackdrop = false;
 	};
 } // namespace aether::editor
