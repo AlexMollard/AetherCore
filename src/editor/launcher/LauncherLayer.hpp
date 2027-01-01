@@ -8,7 +8,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "layers/AppLayer.hpp"
@@ -74,15 +73,13 @@ namespace aether::app
 		void RelocateRecent(const std::filesystem::path& oldRoot); // UI: opens folder picker, delegates to the public overload
 		void PersistSettings();
 
-		void LoadPreview(const EditorProjectContext& project);
-		[[nodiscard]] std::uint64_t PreviewTextureFor(const EditorProjectContext& project) const;
-		// Releases one project's preview texture (unregister + destroy); safe when absent.
-		void ReleasePreview(const std::string& key);
-		void ReleasePreviews();
-
 		ProjectLauncherWindow m_window;
 		ProjectLauncherWindowState m_windowState;
+		ProjectPreviews m_previews;
 		std::vector<EditorProjectContext> m_recentProjects;
+		std::vector<EditorProjectContext> m_nearbyProjects;
+		std::filesystem::path m_autoOpenRoot;
+		std::chrono::steady_clock::time_point m_autoOpenAt{};
 		EditorProjectContext m_currentProject;
 		TomlConfig m_config;
 
@@ -90,14 +87,6 @@ namespace aether::app
 		std::uint64_t m_logoTextureId = 0;
 		ServiceContainer* m_services = nullptr;
 		std::unique_ptr<editor::ControlServer> m_controlServer;
-
-		struct PreviewEntry
-		{
-			Texture texture;
-			std::uint64_t textureId = 0;
-		};
-
-		std::unordered_map<std::string, PreviewEntry> m_previews;
 
 		int m_controlBasePort = 0;
 		std::optional<PendingControlAction> m_pendingControlAction;

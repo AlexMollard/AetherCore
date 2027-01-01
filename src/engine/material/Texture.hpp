@@ -86,6 +86,7 @@ namespace aether
 		}
 
 		[[nodiscard]] gpu::ImageView GetView() const;
+		[[nodiscard]] gpu::Extent2D GetExtent() const;
 		[[nodiscard]] std::uint32_t GetBindlessSlot() const;
 
 	private:

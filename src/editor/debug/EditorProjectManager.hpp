@@ -75,6 +75,8 @@ namespace aether::editor
 		app::scene::ModelBakeHook m_bakeHook;
 		ServiceContainer* m_services = nullptr;
 		std::vector<app::EditorProjectContext> m_recentProjects;
+		std::vector<app::EditorProjectContext> m_nearbyProjects;
+		app::ProjectPreviews m_previews;
 		app::ProjectLauncherWindow m_launcher;
 		app::ProjectLauncherWindowState m_launcherState;
 		Texture m_logoTexture;

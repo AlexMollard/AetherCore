@@ -144,6 +144,7 @@ namespace aether::editor
 		if (m_services != nullptr)
 		{
 			m_services->Unregister<app::ProjectShaderRecompileHook>();
+			m_previews.Release(*m_services);
 		}
 		if (m_logoTextureId != 0 && m_services != nullptr)
 		{
@@ -241,6 +242,7 @@ namespace aether::editor
 		}
 
 		m_recentProjects = LoadRecentProjects(config);
+		m_nearbyProjects = FindProjectsBeside(m_recentProjects);
 
 		// Location is the PARENT folder - the dialog appends the name (see the launcher).
 		std::vector<std::filesystem::path> recentRoots;
@@ -598,6 +600,15 @@ namespace aether::editor
 		model.logoTextureId = m_logoTextureId;
 		model.currentProject = &m_currentProject;
 		model.recentProjects = std::span<const app::EditorProjectContext>(m_recentProjects.data(), m_recentProjects.size());
+		model.nearbyProjects = m_nearbyProjects;
+		model.preview = [this](const app::EditorProjectContext& project)
+		{
+			return m_services != nullptr ? m_previews.Get(*m_services, project.root) : app::ProjectPreview{};
+		};
+		model.modifiedLabel = [](const app::EditorProjectContext& project)
+		{
+			return LastModifiedLabel(project.root);
+		};
 
 		app::ProjectLauncherWindowActions actions;
 		actions.openProject = [this](std::filesystem::path root)
@@ -629,12 +640,49 @@ namespace aether::editor
 			CloseLauncher();
 		};
 		actions.saveSettings = []() {};
+		const auto forget = [this](const std::filesystem::path& root)
+		{
+			std::erase_if(m_recentProjects, [&root](const app::EditorProjectContext& recent) { return NormalizePath(recent.root) == NormalizePath(root); });
+			m_nearbyProjects = FindProjectsBeside(m_recentProjects);
+		};
+		actions.removeRecent = forget;
+		actions.revealProjectFolder = [](const std::filesystem::path& root)
+		{
+			OpenPathInFileManager(root);
+		};
+#ifdef _WIN32
+		actions.relocateRecent = [this, forget](const std::filesystem::path& root)
+		{
+			const auto picked = PickProjectFolder();
+			if (!picked.has_value())
+			{
+				return;
+			}
+			if (const std::filesystem::path moved = ResolveProjectRoot(*picked); HasProjectDescriptor(moved))
+			{
+				forget(root);
+				AddRecentProject(moved, {});
+				m_nearbyProjects = FindProjectsBeside(m_recentProjects);
+				m_launcherState.error.clear();
+			}
+			else
+			{
+				m_launcherState.error = "That folder has no ProjectSettings.toml.";
+			}
+		};
+#endif
 
 		m_launcher.Draw(m_launcherState, model, actions);
 	}
 
 	void EditorProjectManager::OpenLauncher()
 	{
+		// Opening a project saves a new picture of it, so read them again.
+		if (m_services != nullptr && !m_launcherOpen)
+		{
+			m_previews.Release(*m_services);
+		}
+		m_nearbyProjects = FindProjectsBeside(m_recentProjects);
 		m_launcherOpen = true;
 	}
 

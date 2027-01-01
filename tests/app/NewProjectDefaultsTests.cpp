@@ -9,6 +9,7 @@
 #include <fstream>
 #include <vector>
 
+#include "project/ProjectCommon.hpp"
 #include "project/ProjectPaths.hpp"
 
 using aether::app::project::ComposeNewProjectRoot;
@@ -81,6 +82,30 @@ TEST_CASE("DefaultNewProjectParent ignores empty roots and falls back to documen
 
 	const std::vector<std::filesystem::path> recents{std::filesystem::path{}, std::filesystem::path{}};
 	CHECK(DefaultNewProjectParent(recents, documents) == (documents / "AetherCore Projects").lexically_normal());
+}
+
+TEST_CASE("FindProjectsBeside lists the newest project's neighbours that are not recent themselves")
+{
+	using aether::app::EditorProjectContext;
+	const std::filesystem::path root = MakeTempDir("beside");
+	for (const char* name: {"Opened", "zebra", "Apple"})
+	{
+		std::filesystem::create_directories(root / name);
+		std::ofstream(root / name / "ProjectSettings.toml") << "[project]\nname = \"" << name << "\"\n";
+	}
+	std::filesystem::create_directories(root / "NotAProject");
+
+	EditorProjectContext gone;
+	gone.root = root / "Elsewhere" / "Gone";
+	EditorProjectContext opened;
+	opened.root = root / "Opened";
+	const std::vector<EditorProjectContext> recents{gone, opened};
+
+	const auto found = aether::app::project::FindProjectsBeside(recents);
+	REQUIRE(found.size() == 2);
+	CHECK(found[0].name == "Apple");
+	CHECK(found[1].name == "zebra");
+	CHECK(aether::app::project::FindProjectsBeside(std::vector<EditorProjectContext>{gone}).empty());
 }
 
 TEST_CASE("DefaultNewProjectParent reports empty when it has nothing to go on")

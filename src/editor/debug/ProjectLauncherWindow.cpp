@@ -8,13 +8,21 @@
 #include <cstdio>
 #include <limits>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <imgui.h>
 
 #include "Color.hpp"
 #include "Icons.hpp"
+#include "assets/AssetManager.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/ViewportWidgets.hpp"
+#include "imgui/ImguiSubsystem.hpp"
 #include "project/ProjectPaths.hpp"
+#include "utils/Logger.hpp"
+#include "utils/ServiceContainer.hpp"
+#include "utils/TextIni.hpp"
 
 namespace aether::app
 {
@@ -103,15 +111,12 @@ namespace aether::app
 			std::snprintf(buffer.data(), buffer.size(), "%s", DisplayPath(path).c_str());
 		}
 
-		void ScrimBehind(ImDrawList* drawList, const ImVec2 textPos, const ImVec2 textSize, const ImVec2 pad, const ImVec4& fill, const float corner)
+		void SectionLabel(ImDrawList* drawList, const ImVec2 pos, const std::string& label, const std::size_t count, const Px& dp)
 		{
-			drawList->AddRectFilled(Sub(textPos, pad), Add(textPos, Add(textSize, pad)), ToU32(fill), corner);
-		}
-
-		void SectionLabel(ImDrawList* drawList, const ImVec2 pos, const char* label, const Px& dp)
-		{
-			drawList->AddRectFilled(pos, Add(pos, dp(3.0f, 12.0f)), ToU32(kAccent));
-			TextSized(drawList, dp(13.0f), Add(pos, dp(10.0f, -1.0f)), kMuted, label);
+			drawList->AddRectFilled(pos, Add(pos, dp(3.0f, 14.0f)), ToU32(kAccent));
+			TextSized(drawList, dp(15.0f), Add(pos, dp(12.0f, -1.0f)), kText, label.c_str());
+			const float end = dp(12.0f) + MeasureSized(dp(15.0f), label.c_str()).x;
+			TextSized(drawList, dp(15.0f), Add(pos, ImVec2(end + dp(10.0f), dp(-1.0f))), kMuted, std::to_string(count).c_str());
 		}
 
 		enum class CardAction
@@ -123,141 +128,101 @@ namespace aether::app
 			Relocate,
 		};
 
-		CardAction DrawProjectCard(const EditorProjectContext& project, std::uint64_t previewTextureId, const std::string& modifiedLabel, bool selected, bool missing, const ImVec2& cardSize, const Px& dp)
+		struct ProjectCard
 		{
-			const ImVec2 start = ImGui::GetCursorScreenPos();
-			ImGui::PushID(DisplayPath(project.root).c_str());
-			const bool pressed = ImGui::InvisibleButton("##projectCard", cardSize);
-			const bool hovered = ImGui::IsItemHovered();
-			const ImVec2 end = Add(start, cardSize);
+			const EditorProjectContext* project = nullptr;
+			ProjectPreview preview;
+			std::string caption;
+			bool recent = false;
+			bool current = false;
+		};
+
+		CardAction DrawProjectCard(const ProjectCard& card, const ImVec2& start, const ImVec2& size, const ProjectLauncherWindowActions& actions, const bool launching, const Px& dp)
+		{
+			namespace ui = aether::editor::viewportui;
+			const std::string path = DisplayPath(card.project->root);
+			const ImVec2 end = Add(start, size);
+			ImGui::PushID(path.c_str());
+			ImGui::SetCursorScreenPos(start);
+			// Pressing anywhere on the card opens it; the folder button sits on top.
+			ImGui::SetNextItemAllowOverlap();
+			CardAction action = ImGui::InvisibleButton("##projectCard", size) ? CardAction::Open : CardAction::None;
+			const bool focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+			ImGui::SetItemTooltip("%s", path.c_str());
+			const bool menu = ui::BeginContextMenu("##cardMenu");
+			if (menu)
+			{
+				if (ui::MenuRow(ICON_FA_PLAY, "Open"))
+				{
+					action = CardAction::Open;
+				}
+				if (actions.revealProjectFolder && ui::MenuRow(ICON_FA_FOLDER_OPEN, "Open its folder"))
+				{
+					action = CardAction::Reveal;
+				}
+				if (card.recent && actions.removeRecent && ui::MenuRow(ICON_FA_XMARK, "Remove from recent"))
+				{
+					action = CardAction::Remove;
+				}
+			}
+			ui::EndMenu(menu);
+
+			const bool lit = !launching && (focused || menu || (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(start, end)));
+			float* lift = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##lift"), 0.0f);
+			*lift += ((lit ? 1.0f : 0.0f) - *lift) * std::min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
+
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const bool lit = hovered && !missing;
-			const float corner = dp(4.0f);
-			const float thumbnailInset = dp(1.0f);
-			const float textInset = dp(12.0f);
-			const ImVec2 chipPadding = dp(6.0f, 4.0f);
-
-			drawList->AddRectFilled(start, end, ToU32(lit ? kPanelHi : kPanel), corner);
-			drawList->AddRect(start, end, ToU32(lit ? WithAlpha(kAccent, 0.5f) : kStroke), corner, 0, dp(1.0f));
-			if (selected && !missing)
+			const float corner = dp(3.0f);
+			const ImVec2 thumbMin = Add(start, dp(1.0f, 1.0f));
+			const ImVec2 thumbMax(end.x - dp(1.0f), start.y + std::floor(size.x * 9.0f / 16.0f));
+			drawList->AddRectFilled(start, end, ToU32(kPanel), corner);
+			if (card.preview.textureId != 0)
 			{
-				drawList->AddRectFilled(start, ImVec2(end.x, start.y + dp(3.0f)), ToU32(kAccent), corner, ImDrawFlags_RoundCornersTop);
-			}
-			if (lit)
-			{
-				const float bleed = dp(3.0f);
-				CornerBrackets(drawList, Add(start, ImVec2(-bleed, -bleed)), Add(end, ImVec2(bleed, bleed)), dp(12.0f), dp(2.0f), kAccent);
-			}
-
-			const float thumbHeight = std::floor(cardSize.x * 9.0f / 16.0f);
-			const ImVec2 thumbMin = Add(start, ImVec2(thumbnailInset, thumbnailInset));
-			const ImVec2 thumbMax(end.x - thumbnailInset, start.y + thumbHeight);
-			if (previewTextureId != 0 && !missing)
-			{
-				drawList->AddImageRounded(ImTextureRef(static_cast<ImTextureID>(previewTextureId)), thumbMin, thumbMax, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32(255, 255, 255, 255), corner, ImDrawFlags_RoundCornersTop);
+				// Cropped to fill: pictures are saved at whatever shape the viewport had.
+				const float shape = (thumbMax.x - thumbMin.x) / (thumbMax.y - thumbMin.y) / card.preview.aspect;
+				const float scale = 0.5f - 0.015f * *lift;
+				const ImVec2 half(scale * std::min(1.0f, shape), scale * std::min(1.0f, 1.0f / shape));
+				drawList->AddImageRounded(ImTextureRef(static_cast<ImTextureID>(card.preview.textureId)), thumbMin, thumbMax, ImVec2(0.5f - half.x, 0.5f - half.y), ImVec2(0.5f + half.x, 0.5f + half.y), IM_COL32_WHITE, corner, ImDrawFlags_RoundCornersTop);
 			}
 			else
 			{
 				drawList->AddRectFilled(thumbMin, thumbMax, ToU32(kBg), corner, ImDrawFlags_RoundCornersTop);
-				const float iconFontSize = dp(34.0f);
-				const ImVec2 iconSize = MeasureSized(iconFontSize, ICON_FA_CUBE);
-				const ImVec2 iconPos((thumbMin.x + thumbMax.x - iconSize.x) * 0.5f, (thumbMin.y + thumbMax.y - iconSize.y) * 0.5f);
-				TextSized(drawList, iconFontSize, iconPos, missing ? kFaint : WithAlpha(kAccent, 0.5f), ICON_FA_CUBE);
+				const ImVec2 icon = MeasureSized(dp(34.0f), ICON_FA_CUBE);
+				TextSized(drawList, dp(34.0f), ImVec2((thumbMin.x + thumbMax.x - icon.x) * 0.5f, (thumbMin.y + thumbMax.y - icon.y) * 0.5f), WithAlpha(kAccent, 0.5f), ICON_FA_CUBE);
 			}
-			drawList->AddLine(ImVec2(thumbMin.x, thumbMax.y), ImVec2(thumbMax.x, thumbMax.y), ToU32(kStroke), 1.0f);
+			drawList->AddRect(start, end, ToU32(kStroke), corner, 0, dp(1.0f));
+			drawList->AddRect(start, end, ToU32(WithAlpha(kAccent, card.current ? 1.0f : *lift)), corner, 0, dp(1.5f));
 
-			if (!modifiedLabel.empty() && !missing)
-			{
-				const ImVec2 badgeSize = MeasureSized(dp(12.0f), modifiedLabel.c_str());
-				const ImVec2 badgePos(thumbMin.x + dp(10.0f), thumbMax.y - badgeSize.y - dp(10.0f));
-				ScrimBehind(drawList, badgePos, badgeSize, chipPadding, WithAlpha(kBg, 0.7f), dp(2.0f));
-				TextSized(drawList, dp(12.0f), badgePos, kMuted, modifiedLabel.c_str());
-			}
-
-			const float textX = start.x + textInset;
-			TextSized(drawList, dp(16.0f), ImVec2(textX, thumbMax.y + dp(10.0f)), missing ? kMuted : kText, project.name.c_str());
-			const float pathWidth = (end.x - textInset) - textX;
-			const std::string path = ElideLeft(DisplayPath(project.root), pathWidth, dp(13.0f));
-			ImGui::PushClipRect(ImVec2(textX, thumbMax.y + dp(32.0f)), Sub(end, ImVec2(textInset, dp(8.0f))), true);
-			TextSized(drawList, dp(13.0f), ImVec2(textX, thumbMax.y + dp(33.0f)), missing ? kFaint : kMuted, path.c_str());
+			ImGui::PushClipRect(ImVec2(start.x, thumbMax.y), Sub(end, dp(12.0f, 0.0f)), true);
+			TextSized(drawList, dp(16.0f), ImVec2(start.x + dp(14.0f), thumbMax.y + dp(13.0f)), kText, card.project->name.c_str());
+			TextSized(drawList, dp(13.0f), ImVec2(start.x + dp(14.0f), thumbMax.y + dp(38.0f)), kMuted, card.caption.c_str());
 			ImGui::PopClipRect();
 
-			if (missing)
+			if (lit)
 			{
-				const char* tag = "MISSING";
-				const ImVec2 tagSize = MeasureSized(dp(11.0f), tag);
-				const ImVec2 tp(thumbMax.x - tagSize.x - dp(16.0f), thumbMin.y + dp(12.0f));
-				ScrimBehind(drawList, tp, tagSize, chipPadding, WithAlpha(kBg, 0.82f), dp(2.0f));
-				TextSized(drawList, dp(11.0f), tp, kError, tag);
-				if (hovered)
+				const float height = dp(30.0f);
+				const char* label = ICON_FA_PLAY "  Open";
+				const ImVec2 text = MeasureSized(dp(14.0f), label);
+				const ImVec2 open(thumbMin.x + dp(12.0f), thumbMax.y - height - dp(12.0f));
+				const float openWidth = text.x + dp(24.0f);
+				drawList->AddRectFilled(open, Add(open, ImVec2(openWidth, height)), ToU32(kAccent), dp(2.0f));
+				TextSized(drawList, dp(14.0f), Add(open, ImVec2(dp(12.0f), (height - text.y) * 0.5f)), kOnAccent, label);
+				if (actions.revealProjectFolder)
 				{
-					ImGui::SetTooltip("ProjectSettings.toml no longer exists at\n%s", path.c_str());
+					const ImVec2 folder(open.x + openWidth + dp(6.0f), open.y);
+					const ImVec2 folderSize(height * 1.15f, height);
+					ImGui::SetCursorScreenPos(folder);
+					if (ImGui::InvisibleButton("##reveal", folderSize))
+					{
+						action = CardAction::Reveal;
+					}
+					const bool over = ImGui::IsItemHovered();
+					ImGui::SetItemTooltip("Open its folder");
+					drawList->AddRectFilled(folder, Add(folder, folderSize), ToU32(WithAlpha(over ? kPanelHi : kBg, 0.9f)), dp(2.0f));
+					const ImVec2 icon = MeasureSized(dp(14.0f), ICON_FA_FOLDER_OPEN);
+					TextSized(drawList, dp(14.0f), Add(folder, ImVec2((folderSize.x - icon.x) * 0.5f, (height - icon.y) * 0.5f)), kText, ICON_FA_FOLDER_OPEN);
 				}
 			}
-			else if (hovered)
-			{
-				const char* hint = "OPEN";
-				const ImVec2 hintSize = MeasureSized(dp(12.0f), hint);
-				// Shift left of the hover close (x) button so the two chips never overlap.
-				const ImVec2 hp(thumbMax.x - hintSize.x - dp(16.0f) - dp(30.0f), thumbMin.y + dp(12.0f));
-				ScrimBehind(drawList, hp, hintSize, dp(8.0f, 5.0f), WithAlpha(kAccent, 0.9f), dp(2.0f));
-				TextSized(drawList, dp(12.0f), hp, kOnAccent, hint);
-				ImGui::SetTooltip("%s", path.c_str());
-			}
-
-			CardAction action = CardAction::None;
-
-			// Right-click context menu bound to this card item.
-			if (ImGui::BeginPopupContextItem("##cardMenu"))
-			{
-				if (!missing && ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open"))
-				{
-					action = CardAction::Open;
-				}
-				if (!missing && ImGui::MenuItem(ICON_FA_FOLDER "  Reveal folder"))
-				{
-					action = CardAction::Reveal;
-				}
-				if (missing && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Locate moved project..."))
-				{
-					action = CardAction::Relocate;
-				}
-				ImGui::Separator();
-				if (ImGui::MenuItem(ICON_FA_TRASH "  Remove from list"))
-				{
-					action = CardAction::Remove;
-				}
-				ImGui::EndPopup();
-			}
-
-			// Hover close (x) button in the top-right corner.
-			const float xSize = dp(22.0f);
-			const ImVec2 xMin(end.x - xSize - dp(6.0f), start.y + dp(6.0f));
-			const ImVec2 xMax(xMin.x + xSize, xMin.y + xSize);
-			const ImVec2 mouse = ImGui::GetIO().MousePos;
-			const bool xHovered = hovered && mouse.x >= xMin.x && mouse.x <= xMax.x && mouse.y >= xMin.y && mouse.y <= xMax.y;
-			if (hovered || xHovered)
-			{
-				drawList->AddRectFilled(xMin, xMax, ToU32(WithAlpha(xHovered ? kError : kBg, xHovered ? 0.9f : 0.6f)), dp(3.0f));
-				const ImVec2 gx = MeasureSized(dp(13.0f), ICON_FA_XMARK);
-				TextSized(drawList, dp(13.0f), ImVec2((xMin.x + xMax.x - gx.x) * 0.5f, (xMin.y + xMax.y - gx.y) * 0.5f), xHovered ? kOnAccent : kMuted, ICON_FA_XMARK);
-				if (xHovered)
-				{
-					ImGui::SetTooltip("Remove from list");
-				}
-			}
-			if (xHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-			{
-				action = CardAction::Remove;
-			}
-
-			// The full-card press opens, but only when the x was not the target and
-			// the project is present.
-			if (action == CardAction::None && pressed && !xHovered && !missing)
-			{
-				action = CardAction::Open;
-			}
-
 			ImGui::PopID();
 			return action;
 		}
@@ -267,9 +232,9 @@ namespace aether::app
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, dp(3.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, dp(12.0f, 9.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-			ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4{0.043f, 0.047f, 0.055f, 1.0f});
-			ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4{0.055f, 0.059f, 0.071f, 1.0f});
-			ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4{0.055f, 0.059f, 0.071f, 1.0f});
+			ImGui::PushStyleColor(ImGuiCol_FrameBg, kPanel);
+			ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, kPanelHi);
+			ImGui::PushStyleColor(ImGuiCol_FrameBgActive, kPanelHi);
 			ImGui::PushStyleColor(ImGuiCol_Border, kStroke);
 			ImGui::PushStyleColor(ImGuiCol_Text, kText);
 			ImGui::PushStyleColor(ImGuiCol_TextDisabled, kFaint);
@@ -351,9 +316,9 @@ namespace aether::app
 
 			const ImVec2 underlineMin = Add(wordmarkPos, ImVec2(dp(2.0f), wordmark + dp(10.0f)));
 			dl->AddRectFilled(underlineMin, Add(underlineMin, dp(56.0f, 3.0f)), ToU32(kAccent));
-			const char* subtitle = state.launching ? "Opening project in the editor…" : "Select a project to begin.";
-			const ImVec4 subtitleColor = state.launching ? kAccentHi : kMuted;
-			TextSized(dl, dp(14.5f), Add(wordmarkPos, ImVec2(dp(2.0f), wordmark + dp(24.0f))), subtitleColor, subtitle);
+			const std::string subtitle = state.launching ? "Opening project in the editor…" : !state.autoOpenName.empty() ? "Opening " + state.autoOpenName + ". Click or press Esc to stay here." : "Select a project to begin.";
+			const ImVec4 subtitleColor = state.launching || !state.autoOpenName.empty() ? kAccentHi : kMuted;
+			TextSized(dl, dp(14.5f), Add(wordmarkPos, ImVec2(dp(2.0f), wordmark + dp(24.0f))), subtitleColor, subtitle.c_str());
 		}
 
 		void DrawProjectDialog(ProjectLauncherWindowState& state, const ProjectLauncherWindowActions& actions, const Frame& f)
@@ -555,43 +520,65 @@ namespace aether::app
 				return;
 			}
 
+			namespace ui = aether::editor::viewportui;
 			const float gridWidth = leftMax.x - leftMin.x;
-			SectionLabel(dl, leftMin, "RECENT PROJECTS", dp);
-			const float newWidth = dp(132.0f);
-			const float openWidth = dp(112.0f);
-			const float actionGap = dp(8.0f);
+			const float newWidth = dp(150.0f);
+			const float openWidth = dp(108.0f);
+			const float sortWidth = dp(144.0f);
+			const float actionGap = dp(10.0f);
 			const float buttonHeight = dp(38.0f);
 
-			// The editor draws this screen over a project that is still open, and the only
-			// ways off it were to open another project or quit - a one-way door out of the
-			// session you were working in. Sits in the action row rather than at leftMin,
-			// which the RECENT PROJECTS label already occupies. The standalone launcher has
-			// no project behind it and passes hasCurrentProject=false, so this appears only
-			// in the editor.
+			// The editor draws this screen over a project that is still open, so it needs a way
+			// back. The standalone launcher passes hasCurrentProject=false.
 			const bool canGoBack = model.hasCurrentProject && model.currentProject != nullptr && static_cast<bool>(actions.closeLauncher);
-			std::string backLabel;
-			float backWidth = 0.0f;
+			float x = leftMin.x;
 			if (canGoBack)
 			{
-				backLabel = std::string(ICON_FA_ARROW_LEFT "  Back to ") + model.currentProject->name;
-				backWidth = ImGui::CalcTextSize(backLabel.c_str()).x + dp(28.0f);
-				ImGui::SetCursorScreenPos(ImVec2(leftMax.x - newWidth - actionGap - openWidth - actionGap - backWidth, leftMin.y - dp(8.0f)));
+				const std::string backLabel = std::string(ICON_FA_ARROW_LEFT "  Back to ") + model.currentProject->name;
+				const float backWidth = ImGui::CalcTextSize(backLabel.c_str()).x + dp(28.0f);
+				ImGui::SetCursorScreenPos(leftMin);
 				const bool goBack = OutlineButton(backLabel.c_str(), ImVec2(backWidth, buttonHeight));
 				ImGui::SetItemTooltip("Return to the open project without reloading it (Esc)");
-				// Esc is what people press to back out of a full-screen takeover, and there
-				// is no other dismissable thing on this screen to steal it.
-				if (goBack || (ImGui::IsKeyPressed(ImGuiKey_Escape) && state.dialog == ProjectLauncherDialog::None))
+				const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape) && state.dialog == ProjectLauncherDialog::None && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+				if (goBack || escape)
 				{
 					actions.closeLauncher();
 				}
+				x += backWidth + actionGap;
 			}
 
-			ImGui::SetCursorScreenPos(ImVec2(leftMax.x - newWidth - actionGap - openWidth, leftMin.y - dp(8.0f)));
+			PushInputStyles(dp);
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(dp(14.0f), (buttonHeight - ImGui::GetFontSize()) * 0.5f));
+			ImGui::SetCursorScreenPos(ImVec2(x, leftMin.y));
+			ui::SearchInput("##projectSearch", "Search projects", state.search.data(), state.search.size(), std::max(dp(80.0f), leftMax.x - x - newWidth - openWidth - sortWidth - actionGap * 3.0f));
+			ImGui::SameLine(0.0f, actionGap);
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+			ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+			const bool sort = ImGui::Button(state.sortByName ? ICON_FA_ARROW_DOWN_A_Z "  Name###sort" : ICON_FA_ARROW_DOWN_SHORT_WIDE "  Last opened###sort", ImVec2(sortWidth, buttonHeight));
+			ImGui::PopStyleColor(2);
+			ImGui::PopStyleVar();
+			PopInputStyles();
+			const bool sortMenu = ui::BeginMenu("##sortMenu", sort, dp(180.0f));
+			if (sortMenu)
+			{
+				if (ui::MenuRow(ICON_FA_CLOCK, "Last opened", {.checked = !state.sortByName}))
+				{
+					state.sortByName = false;
+				}
+				if (ui::MenuRow(ICON_FA_ARROW_DOWN_A_Z, "Name", {.checked = state.sortByName}))
+				{
+					state.sortByName = true;
+				}
+			}
+			ui::EndMenu(sortMenu);
+
+			ImGui::SetCursorScreenPos(ImVec2(leftMax.x - newWidth - actionGap - openWidth, leftMin.y));
 			if (OutlineButton(ICON_FA_FOLDER_OPEN "  Open", ImVec2(openWidth, buttonHeight)))
 			{
 				state.dialog = ProjectLauncherDialog::Open;
 				state.error.clear();
 			}
+			ImGui::SetItemTooltip("Open a project folder that is not listed here");
 			ImGui::SameLine(0.0f, actionGap);
 			if (PrimaryButton(ICON_FA_PLUS "  New Project", ImVec2(newWidth, buttonHeight)))
 			{
@@ -599,11 +586,11 @@ namespace aether::app
 				state.error.clear();
 			}
 
-			float gridStart = leftMin.y + dp(30.0f);
+			float gridStart = leftMin.y + buttonHeight + dp(24.0f);
 			if (!state.error.empty())
 			{
-				TextSized(dl, dp(13.0f), ImVec2(leftMin.x, gridStart), kError, state.error.c_str());
-				gridStart += dp(44.0f);
+				TextSized(dl, dp(14.0f), ImVec2(leftMin.x, gridStart - dp(6.0f)), kError, state.error.c_str());
+				gridStart += dp(30.0f);
 			}
 
 			const float bleed = dp(6.0f);
@@ -612,85 +599,214 @@ namespace aether::app
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(bleed, bleed));
 			ImGui::BeginChild("##launcherRecentProjects", ImVec2(gridWidth + bleed * 2.0f, leftMax.y - gridStart + bleed), ImGuiChildFlags_AlwaysUseWindowPadding);
 
-			if (model.recentProjects.empty())
+			const std::string needle = text::ToLowerAscii(text::TrimAscii(state.search.data()));
+			const auto wanted = [&needle](const EditorProjectContext& project)
 			{
-				const ImVec2 emptyPos = ImGui::GetCursorScreenPos();
-				ImDrawList* childList = ImGui::GetWindowDrawList();
-				TextSized(childList, dp(15.0f), Add(emptyPos, dp(2.0f, 8.0f)), kMuted, "Nothing here yet.");
-				TextSized(childList, dp(14.0f), Add(emptyPos, dp(2.0f, 34.0f)), kMuted, "Open an existing project or create a new one to get started.");
-			}
-			else
+				return needle.empty() || text::ToLowerAscii(project.name).contains(needle) || text::ToLowerAscii(DisplayPath(project.root)).contains(needle);
+			};
+			const auto cardFor = [&model](const EditorProjectContext& project, const bool recent)
 			{
-				const float gridGap = dp(16.0f);
-				const float avail = ImGui::GetContentRegionAvail().x;
-				const int columns = std::max(1, static_cast<int>((avail + gridGap) / (dp(210.0f) + gridGap)));
-				const float cardWidth = std::floor((avail - gridGap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
-				const float cardHeight = std::floor(cardWidth * 9.0f / 16.0f) + dp(64.0f);
-				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gridGap, gridGap));
-				// Defer the chosen action until after the loop: removal mutates the
-				// recents list the loop is iterating.
-				CardAction pending = CardAction::None;
-				std::filesystem::path pendingRoot;
-				for (std::size_t i = 0; i < model.recentProjects.size(); ++i)
+				ProjectCard card{.project = &project, .recent = recent};
+				card.preview = model.preview ? model.preview(project) : ProjectPreview{};
+				card.caption = recent && model.modifiedLabel ? model.modifiedLabel(project) : DisplayPath(project.root.filename());
+				card.current = model.hasCurrentProject && model.currentProject != nullptr && model.currentProject->root == project.root;
+				return card;
+			};
+			std::vector<ProjectCard> recent;
+			std::vector<ProjectCard> nearby;
+			std::vector<const EditorProjectContext*> missing;
+			for (const EditorProjectContext& project: model.recentProjects)
+			{
+				if (!wanted(project))
 				{
-					const EditorProjectContext& project = model.recentProjects[i];
-					if (i % static_cast<std::size_t>(columns) != 0)
-					{
-						ImGui::SameLine(0.0f, gridGap);
-					}
-					const bool selected = model.currentProject != nullptr && model.currentProject->root == project.root;
-					std::error_code existsEc;
-					const bool missing = !std::filesystem::exists(project.root / "ProjectSettings.toml", existsEc);
-					const std::uint64_t preview = model.previewTextureId ? model.previewTextureId(project) : 0;
-					const std::string edited = model.modifiedLabel ? model.modifiedLabel(project) : std::string{};
-					const CardAction a = DrawProjectCard(project, preview, edited, selected, missing, ImVec2(cardWidth, cardHeight), dp);
-					if (a != CardAction::None)
-					{
-						pending = a;
-						pendingRoot = project.root;
-					}
+					continue;
 				}
-				ImGui::PopStyleVar();
+				if (project::HasProjectDescriptor(project.root))
+				{
+					recent.push_back(cardFor(project, true));
+				}
+				else
+				{
+					missing.push_back(&project);
+				}
+			}
+			for (const EditorProjectContext& project: model.nearbyProjects)
+			{
+				if (wanted(project))
+				{
+					nearby.push_back(cardFor(project, false));
+				}
+			}
+			if (state.sortByName)
+			{
+				std::ranges::stable_sort(recent, {}, [](const ProjectCard& card) { return text::ToLowerAscii(card.project->name); });
+			}
 
-				switch (pending)
+			// Run after everything is drawn: each of these can change the lists above.
+			CardAction pending = CardAction::None;
+			std::vector<std::filesystem::path> pendingRoots;
+			const auto choose = [&](const CardAction action, const EditorProjectContext& project)
+			{
+				pending = action;
+				pendingRoots = {project.root};
+			};
+
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float avail = ImGui::GetContentRegionAvail().x;
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			float y = origin.y;
+			const float gap = std::min(dp(34.0f), avail * 0.03f);
+			const int columns = std::max(1, static_cast<int>(std::lround(avail / dp(420.0f))));
+			const float cardWidth = std::floor((avail - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+			const ImVec2 cardSize(cardWidth, std::floor(cardWidth * 9.0f / 16.0f) + dp(68.0f));
+			const auto section = [&](const std::string& label, const std::vector<ProjectCard>& cards)
+			{
+				if (cards.empty())
 				{
-					case CardAction::Open:
-						if (actions.openProject)
+					return;
+				}
+				SectionLabel(list, ImVec2(origin.x, y), label, cards.size(), dp);
+				y += dp(30.0f);
+				for (std::size_t i = 0; i < cards.size(); ++i)
+				{
+					const auto column = static_cast<float>(i % static_cast<std::size_t>(columns));
+					const ImVec2 at(origin.x + column * (cardWidth + gap), y);
+					if (const CardAction action = DrawProjectCard(cards[i], at, cardSize, actions, state.launching, dp); action != CardAction::None)
+					{
+						choose(action, *cards[i].project);
+					}
+					if (i + 1 == cards.size() || (i + 1) % static_cast<std::size_t>(columns) == 0)
+					{
+						y += cardSize.y + gap * 0.7f;
+					}
+				}
+				y += dp(16.0f);
+			};
+			section("Recent", recent);
+			if (!model.nearbyProjects.empty())
+			{
+				const std::filesystem::path folder = model.nearbyProjects.front().root.parent_path();
+				const std::filesystem::path above = folder.parent_path().parent_path();
+				section("Also in " + DisplayPath(above.has_relative_path() ? folder.lexically_relative(above.parent_path()) : folder), nearby);
+			}
+
+			if (recent.empty() && nearby.empty() && missing.empty())
+			{
+				const bool nothing = model.recentProjects.empty() && model.nearbyProjects.empty();
+				TextSized(list, dp(16.0f), ImVec2(origin.x, y), kText, nothing ? "No projects yet" : "No projects match");
+				TextSized(list, dp(14.0f), ImVec2(origin.x, y + dp(26.0f)), kMuted, nothing ? "Open an existing project or create a new one." : "Try part of the name or its folder.");
+				y += dp(50.0f);
+			}
+
+			if (!missing.empty())
+			{
+				const float row = dp(40.0f);
+				const float inset = dp(18.0f);
+				const ImVec2 min(origin.x, y);
+				const ImVec2 max(origin.x + avail, y + row);
+				ImGui::SetCursorScreenPos(min);
+				ImGui::SetNextItemAllowOverlap();
+				if (ImGui::InvisibleButton("##missing", ImVec2(avail, row)))
+				{
+					state.showMissing = !state.showMissing;
+				}
+				const bool over = ImGui::IsItemHovered();
+				const float height = row + (state.showMissing ? static_cast<float>(missing.size()) * row : 0.0f);
+				list->AddRectFilled(min, ImVec2(max.x, y + height), ToU32(WithAlpha(over ? kPanelHi : kPanel, 0.7f)), dp(3.0f));
+				list->AddRect(min, ImVec2(max.x, y + height), ToU32(kStroke), dp(3.0f), 0, dp(1.0f));
+				const float textY = y + (row - dp(14.0f)) * 0.5f - dp(1.0f);
+				TextSized(list, dp(14.0f), ImVec2(min.x + inset, textY), kText, state.showMissing ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT);
+				TextSized(list, dp(14.0f), ImVec2(min.x + inset + dp(20.0f), textY), kWarning, ICON_FA_TRIANGLE_EXCLAMATION);
+				const std::string title = std::to_string(missing.size()) + (missing.size() == 1 ? " project is no longer on disk" : " projects are no longer on disk");
+				const float titleX = min.x + inset + dp(46.0f);
+				TextSized(list, dp(14.0f), ImVec2(titleX, textY), kText, title.c_str());
+
+				const char* clearLabel = ICON_FA_XMARK "  Clear from list";
+				const float clearWidth = actions.removeRecent ? ImGui::CalcTextSize(clearLabel).x + dp(24.0f) : 0.0f;
+				if (actions.removeRecent)
+				{
+					ImGui::SetCursorScreenPos(ImVec2(max.x - clearWidth - dp(4.0f), y + dp(4.0f)));
+					if (GhostButton(clearLabel, ImVec2(clearWidth, row - dp(8.0f)), kAccentHi))
+					{
+						pending = CardAction::Remove;
+						pendingRoots.clear();
+						for (const EditorProjectContext* project: missing)
 						{
-							actions.openProject(pendingRoot);
+							pendingRoots.push_back(project->root);
 						}
-						break;
-					case CardAction::Remove:
-						if (actions.removeRecent)
+					}
+					ImGui::SetItemTooltip("Only edits this list. No files are touched.");
+				}
+				if (!state.showMissing)
+				{
+					std::string names;
+					for (std::size_t i = 0; i < std::min<std::size_t>(missing.size(), 3); ++i)
+					{
+						names += (i == 0 ? "" : ", ") + missing[i]->name;
+					}
+					if (missing.size() > 3)
+					{
+						names += " and " + std::to_string(missing.size() - 3) + " more";
+					}
+					const float namesX = titleX + MeasureSized(dp(14.0f), title.c_str()).x + dp(12.0f);
+					ImGui::PushClipRect(ImVec2(namesX, min.y), ImVec2(std::max(namesX, max.x - clearWidth - dp(12.0f)), max.y), true);
+					TextSized(list, dp(14.0f), ImVec2(namesX, textY), kMuted, names.c_str());
+					ImGui::PopClipRect();
+				}
+				y += row;
+				for (std::size_t i = 0; state.showMissing && i < missing.size(); ++i, y += row)
+				{
+					const EditorProjectContext& project = *missing[i];
+					ImGui::PushID(DisplayPath(project.root).c_str());
+					list->AddLine(ImVec2(min.x + inset, y), ImVec2(max.x - inset, y), ToU32(WithAlpha(kStroke, 0.6f)), 1.0f);
+					const float lineY = y + (row - dp(14.0f)) * 0.5f - dp(1.0f);
+					TextSized(list, dp(14.0f), ImVec2(titleX, lineY), kText, project.name.c_str());
+					float right = max.x - dp(4.0f);
+					if (actions.removeRecent)
+					{
+						right -= row;
+						ImGui::SetCursorScreenPos(ImVec2(right, y + dp(4.0f)));
+						if (GhostIconButton(ICON_FA_XMARK, "##remove", ImVec2(row - dp(4.0f), row - dp(8.0f))))
 						{
-							actions.removeRecent(pendingRoot);
+							choose(CardAction::Remove, project);
 						}
-						break;
-					case CardAction::Reveal:
-						if (actions.revealProjectFolder)
+						ImGui::SetItemTooltip("Remove from this list");
+					}
+					if (actions.relocateRecent)
+					{
+						const float width = ImGui::CalcTextSize("Find it").x + dp(28.0f);
+						right -= width;
+						ImGui::SetCursorScreenPos(ImVec2(right, y + dp(4.0f)));
+						if (GhostButton("Find it", ImVec2(width, row - dp(8.0f)), kAccentHi))
 						{
-							actions.revealProjectFolder(pendingRoot);
+							choose(CardAction::Relocate, project);
 						}
-						break;
-					case CardAction::Relocate:
-						if (actions.relocateRecent)
-						{
-							actions.relocateRecent(pendingRoot);
-						}
-						break;
-					case CardAction::None:
-						break;
+						ImGui::SetItemTooltip("Choose the folder it moved to");
+					}
+					const float pathX = titleX + MeasureSized(dp(14.0f), project.name.c_str()).x + dp(14.0f);
+					TextSized(list, dp(13.0f), ImVec2(pathX, lineY + dp(1.0f)), kMuted, ElideLeft(DisplayPath(project.root), right - pathX - dp(10.0f), dp(13.0f)).c_str());
+					ImGui::PopID();
 				}
 			}
+			ImGui::SetCursorScreenPos(ImVec2(origin.x, y));
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 			ImGui::EndChild();
 			ImGui::PopStyleVar();
 			ImGui::PopStyleColor();
+
+			for (const std::filesystem::path& root: pendingRoots)
+			{
+				const auto& run = pending == CardAction::Open ? actions.openProject : pending == CardAction::Remove ? actions.removeRecent : pending == CardAction::Reveal ? actions.revealProjectFolder : actions.relocateRecent;
+				if (run)
+				{
+					run(root);
+				}
+			}
 		}
 
 		void PaintFooter(const Frame& f, ProjectLauncherWindowState& state, const ProjectLauncherWindowActions& actions)
 		{
 			const float textSize = f.dp(14.0f);
-			TextSized(f.drawList, textSize, ImVec2(f.contentMin.x, f.contentMax.y - textSize - f.dp(4.0f)), kMuted, "AetherCore Editor");
 			const char* label = "Open last project on startup";
 			// Without the shared input styling this box has no frame and no border against
 			// the launcher's near-black ground: the label read as plain text and the only
@@ -699,6 +815,7 @@ namespace aether::app
 			// The styling changes FramePadding, so the width has to be measured inside it
 			// or the control overhangs the right margin it was meant to sit against.
 			PushInputStyles(f.dp);
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, f.dp(4.0f, 4.0f));
 			const float controlWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
 			ImGui::SetCursorScreenPos(ImVec2(f.contentMax.x - controlWidth, f.contentMax.y - textSize - f.dp(8.0f)));
 			ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
@@ -706,6 +823,7 @@ namespace aether::app
 			{
 				actions.saveSettings();
 			}
+			ImGui::PopStyleVar();
 			ImGui::PopStyleColor();
 			PopInputStyles();
 		}
@@ -734,6 +852,57 @@ namespace aether::app
 		}
 	} // namespace
 
+	ProjectPreview ProjectPreviews::Get(ServiceContainer& services, const std::filesystem::path& root)
+	{
+		const std::string key = project::NormalizePath(root).string();
+		if (const auto it = m_entries.find(key); it != m_entries.end())
+		{
+			return it->second.preview;
+		}
+		// One picture a frame, so a folder full of projects appears at once and fills in.
+		if (m_lastLoadFrame == ImGui::GetFrameCount())
+		{
+			return {};
+		}
+		m_lastLoadFrame = ImGui::GetFrameCount();
+		Entry entry;
+		const std::filesystem::path file = project::PreviewImagePath(root);
+		std::error_code ec;
+		auto* assets = services.TryGet<AssetManager>();
+		auto* imgui = services.TryGet<ImguiSubsystem>();
+		if (assets != nullptr && imgui != nullptr && std::filesystem::exists(file, ec))
+		{
+			if (auto texture = assets->CreateTextureFromDisk(file); !texture)
+			{
+				AE_WARN(LogCategory::App, "Could not load project preview '{}': {}", DisplayPath(file), texture.error());
+			}
+			else if (const ImTextureID id = imgui->RegisterTexture(texture->GetView(), gpu::ImageLayout::ShaderReadOnly); id != ImTextureID_Invalid)
+			{
+				entry.texture = std::move(*texture);
+				entry.preview.textureId = static_cast<std::uint64_t>(id);
+				if (const gpu::Extent2D size = entry.texture.GetExtent(); size.width > 0 && size.height > 0)
+				{
+					entry.preview.aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
+				}
+			}
+		}
+		return m_entries.emplace(key, std::move(entry)).first->second.preview;
+	}
+
+	void ProjectPreviews::Release(ServiceContainer& services)
+	{
+		auto* imgui = services.TryGet<ImguiSubsystem>();
+		for (auto& [key, entry]: m_entries)
+		{
+			if (entry.preview.textureId != 0 && imgui != nullptr)
+			{
+				imgui->UnregisterTexture(static_cast<ImTextureID>(entry.preview.textureId));
+			}
+			entry.texture.Destroy();
+		}
+		m_entries.clear();
+	}
+
 	void ProjectLauncherWindow::Draw(ProjectLauncherWindowState& state, const ProjectLauncherWindowModel& model, const ProjectLauncherWindowActions& actions)
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -754,6 +923,10 @@ namespace aether::app
 
 		PaintBackground(f, windowMin, windowMax);
 		PaintHeader(f, model, state);
+		if (!state.autoOpenName.empty() && actions.cancelAutoOpen && (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
+		{
+			actions.cancelAutoOpen();
+		}
 
 		ImGui::BeginDisabled(state.launching);
 		PaintRecentsGrid(f, state, model, actions);

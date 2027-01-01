@@ -377,9 +377,15 @@ namespace aether::app
 			AE_INFO(LogCategory::App, "Launcher state loaded from {}", path.string());
 		}
 		m_recentProjects = project::LoadRecentProjects(m_config);
-		for (const EditorProjectContext& recent: m_recentProjects)
+		m_nearbyProjects = project::FindProjectsBeside(m_recentProjects);
+		m_windowState.openLastProject = m_config.GetBool("launcher.open_last", false);
+		if (const auto last = std::ranges::find_if(m_recentProjects, [](const EditorProjectContext& recent) { return project::HasProjectDescriptor(recent.root); });
+		        m_windowState.openLastProject && last != m_recentProjects.end())
 		{
-			LoadPreview(recent);
+			// Long enough to read the header and stop it.
+			m_autoOpenRoot = last->root;
+			m_autoOpenAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+			m_windowState.autoOpenName = last->name;
 		}
 
 		// Location is the PARENT folder - the dialog appends the name. Seeding it with
@@ -420,7 +426,10 @@ namespace aether::app
 	{
 		StopControlServer();
 		PersistSettings();
-		ReleasePreviews();
+		if (m_services != nullptr)
+		{
+			m_previews.Release(*m_services);
+		}
 		if (m_logoTextureId != 0 && m_services != nullptr)
 		{
 			if (auto* imgui = m_services->TryGet<ImguiSubsystem>())
@@ -435,6 +444,18 @@ namespace aether::app
 
 	void LauncherLayer::OnUpdate(LayerContext& context)
 	{
+		if (!m_windowState.autoOpenName.empty())
+		{
+			if (m_pendingControlAction.has_value() || m_pendingEditor.has_value())
+			{
+				m_windowState.autoOpenName.clear();
+			}
+			else if (std::chrono::steady_clock::now() >= m_autoOpenAt)
+			{
+				m_windowState.autoOpenName.clear();
+				OpenProject(m_autoOpenRoot);
+			}
+		}
 		if (m_pendingControlAction.has_value() && std::chrono::steady_clock::now() >= m_pendingControlAction->executeAfter)
 		{
 			PendingControlAction action = std::move(*m_pendingControlAction);
@@ -498,76 +519,6 @@ namespace aether::app
 		}
 	}
 
-	void LauncherLayer::LoadPreview(const EditorProjectContext& project)
-	{
-		if (m_services == nullptr)
-		{
-			return;
-		}
-		const std::string key = project::NormalizePath(project.root).string();
-		if (m_previews.contains(key))
-		{
-			return;
-		}
-		PreviewEntry entry;
-		const std::filesystem::path previewPath = project::PreviewImagePath(project.root);
-		std::error_code ec;
-		if (std::filesystem::exists(previewPath, ec))
-		{
-			auto* assets = m_services->TryGet<AssetManager>();
-			auto* imgui = m_services->TryGet<ImguiSubsystem>();
-			if (assets != nullptr && imgui != nullptr)
-			{
-				if (auto texture = assets->CreateTextureFromDisk(previewPath))
-				{
-					const ImTextureID textureId = imgui->RegisterTexture(texture->GetView(), gpu::ImageLayout::ShaderReadOnly);
-					if (textureId != ImTextureID_Invalid)
-					{
-						entry.texture = std::move(*texture);
-						entry.textureId = static_cast<std::uint64_t>(textureId);
-					}
-				}
-				else
-				{
-					AE_WARN(LogCategory::App, "Launcher: could not load project preview '{}': {}", previewPath.string(), texture.error());
-				}
-			}
-		}
-		m_previews.emplace(key, std::move(entry));
-	}
-
-	std::uint64_t LauncherLayer::PreviewTextureFor(const EditorProjectContext& project) const
-	{
-		const auto it = m_previews.find(project::NormalizePath(project.root).string());
-		return it != m_previews.end() ? it->second.textureId : 0;
-	}
-
-	void LauncherLayer::ReleasePreview(const std::string& key)
-	{
-		const auto it = m_previews.find(key);
-		if (it == m_previews.end())
-		{
-			return;
-		}
-		if (it->second.textureId != 0)
-		{
-			if (auto* imgui = m_services != nullptr ? m_services->TryGet<ImguiSubsystem>() : nullptr; imgui != nullptr)
-			{
-				imgui->UnregisterTexture(static_cast<ImTextureID>(it->second.textureId));
-			}
-		}
-		it->second.texture.Destroy();
-		m_previews.erase(it);
-	}
-
-	void LauncherLayer::ReleasePreviews()
-	{
-		while (!m_previews.empty())
-		{
-			ReleasePreview(m_previews.begin()->first);
-		}
-	}
-
 	void LauncherLayer::OnImGui(LayerContext& /*context*/)
 	{
 		ProjectLauncherWindowModel model;
@@ -576,9 +527,10 @@ namespace aether::app
 		model.logoTextureId = m_logoTextureId;
 		model.currentProject = &m_currentProject;
 		model.recentProjects = std::span<const EditorProjectContext>(m_recentProjects.data(), m_recentProjects.size());
-		model.previewTextureId = [this](const EditorProjectContext& project)
+		model.nearbyProjects = m_nearbyProjects;
+		model.preview =[this](const EditorProjectContext& project)
 		{
-			return PreviewTextureFor(project);
+			return m_previews.Get(*m_services, project.root);
 		};
 		model.modifiedLabel = [](const EditorProjectContext& project)
 		{
@@ -616,6 +568,7 @@ namespace aether::app
 		actions.removeRecent = [this](const std::filesystem::path& root) { RemoveRecent(root); };
 		actions.revealProjectFolder = [this](const std::filesystem::path& root) { RevealProjectFolder(root); };
 		actions.relocateRecent = [this](const std::filesystem::path& root) { RelocateRecent(root); };
+		actions.cancelAutoOpen = [this]() { m_windowState.autoOpenName.clear(); };
 
 		m_window.Draw(m_windowState, model, actions);
 	}
@@ -752,23 +705,12 @@ namespace aether::app
 		{
 			entry.language = descriptor->language;
 		}
-		LoadPreview(entry);
 		m_recentProjects.insert(m_recentProjects.begin(), std::move(entry));
 		if (m_recentProjects.size() > static_cast<std::size_t>(project::kMaxRecentProjects))
 		{
-			// Same invariant as RemoveRecent: a recent dropped by the trim no longer
-			// references its preview, so the texture must not linger in m_previews.
-			std::vector<std::string> droppedKeys;
-			for (std::size_t index = static_cast<std::size_t>(project::kMaxRecentProjects); index < m_recentProjects.size(); ++index)
-			{
-				droppedKeys.push_back(project::NormalizePath(m_recentProjects[index].root).string());
-			}
 			m_recentProjects.resize(static_cast<std::size_t>(project::kMaxRecentProjects));
-			for (const std::string& key: droppedKeys)
-			{
-				ReleasePreview(key);
-			}
 		}
+		m_nearbyProjects = project::FindProjectsBeside(m_recentProjects);
 		PersistSettings();
 	}
 
@@ -781,12 +723,8 @@ namespace aether::app
 		{
 			return;
 		}
+		m_nearbyProjects = project::FindProjectsBeside(m_recentProjects);
 		PersistSettings();
-		// m_previews is keyed by the same normalized root (LoadPreview), and erase_if just
-		// removed every recent referencing that key - so its preview texture and registered
-		// ImTextureID are now unreferenced. Without this, one GPU image per removed project
-		// accumulated until launcher exit.
-		ReleasePreview(resolved.string());
 	}
 
 	void LauncherLayer::RelocateRecent(const std::filesystem::path& oldRoot)
@@ -824,6 +762,7 @@ namespace aether::app
 
 	void LauncherLayer::PersistSettings()
 	{
+		m_config.Set("launcher.open_last", m_windowState.openLastProject);
 		project::SaveRecentProjects(m_config, std::span<const EditorProjectContext>(m_recentProjects.data(), m_recentProjects.size()));
 		if (!m_config.IsDirty())
 		{

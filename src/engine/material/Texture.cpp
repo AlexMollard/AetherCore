@@ -725,6 +725,11 @@ namespace aether
 		return gpu::ResourceRegistry::ResolveTexture(m_handle).view;
 	}
 
+	gpu::Extent2D Texture::GetExtent() const
+	{
+		return gpu::ResourceRegistry::ResolveTexture(m_handle).extent;
+	}
+
 	std::uint32_t Texture::GetBindlessSlot() const
 	{
 		return m_bindlessSlot;

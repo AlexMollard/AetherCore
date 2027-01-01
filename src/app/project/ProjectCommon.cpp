@@ -1499,6 +1499,35 @@ namespace aether::app::project
 		return recents;
 	}
 
+	std::vector<EditorProjectContext> FindProjectsBeside(std::span<const EditorProjectContext> recents)
+	{
+		std::vector<EditorProjectContext> found;
+		const auto newest = std::ranges::find_if(recents, [](const EditorProjectContext& recent) { return HasProjectDescriptor(recent.root); });
+		if (newest == recents.end())
+		{
+			return found;
+		}
+		std::error_code ec;
+		for (std::filesystem::directory_iterator it(newest->root.parent_path(), ec), end; !ec && it != end; it.increment(ec))
+		{
+			const std::filesystem::path root = NormalizePath(it->path());
+			if (!HasProjectDescriptor(root) || std::ranges::any_of(recents, [&](const EditorProjectContext& recent) { return NormalizePath(recent.root) == root; }))
+			{
+				continue;
+			}
+			EditorProjectContext project;
+			project.root = root;
+			project.name = ReadProjectName(root);
+			found.push_back(std::move(project));
+		}
+		std::ranges::sort(found, {}, [](const EditorProjectContext& project)
+		        {
+			        std::error_code previewError;
+			        return std::pair(!std::filesystem::exists(PreviewImagePath(project.root), previewError), text::ToLowerAscii(project.name));
+		        });
+		return found;
+	}
+
 	void SaveRecentProjects(TomlConfig& config, std::span<const EditorProjectContext> recents)
 	{
 		for (int i = 0; i < kMaxRecentProjects; ++i)

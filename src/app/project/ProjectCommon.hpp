@@ -109,4 +109,7 @@ namespace aether::app::project
 
 	[[nodiscard]] std::vector<EditorProjectContext> LoadRecentProjects(TomlConfig& config);
 	void SaveRecentProjects(TomlConfig& config, std::span<const EditorProjectContext> recents);
+	// The other projects in the folder that holds the newest recent one still on disk: those
+	// with a picture first, then by name.
+	[[nodiscard]] std::vector<EditorProjectContext> FindProjectsBeside(std::span<const EditorProjectContext> recents);
 } // namespace aether::app::project
