@@ -32,6 +32,7 @@ namespace aether::editor
 			const float height = font * 2.1f + 4.0f;
 			ImGui::PushID(label);
 			ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + (height - box) * 0.5f));
+			app::NameNextWidget(label);
 			bool changed = ImGui::Checkbox("##value", value);
 			// The words are part of the switch, as they are on any other checkbox.
 			ImGui::SetCursorScreenPos(ImVec2(pos.x + box, pos.y));

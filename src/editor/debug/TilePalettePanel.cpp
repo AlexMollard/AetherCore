@@ -521,6 +521,7 @@ namespace aether::editor
 			}
 			const TileDefinition& tile = tileSet.tiles[i];
 			ImGui::PushID(static_cast<int>(i));
+			app::NameNextWidget(tile.name);
 			if (ImGui::InvisibleButton("##tile", ImVec2(side, side)))
 			{
 				state.selectedTile = tile.id;

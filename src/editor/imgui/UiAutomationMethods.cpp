@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cctype>
 #include <unordered_map>
@@ -134,14 +135,16 @@ namespace aether::editor
 	{
 		methods.push_back({"ui.query",
 		        "ui_query",
-		        "List on-screen ImGui widgets from the last frame: window, label, screen rect, hovered/active/disabled state, and whether the widget was clipped by its window (part of it is not visible). Rects are in desktop space: a pixel (px, py) of viewport.screenshot is the point (viewport.x + px, viewport.y + py), with 'viewport' as returned here. Filter on clippedHorizontally to find controls drawn past the side of a panel; plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Optional 'window'/'label' substring filters. Use this to navigate the UI before ui_click. AN EMPTY LABEL DOES NOT MEAN NO WIDGET: imgui only reports a label for the widget types that volunteer one, so combos and several others come back with a rect and an empty label, as does anything scrolled out of view. Treat a name missing from this list as unknown rather than absent - check the rects, or drive it by {x, y}, which is how an unlabelled combo is clicked.",
+		        "List on-screen editor widgets from the last frame: 'name' (what a person would call it, such as a field's label or a row's text), window and screen rect, plus ImGui's raw 'label' where that says more. Pass any of these names to ui_click. The states hovered, active, disabled, clipped and clippedHorizontally appear only when true: clippedHorizontally means drawn past the side of its panel, while plain clipped also covers rows at the edge of a scrolling list, which is ordinary. Narrow it with the 'window' and 'label' filters (contains; label looks at names too), because a full editor lists hundreds. Rects are in desktop space: a pixel (px, py) of the full-size screenshot is the point (viewport.x + px, viewport.y + py). 'unnamed' counts widgets left out for having no name at all, mostly splitters and scrollbars; includeUnnamed:true lists them, to be driven by {x, y}. What is scrolled out of view is not listed, so a missing name may only need ui_scroll.",
 		        false,
-		        Obj({{"window", StrProp()}, {"label", StrProp()}}),
+		        Obj({{"window", StrProp()}, {"label", StrProp()}, {"includeUnnamed", BoolProp()}}),
 		        [](const json& params, MethodContext&) -> json
 		        {
 			        const std::string winFilter = params.value("window", std::string{});
 			        const std::string labelFilter = params.value("label", std::string{});
 			        const ImGuiContext* g = ImGui::GetCurrentContext();
+			        const bool includeUnnamed = params.value("includeUnnamed", false);
+			        int unnamed = 0;
 			        json items = json::array();
 			        for (const app::UiItem& item: app::UiAutomation::Get().Snapshot())
 			        {
@@ -149,14 +152,36 @@ namespace aether::editor
 				        {
 					        continue;
 				        }
-				        if (!labelFilter.empty() && item.label.find(labelFilter) == std::string::npos)
+				        if (!labelFilter.empty() && item.label.find(labelFilter) == std::string::npos && item.name.find(labelFilter) == std::string::npos)
 				        {
 					        continue;
 				        }
-				        items.push_back(json{{"window", item.window}, {"label", item.label}, {"x", item.x}, {"y", item.y}, {"w", item.w}, {"h", item.h}, {"hovered", g != nullptr && g->HoveredId == item.id}, {"active", g != nullptr && g->ActiveId == item.id}, {"clipped", item.clipped}, {"clippedHorizontally", item.clippedHorizontally}, {"disabled", item.disabled}});
+				        if (item.name.empty() && !includeUnnamed)
+				        {
+					        ++unnamed;
+					        continue;
+				        }
+				        json entry{{"name", item.name}, {"window", item.window}, {"x", std::lround(item.x)}, {"y", std::lround(item.y)}, {"w", std::lround(item.w)}, {"h", std::lround(item.h)}};
+				        if (item.label != item.name)
+				        {
+					        entry["label"] = item.label;
+				        }
+				        const auto flag = [&entry](const char* name, const bool set)
+				        {
+					        if (set)
+					        {
+						        entry[name] = true;
+					        }
+				        };
+				        flag("hovered", g != nullptr && g->HoveredId == item.id);
+				        flag("active", g != nullptr && g->ActiveId == item.id);
+				        flag("clipped", item.clipped);
+				        flag("clippedHorizontally", item.clippedHorizontally);
+				        flag("disabled", item.disabled);
+				        items.push_back(std::move(entry));
 			        }
 			        const ImGuiViewport* view = ImGui::GetMainViewport();
-			        return json{{"items", std::move(items)}, {"viewport", json{{"x", view->Pos.x}, {"y", view->Pos.y}, {"w", view->Size.x}, {"h", view->Size.y}}}};
+			        return json{{"items", std::move(items)}, {"unnamed", unnamed}, {"viewport", json{{"x", view->Pos.x}, {"y", view->Pos.y}, {"w", view->Size.x}, {"h", view->Size.y}}}};
 		        }});
 
 		methods.push_back({"ui.click",
@@ -243,7 +268,7 @@ namespace aether::editor
 
 		methods.push_back({"ui.input_text",
 		        "ui_input_text",
-		        "Focus a text field ({window,label} or {x,y}) and replace its contents with 'text' (select-all, delete, then type).",
+		        "Type into a text or number field ({window,label} or {x,y}), replacing what it holds with 'text'. Follow with ui_key enter to commit it. Refused if the widget takes no text.",
 		        true,
 		        Obj({{"x", NumProp()}, {"y", NumProp()}, {"window", StrProp()}, {"label", StrProp()}, {"text", StrProp()}}, {"text"}),
 		        [](const json& params, MethodContext& ctx) -> json
@@ -256,9 +281,18 @@ namespace aether::editor
 				        return json{{"error", err}};
 			        }
 			        app::UiAutomation& a = app::UiAutomation::Get();
-			        a.Input().QueueClick(cx, cy, 0, false);
+			        // Ctrl is what opens a number field for typing. A text field takes it as a plain click.
+			        a.Input().QueueClick(cx, cy, 0, false, /*ctrl=*/true);
 			        a.Input().QueueText(params.value("text", std::string{}));
-			        ctx.later = ReplyWhenPlayed(json::object());
+			        ctx.later = [played = ReplyWhenPlayed(json::object())]() -> std::optional<json>
+			        {
+				        std::optional<json> reply = played();
+				        if (reply && !ImGui::GetIO().WantTextInput)
+				        {
+					        return json{{"error", "that widget takes no text, so nothing was typed"}};
+				        }
+				        return reply;
+			        };
 			        return {};
 		        }});
 

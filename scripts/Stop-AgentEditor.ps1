@@ -53,12 +53,12 @@ while ([datetime]::UtcNow -lt $deadline) {
             Assert-AgentEditorIdentity $Receipt $info
             $widgets = Invoke-OwnedControl 'ui.query' @{ window = '###unsavedChanges' }
             $choice = if ($DiscardChanges) { 'Discard' } else { 'Save' }
-            $buttons = @($widgets.items | Where-Object { $_.window -like '*###unsavedChanges' -and $_.label -match "(^|\s)$choice$" })
+            $buttons = @($widgets.items | Where-Object { $_.window -like '*###unsavedChanges' -and $_.name -eq $choice })
             if ($buttons.Count -eq 1) {
                 $answered = $true
                 # The click closes the editor, which may go before it can answer. Whether it
                 # worked is seen by the process leaving.
-                try { $null = Invoke-OwnedControl 'ui.click' @{ window = $buttons[0].window; label = $buttons[0].label } } catch { }
+                try { $null = Invoke-OwnedControl 'ui.click' @{ window = $buttons[0].window; label = $buttons[0].name } } catch { }
             }
         }
         catch {

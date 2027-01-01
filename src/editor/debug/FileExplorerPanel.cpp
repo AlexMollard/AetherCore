@@ -1637,7 +1637,8 @@ namespace aether::editor
 			ImGui::PopID();
 			return;
 		}
-		if (ImGui::InvisibleButton("##folder", ImVec2(width, ImGui::GetFrameHeight() + 2.0f)))
+		app::NameNextWidget(entry.name);
+		if (ImGui::InvisibleButton("##folder",ImVec2(width, ImGui::GetFrameHeight() + 2.0f)))
 		{
 			if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
 			{
@@ -2202,6 +2203,7 @@ namespace aether::editor
 		const bool isScript = entry.kind == dragdrop::FileKind::Script;
 		const bool selected = IsSelected(ToUtf8Path(entry.path));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		app::NameNextWidget(entry.name);
 		ImGui::InvisibleButton("##tile", tile);
 		m_frameTiles.emplace_back(ToUtf8Path(entry.path), ImRect(origin, ImVec2(origin.x + tile.x, origin.y + tile.y)));
 
