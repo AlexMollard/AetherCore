@@ -48,6 +48,7 @@
 #include "debug/ComponentDrawers.hpp"
 #include "debug/EditorCommand.hpp"
 #include "debug/EditorWindowActions.hpp"
+#include "debug/StartupScene.hpp"
 #include "platform/PlatformSubsystem.hpp"
 #include "SceneSelection.hpp"
 #include "editor/UndoStack.hpp"
@@ -214,11 +215,17 @@ namespace aether::editor
 			return value >= 0 && value <= static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max()) ? static_cast<std::uint32_t>(value) : kInvalidWireEntityId;
 		}
 
+		// The collider shapes and Trigger Volume are ways to add one component, "Collider".
+		std::string FieldsTypeOf(const std::string& type)
+		{
+			return type == "Box Collider" || type == "Sphere Collider" || type == "Capsule Collider" || type == "Cylinder Collider" || type == "Trigger Volume" ? "Collider" : type;
+		}
+
 		json NoEditableFields(const std::string& type)
 		{
 			if (type == "Script")
 			{
-				return json{{"error", "scripts have their own methods: read them with scene.scripts, attach one with scene.add_script"}};
+				return json{{"error", "scripts have their own methods: read them with scene.scripts, attach one with scene.add_script, change its properties with scene.set_script"}};
 			}
 			return json{{"error", "component '" + type + "' has no editable fields"}};
 		}
@@ -1210,11 +1217,29 @@ namespace aether::editor
 			{
 				undo->Record(SubtreeLifetimeCommand::Capture(world, ctx.services, {entity}, /*createdByThisEdit=*/false, "Delete"));
 			}
+			json children = json::array();
+			const auto collect = [&](const auto& self, Entity at) -> void
+			{
+				if (const auto* h = world.TryGet<HierarchyComponent>(at))
+				{
+					for (const Entity child: h->children)
+					{
+						children.push_back(child.id);
+						self(self, child);
+					}
+				}
+			};
+			collect(collect, entity);
 			// Delete the whole subtree - a bare Destroy would orphan the children.
 			ecs::DestroyHierarchy(world, entity);
-			return json{{"id", entity.id}, {"deleted", true}};
+			json reply{{"id", entity.id}, {"deleted", true}};
+			if (!children.empty())
+			{
+				reply["deletedChildren"] = std::move(children);
+			}
+			return reply;
 		};
-		methods.push_back({"scene.delete", "delete_entity", "Delete an entity from the live scene by id.", true, Obj({{"id", IntProp()}}, {"id"}), deleteEntity});
+		methods.push_back({"scene.delete", "delete_entity", "Delete an entity and everything under it from the live scene by id.", true, Obj({{"id", IntProp()}}, {"id"}), deleteEntity});
 
 		// the Inspector's Add-Component palette uses, so the two never drift.
 		const auto componentOp = [](bool add)
@@ -1252,6 +1277,10 @@ namespace aether::editor
 				// must be added alongside a Rigid Body via the catalog's own bespoke entry)
 				// was never checked here at all, so scene.add_component could add it directly
 				// and skip whatever invariant the catalog entry exists to enforce.
+				if (add && type == "Collider")
+				{
+					return json{{"error", "a collider is added by its shape: 'Box Collider', 'Sphere Collider', 'Capsule Collider', 'Cylinder Collider' or 'Trigger Volume'"}};
+				}
 				if (reflected != nullptr && !reflected->addable)
 				{
 					return json{{"error", "'" + type + "' is reference-only and cannot be added/removed as a component"}};
@@ -1332,7 +1361,7 @@ namespace aether::editor
 			        {
 				        return ErrNoEntity(entity);
 			        }
-			        const std::string type = p.value("type", std::string{});
+			        const std::string type = FieldsTypeOf(p.value("type", std::string{}));
 			        if (const auto* rt = reflect::FindComponentType(type))
 			        {
 				        const void* comp = rt->tryGetRawConst(world, entity);
@@ -1381,7 +1410,7 @@ namespace aether::editor
 			{
 				return ErrNoEntity(entity);
 			}
-			const std::string type = p.value("type", std::string{});
+			const std::string type = FieldsTypeOf(p.value("type", std::string{}));
 			// get_component hands the object back under "fields", so accept that spelling too.
 			// Reading a component, changing one number and posting it straight back is the
 			// obvious thing to do with this pair, and it failed on the key name alone.
@@ -1621,7 +1650,7 @@ namespace aether::editor
 		        BatchSchema(transformSpec),
 		        BatchOperation(setTransform)});
 		methods.push_back(
-		        {"scene.delete_many", "delete_entities", "Delete up to 10,000 entities in one request. Returns ordered per-item results with partial failures.", true, BatchSchema(Obj({{"id", IntProp()}}, {"id"})), BatchOperation(deleteEntity)});
+		        {"scene.delete_many", "delete_entities", "Delete up to 10,000 entities, each with everything under it, in one request. Returns ordered per-item results with partial failures.", true, BatchSchema(Obj({{"id", IntProp()}}, {"id"})), BatchOperation(deleteEntity)});
 		methods.push_back({"scene.add_component_many",
 		        "add_components",
 		        "Add components to up to 10,000 entities in one request. Each item may also provide reflected field values, combining add and initialize without another round trip.",
@@ -1682,7 +1711,7 @@ namespace aether::editor
 					        continue;
 				        }
 				        json entry = {{"name", e.name}, {"category", e.category}};
-				        if (const auto* rt = reflect::FindComponentType(e.name))
+				        if (const auto* rt = reflect::FindComponentType(FieldsTypeOf(e.name)))
 				        {
 					        entry["fields"] = reflectedHint(*rt);
 				        }
@@ -1707,9 +1736,9 @@ namespace aether::editor
 
 		methods.push_back({"scene.save",
 		        "save_scene",
-		        "Save the live scene to its committable .scene.toml. Defaults to the current scene; pass 'name' to save under a different name.",
+		        "Save the live scene to its committable .scene.toml. Defaults to the current scene; pass 'name' to save a copy under a different name. A new scene that was never saved takes the name. startup:true also makes it the scene the game starts on.",
 		        true,
-		        Obj({{"name", StrProp()}}),
+		        Obj({{"name", StrProp()}, {"startup", BoolProp()}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
@@ -1723,6 +1752,11 @@ namespace aether::editor
 			        {
 				        return json{{"error", "no scene name (open a scene first, or pass 'name')"}};
 			        }
+			        if (!app::scene::IsValidAssetName(name) && !name.contains("://"))
+			        {
+				        return json{{"error", "'" + name + "' cannot be a file name"}};
+			        }
+			        const bool neverSaved = !app::scene::ReadSceneFile(scenes->GetCurrentScene()).has_value() || scenes->GetCurrentScene() == "Untitled";
 			        const bool ok = app::scene::QuickSave(ctx.services.Get<World>(), name, assets->GetMaterialRegistry(), assets->GetTextureRegistry(), ctx.services.TryGet<Renderer>());
 			        // Tilemap cells live in their own .tiles asset, so flush any edited-in-
 			        // memory maps too - else the saved project keeps stale tiles.
@@ -1741,6 +1775,10 @@ namespace aether::editor
 				        const std::string path = io::PlatformPaths::PathToUtf8(std::filesystem::u8path(app::scene::ScenesDirectory()) / (name + ".scene.toml"));
 				        return json{{"saved", false}, {"scene", name}, {"error", "could not write '" + path + "' - see the log for the reason"}};
 			        }
+			        if (neverSaved)
+			        {
+				        scenes->SetCurrentScene(name);
+			        }
 			        // A copy saved under another name does not save the current document.
 			        // Match the UI save baseline only after this document's write succeeds.
 			        if (name == scenes->GetCurrentScene())
@@ -1750,7 +1788,18 @@ namespace aether::editor
 					        undo->MarkSaved();
 				        }
 			        }
-			        return json{{"saved", ok}, {"scene", name}};
+			        json reply{{"saved", ok}, {"scene", name}, {"current", scenes->GetCurrentScene()}};
+			        if (p.value("startup", false))
+			        {
+				        app::LayerContext lc{.services = ctx.services, .frameIndex = ctx.frameIndex};
+				        std::string problem;
+				        if (!SetStartupScene(lc, name, problem))
+				        {
+					        reply["error"] = "the scene was saved, but not made the startup scene: " + problem;
+				        }
+				        reply["startup"] = problem.empty();
+			        }
+			        return reply;
 		        }});
 
 		methods.push_back({"scene.load",
@@ -1813,9 +1862,9 @@ namespace aether::editor
 
 		methods.push_back({"scene.new",
 		        "new_scene",
-		        "Replace the live scene with a fresh scene from the shipped default template. 'kind' picks the domain: '3d' (default) or '2d' (orthographic camera, sprite/tilemap/2D-physics features).",
+		        "Replace the live scene with the engine's starter scene. 'kind' picks the domain: '3d' (default) or '2d' (orthographic camera, sprite/tilemap/2D-physics features). empty:true leaves out its sample objects and keeps only the camera and, in 3D, the light. save_scene with a name gives it its file.",
 		        true,
-		        Obj({{"kind", json{{"type", "string"}, {"enum", json::array({"2d", "3d"})}}}}),
+		        Obj({{"kind", json{{"type", "string"}, {"enum", json::array({"2d", "3d"})}}}, {"empty", BoolProp()}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
@@ -1832,7 +1881,7 @@ namespace aether::editor
 			        auto beforeDesc = app::scene::CaptureScene(world, assets->GetMaterialRegistry(), assets->GetTextureRegistry(), ctx.services.TryGet<Renderer>());
 
 			        const SceneKind kind = p.value("kind", std::string{"3d"}) == "2d" ? SceneKind::Scene2D : SceneKind::Scene3D;
-			        const std::string name = app::scene::NewScene(scenes->GetWorld(), app::scene::MakeApplySceneDeps(ctx.services), kind);
+			        const std::string name = app::scene::NewScene(scenes->GetWorld(), app::scene::MakeApplySceneDeps(ctx.services), kind, p.value("empty", false));
 			        if (!name.empty())
 			        {
 				        scenes->SetCurrentScene(name);
@@ -1894,7 +1943,8 @@ namespace aether::editor
 					ok = TogglePlaySession(lc);
 				}
 				const auto* playState = ctx.services.TryGet<app::PlayState>();
-				const auto report = [playState, ok]() -> json
+				const bool noCamera = w == "play" && !ecs::GetMainCameraEntity(ctx.services.Get<World>()).IsValid();
+				const auto report = [playState, ok, noCamera]() -> json
 				{
 					const char* state = "editing";
 					bool paused = false;
@@ -1909,7 +1959,12 @@ namespace aether::editor
 						frames = playState->PlayFrameCount();
 						speed = playState->TimeScale();
 					}
-					return json{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+					json reply{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+					if (noCamera)
+					{
+						reply["warning"] = "the scene has no main camera, so the game has nothing to look through: add a Camera, or call set_main_camera";
+					}
+					return reply;
 				};
 				if (w == "play" && ok && playState != nullptr && params.value("wait", false))
 				{
@@ -2535,9 +2590,9 @@ namespace aether::editor
 
 		methods.push_back({"viewport.screenshot",
 		        "screenshot",
-		        "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
+		        "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that. view:\"game\" captures the running game alone, as a player sees it, without the editor around it; 'size' [w, h] then sets its resolution.",
 		        false,
-		        Obj({{"path", StrProp()}, {"preview", BoolProp()}}),
+		        Obj({{"path", StrProp()}, {"preview", BoolProp()}, {"view", json{{"type", "string"}, {"enum", json::array({"editor", "game"})}}}, {"size", json{{"type", "array"}, {"items", json{{"type", "integer"}, {"minimum", 64}, {"maximum", 8192}}}, {"minItems", 2}, {"maxItems", 2}}}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* shot = ctx.services.TryGet<ScreenshotService>();
@@ -2552,7 +2607,64 @@ namespace aether::editor
 				        path = io::PlatformPaths::PathToUtf8(dir / ("shot_" + std::to_string(ctx.frameIndex) + ".png"));
 			        }
 			        const bool preview = p.value("preview", true);
-			        ctx.later = ReplyWhenCaptured(shot->Request(path, -1.0f, preview), path, "capture failed", preview);
+			        if (p.value("view", std::string{}) != "game")
+			        {
+				        if (p.contains("size"))
+				        {
+					        return json{{"error", "'size' goes with view:\"game\""}};
+				        }
+				        ctx.later = ReplyWhenCaptured(shot->Request(path, -1.0f, preview), path, "capture failed", preview);
+				        return {};
+			        }
+			        const auto* play = ctx.services.TryGet<app::PlayState>();
+			        auto* rendering = ctx.services.TryGet<RenderingSubsystem>();
+			        if (play == nullptr || !play->IsPlaying() || rendering == nullptr)
+			        {
+				        return json{{"error", "view:\"game\" needs the game running: call play with wait:true first"}};
+			        }
+			        const SceneViewportSettings before = rendering->GetSceneViewportSettings();
+			        std::optional<gpu::Extent2D> wanted;
+			        if (p.contains("size"))
+			        {
+				        wanted = gpu::Extent2D{p["size"][0].get<std::uint32_t>(), p["size"][1].get<std::uint32_t>()};
+				        rendering->SetSceneViewportSettings(ctx.services, {.resolutionMode = SceneViewportResolutionMode::Custom, .customExtent = *wanted});
+			        }
+			        ctx.later = [shot, rendering, &services = ctx.services, before, wanted, path, preview, settle = wanted ? 8 : 0, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8),
+			                            pending = std::function<std::optional<json>()>{}]() mutable -> std::optional<json>
+			        {
+				        const auto finish = [&](json reply) -> json
+				        {
+					        if (wanted)
+					        {
+						        rendering->SetSceneViewportSettings(services, before);
+					        }
+					        return reply;
+				        };
+				        if (pending)
+				        {
+					        auto reply = pending();
+					        return reply ? std::optional<json>{finish(std::move(*reply))} : std::nullopt;
+				        }
+				        const gpu::Extent2D now = rendering->GetPostProcessStack().GetExtent();
+				        if (wanted && (now.width != wanted->width || now.height != wanted->height))
+				        {
+					        return std::chrono::steady_clock::now() < deadline ? std::nullopt : std::optional<json>{finish(json{{"error", "the game view did not take the new size"}})};
+				        }
+				        // Frames already on their way were drawn at the old size.
+				        if (settle-- > 0)
+				        {
+					        return std::nullopt;
+				        }
+				        const auto textures = gpu::ResourceRegistry::ListDebugTextures();
+				        const auto found = std::ranges::find_if(textures, [](const gpu::DebugTextureInfo& t) { return t.debugName.contains("PostProcess.FinalColor"); });
+				        if (found == textures.end())
+				        {
+					        return finish(json{{"error", "the game view has not been drawn yet"}});
+				        }
+				        pending = ReplyWhenCaptured(
+				                shot->RequestImage(gpu::ResourceRegistry::ResolveTextureImage(found->handle), found->extent, found->format, found->aspect, gpu::ImageLayout::ShaderReadOnly, path, preview), path, "capture failed", preview);
+				        return std::nullopt;
+			        };
 			        return {};
 		        }});
 
@@ -2828,6 +2940,28 @@ namespace aether::editor
 				        arr.push_back(std::move(j));
 			        }
 			        return json{{"lights", arr}};
+		        }});
+
+		methods.push_back({"camera.set_main",
+		        "set_main_camera",
+		        "Make an entity's Camera the one the game looks through. The first Camera added to a scene without one already is. Undo does not cover this; 'was' names the camera to set back.",
+		        true,
+		        Obj({{"id", IntProp()}}, {"id"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        World& world = ctx.services.Get<World>();
+			        const Entity entity{IdOf(p)};
+			        if (!world.GetRegistry().valid(World::ToEntt(entity)))
+			        {
+				        return ErrNoEntity(entity);
+			        }
+			        if (!world.Has<CameraComponent>(entity))
+			        {
+				        return json{{"error", "the entity has no Camera component"}};
+			        }
+			        const Entity before = ecs::GetMainCameraEntity(world);
+			        ecs::SetMainCameraEntity(world, entity);
+			        return json{{"id", entity.id}, {"was", before.id}};
 		        }});
 
 		methods.push_back({"camera.info",

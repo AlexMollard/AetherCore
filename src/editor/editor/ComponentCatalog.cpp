@@ -231,8 +231,20 @@ namespace aether::editor
 			        {
 				        EnsureTransform(w, e);
 				        w.EmplaceOrReplace<CameraComponent>(e);
+				        // Without a main camera the game draws nothing.
+				        if (!ecs::GetMainCameraEntity(w).IsValid())
+				        {
+					        ecs::SetMainCameraEntity(w, e);
+				        }
 			        },
-			        [](World& w, Entity e) { w.Remove<CameraComponent>(e); }});
+			        [](World& w, Entity e)
+			        {
+				        w.Remove<CameraComponent>(e);
+				        if (w.Has<MainCameraComponent>(e))
+				        {
+					        w.Remove<MainCameraComponent>(e);
+				        }
+			        }});
 
 			c.push_back(Simple<BobComponent>("Bob", "Behaviors", ICON_FA_WAVE_SQUARE, BobComponent{.amplitude = 1.5f, .frequency = 0.8f}));
 			c.push_back(Simple<SpinComponent>("Spin", "Behaviors", ICON_FA_ROTATE, SpinComponent{.eulerDegPerSec = {0.0f, 40.0f, 0.0f}}));

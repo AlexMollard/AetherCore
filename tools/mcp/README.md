@@ -109,10 +109,12 @@ needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 | `add_components` / `remove_components` / `set_components` | yes | Batch component creation, removal, and reflected-field updates. `add_components` can initialize fields in the same call. |
 | `delete_entity` | yes | Delete an entity by `id`. |
 | `delete_entities` | yes | Batch deletion for up to 10,000 entities with partial-failure reporting. |
-| `save_scene` | yes | Save the live scene to its committable `.scene.toml`. |
+| `save_scene` | yes | Save the live scene to its committable `.scene.toml`. A scene that was never saved takes the `name` given; `startup: true` makes it the one the game opens. |
 | `load_scene` | yes | Switch the editor to a scene by `name`. |
-| `new_scene` | yes | Replace the live scene with a fresh empty one. |
+| `new_scene` | yes | Replace the live scene with the engine's starter scene; `empty: true` keeps only its camera and light. |
 | `play` / `stop` / `toggle_play` | yes | Enter/exit Play mode (mirrors the editor Play button; `play` rebuilds + starts the scripts; `wait: true` holds the answer until the game runs). |
+| `wait_for` | yes | While the game runs, answer once a script property compares true, or an entity appears or goes; `pause: true` freezes the game on that frame. |
+| `set_main_camera` | yes | Make an entity's Camera the one the game looks through. |
 | `query_rendergraph` | yes | Every compiled pass: type, dependencies, produced/consumed frame products, CPU time. |
 | `render_stats` | yes | Render-graph frame profile: pass/barrier counts, transient cache hit/miss, transient GPU heap used vs. capacity, fps. |
 | `render_benchmark` | yes | Per-pass CPU-time benchmark of the last frame, slowest-first, plus hottest pass and total graph CPU ms. Poll to sample min/avg/max. |
@@ -124,7 +126,7 @@ needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 | `get_settings` | yes | Read one engine setting by key, or every setting when no key is given. |
 | `set_setting` | yes | Set one engine setting by key and apply it live, as the Settings panel does. |
 | `list_component_types` | yes | Every component that can be added, with its category and fields. |
-| `screenshot` | yes | Capture the current editor frame. The agent gets a picture back, at most 1568 px on its longer side, and the path of the full-size `.png`. `capture_texture` answers the same way; `preview: false` skips the picture. |
+| `screenshot` | yes | Capture the current editor frame. The agent gets a picture back, at most 1568 px on its longer side, and the path of the full-size `.png`. `capture_texture` answers the same way; `preview: false` skips the picture. `view: "game"` captures the running game alone, at `size` if given. |
 | `get_component` / `set_component` | yes | Read and write one component's reflected fields on an entity by catalog name. |
 | `render_memory` | yes | GPU memory breakdown by texture and buffer; pass `limit:0` for the totals alone. |
 | `add_model` | yes | Spawn a glTF model into the scene, baking it first if only the raw asset exists. |
@@ -134,7 +136,7 @@ needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 | `undo` / `redo` / `undo_status` | yes | Step the editor's history and read its depth and unsaved state. |
 | `list_layouts` / `apply_layout` | yes | The named dock-layout presets, and switching to one. |
 | Prefab tools | yes | `add_prefab_instance`, `apply_prefab_instance`, `revert_prefab_instance`, `unpack_prefab_instance`, `save_prefab` — save an entity as a new prefab, place a linked instance and manage its overrides. |
-| Script tools | yes | `add_script`, `remove_script`, `list_scripts` — attach C# scripts and read back their property values. |
+| Script tools | yes | `add_script`, `remove_script`, `list_scripts`, `set_script` — attach C# scripts, read their property values (live while the game runs) and change them. |
 | Tile authoring | yes | `create_tile_assets`, `paint_tiles`, `fill_tiles`, `read_tiles`, `add_tile_layer`, `get_tile_map` — chunked tilemap editing that joins the editor's undo stack. |
 | Sprite / atlas tools | yes | `slice_atlas`, `get_atlas`, `create_sprite_animation`, `list_assets` — build atlases and animations from textures. |
 | Pixel-art tools | yes | `pixel_new`, `pixel_set`, `pixel_line`, `pixel_fill_rect`, `pixel_bucket`, `pixel_clear`, `pixel_set_color`, `pixel_get`, `pixel_info`, `pixel_open`, `pixel_save` — author a PNG canvas in the editor. |

@@ -7,12 +7,15 @@
 #include "editor/ControlSchema.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "PlaySession.hpp"
 #include "PlayState.hpp"
 #include "assets/SpriteAssetStore.hpp"
 #include "assets/SpriteAnimationAsset.hpp"
@@ -26,6 +29,7 @@
 #include "editor/UndoStack.hpp"
 #include "io/FileGlobOptions.hpp"
 #include "io/FileSystem.hpp"
+#include "layers/AppLayer.hpp"
 #include "scene/SceneSerializer.hpp"
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
@@ -238,6 +242,97 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 				stem.resize(suffix);
 			}
 			return stem.empty() ? std::string{"tiles"} : stem;
+		}
+
+		// The inverse of what add_script parses, so a value read can be passed straight back.
+		json ScriptPropertyJson(const ScriptPropertyValue& value)
+		{
+			switch (value.type)
+			{
+				case ScriptPropertyValue::Type::Bool:
+					return value.i64 != 0;
+				case ScriptPropertyValue::Type::Int:
+				case ScriptPropertyValue::Type::Enum:
+				case ScriptPropertyValue::Type::Entity:
+					return value.i64;
+				case ScriptPropertyValue::Type::Float:
+					return value.f4[0];
+				case ScriptPropertyValue::Type::Vector3:
+					return json::array({value.f4[0], value.f4[1], value.f4[2]});
+				case ScriptPropertyValue::Type::Component:
+					return json{{"entity", value.i64}, {"component", value.str}};
+				case ScriptPropertyValue::Type::String:
+					return value.str;
+				case ScriptPropertyValue::Type::None:
+					break;
+			}
+			return {};
+		}
+
+		// Reads through to the live instances: the cache in ScriptComponent only refreshes when
+		// the scene is saved, so it misses what a script changed while running.
+		json ScriptsJson(World& world, Entity entity)
+		{
+			json scripts = json::array();
+			auto* sc = world.TryGet<ScriptComponent>(entity);
+			if (sc == nullptr)
+			{
+				return scripts;
+			}
+			const auto* runner = static_cast<app::ScriptComponentSystem*>(world.FindSystem("ScriptComponentSystem"));
+			for (std::size_t i = 0; i < sc->scripts.size(); ++i)
+			{
+				ScriptEntry& script = sc->scripts[i];
+				if (runner != nullptr && !script.path.empty())
+				{
+					runner->SyncPropertiesFromLiveInstance(entity, static_cast<std::uint32_t>(i), script);
+				}
+				json properties = json::object();
+				for (const auto& [name, value]: script.properties)
+				{
+					if (value.type != ScriptPropertyValue::Type::None)
+					{
+						properties[name] = ScriptPropertyJson(value);
+					}
+				}
+				scripts.push_back(json{{"type", script.path}, {"attached", script.attached}, {"properties", std::move(properties)}});
+			}
+			return scripts;
+		}
+
+		// An id, or the first entity with that name.
+		Entity FindEntity(World& world, const json& which)
+		{
+			if (which.is_number_unsigned())
+			{
+				const Entity entity{which.get<std::uint32_t>()};
+				return world.GetRegistry().valid(World::ToEntt(entity)) ? entity : Entity{};
+			}
+			for (auto&& [raw, name]: world.GetRegistry().view<NameComponent>().each())
+			{
+				if (name.name == which.get_ref<const std::string&>())
+				{
+					return World::FromEntt(raw);
+				}
+			}
+			return {};
+		}
+
+		bool Compares(const json& have, const std::string& op, const json& want)
+		{
+			if (op == "==" || op == "!=")
+			{
+				// A C# float holds 0.1f, not the 0.1 the caller wrote.
+				const bool same = have.is_number_float() && want.is_number() ? have.get<float>() == want.get<float>() : have == want;
+				return same == (op == "==");
+			}
+			if (!have.is_number())
+			{
+				return false;
+			}
+			const double a = have.get<double>();
+			const double b = want.get<double>();
+			return op == ">" ? a > b : op == ">=" ? a >= b : op == "<" ? a < b : a <= b;
 		}
 	} // namespace
 
@@ -995,9 +1090,41 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 
 		methods.push_back({"scene.scripts",
 		        "list_scripts",
-		        "List the gameplay scripts attached to an entity: each one's type, whether it is attached yet, and its property values in the same shape add_script takes, so a value read here can be written straight back.",
+		        "List the gameplay scripts attached to an entity: each one's type, whether it is attached yet, and its property values, live while the game runs, in the same shape add_script and set_script take. Without 'id', every entity that has scripts.",
 		        false,
-		        Obj({{"id", IntProp()}}, {"id"}),
+		        Obj({{"id", IntProp()}}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
+			        if (scenes == nullptr)
+			        {
+				        return json{{"error", "no scene loaded"}};
+			        }
+			        World& world = scenes->GetWorld();
+			        if (!p.contains("id"))
+			        {
+				        json entities = json::array();
+				        for (const auto raw: world.View<ScriptComponent>())
+				        {
+					        const Entity each = World::FromEntt(raw);
+					        const auto* name = world.TryGet<NameComponent>(each);
+					        entities.push_back(json{{"id", each.id}, {"name", name != nullptr ? name->name : std::string{}}, {"scripts", ScriptsJson(world, each)}});
+				        }
+				        return json{{"entities", std::move(entities)}};
+			        }
+			        const Entity entity{p.value("id", std::uint32_t{0})};
+			        if (!world.GetRegistry().valid(World::ToEntt(entity)))
+			        {
+				        return json{{"error", "entity not found"}};
+			        }
+			        return json{{"id", entity.id}, {"scripts", ScriptsJson(world, entity)}};
+		        }});
+
+		methods.push_back({"scene.set_script",
+		        "set_script",
+		        "Change properties of a script already attached to an entity. Only the ones you name change. While the game runs this sets them on the running script, and Stop puts the old values back; otherwise it edits the scene and can be undone.",
+		        true,
+		        Obj({{"id", IntProp()}, {"type", StrProp()}, {"properties", json{{"type", "object"}}}}, {"id", "type", "properties"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
@@ -1011,65 +1138,135 @@ constexpr std::size_t kMaxListedSprites = 2'000;
 			        {
 				        return json{{"error", "entity not found"}};
 			        }
-			        json scripts = json::array();
-			        if (auto* sc = world.TryGet<ScriptComponent>(entity))
+			        const std::string type = p.value("type", std::string{});
+			        auto* sc = world.TryGet<ScriptComponent>(entity);
+			        const auto script = sc != nullptr ? std::ranges::find(sc->scripts, type, &ScriptEntry::path) : std::vector<ScriptEntry>::iterator{};
+			        if (sc == nullptr || script == sc->scripts.end())
 			        {
-				        // Read-through-to-live: sc->scripts holds each ScriptEntry's cache,
-				        // which only refreshes from the real C# instance at scene-save time
-				        // (ScriptSerde.cpp's CaptureScripts) or when add_script explicitly
-				        // seeds it - so a field a script itself mutated at runtime (Lever.Out
-				        // flipping on Interact(), say) never reached this cache before. Same
-				        // fix, same call, as CaptureScripts: pull each entry's live values
-				        // from its actual instance immediately before reading, so a caller
-				        // asserting on state right after an action sees what really happened,
-				        // not what the scene was authored with.
-				        auto* runner = static_cast<app::ScriptComponentSystem*>(world.FindSystem("ScriptComponentSystem"));
-				        for (std::size_t i = 0; i < sc->scripts.size(); ++i)
+				        return json{{"error", "the entity has no script '" + type + "'; attach it with add_script"}};
+			        }
+			        const auto* gameplay = ctx.services.TryGet<app::scripting::GameplayHost>();
+			        const auto declarations = gameplay != nullptr ? gameplay->GetScriptProperties(type) : std::vector<app::scripting::ScriptPropertyInfo>{};
+			        auto parsed = app::scripting::ParseGameplayScriptProperties(p["properties"], declarations, !declarations.empty());
+			        if (!parsed)
+			        {
+				        return json{{"error", parsed.error().message}};
+			        }
+			        const auto* runner = static_cast<app::ScriptComponentSystem*>(world.FindSystem("ScriptComponentSystem"));
+			        const std::uint64_t live = runner != nullptr ? runner->GetInstanceHandle(entity.id, static_cast<std::uint32_t>(script - sc->scripts.begin())) : 0;
+			        if (live != 0 && gameplay != nullptr)
+			        {
+				        if (const auto applied = gameplay->TryApplyProperties(live, type, *parsed); !applied)
 				        {
-					        ScriptEntry& script = sc->scripts[i];
-					        if (runner != nullptr && !script.path.empty())
-					        {
-						        runner->SyncPropertiesFromLiveInstance(entity, static_cast<std::uint32_t>(i), script);
-					        }
-					        // add_script accepts property values but nothing reported them
-					        // back, so a caller could set one and had no way to confirm it
-					        // took. Written as the inverse of the conversion add_script does,
-					        // so a value read here can be passed straight back to it.
-					        json properties = json::object();
-					        for (const auto& [name, value]: script.properties)
-					        {
-						        switch (value.type)
-						        {
-							        case ScriptPropertyValue::Type::Bool:
-								        properties[name] = value.i64 != 0;
-								        break;
-							        case ScriptPropertyValue::Type::Int:
-							        case ScriptPropertyValue::Type::Enum:
-								        properties[name] = value.i64;
-								        break;
-							        case ScriptPropertyValue::Type::Entity:
-								        properties[name] = value.i64;
-								        break;
-							        case ScriptPropertyValue::Type::Float:
-								        properties[name] = value.f4[0];
-								        break;
-							        case ScriptPropertyValue::Type::Vector3:
-								        properties[name] = json::array({value.f4[0], value.f4[1], value.f4[2]});
-								        break;
-							        case ScriptPropertyValue::Type::Component:
-								        properties[name] = json{{"entity", value.i64}, {"component", value.str}};
-								        break;
-							        case ScriptPropertyValue::Type::String:
-								        properties[name] = value.str;
-								        break;
-							        case ScriptPropertyValue::Type::None:
-								        break;
-						        }
-					        }
-					        scripts.push_back(json{{"type", script.path}, {"attached", script.attached}, {"properties", std::move(properties)}});
+					        return json{{"error", applied.error().message}};
 				        }
 			        }
-			        return json{{"id", entity.id}, {"scripts", std::move(scripts)}};
+			        const std::vector<ScriptEntry> before = sc->scripts;
+			        for (auto& [name, value]: *parsed)
+			        {
+				        script->properties[name] = std::move(value);
+			        }
+			        if (auto* undo = ctx.services.TryGet<UndoStack>(); undo != nullptr && live == 0)
+			        {
+				        undo->Record(std::make_unique<SetScriptsCommand>(entity.id, before, sc->scripts));
+			        }
+			        return json{{"id", entity.id}, {"scripts", ScriptsJson(world, entity)}, {"live", live != 0}};
+		        }});
+
+		methods.push_back({"engine.wait_for",
+		        "wait_for",
+		        "Let the running game go on until something happens, instead of polling: until a script property compares true ({entity:'Player', property:'Score', op:'>=', value:10}), until an entity exists ({entity:'Boss'}), or until it is gone "
+		        "({entity:'Coin', gone:true}). 'entity' is an id or a name; 'script' is only needed when two scripts share a property name. 'timeout' is real seconds, 10 by default and at most 25. pause:true freezes the game on that frame, ready for a screenshot. "
+		        "Answers {met, seconds, value}; met is false after the timeout. Other requests queue behind a waiting one, so send keys first.",
+		        true,
+		        Obj({{"entity", json{{"description", "Entity id or name"}}},
+		                    {"script", StrProp()},
+		                    {"property", StrProp()},
+		                    {"op", json{{"type", "string"}, {"enum", json::array({"==", "!=", ">", ">=", "<", "<="})}}},
+		                    {"value", json{{"description", "What the property is compared with"}}},
+		                    {"gone", BoolProp()},
+		                    {"timeout", json{{"type", "number"}, {"minimum", 0}, {"maximum", 25}}},
+		                    {"pause", BoolProp()}},
+		                {"entity"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
+			        const auto* play = ctx.services.TryGet<app::PlayState>();
+			        if (scenes == nullptr || play == nullptr || !play->IsPlaying() || play->IsPaused())
+			        {
+				        return json{{"error", "the game is not running: call play with wait:true, or resume it, first"}};
+			        }
+			        if (!p["entity"].is_string() && !p["entity"].is_number_unsigned())
+			        {
+				        return json{{"error", "'entity' must be an entity id or name"}};
+			        }
+			        const std::string op = p.value("op", std::string{"=="});
+			        if (p.contains("property") != p.contains("value"))
+			        {
+				        return json{{"error", "'property' and 'value' go together"}};
+			        }
+			        if (p.contains("value") && op != "==" && op != "!=" && !p["value"].is_number())
+			        {
+				        return json{{"error", "'" + op + "' needs a number in 'value'"}};
+			        }
+			        const auto start = std::chrono::steady_clock::now();
+			        ctx.later = [p, op, scenes, play, &services = ctx.services, start, timeout = std::chrono::duration<double>(p.value("timeout", 10.0))]() -> std::optional<json>
+			        {
+				        World& world = scenes->GetWorld();
+				        json reply{{"met", false}, {"seconds", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()}};
+				        if (!play->IsPlaying())
+				        {
+					        reply["error"] = "the game stopped while waiting";
+					        return reply;
+				        }
+				        const Entity entity = FindEntity(world, p["entity"]);
+				        if (entity.IsValid())
+				        {
+					        reply["id"] = entity.id;
+				        }
+				        if (p.value("gone", false))
+				        {
+					        reply["met"] = !entity.IsValid();
+				        }
+				        else if (!p.contains("property"))
+				        {
+					        reply["met"] = entity.IsValid();
+				        }
+				        else if (entity.IsValid())
+				        {
+					        const std::string property = p["property"].get<std::string>();
+					        const std::string script = p.value("script", std::string{});
+					        const json scripts = ScriptsJson(world, entity);
+					        const auto owner = std::ranges::find_if(scripts, [&](const json& s) { return (script.empty() || s["type"] == script) && s["properties"].contains(property); });
+					        if (owner != scripts.end())
+					        {
+						        const json& value = (*owner)["properties"][property];
+						        reply["value"] = value;
+						        reply["met"] = Compares(value, op, p["value"]);
+					        }
+					        else if (std::ranges::all_of(scripts, [](const json& s) { return s["attached"].get<bool>(); }))
+					        {
+						        reply["error"] = "no script on " + p["entity"].dump() + " has a public property '" + property + "'";
+						        reply["scripts"] = scripts;
+						        return reply;
+					        }
+				        }
+				        if (!reply["met"].get<bool>() && std::chrono::steady_clock::now() - start < timeout)
+				        {
+					        return std::nullopt;
+				        }
+				        if (!reply["met"].get<bool>() && !entity.IsValid())
+				        {
+					        reply["note"] = "no entity is " + p["entity"].dump() + "; list_entities shows the names, and case matters";
+				        }
+				        if (reply["met"].get<bool>() && p.value("pause", false))
+				        {
+					        app::LayerContext lc{.services = services};
+					        reply["paused"] = app::PausePlaySession(lc);
+				        }
+				        return reply;
+			        };
+			        return {};
 		        }});
 
 		methods.push_back({"scene.script_types",
