@@ -257,6 +257,8 @@ namespace aether
 
 		void SetTargetFps(float fps)
 		{
+			// The frame loop starts from this copy, so a cap set before it must land here too.
+			m_settings.app.targetFps = fps;
 			m_framePacer.SetTargetFps(fps);
 		}
 

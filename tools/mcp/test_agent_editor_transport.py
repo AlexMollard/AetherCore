@@ -65,6 +65,17 @@ class AgentEditorTransportTests(unittest.TestCase):
                 self.assertEqual(argv[argv.index('-Receipt') + 1], 'owned.json')
                 self.assertEqual('-DiscardChanges' in argv, discard)
 
+    def test_the_only_open_editor_needs_no_receipt_path(self):
+        with mock.patch.dict(mcp._open_editors, clear=True):
+            self.assertIn('agent_editor_launch', mcp._agent_editor('agent_editor_call', {'method': 'info'})['error'])
+            for path in ('one.json', 'two.json'):
+                self.call('agent_editor_launch', dict(project='p', name=path, port=8891), {'receiptPath': path})
+            self.assertIn('two.json', mcp._agent_editor('agent_editor_call', {'method': 'info'})['error'])
+            self.call('agent_editor_close', dict(receiptPath='one.json'), {'closed': True, 'cleanupRequired': False})
+            _, call = self.call('agent_editor_close', {}, {'closed': False, 'cleanupRequired': True}, code=1)
+            self.assertIn('two.json', call.args[0])
+            self.assertEqual(list(mcp._open_editors), ['two.json'])
+
 
 @unittest.skipUnless(os.name == 'nt', 'Owned editors are Windows only')
 class AgentEditorCallTests(unittest.TestCase):

@@ -135,6 +135,12 @@ namespace aether::project_tool
 			void OnAttach(LayerContext& context) override
 			{
 				context.Get<SettingsService>().Values().app.startupScene = m_request.scene;
+				// The step is fixed, so waiting for the display only makes the run longer.
+				auto& pacing = context.Get<SettingsService>();
+				pacing.Values().graphics.vsync = false;
+				pacing.Values().app.targetFps = 0.0f;
+				pacing.ApplyField("graphics.vsync");
+				pacing.ApplyField("app.targetFps");
 				if (m_request.launchConfig.contains("renderScale"))
 				{
 					auto& settings = context.Get<SettingsService>();
@@ -180,6 +186,15 @@ namespace aether::project_tool
 
 			void OnUpdate(LayerContext& context) override
 			{
+				if (completed)
+				{
+					return;
+				}
+				if (m_tick == m_request.ticks)
+				{
+					Finish(context);
+					return;
+				}
 				const auto now = Clock::now();
 				if (m_tick == 0)
 				{
@@ -243,13 +258,26 @@ namespace aether::project_tool
 					state["audio"] = {{"startedVoices", audio.startedTotal}, {"activeVoices", audio.activeVoices}};
 					state["memory"] = Memory();
 					Require(io::file_util::WriteText(m_request.output, state.dump(2)).has_value(), "Cannot write desktop telemetry");
-					if (m_capture.valid())
-					{
-						Require(m_capture.wait_for(std::chrono::seconds(0)) == std::future_status::ready && !m_capture.get().empty(), "Desktop render capture did not complete");
-					}
-					completed = true;
-					context.Get<Window>().RequestClose();
+					// The picture can outlast a short run: hold the finished game still until it is written.
+					context.Get<PlayState>().SetPaused(true);
+					m_finished = now;
+					Finish(context);
 				}
+			}
+
+			void Finish(LayerContext& context)
+			{
+				if (m_capture.valid())
+				{
+					if (m_capture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+					{
+						Require(Clock::now() - m_finished < std::chrono::seconds(20), "Desktop render capture did not complete");
+						return;
+					}
+					Require(!m_capture.get().empty(), "Desktop render capture did not complete");
+				}
+				completed = true;
+				context.Get<Window>().RequestClose();
 			}
 
 			bool completed = false;
@@ -260,6 +288,7 @@ namespace aether::project_tool
 			const GameplayRunRequest& m_request;
 			Clock::time_point m_started;
 			Clock::time_point m_previous;
+			Clock::time_point m_finished;
 			std::vector<std::string>& m_errors;
 			aether::scripting::AgentReport& m_report;
 			std::uint32_t m_tick = 0;
@@ -339,6 +368,7 @@ namespace aether::project_tool
 			const auto text = io::file_util::ReadText(request.output);
 			Require(text.has_value(), "Desktop state artifact missing");
 			auto state = Json::parse(*text);
+			application.updateTimes.resize(std::min<std::size_t>(application.updateTimes.size(), request.ticks));
 			state["timing"] = {{"startupToFirstTickMs", driver.startupMs}, {"cpuUpdate", Samples(application.updateTimes)}, {"frameInterval", Samples(driver.frameTimes)}, {"gpuTimingMeasured", false}};
 			Require(io::file_util::WriteText(request.output, state.dump(2)).has_value(), "Cannot write desktop timing");
 			report.status = Status::Passed;

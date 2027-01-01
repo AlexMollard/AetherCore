@@ -11,8 +11,7 @@ folder's absolute path as `project`.
 1. **Look.** `gameplay_job_start` with operation `inspect` and a `scene` lists the scripts, scenes and entities.
 2. **Write the script.** Look up names with `script_api` rather than guessing. `script_api` with no
    query lists every type; `script_api {"query": "Physics2D"}` shows its members.
-3. **Build the scene in an editor of your own**: `agent_editor_launch`, then `agent_editor_call` with
-   its `receiptPath`.
+3. **Build the scene in an editor of your own**: `agent_editor_launch`, then `agent_editor_call`.
    - `reload_scripts` compiles and loads the scripts, and answers with any compile errors.
    - `list_component_types {"filter": "2D"}` gives the fields and the allowed values of each choice.
    - `create_entities` takes components, scripts, and a parent for each entity, so one call can make a level.
@@ -37,3 +36,4 @@ folder's absolute path as `project`.
 - UI needs a `UI Canvas` entity with the `UI Rect` elements as its children.
 - Public script fields show in the Inspector and save with the scene. Tests can read them too.
 - Use the headless test profile for logic, and `native-desktop-2d-v1` when the scene has UI or audio.
+  Both run faster than real time, so a test may cover a long stretch of play.
