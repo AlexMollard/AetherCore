@@ -123,6 +123,13 @@ namespace aether
 		out.assign(m_records.begin(), m_records.end());
 	}
 
+	std::optional<LogRingBuffer::Record> LogRingBuffer::Newest(const std::function<bool(const Record&)>& wanted) const
+	{
+		const std::scoped_lock lock(m_mutex);
+		const auto found = std::find_if(m_records.rbegin(), m_records.rend(), wanted);
+		return found != m_records.rend() ? std::optional(*found) : std::nullopt;
+	}
+
 	void LogRingBuffer::Clear()
 	{
 		const std::scoped_lock lock(m_mutex);

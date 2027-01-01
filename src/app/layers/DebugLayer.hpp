@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -26,6 +28,7 @@
 
 namespace aether
 {
+	struct TitleBarLayout;
 	class Window;
 }
 
@@ -51,11 +54,17 @@ namespace aether::editor
 		// File > Publish should open the Build panel, not ask you to find it.
 		void ShowPanel(std::string_view name);
 
-		// drawn from the second frame on, so it never resizes the docked viewport
+		// In debug/StatusBar.cpp. Drawn from the second frame on, so it never resizes the docked viewport.
 		void DrawStatusBar(app::LayerContext& context);
+		[[nodiscard]] static float StatusBarHeight();
+		// The last frame times drawn in the status bar, oldest first. Kept as they were while idle.
+		std::array<float, 64> m_statusFrames{};
+		std::uint64_t m_statusFramesSeen = 0;
+		int m_statusFramesSkip = 0;
 
-		// The top bar, in debug/EditorMenus.cpp. `editable` is false while the game runs or compiles.
-		void DrawMenuBar(app::LayerContext& context, bool editable);
+		// The window's title bar, with the menus, in debug/EditorMenus.cpp.
+		void DrawTitleBar(app::LayerContext& context);
+		void DrawTitleBarMenus(app::LayerContext& context);
 		void DrawFileMenu(app::LayerContext& context, bool editable);
 		void DrawEditMenu(app::LayerContext& context, bool editable);
 		void DrawWindowMenu();
@@ -65,7 +74,8 @@ namespace aether::editor
 		void DrawProjectMenu(app::LayerContext& context);
 		void OpenProjectScripts() const;
 		void DrawHelpMenu();
-		void DrawTopBarTools(app::LayerContext& context);
+		// The layout switcher, the open scene's name and the search box, between `left` and `right`.
+		void DrawTitleBarTools(app::LayerContext& context, float left, float right, TitleBarLayout& layout);
 		// The layout last applied, built in or saved.
 		[[nodiscard]] std::string CurrentLayout() const;
 		void SetCurrentLayout(std::string_view name);

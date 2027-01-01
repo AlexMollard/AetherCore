@@ -55,6 +55,11 @@ namespace aether::editor
 		[[nodiscard]] bool HasCurrentProject() const;
 		[[nodiscard]] const app::EditorProjectContext& CurrentProject() const noexcept;
 		[[nodiscard]] app::EditorProjectContext& CurrentProject() noexcept;
+		// The white AetherCore mark, for tinting. Zero if it could not be loaded.
+		[[nodiscard]] std::uint64_t LogoTextureId() const noexcept
+		{
+			return m_logoTextureId;
+		}
 
 	private:
 		void ConfigureActions();

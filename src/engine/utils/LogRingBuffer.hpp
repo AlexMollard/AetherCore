@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <ctime>
 #include <deque>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +34,8 @@ namespace aether
 
 		void Push(LogLevel level, std::string_view category, std::string_view message, std::string_view file = {}, int line = 0, std::time_t timestamp = 0);
 		void Snapshot(std::vector<Record>& out) const;
+		// The latest record that `wanted` accepts. Called under the lock, so it must not log.
+		[[nodiscard]] std::optional<Record> Newest(const std::function<bool(const Record&)>& wanted) const;
 
 		// How many records of each level the buffer currently holds. Kept as running totals
 		// so a caller that only needs "are there errors?" - the status bar, every frame -

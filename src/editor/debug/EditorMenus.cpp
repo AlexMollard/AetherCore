@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <initializer_list>
 #include <string>
@@ -18,6 +19,7 @@
 #endif
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "Icons.hpp"
 #include "PlayState.hpp"
@@ -31,6 +33,7 @@
 #include "editor/EditorProjectActions.hpp"
 #include "editor/RecentScenes.hpp"
 #include "io/PlatformPaths.hpp"
+#include "platform/Window.hpp"
 #include "scene/SceneSerializer.hpp"
 #include "scene/SceneSubsystem.hpp"
 #include "scripting/CSharpScriptingSubsystem.hpp"
@@ -168,24 +171,136 @@ namespace aether::editor
 		m_debugConfig.Set(kRecentScenesKey, RememberRecentScene(m_debugConfig.GetString(kRecentScenesKey), std::move(opened)));
 	}
 
-	void DebugLayer::DrawMenuBar(app::LayerContext& context, const bool editable)
+	void DebugLayer::DrawTitleBar(app::LayerContext& context)
 	{
+		const float height = std::max(34.0f, ImGui::GetFrameHeight() + 10.0f);
 		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, chrome::kPanel);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, chrome::kPanel);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		// A menu bar is as tall as a frame, so this is what sets its height.
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, (height - ImGui::GetFontSize()) * 0.5f));
+		const bool visible = ImGui::BeginViewportSideBar("##TitleBar", nullptr, ImGuiDir_Up, height, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBringToFrontOnFocus);
+		const bool bar = visible && ImGui::BeginMenuBar();
+		ImGui::PopStyleVar(3);
+		ImGui::PopStyleColor(2);
+		if (!bar)
+		{
+			ImGui::End();
+			return;
+		}
+
+		auto* window = context.services.TryGet<Window>();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImVec2 min = ImGui::GetWindowPos();
+		const ImVec2 max(min.x + ImGui::GetWindowWidth(), min.y + height);
+		TitleBarLayout layout{.height = height};
+
+		// The mark, on a dark tile as in the app icon.
+		constexpr float kTile = 20.0f;
+		const ImVec2 tile(min.x + 10.0f, min.y + std::floor((height - kTile) * 0.5f));
+		if (const std::uint64_t logo = m_projects.LogoTextureId(); logo != 0)
+		{
+			drawList->AddRectFilled(tile, ImVec2(tile.x + kTile, tile.y + kTile), chrome::U32(chrome::kBg), 4.0f);
+			drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(logo)), ImVec2(tile.x + 3.0f, tile.y + 3.0f), ImVec2(tile.x + kTile - 3.0f, tile.y + kTile - 3.0f), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), chrome::U32(chrome::kAccent));
+		}
+		const float left = tile.x + kTile + 8.0f;
+
+		float right = max.x;
+		if (window != nullptr && window->HasCustomTitleBar())
+		{
+			constexpr float kButton = 46.0f;
+			const auto button = [&](const TitleBarArea area, TitleBarLayout::Rect& rect)
+			{
+				const ImVec2 to(right, max.y);
+				right -= kButton;
+				const ImVec2 from(right, min.y);
+				rect = {right - min.x, 0.0f, to.x - min.x, height};
+				const bool hovered = window->HoveredTitleBarButton() == area;
+				const bool held = hovered && window->IsTitleBarButtonHeld();
+				const bool closes = area == TitleBarArea::Close;
+				if (hovered)
+				{
+					drawList->AddRectFilled(from, to, closes ? IM_COL32(196, 43, 28, held ? 200 : 255) : IM_COL32(255, 255, 255, held ? 14 : 24));
+				}
+				const ImU32 color = hovered ? IM_COL32_WHITE : chrome::U32(chrome::kText);
+				// Half pixels keep one-pixel lines sharp.
+				const ImVec2 at(std::floor((from.x + to.x) * 0.5f) - 5.0f + 0.5f, std::floor((from.y + to.y) * 0.5f) - 5.0f + 0.5f);
+				switch (area)
+				{
+					case TitleBarArea::Minimize:
+						drawList->AddLine(ImVec2(at.x, at.y + 5.0f), ImVec2(at.x + 10.0f, at.y + 5.0f), color);
+						break;
+					case TitleBarArea::Maximize:
+						if (window->IsMaximized())
+						{
+							drawList->AddRect(ImVec2(at.x - 0.5f, at.y + 1.5f), ImVec2(at.x + 7.5f, at.y + 9.5f), color);
+							drawList->AddLine(ImVec2(at.x + 2.0f, at.y + 1.0f), ImVec2(at.x + 2.0f, at.y - 1.0f), color);
+							drawList->AddLine(ImVec2(at.x + 2.0f, at.y - 1.0f), ImVec2(at.x + 9.0f, at.y - 1.0f), color);
+							drawList->AddLine(ImVec2(at.x + 9.0f, at.y - 1.0f), ImVec2(at.x + 9.0f, at.y + 6.0f), color);
+							drawList->AddLine(ImVec2(at.x + 9.0f, at.y + 6.0f), ImVec2(at.x + 7.0f, at.y + 6.0f), color);
+						}
+						else
+						{
+							drawList->AddRect(ImVec2(at.x - 0.5f, at.y - 0.5f), ImVec2(at.x + 9.5f, at.y + 9.5f), color);
+						}
+						break;
+					default:
+						drawList->AddLine(at, ImVec2(at.x + 9.0f, at.y + 9.0f), color);
+						drawList->AddLine(ImVec2(at.x + 9.0f, at.y), ImVec2(at.x, at.y + 9.0f), color);
+						break;
+				}
+			};
+			button(TitleBarArea::Close, layout.close);
+			button(TitleBarArea::Maximize, layout.maximize);
+			button(TitleBarArea::Minimize, layout.minimize);
+		}
+
+		if (m_projects.IsProjectLoaded() && !m_projects.IsLauncherOpen() && m_dockspaceBuilt)
+		{
+			ImGui::SetCursorScreenPos(ImVec2(left, min.y));
+			DrawTitleBarMenus(context);
+			const float menusEnd = ImGui::GetCursorScreenPos().x;
+			layout.controls.push_back({left - min.x, 0.0f, menusEnd - min.x, height});
+			DrawTitleBarTools(context, menusEnd, right - 8.0f, layout);
+		}
+		else
+		{
+			drawList->AddText(ImVec2(left, min.y + (height - ImGui::GetFontSize()) * 0.5f), chrome::U32(chrome::kMuted), "AetherCore");
+		}
+		drawList->AddLine(ImVec2(min.x, max.y - 1.0f), ImVec2(max.x, max.y - 1.0f), chrome::U32(chrome::kStroke));
+
+		if (window != nullptr)
+		{
+			if (!window->IsFocused())
+			{
+				drawList->AddRectFilled(min, ImVec2(max.x, max.y - 1.0f), chrome::U32(chrome::WithAlpha(chrome::kPanel, 0.45f)));
+			}
+			// With a menu open, a click anywhere on the bar should close it rather than start a drag.
+			if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && ImGui::GetTopMostPopupModal() == nullptr)
+			{
+				layout.controls.push_back({0.0f, 0.0f, max.x - min.x, height});
+			}
+			window->SetTitleBarLayout(std::move(layout));
+		}
+		ImGui::EndMenuBar();
+		ImGui::End();
+	}
+
+	void DebugLayer::DrawTitleBarMenus(app::LayerContext& context)
+	{
+		const auto* playState = context.TryGet<app::PlayState>();
+		const bool editable = playState != nullptr && !playState->IsPlaying() && !playState->IsCompiling();
 		ImGui::PushStyleColor(ImGuiCol_Header, chrome::WithAlpha(chrome::kAccent, 0.36f));
 		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::WithAlpha(chrome::kAccent, 0.28f));
 		ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::WithAlpha(chrome::kAccent, 0.36f));
-		if (ImGui::BeginMenuBar())
-		{
-			ui::TopMenu("File", [&] { DrawFileMenu(context, editable); });
-			ui::TopMenu("Edit", [&] { DrawEditMenu(context, editable); });
-			ui::TopMenu("Window", [&] { DrawWindowMenu(); });
-			ui::TopMenu("View", [&] { m_viewportPanel->DrawViewMenu(context); });
-			ui::TopMenu("Project", [&] { DrawProjectMenu(context); });
-			ui::TopMenu("Help", [&] { DrawHelpMenu(); });
-			DrawTopBarTools(context);
-			ImGui::EndMenuBar();
-		}
-		ImGui::PopStyleColor(4);
+		ui::TopMenu("File", [&] { DrawFileMenu(context, editable); });
+		ui::TopMenu("Edit", [&] { DrawEditMenu(context, editable); });
+		ui::TopMenu("Window", [&] { DrawWindowMenu(); });
+		ui::TopMenu("View", [&] { m_viewportPanel->DrawViewMenu(context); });
+		ui::TopMenu("Project", [&] { DrawProjectMenu(context); });
+		ui::TopMenu("Help", [&] { DrawHelpMenu(); });
+		ImGui::PopStyleColor(3);
 	}
 
 	void DebugLayer::DrawFileMenu(app::LayerContext& context, const bool editable)
@@ -553,22 +668,24 @@ namespace aether::editor
 		OpenPathRow(ICON_FA_TRIANGLE_EXCLAMATION, "Open Crash Reports", userDir / "crashes" / io::PlatformPaths::GetExecutableName());
 	}
 
-	void DebugLayer::DrawTopBarTools(app::LayerContext& context)
+	void DebugLayer::DrawTitleBarTools(app::LayerContext& context, const float left, float right, TitleBarLayout& regions)
 	{
-		const ImVec2 start = ImGui::GetCursorScreenPos();
-		const float barMin = ImGui::GetWindowPos().x;
+		const ImVec2 bar = ImGui::GetWindowPos();
 		const float barWidth = ImGui::GetWindowWidth();
 		const float height = ImGui::GetFrameHeight();
+		const float top = bar.y + std::floor((regions.height - height) * 0.5f);
+		const auto takesClicks = [&] { regions.controls.push_back({ImGui::GetItemRectMin().x - bar.x, ImGui::GetItemRectMin().y - bar.y, ImGui::GetItemRectMax().x - bar.x, ImGui::GetItemRectMax().y - bar.y}); };
 
 		const std::string layout = CurrentLayout();
 		const float switcherWidth = ImGui::CalcTextSize(layout.c_str()).x + ImGui::CalcTextSize(ICON_FA_TABLE_CELLS_LARGE).x + 42.0f;
-		float right = barMin + barWidth - switcherWidth - 6.0f;
-		if (right < start.x)
+		right -= switcherWidth;
+		if (right < left)
 		{
 			return;
 		}
-		ImGui::SetCursorScreenPos(ImVec2(right, start.y));
+		ImGui::SetCursorScreenPos(ImVec2(right, top));
 		const bool pressed = ui::BarButton("Layout", ICON_FA_TABLE_CELLS_LARGE, layout.c_str(), {.icon = chrome::kAccent});
+		takesClicks();
 		ImGui::SetItemTooltip("Layout");
 		const bool open = ui::BeginMenu("LayoutMenu", pressed, 500.0f);
 		if (open)
@@ -577,38 +694,64 @@ namespace aether::editor
 		}
 		ui::EndMenu(open);
 
-		if (const auto* playState = context.TryGet<app::PlayState>(); playState != nullptr && playState->IsCompiling())
-		{
-			const char* building = ICON_FA_HAMMER "  BUILD";
-			right -= ImGui::CalcTextSize(building).x + 12.0f;
-			ImGui::GetWindowDrawList()->AddText(ImVec2(right, start.y + ImGui::GetStyle().FramePadding.y), chrome::U32(chrome::kAccentHi), building);
-		}
-
 		// Centred on the window, and moved or left out when the menus leave too little room.
 		constexpr float kWidest = 460.0f;
 		constexpr float kNarrowest = 200.0f;
-		const float room = right - start.x - 32.0f;
+		const float room = right - left - 32.0f;
+		// A small window keeps some bare bar to drag it by.
+		const float width = std::min(barWidth < 1400.0f ? 300.0f : kWidest, room);
+		const float searchX = room < kNarrowest ? right : std::clamp(bar.x + (barWidth - width) * 0.5f, left + 16.0f, right - 16.0f - width);
+
+		// What is open, and a dot when it has changes that are not on disk. The first thing to go
+		// when the window is narrow.
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		{
+			const std::string project = m_projects.HasCurrentProject() ? m_projects.CurrentProject().name : std::string();
+			const auto* scenes = context.TryGet<SceneSubsystem>();
+			const std::string scene = scenes != nullptr && !scenes->GetCurrentScene().empty() ? scenes->GetCurrentScene() : std::string("Untitled");
+			const bool unsaved = HasUnsavedWork(context);
+			const float chevronSize = ImGui::GetFontSize() * 0.6f;
+			const float projectWidth = ImGui::CalcTextSize(project.c_str()).x;
+			const float sceneWidth = ImGui::CalcTextSize(scene.c_str()).x;
+			const float textY = bar.y + (regions.height - ImGui::GetFontSize()) * 0.5f;
+			float x = left + 12.0f;
+			if (x + 12.0f + projectWidth + 20.0f + sceneWidth + 24.0f < searchX)
+			{
+				drawList->AddLine(ImVec2(x, bar.y + (regions.height - 16.0f) * 0.5f), ImVec2(x, bar.y + (regions.height + 16.0f) * 0.5f), chrome::U32(chrome::kStroke));
+				x += 12.0f;
+				drawList->AddText(ImVec2(x, textY), chrome::U32(chrome::kMuted), project.c_str());
+				x += projectWidth;
+				chrome::TextSized(drawList, chevronSize, ImVec2(x + 10.0f - chrome::MeasureSized(chevronSize, ICON_FA_CHEVRON_RIGHT).x * 0.5f, bar.y + (regions.height - chevronSize) * 0.5f), chrome::kFaint, ICON_FA_CHEVRON_RIGHT);
+				x += 20.0f;
+				drawList->AddText(ImVec2(x, textY), chrome::U32(chrome::kText), scene.c_str());
+				x += sceneWidth;
+				if (unsaved)
+				{
+					drawList->AddCircleFilled(ImVec2(x + 11.5f, bar.y + regions.height * 0.5f), 3.5f, chrome::U32(chrome::kAccent));
+				}
+			}
+		}
 		if (room < kNarrowest)
 		{
 			return;
 		}
-		const float width = std::min(kWidest, room);
-		const ImVec2 min(std::clamp(barMin + (barWidth - width) * 0.5f, start.x + 16.0f, right - 16.0f - width), start.y + 2.0f);
-		const ImVec2 max(min.x + width, start.y + height - 2.0f);
+
+		const ImVec2 min(searchX, top);
+		const ImVec2 max(min.x + width, top + height);
 		ImGui::SetCursorScreenPos(min);
 		if (ImGui::InvisibleButton("Search", ImVec2(max.x - min.x, max.y - min.y)))
 		{
 			m_openCommandPalette = true;
 		}
+		takesClicks();
 		const bool hovered = ImGui::IsItemHovered();
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(min, max, chrome::U32(chrome::kBg), 4.0f);
 		drawList->AddRect(min, max, chrome::U32(hovered ? chrome::WithAlpha(chrome::kAccent, 0.7f) : chrome::kStroke), 4.0f);
 		const float textY = min.y + (max.y - min.y - ImGui::GetFontSize()) * 0.5f;
 		const char* key = shortcuts::kCommandPalette.display;
 		const float keyX = max.x - 10.0f - ImGui::CalcTextSize(key).x;
 		drawList->PushClipRect(min, ImVec2(keyX - 8.0f, max.y), true);
-		drawList->AddText(ImVec2(min.x + 10.0f, textY), chrome::U32(hovered ? chrome::kText : chrome::kMuted), ICON_FA_MAGNIFYING_GLASS "  Search actions, entities and files");
+		drawList->AddText(ImVec2(min.x + 10.0f, textY), chrome::U32(hovered ? chrome::kText : chrome::kMuted), width < 340.0f ? ICON_FA_MAGNIFYING_GLASS "  Search" : ICON_FA_MAGNIFYING_GLASS "  Search actions, entities and files");
 		drawList->PopClipRect();
 		drawList->AddText(ImVec2(keyX, textY), chrome::U32(chrome::kFaint), key);
 	}

@@ -46,7 +46,7 @@ namespace aether
 #endif
 	}
 
-	Window::Window(const char* title, int width, int height, Mode mode, const bool startHidden)
+	Window::Window(const char* title, int width, int height, Mode mode, const bool startHidden, const bool customTitleBar)
 	{
 		AE_PROFILE_ZONE();
 		AE_INFO(LogCategory::Window, "Initializing window '{}' ({}x{})", title, width, height);
@@ -97,7 +97,8 @@ namespace aether
 			glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
 			glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
 		}
-		if (startHidden || background)
+		// Hidden too while its frame is replaced, or the Windows title bar flashes up first.
+		if (startHidden || background || customTitleBar)
 		{
 			glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 		}
@@ -126,6 +127,10 @@ namespace aether
 		}
 
 		m_mode = mode;
+		if (customTitleBar)
+		{
+			InstallTitleBar(width, height);
+		}
 
 		// A windowed window is created at exactly the configured size, with no reference to
 		// the display it lands on. The shipped default is 2560x1440, so a published game on
@@ -153,7 +158,7 @@ namespace aether
 		glfwGetFramebufferSize(m_window, &fbW, &fbH);
 		AE_INFO(LogCategory::Window, "Window created: {}x{} framebuffer, content scale {:.2f}x.", fbW, fbH, xScale);
 
-		if (background && !startHidden)
+		if ((background || customTitleBar) && !startHidden)
 		{
 			Show();
 		}
@@ -176,6 +181,7 @@ namespace aether
 		if (m_window != nullptr)
 		{
 			WindowCallbackOwners().erase(m_window);
+			RemoveTitleBar();
 			glfwDestroyWindow(m_window);
 		}
 
@@ -224,16 +230,17 @@ namespace aether
 		int areaH = 0;
 		glfwGetMonitorWorkarea(primary, &areaX, &areaY, &areaW, &areaH);
 
-		const WindowFit fit = FitWindowToWorkArea(width, height, frameLeft + frameRight, frameTop + frameBottom, areaX, areaY, areaW, areaH, areaX + areaW / 2, areaY + areaH / 2);
+		const int chromeH = FrameHeight(frameTop, frameBottom);
+		const WindowFit fit = FitWindowToWorkArea(width, height, frameLeft + frameRight, chromeH, areaX, areaY, areaW, areaH, areaX + areaW / 2, areaY + areaH / 2);
 		if (!fit.resized)
 		{
 			// It already fits. Leave the placement the platform chose - moving it here buys
 			// nothing and costs a spurious resize on the first frame.
 			return;
 		}
-		glfwSetWindowSize(m_window, fit.clientWidth, fit.clientHeight);
+		SetClientSize(fit.clientWidth, fit.clientHeight);
 		glfwSetWindowPos(m_window, fit.outerX + frameLeft, fit.outerY + frameTop);
-		AE_INFO(LogCategory::Window, "Window {}x{} (+{}x{} chrome) does not fit the {}x{} work area; opened at {}x{}.", width, height, frameLeft + frameRight, frameTop + frameBottom, areaW, areaH, fit.clientWidth,
+		AE_INFO(LogCategory::Window, "Window {}x{} (+{}x{} chrome) does not fit the {}x{} work area; opened at {}x{}.", width, height, frameLeft + frameRight, chromeH, areaW, areaH, fit.clientWidth,
 		        fit.clientHeight);
 	}
 
@@ -282,7 +289,7 @@ namespace aether
 		int frameBottom = 0;
 		glfwGetWindowFrameSize(m_window, &frameLeft, &frameTop, &frameRight, &frameBottom);
 		const int chromeW = frameLeft + frameRight;
-		const int chromeH = frameTop + frameBottom;
+		const int chromeH = FrameHeight(frameTop, frameBottom);
 
 		// The work area of the monitor holding the requested point, so the window lands on the
 		// same screen the caller was on and never under the taskbar.
@@ -328,7 +335,7 @@ namespace aether
 		const WindowFit fit = FitWindowToWorkArea(width, height, chromeW, chromeH, areaX, areaY, areaW, areaH, x, y);
 		if (fit.resized)
 		{
-			glfwSetWindowSize(m_window, fit.clientWidth, fit.clientHeight);
+			SetClientSize(fit.clientWidth, fit.clientHeight);
 			AE_INFO(LogCategory::Window, "Window {}x{} (+{}x{} chrome) exceeds the {}x{} work area; fitted to {}x{}.", width, height, chromeW, chromeH, areaW, areaH, fit.clientWidth, fit.clientHeight);
 		}
 
@@ -427,7 +434,7 @@ namespace aether
 		{
 			return;
 		}
-		glfwSetWindowSize(m_window, width, height);
+		SetClientSize(width, height);
 	}
 
 	void Window::SetMode(Mode mode)
@@ -476,6 +483,10 @@ namespace aether
 				glfwSetWindowAttrib(m_window, GLFW_DECORATED, GLFW_TRUE);
 				glfwSetWindowMonitor(m_window, nullptr, m_windowedX, m_windowedY, m_windowedWidth, m_windowedHeight, GLFW_DONT_CARE);
 				m_mode = mode;
+				if (m_customTitleBar)
+				{
+					SetClientSize(m_windowedWidth, m_windowedHeight);
+				}
 				// The remembered rectangle came from a different mode's desktop; make sure it
 				// still fits the work area it is being restored into.
 				FitToPrimaryWorkArea();

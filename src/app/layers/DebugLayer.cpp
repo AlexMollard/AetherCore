@@ -80,9 +80,7 @@ using namespace std::string_view_literals;
 #include "scene/SceneWorkflow.hpp"
 #include "scene/World.hpp"
 #include "utils/SettingsService.hpp"
-#include "vulkan/Swapchain.hpp"
 #include "scripting/CSharpScriptingSubsystem.hpp"
-#include "utils/LogRingBuffer.hpp"
 #include "utils/Logger.hpp"
 #include "utils/Profiler.hpp"
 #include "utils/StringUtils.hpp"
@@ -715,241 +713,6 @@ namespace aether::editor
 		{
 			panel->OnRenderTargetsInvalidated(context);
 		}
-	}
-
-	void DebugLayer::DrawStatusBar(app::LayerContext& context)
-	{
-		using namespace chrome;
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, kPanel);
-		if (ImGui::BeginChild("##StatusBar", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
-		{
-			const auto* playState = context.TryGet<app::PlayState>();
-			const bool playing = playState != nullptr && playState->IsPlaying();
-			const bool compiling = playState != nullptr && playState->IsCompiling();
-
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const ImVec2 barMin = ImGui::GetWindowPos();
-			const float barW = ImGui::GetWindowWidth();
-
-			if (playing || compiling)
-			{
-				AccentHairline(drawList, barMin, barW, playing ? 0.85f : 0.35f);
-			}
-
-			ImGui::AlignTextToFramePadding();
-
-			const auto tick = [&](const ImVec4& color)
-			{
-				const ImVec2 p = ImGui::GetCursorScreenPos();
-				const float h = ImGui::GetTextLineHeight();
-				drawList->AddRectFilled(ImVec2(p.x, p.y + 2.0f), ImVec2(p.x + 3.0f, p.y + h - 1.0f), U32(color));
-				ImGui::Dummy(ImVec2(9.0f, 0.0f));
-				ImGui::SameLine();
-			};
-			const auto divider = [&]()
-			{
-				ImGui::SameLine(0.0f, 12.0f);
-				const ImVec2 p = ImGui::GetCursorScreenPos();
-				const float h = ImGui::GetTextLineHeight();
-				drawList->AddLine(ImVec2(p.x, p.y + 2.0f), ImVec2(p.x, p.y + h - 1.0f), U32(WithAlpha(kStroke, 0.9f)), 1.0f);
-				ImGui::Dummy(ImVec2(0.0f, 0.0f));
-				ImGui::SameLine(0.0f, 12.0f);
-			};
-
-			ImGui::Dummy(ImVec2(2.0f, 0.0f));
-			ImGui::SameLine();
-
-			if (m_projects.HasCurrentProject())
-			{
-				tick(kAccent);
-				ImGui::PushStyleColor(ImGuiCol_Text, kText);
-				ImGui::Text(ICON_FA_FOLDER_OPEN "  %s", m_projects.CurrentProject().name.c_str());
-				ImGui::PopStyleColor();
-				divider();
-			}
-
-			const char* sceneName = "-";
-			if (const auto* scenes = context.TryGet<SceneSubsystem>(); scenes != nullptr && !scenes->GetCurrentScene().empty())
-			{
-				sceneName = scenes->GetCurrentScene().c_str();
-			}
-			// The unsaved dot is the only thing on screen that answers "have I saved?".
-			// Tracking for it already existed and was read by nothing but the autosave.
-			const bool unsaved = HasUnsavedWork(context);
-			ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-			ImGui::Text(ICON_FA_CUBE "  %s%s", sceneName, unsaved ? " *" : "");
-			ImGui::PopStyleColor();
-			if (unsaved && ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("Unsaved changes  -  Ctrl+S to save");
-			}
-			if (!unsaved)
-			{
-				ImGui::SameLine(0.0f, 14.0f);
-				ImGui::TextColored(kSuccess, ICON_FA_CHECK);
-				ImGui::SameLine(0.0f, 6.0f);
-				ImGui::TextColored(kFaint, "Saved");
-			}
-
-			// SCRIPT errors specifically, not every log line. A count of everything the engine
-			// has ever warned about is noise you learn to ignore; a broken script is the thing
-			// you are about to go and fix, and it is the reason play mode will not behave.
-			if (const auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>(); scripting != nullptr && !scripting->ScriptErrors().empty())
-			{
-				divider();
-				const std::vector<std::string>& scriptErrors = scripting->ScriptErrors();
-				char logLabel[64];
-				std::snprintf(logLabel, sizeof(logLabel), ICON_FA_CIRCLE_EXCLAMATION "  %zu##scriptErrors", scriptErrors.size());
-				ImGui::PushStyleColor(ImGuiCol_Text, chrome::kError);
-				ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::WithAlpha(chrome::kError, 0.18f));
-				// Measured with the ID suffix HIDDEN. CalcTextSize keeps everything after "##"
-				// by default, so the clickable band stretched far past the badge - a wide strip
-				// of the status bar lit up and answered a click meant for the icon.
-				const float logWidth = ImGui::CalcTextSize(logLabel, nullptr, true).x;
-				if (ImGui::Selectable(logLabel, false, ImGuiSelectableFlags_None, ImVec2(logWidth, 0.0f)))
-				{
-					// Show the errors themselves. Focusing the Console alone was not enough: it
-					// follows its newest lines, so the failure sat above the view.
-					m_pendingFocusWindow = "Console";
-					if (auto* console = dynamic_cast<ConsolePanel*>(FindPanelByName("Console")))
-					{
-						console->SetVisible(true);
-						console->ShowScriptErrors();
-					}
-				}
-				ImGui::PopStyleColor(2);
-				if (ImGui::IsItemHovered())
-				{
-					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-					ImGui::SetTooltip("%zu script error(s)  -  click to see them", scriptErrors.size());
-				}
-			}
-
-			// Engine problems, counted apart from the script ones. A shader that fails to
-			// compile on open, an asset that will not load - none of it is a script error, and
-			// without this the status bar says the project is healthy while it is not. Kept
-			// visually quieter than the script badge, which is the one you usually act on.
-			{
-				const LogRingBuffer::LevelCounts logCounts = LogRingBuffer::Get().Counts();
-				std::size_t scriptErrorCount = 0;
-				if (const auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>(); scripting != nullptr)
-				{
-					scriptErrorCount = scripting->ScriptErrors().size();
-				}
-				// Every script error is also logged once, so subtracting leaves what the engine
-				// itself reported and stops the two badges counting the same failure twice.
-				const std::size_t engineErrors = logCounts.error > scriptErrorCount ? logCounts.error - scriptErrorCount : 0u;
-				if (engineErrors > 0 || logCounts.warn > 0)
-				{
-					divider();
-					const bool hasErrors = engineErrors > 0;
-					char engineLabel[64];
-					std::snprintf(engineLabel, sizeof(engineLabel), "%s  %zu##engineLog", hasErrors ? ICON_FA_CIRCLE_EXCLAMATION : ICON_FA_TRIANGLE_EXCLAMATION, hasErrors ? engineErrors : logCounts.warn);
-					ImGui::PushStyleColor(ImGuiCol_Text, hasErrors ? chrome::kError : C(colors::Orange));
-					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, WithAlpha(hasErrors ? chrome::kError : C(colors::Orange), 0.18f));
-					const float engineWidth = ImGui::CalcTextSize(engineLabel, nullptr, true).x;
-					if (ImGui::Selectable(engineLabel, false, ImGuiSelectableFlags_None, ImVec2(engineWidth, 0.0f)))
-					{
-						m_pendingFocusWindow = "Console";
-						if (auto* console = dynamic_cast<ConsolePanel*>(FindPanelByName("Console")))
-						{
-							console->SetVisible(true);
-							console->ShowLatestProblem();
-						}
-					}
-					ImGui::PopStyleColor(2);
-					if (ImGui::IsItemHovered())
-					{
-						ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-						ImGui::SetTooltip("%zu engine error(s), %zu warning(s)  -  click to see them", engineErrors, logCounts.warn);
-					}
-				}
-			}
-
-			{
-				const char* label = playing ? ICON_FA_PLAY "  PLAYING" : (compiling ? ICON_FA_GEAR "  COMPILING" : ICON_FA_STOP "  EDITING");
-				const ImVec2 textSize = ImGui::CalcTextSize(label);
-				const ImVec4 color = (playing || compiling) ? kAccentHi : kMuted;
-				const ImVec2 textPos(barMin.x + (barW - textSize.x) * 0.5f, barMin.y + (ImGui::GetWindowHeight() - textSize.y) * 0.5f);
-				drawList->AddText(textPos, U32(color), label);
-			}
-
-			// scripts on a worker thread (project open / F5), show what's happening with
-			if (const auto* buildScripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>(); buildScripting != nullptr && buildScripting->IsBuilding() && !compiling)
-			{
-				divider();
-				tick(kAccent);
-				ImGui::PushStyleColor(ImGuiCol_Text, kAccentHi);
-				ImGui::TextUnformatted(ICON_FA_GEAR "  Compiling C# scripts");
-				ImGui::PopStyleColor();
-				ImGui::SameLine(0.0f, 10.0f);
-				const float trackW = 120.0f;
-				const float trackH = 3.0f;
-				const float segW = trackW * 0.34f;
-				const ImVec2 curPos = ImGui::GetCursorScreenPos();
-				const float trackY = curPos.y + (ImGui::GetFrameHeight() - trackH) * 0.5f;
-				const float radius = trackH * 0.5f;
-				drawList->AddRectFilled(ImVec2(curPos.x, trackY), ImVec2(curPos.x + trackW, trackY + trackH), U32(WithAlpha(kAccent, 0.20f)), radius);
-				const double sweep = ImGui::GetTime() * 0.8;
-				const float u = static_cast<float>(sweep - std::floor(sweep));
-				const float segX = curPos.x + u * (trackW - segW);
-				drawList->AddRectFilled(ImVec2(segX, trackY), ImVec2(segX + segW, trackY + trackH), U32(kAccentHi), radius);
-				ImGui::Dummy(ImVec2(trackW, 0.0f));
-			}
-
-			const ImGuiIO& io = ImGui::GetIO();
-			gpu::Extent2D extent{};
-			if (const auto* swapchain = context.TryGet<Swapchain>())
-			{
-				extent = swapchain->GetExtent();
-			}
-			const float frameMs = io.Framerate > 0.0f ? 1000.0f / io.Framerate : 0.0f;
-			std::string res = std::format("{}x{}", extent.width, extent.height);
-			if (const auto* rendering = context.TryGet<RenderingSubsystem>())
-			{
-				const gpu::Extent2D view = rendering->ResolveRequestedSceneViewportExtent(extent);
-				res = std::format("View {}x{}    {}", view.width, view.height, res);
-			}
-			// While the idle throttle is engaged the editor is deliberately drawing at a few
-			// frames a second, and the raw numbers ("10 FPS", "100.00 MS") read as a broken
-			// editor rather than a resting one. This is the always-visible readout, so it says
-			// what is actually going on instead.
-			const auto* idleEngine = context.TryGet<AetherCore>();
-			const bool idleThrottled = idleEngine != nullptr && idleEngine->IsIdleThrottled();
-			const std::string fps = idleThrottled ? std::string("IDLE") : std::format("{:.0f} FPS", io.Framerate);
-			const std::string ms = idleThrottled ? std::string() : std::format("{:.2f} MS", frameMs);
-			const float gap = 18.0f;
-			const float totalW = ImGui::CalcTextSize(ICON_FA_GAUGE_HIGH).x + 8.0f + ImGui::CalcTextSize(res.c_str()).x + gap + ImGui::CalcTextSize(fps.c_str()).x + gap + ImGui::CalcTextSize(ms.c_str()).x + 12.0f;
-			const float targetX = ImGui::GetWindowWidth() - totalW;
-			if (targetX > ImGui::GetCursorPosX())
-			{
-				ImGui::SameLine(targetX);
-			}
-			ImGui::PushStyleColor(ImGuiCol_Text, kAccentHi);
-			ImGui::TextUnformatted(ICON_FA_GAUGE_HIGH);
-			ImGui::PopStyleColor();
-			ImGui::SameLine(0.0f, 8.0f);
-			ImGui::PushStyleColor(ImGuiCol_Text, kFaint);
-			ImGui::TextUnformatted(res.c_str());
-			ImGui::SameLine(0.0f, gap);
-			ImGui::PopStyleColor();
-			ImGui::PushStyleColor(ImGuiCol_Text, idleThrottled ? kFaint : kText);
-			ImGui::TextUnformatted(fps.c_str());
-			ImGui::PopStyleColor();
-			if (idleThrottled)
-			{
-				ImGui::SetItemTooltip("Nothing is happening, so the editor has dropped to %.0f fps to save power. It returns to full speed the moment you interact with it.", static_cast<double>(io.Framerate));
-			}
-			if (!ms.empty())
-			{
-				ImGui::SameLine(0.0f, gap);
-				ImGui::PushStyleColor(ImGuiCol_Text, kFaint);
-				ImGui::TextUnformatted(ms.c_str());
-				ImGui::PopStyleColor();
-			}
-		}
-		ImGui::EndChild();
-		ImGui::PopStyleColor();
 	}
 
 	void DebugLayer::DrawShortcutsReference()
@@ -1642,7 +1405,7 @@ namespace aether::editor
 		const float h = textSize.y + padY * 2.0f;
 		const float rise = (1.0f - alpha) * 8.0f;
 		const float cx = vp->Pos.x + vp->Size.x * 0.5f;
-		const float bottom = vp->Pos.y + vp->Size.y - ImGui::GetFrameHeight() - 18.0f + rise;
+		const float bottom = vp->Pos.y + vp->Size.y - StatusBarHeight() - 18.0f + rise;
 		const ImVec2 p0(cx - w * 0.5f, bottom - h);
 		const ImVec2 p1(cx + w * 0.5f, bottom);
 		const ImVec4 accent = m_toastError ? chrome::kError : chrome::kSuccess;
@@ -1695,6 +1458,8 @@ namespace aether::editor
 			}
 			m_pendingLayoutApply = false;
 		}
+
+		DrawTitleBar(context);
 
 		if (!m_projects.IsProjectLoaded() || m_projects.IsLauncherOpen())
 		{
@@ -1834,7 +1599,7 @@ namespace aether::editor
 			}
 		}
 
-		if (m_scriptErrors.Draw())
+		if (m_scriptErrors.Draw(StatusBarHeight()))
 		{
 			m_pendingFocusWindow = "Console";
 			if (auto* console = dynamic_cast<ConsolePanel*>(FindPanelByName("Console")))
@@ -1848,19 +1613,13 @@ namespace aether::editor
 		ImGui::SetNextWindowPos(viewport->WorkPos);
 		ImGui::SetNextWindowSize(viewport->WorkSize);
 		ImGui::SetNextWindowViewport(viewport->ID);
-		const bool showMenuBar = m_dockspaceBuilt;
 		const ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus
-		                                   | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground | (showMenuBar ? ImGuiWindowFlags_MenuBar : 0);
+		                                   | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 		ImGui::Begin("DebugDockSpace", nullptr, hostFlags);
 		ImGui::PopStyleVar(3);
-
-		if (showMenuBar)
-		{
-			DrawMenuBar(context, undoEditable);
-		}
 
 		if (m_openSavePresetPopup)
 		{
@@ -1896,7 +1655,7 @@ namespace aether::editor
 		ImGuiDockNode* dockRoot = ImGui::DockBuilderGetNode(dockspace_id);
 		const bool hasSavedDockspace = dockRoot != nullptr;
 		const bool showStatusBar = m_dockspaceBuilt;
-		const float statusBarHeight = showStatusBar ? ImGui::GetFrameHeight() : 0.0f;
+		const float statusBarHeight = showStatusBar ? StatusBarHeight() : 0.0f;
 		// A saved layout carries the size it was saved at, so this covers opening one in another
 		// window size too. A minimised window has no size worth scaling to.
 		if (const ImVec2 dockSize(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y - statusBarHeight); dockRoot != nullptr && dockRoot->Size.x > 64.0f && dockRoot->Size.y > 64.0f && dockSize.x > 64.0f && dockSize.y > 64.0f)

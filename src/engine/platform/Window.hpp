@@ -3,6 +3,8 @@
 #include <atomic>
 #include <string>
 
+#include "platform/TitleBar.hpp"
+
 struct GLFWwindow;
 
 namespace aether
@@ -36,8 +38,27 @@ namespace aether
 		// rectangle sitting on top of the launcher, which is still up because it waits for the
 		// editor to report healthy. Two windows, one of them blank, then one vanishes.
 		// Staying hidden until ready turns that into a single swap.
-		Window(const char* title, int width, int height, Mode mode = Mode::Windowed, bool startHidden = false);
+		//
+		// `customTitleBar` leaves the title bar to the application, which draws it and says where
+		// its parts are with SetTitleBarLayout. Only Windows supports it: ask HasCustomTitleBar.
+		Window(const char* title, int width, int height, Mode mode = Mode::Windowed, bool startHidden = false, bool customTitleBar = false);
 		~Window();
+
+		[[nodiscard]] bool HasCustomTitleBar() const
+		{
+			return m_customTitleBar && m_mode == Mode::Windowed;
+		}
+		void SetTitleBarLayout(TitleBarLayout layout);
+		// The minimise, maximise or close button under the pointer, or None.
+		[[nodiscard]] TitleBarArea HoveredTitleBarButton() const
+		{
+			return m_titleBarHover;
+		}
+		[[nodiscard]] bool IsTitleBarButtonHeld() const
+		{
+			return m_titleBarPressed != TitleBarArea::None;
+		}
+		[[nodiscard]] bool IsMaximized() const;
 
 		// Map a window created with startHidden. Safe to call when already visible.
 		void Show();
@@ -137,9 +158,24 @@ namespace aether
 		}
 
 	private:
+		friend struct WindowTitleBarProc;
+
 		static void FramebufferSizeCallback(GLFWwindow* window, int width, int height);
+		void InstallTitleBar(int clientWidth, int clientHeight);
+		void RemoveTitleBar();
+		void SetClientSize(int width, int height);
+		// GLFW always counts a caption in the top of the frame, drawn or not.
+		[[nodiscard]] int FrameHeight(const int glfwTop, const int glfwBottom) const
+		{
+			return m_customTitleBar ? glfwBottom : glfwTop + glfwBottom;
+		}
 
 		GLFWwindow* m_window = nullptr;
+
+		bool m_customTitleBar = false;
+		TitleBarLayout m_titleBar;
+		TitleBarArea m_titleBarHover = TitleBarArea::None;
+		TitleBarArea m_titleBarPressed = TitleBarArea::None;
 
 		Mode m_mode = Mode::Windowed;
 

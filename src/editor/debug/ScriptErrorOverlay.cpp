@@ -208,7 +208,7 @@ namespace aether::editor
 		}
 	} // namespace
 
-	bool ScriptErrorOverlay::Draw()
+	bool ScriptErrorOverlay::Draw(const float bottomInset)
 	{
 		if (m_toasts.empty())
 		{
@@ -226,7 +226,7 @@ namespace aether::editor
 		constexpr float kCardWidth = 460.0f;
 		constexpr std::size_t kMaxRows = 3;
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const ImVec2 corner(viewport->WorkPos.x + viewport->WorkSize.x - kMargin, viewport->WorkPos.y + viewport->WorkSize.y - kMargin);
+		const ImVec2 corner(viewport->WorkPos.x + viewport->WorkSize.x - kMargin, viewport->WorkPos.y + viewport->WorkSize.y - bottomInset - kMargin);
 		ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
 		ImGui::SetNextWindowSize(ImVec2(kCardWidth, 0.0f), ImGuiCond_Always);
 		ImGui::Begin("Script Errors",

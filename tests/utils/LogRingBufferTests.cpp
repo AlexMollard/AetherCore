@@ -35,6 +35,20 @@ TEST_CASE("LogRingBuffer evicts the oldest records past capacity") {
     CHECK(out.back().seq == cap + 49);
 }
 
+TEST_CASE("LogRingBuffer finds the newest wanted record") {
+    LogRingBuffer buf;
+    const auto atLeast = [](LogLevel level) { return [level](const LogRingBuffer::Record& r) { return r.level >= level; }; };
+    CHECK_FALSE(buf.Newest(atLeast(LogLevel::Verbose)).has_value());
+    buf.Push(LogLevel::Warn, "C", "old warning");
+    buf.Push(LogLevel::Info, "C", "news");
+    buf.Push(LogLevel::Verbose, "C", "chatter");
+
+    REQUIRE(buf.Newest(atLeast(LogLevel::Info)).has_value());
+    CHECK(buf.Newest(atLeast(LogLevel::Info))->message == "news");
+    CHECK(buf.Newest(atLeast(LogLevel::Warn))->message == "old warning");
+    CHECK_FALSE(buf.Newest(atLeast(LogLevel::Error)).has_value());
+}
+
 TEST_CASE("LogRingBuffer Clear empties the buffer") {
     LogRingBuffer buf;
     buf.Push(LogLevel::Info, "C", "m");

@@ -20,7 +20,8 @@ namespace aether::editor
 		void Poll(app::LayerContext& context);
 		// Returns true when the user asked to see the full list. The overlay does not know
 		// what the Console is, so the caller - which does - opens it.
-		[[nodiscard]] bool Draw();
+		// `bottomInset` keeps it clear of the status bar.
+		[[nodiscard]] bool Draw(float bottomInset);
 		void Clear();
 
 	private:

@@ -20,6 +20,7 @@ namespace aether
 			// Create the window unmapped, to be revealed by Window::Show() once the app has
 			// something worth looking at. See the Window constructor.
 			bool startHidden = false;
+			bool customTitleBar = false;
 		};
 
 		void Init(const Config& config);

@@ -140,6 +140,16 @@ namespace aether::editor
 		RevealProblem();
 	}
 
+	void ConsolePanel::ShowNewest()
+	{
+		m_filter[0] = 0;
+		m_showInfo = true;
+		m_showWarn = true;
+		m_showError = true;
+		m_hiddenCategories.clear();
+		m_following = true;
+	}
+
 	void ConsolePanel::ShowScriptErrors()
 	{
 		// The prefix every script failure is logged with, so the Console shows those and

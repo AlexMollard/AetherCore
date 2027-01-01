@@ -34,6 +34,8 @@ namespace aether::editor
 		// The same jump, but unfiltered: for engine problems, which have no shared prefix to
 		// filter on and could be anything from a failed shader to a missing asset.
 		void ShowLatestProblem();
+		// Everything, at its newest line.
+		void ShowNewest();
 
 	private:
 		// Shared tail of both: make sure nothing hides the entry, then jump to it.

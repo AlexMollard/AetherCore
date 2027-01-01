@@ -257,6 +257,7 @@ int main(int argc, char** argv)
 		}
 #ifdef AETHERCORE_EDITOR_APP
 		engineConfig.enableGpuDiagnostics = true;
+		engineConfig.customTitleBar = true;
 #endif
 		// Registered services must remain alive through Application's layer teardown.
 		std::unique_ptr<aether::app::scripting::CSharpScriptingSubsystem> csharpScripting;
