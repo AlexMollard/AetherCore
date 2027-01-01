@@ -90,6 +90,8 @@ namespace aether
 		};
 
 		vkb::Swapchain m_swapchain{};
+		// Asked for and given.
+		std::pair<VkPresentModeKHR, VkPresentModeKHR> m_reportedPresentModes{VK_PRESENT_MODE_MAX_ENUM_KHR, VK_PRESENT_MODE_MAX_ENUM_KHR};
 		std::vector<VkImage> m_images;
 		std::vector<VkImageView> m_imageViews;
 		VkImage m_depthImage = VK_NULL_HANDLE;

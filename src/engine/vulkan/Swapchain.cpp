@@ -111,7 +111,13 @@ namespace aether
 		// vk-bootstrap silently substitutes FIFO when the desired mode is unsupported, so
 		// report what the driver actually gave us. Measuring latency against a mode you only
 		// think you asked for is how a present-mode change gets wrongly written off.
-		if (m_swapchain.present_mode != desired)
+		// Once: every window resize comes through here with the same answer.
+		const std::pair modes{desired, m_swapchain.present_mode};
+		if (modes == std::exchange(m_reportedPresentModes, modes))
+		{
+			AE_VERBOSE(LogCategory::Engine, "Swapchain rebuilt at {}x{}.", w, h);
+		}
+		else if (m_swapchain.present_mode != desired)
 		{
 			AE_WARN(LogCategory::Engine, "Swapchain {} present mode unsupported; driver selected mode {}.", name, static_cast<int>(m_swapchain.present_mode));
 		}
@@ -341,14 +347,14 @@ namespace aether
 
 		if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
 		{
-			AE_WARN(LogCategory::Vulkan, "Swapchain out of date - recreation needed.");
+			AE_VERBOSE(LogCategory::Vulkan, "Swapchain out of date - recreation needed.");
 			m_needsRecreation.store(true, std::memory_order_release);
 			return;
 		}
 
 		if (acquireResult == VK_SUBOPTIMAL_KHR)
 		{
-			AE_WARN(LogCategory::Vulkan, "Swapchain suboptimal - will recreate after present.");
+			AE_VERBOSE(LogCategory::Vulkan, "Swapchain suboptimal - will recreate after present.");
 			m_needsRecreation.store(true, std::memory_order_release);
 		}
 		else if (acquireResult != VK_SUCCESS)
