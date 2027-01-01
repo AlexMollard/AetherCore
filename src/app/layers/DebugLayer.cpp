@@ -1821,8 +1821,9 @@ namespace aether::editor
 		// because it is the ONLY way to hand ownership back to the game (see its own
 		// reclaim-on-click) and because edit-mode camera navigation/gizmos still need it
 		// live whenever the game does not currently own input.
+		// Paused is for looking around, and a paused game has no use for the input.
 		const auto* panelPlayState = context.TryGet<app::PlayState>();
-		const bool blockOtherPanels = panelPlayState != nullptr && panelPlayState->IsPlaying() && context.Get<Input>().GameOwnsInput();
+		const bool blockOtherPanels = panelPlayState != nullptr && panelPlayState->IsPlaying() && !panelPlayState->IsPaused() && context.Get<Input>().GameOwnsInput();
 		for (std::size_t panelIndex = 0; panelIndex < m_panels.size(); ++panelIndex)
 		{
 			const auto& panel = m_panels[panelIndex];

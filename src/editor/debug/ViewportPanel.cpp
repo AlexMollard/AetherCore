@@ -2056,7 +2056,14 @@ namespace aether::editor
 				chip("No camera in this scene", chrome::kWarning);
 			}
 			chip(paused ? "Paused" : playing ? "Playing" : "Live preview", paused ? chrome::kWarning : playing ? chrome::kSuccess : chrome::kMuted);
-			chip(pane.Shows(kShowGameUi) ? "Full effects and game UI" : "Full effects");
+			if (playing && !paused)
+			{
+				chip(context.Get<Input>().GameOwnsInput() ? "Esc to use the editor" : "Click to control the game");
+			}
+			else
+			{
+				chip(pane.Shows(kShowGameUi) ? "Full effects and game UI" : "Full effects");
+			}
 		}
 		else if (pane.flying)
 		{

@@ -518,6 +518,11 @@ namespace aether::app
 				m_playState.RecordSimulatedFrame(gameDt);
 				sequenceDt = gameDt;
 			}
+			else if (auto* cameras = ctx.TryGet<aether::CameraSystem>())
+			{
+				// A camera moved in the Inspector while paused still has to show.
+				cameras->Update(ctx.Get<World>(), 0.0f);
+			}
 			// Outside TakeSimulationStep on purpose: Escape must still free the cursor,
 			// and losing focus must still release it, even while paused (no simulation
 			// step, but the session - and the captured pointer - is still live).
