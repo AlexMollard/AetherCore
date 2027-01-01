@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,8 +22,8 @@
 #include "debug/PixelArtDocument.hpp"
 #include "debug/TilePaintingState.hpp"
 #include "editor/RecentScenes.hpp"
-#include "editor/UndoStack.hpp"
 #include "editor/ScriptProblems.hpp"
+#include "editor/UndoStack.hpp"
 #include "editor/AutosaveService.hpp"
 #include "scene/BackgroundSceneWriter.hpp"
 
@@ -64,7 +65,8 @@ namespace aether::editor
 
 		// The window's title bar, with the menus, in debug/EditorMenus.cpp.
 		void DrawTitleBar(app::LayerContext& context);
-		void DrawTitleBarMenus(app::LayerContext& context);
+		// Along the bar, or as the rows of one menu when `folded`.
+		void DrawTitleBarMenus(app::LayerContext& context, bool folded);
 		void DrawFileMenu(app::LayerContext& context, bool editable);
 		void DrawEditMenu(app::LayerContext& context, bool editable);
 		void DrawWindowMenu();
@@ -74,8 +76,37 @@ namespace aether::editor
 		void DrawProjectMenu(app::LayerContext& context);
 		void OpenProjectScripts() const;
 		void DrawHelpMenu();
-		// The layout switcher, the open scene's name and the search box, between `left` and `right`.
+
+		// Everything between the logo and the window buttons, in debug/EditorTopBar.cpp.
 		void DrawTitleBarTools(app::LayerContext& context, float left, float right, TitleBarLayout& layout);
+		// A layout that has, or could have, its own tab on the bar.
+		struct LayoutTab
+		{
+			std::string name;
+			std::string label;
+			const char* icon = "";
+		};
+		// Every layout, built in and saved.
+		[[nodiscard]] std::vector<LayoutTab> AllLayouts() const;
+		void ApplyLayout(std::string_view name);
+		void DrawLayoutTabs(app::LayerContext& context, const std::vector<LayoutTab>& tabs, bool icons, TitleBarLayout& layout);
+		void DrawLayoutMenu();
+		void DrawSceneMenu(app::LayerContext& context);
+		void DrawPlayMenu(app::LayerContext& context);
+		// The layouts with a tab, in order. Read once the settings are in.
+		std::vector<std::string> m_pinnedLayouts;
+		bool m_pinnedLayoutsRead = false;
+		bool m_layoutDragged = false;
+		// The startup scene and the scenes there are, read each time their menu opens.
+		std::string m_startupScene;
+		std::vector<std::string> m_sceneFiles;
+		bool m_scriptsEdited = false;
+		double m_scriptsCheckAgain = 0.0;
+
+		// Plays the open scene, and says why when it cannot. `prepare` changes what the game starts from.
+		void StartPlay(app::LayerContext& context, std::function<void(app::LayerContext&)> prepare = {});
+		void TogglePlay(app::LayerContext& context);
+
 		// The layout last applied, built in or saved.
 		[[nodiscard]] std::string CurrentLayout() const;
 		void SetCurrentLayout(std::string_view name);
@@ -124,6 +155,7 @@ namespace aether::editor
 			NewScene2D,
 			OpenScene,
 			OpenNamedScene, // m_pendingSceneName
+			RevertScene,
 			CloseEditor,
 		};
 		// True when the scene in memory differs from the file on disk. Covers tilemap

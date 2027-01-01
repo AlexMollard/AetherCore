@@ -69,6 +69,19 @@ namespace aether::editor
 			return FramingPane(world) != kNoPane;
 		}
 
+		// Whether the game's view fills the panel while it runs.
+		[[nodiscard]] bool FillsOnPlay() const
+		{
+			return m_fillOnPlay;
+		}
+		void SetFillOnPlay(bool fill)
+		{
+			m_fillOnPlay = fill;
+		}
+		// Puts the game's own camera where the view last clicked looks from.
+		void StandGameAtView(app::LayerContext& context);
+		[[nodiscard]] bool CanStandGameAtView(const World& world) const;
+
 	private:
 		[[nodiscard]] int FramingPane(const World& world) const;
 
@@ -150,7 +163,6 @@ namespace aether::editor
 
 		// Drawing
 		void DrawToolbar(app::LayerContext& context);
-		void DrawPlayControls(app::LayerContext& context);
 		void DrawLayoutMenu();
 		void DrawDividers(const ViewRect& area);
 		void DrawPane(app::LayerContext& context, std::size_t index, const ViewRect& rect, bool alone);
@@ -255,7 +267,6 @@ namespace aether::editor
 		bool m_gizmoLocal = false;
 		std::array<bool, 3> m_snapOn{true, true, false}; // move, rotate, scale
 		std::array<float, 3> m_snapStep{0.5f, 15.0f, 0.1f};
-		float m_playControlsWidth = 0.0f;
 		float m_rightControlsWidth = 0.0f;
 
 		// Gizmo drag -> exactly one TransformCommand per drag. While the gizmo is

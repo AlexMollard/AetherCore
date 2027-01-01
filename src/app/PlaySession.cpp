@@ -70,6 +70,10 @@ namespace aether::app
 				input->SetGameOwnsInput(true);
 			}
 			playState.SetMode(PlayState::Mode::Playing);
+			if (const auto prepare = std::exchange(playState.prepare, {}))
+			{
+				prepare(context);
+			}
 		}
 	} // namespace
 
@@ -96,7 +100,7 @@ namespace aether::app
 		return {};
 	}
 
-	bool StartPlaySession(LayerContext& context)
+	bool StartPlaySession(LayerContext& context, std::function<void(LayerContext&)> prepare)
 	{
 		if (auto gameplay = ValidatePlaySessionGameplay(context.services); !gameplay)
 		{
@@ -109,6 +113,8 @@ namespace aether::app
 		{
 			return false;
 		}
+		// Takes the place of one left by a start whose build failed.
+		playState->prepare = std::move(prepare);
 
 		// Recompile project shaders (editor-provided hook) so shader edits are picked up on Play,
 		// the same way the C# scripts are rebuilt below. Refreshing the overlay bumps the shader

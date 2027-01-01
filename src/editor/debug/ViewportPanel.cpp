@@ -19,7 +19,6 @@
 #include <ImGuizmo.h>
 
 #include "AetherCore.hpp"
-#include "PlaySession.hpp"
 #include "PlayState.hpp"
 #include "camera/CameraManager.hpp"
 #include "debug/ComponentDrawers.hpp"
@@ -72,7 +71,6 @@ namespace aether::editor
 		constexpr float kPaneGap = 4.0f;
 		constexpr float kToolbarPad = 3.0f;
 
-		constexpr std::array<float, 6> kPlaySpeeds{0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f};
 		constexpr std::array<float, 7> kCameraSpeeds{1.0f, 2.0f, 4.0f, 8.0f, 15.0f, 30.0f, 60.0f};
 
 		// The first texture slots are the main picture and the camera thumbnail.
@@ -550,6 +548,20 @@ namespace aether::editor
 			std::vector<TransformCommand::Item> items{{camera.id, before, after}};
 			undo->Record(std::make_unique<TransformCommand>(std::move(items)));
 		}
+	}
+
+	void ViewportPanel::StandGameAtView(app::LayerContext& context)
+	{
+		const World& world = context.Get<World>();
+		if (CanStandGameAtView(world))
+		{
+			MoveCameraToView(context, m_panes[static_cast<std::size_t>(FramingPane(world))], ecs::GetMainCameraEntity(world));
+		}
+	}
+
+	bool ViewportPanel::CanStandGameAtView(const World& world) const
+	{
+		return FramingPane(world) != kNoPane && ecs::GetMainCameraEntity(world).IsValid();
 	}
 
 	void ViewportPanel::OnUpdate(app::LayerContext& context)
@@ -1462,65 +1474,6 @@ namespace aether::editor
 
 	// ── Drawing ──────────────────────────────────────────────────────────────
 
-	void ViewportPanel::DrawPlayControls(app::LayerContext& context)
-	{
-		auto* playState = context.TryGet<app::PlayState>();
-		if (playState == nullptr)
-		{
-			return;
-		}
-		const bool playing = playState->IsPlaying();
-		const bool compiling = playState->IsCompiling();
-		const char* label = playing ? "Stop" : compiling ? "Compiling" : "Play";
-		const char* icon = playing ? ICON_FA_STOP : compiling ? ICON_FA_GEAR : ICON_FA_PLAY;
-		if (ui::BarButton(label, icon, label, {.icon = chrome::kAccentHi, .text = chrome::kAccentHi, .caret = false}))
-		{
-			TogglePlaySession(context);
-		}
-		ImGui::SetItemTooltip("%s", playing ? "Stop, and put the scene back as it was" : compiling ? "Building scripts. Click to cancel" : "Run the game");
-
-		ImGui::BeginDisabled(!playing);
-		ImGui::SameLine(0.0f, 2.0f);
-		const bool paused = playing && playState->IsPaused();
-		const ImVec4 idle = playing ? chrome::kText : chrome::kMuted;
-		if (ui::BarButton("Pause", paused ? ICON_FA_PLAY : ICON_FA_PAUSE, "", {.icon = paused ? chrome::kAccentHi : idle, .caret = false}))
-		{
-			TogglePausePlaySession(context);
-		}
-		ImGui::SetItemTooltip("%s", paused ? "Resume" : "Pause");
-		ImGui::SameLine(0.0f, 2.0f);
-		if (ui::BarButton("Step", ICON_FA_FORWARD_STEP, "", {.icon = idle, .caret = false}))
-		{
-			StepPlaySession(context);
-		}
-		ImGui::SetItemTooltip("Advance one frame");
-		ImGui::EndDisabled();
-
-		if (!playing)
-		{
-			return;
-		}
-		ImGui::SameLine(0.0f, 2.0f);
-		const float current = playState->TimeScale();
-		const std::string speed = std::format("{:g}x", current);
-		const bool offNormal = std::abs(current - 1.0f) > 0.001f;
-		const bool pressed = ui::BarButton("Game speed", "", speed.c_str(), {.text = offNormal ? chrome::kAccentHi : chrome::kMuted, .caret = false});
-		ImGui::SetItemTooltip("Game speed");
-		const bool open = ui::BeginMenu("##gameSpeed", pressed, 150.0f);
-		if (open)
-		{
-			ui::MenuCaption("Game speed");
-			for (const float preset: kPlaySpeeds)
-			{
-				if (ui::MenuRow("", std::format("{:g}x", preset).c_str(), {.checked = std::abs(current - preset) < 0.001f}))
-				{
-					playState->SetTimeScale(preset);
-				}
-			}
-		}
-		ui::EndMenu(open);
-	}
-
 	void ViewportPanel::DrawLayoutMenu()
 	{
 		const bool pressed = ui::BarButton("Layout", "", "      ");
@@ -1666,11 +1619,6 @@ namespace aether::editor
 			        ImGui::SameLine(0.0f, 0.0f);
 			        snap(2, ICON_FA_EXPAND, "Scale snapping", "", kScaleSteps);
 		        });
-
-		// Centred, unless the panel is too narrow for that.
-		const float playX = std::max(x + kGap, origin.x + (width - m_playControlsWidth) * 0.5f);
-		x = plate("##vpPlay", playX, Playing(context) ? chrome::kSelectionBg : chrome::kPanel, [&] { DrawPlayControls(context); });
-		m_playControlsWidth = x - playX;
 
 		const float rightX = std::max(x + kGap, origin.x + width - m_rightControlsWidth - kGap);
 		x = plate("##vpSpeed", rightX, chrome::kPanel,

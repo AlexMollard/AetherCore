@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "layers/AppLayer.hpp"
 #include "utils/Expected.hpp"
 
@@ -8,7 +10,9 @@ namespace aether::app
 	[[nodiscard]] Expected<void> ValidatePlaySessionGameplay(const ServiceContainer& services);
 
 	// background thread and returns immediately with the session in the Compiling
-	bool StartPlaySession(LayerContext& context);
+	// state. `prepare` runs once the scene is kept for Stop and before the first script does, so
+	// whatever it changes lasts only as long as the session.
+	bool StartPlaySession(LayerContext& context, std::function<void(LayerContext&)> prepare = {});
 
 	bool StopPlaySession(LayerContext& context);
 

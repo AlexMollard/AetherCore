@@ -9,6 +9,7 @@
 #include <string>
 
 #include "debug/FieldLabel.hpp"
+#include "debug/LayoutPins.hpp"
 #include "debug/WorkflowLayouts.hpp"
 
 using namespace aether::editor;
@@ -104,6 +105,23 @@ TEST_CASE("Every editor panel has a place in some built-in layout")
 		CAPTURE(panel);
 		CHECK(std::ranges::any_of(kWorkflowLayouts, [&](const WorkflowLayoutDef& layout) { return layout.Shows(panel); }));
 	}
+}
+
+TEST_CASE("Layout tabs keep their order through the settings, and the first ones exist")
+{
+	const std::vector<std::string> pins = ParseLayoutPins(kDefaultLayoutPins);
+	REQUIRE(pins.size() == 4);
+	for (const std::string& pin: pins)
+	{
+		CAPTURE(pin);
+		CHECK(std::ranges::any_of(kWorkflowLayouts, [&](const WorkflowLayoutDef& layout) { return pin == layout.name; }));
+	}
+	CHECK(JoinLayoutPins(pins) == kDefaultLayoutPins);
+	CHECK(ParseLayoutPins("").empty());
+	CHECK(ParseLayoutPins("|b||a|b|") == std::vector<std::string>{"b", "a"});
+	CHECK(LayoutTabLabel("3D / Scene") == "Scene");
+	CHECK(LayoutTabLabel("UI / HUD") == "UI");
+	CHECK(LayoutTabLabel("Mine") == "Mine");
 }
 
 TEST_CASE("Component field names read as words in the Inspector")

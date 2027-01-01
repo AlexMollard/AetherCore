@@ -1194,6 +1194,11 @@ namespace aether::editor
 					});
 				}
 				return;
+			case PendingNav::RevertScene:
+				m_pendingSceneName = context.Get<SceneSubsystem>().GetCurrentScene();
+				m_pendingNav = PendingNav::OpenNamedScene;
+				RunPendingNav(context);
+				return;
 			case PendingNav::CloseEditor:
 				if (auto* window = context.services.TryGet<Window>())
 				{
@@ -1241,6 +1246,25 @@ namespace aether::editor
 		if (const auto* scenes = context.TryGet<SceneSubsystem>(); scenes != nullptr)
 		{
 			sceneName = scenes->GetCurrentScene();
+		}
+		if (m_pendingNav == PendingNav::RevertScene)
+		{
+			ImGui::Text(ICON_FA_TRIANGLE_EXCLAMATION "  %s goes back to how it was last saved.", sceneName.c_str());
+			ImGui::TextColored(chrome::kMuted, "This cannot be undone.");
+			ImGui::Spacing();
+			if (chrome::PrimaryButton("Discard changes", ImVec2(150.0f, 0.0f)))
+			{
+				ImGui::CloseCurrentPopup();
+				RunPendingNav(context);
+			}
+			ImGui::SameLine();
+			if (chrome::OutlineButton("Cancel", ImVec2(110.0f, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			{
+				m_pendingNav = PendingNav::None;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+			return;
 		}
 		const char* verb = (m_pendingNav == PendingNav::CloseEditor) ? "Closing the editor" : "Opening another scene";
 		if (m_pendingNav == PendingNav::NewScene2D || m_pendingNav == PendingNav::NewScene3D)
@@ -1858,6 +1882,7 @@ namespace aether::editor
 			}
 		}
 
+		DrawNotificationCards(context, StatusBarHeight());
 		DrawCommandPalette(context);
 		DrawShortcutsReference();
 		DrawUnsavedChangesPopup(context);
@@ -1882,7 +1907,6 @@ namespace aether::editor
 	{
 		for (auto& panel: m_panels)
 		{
-		DrawNotificationCards(context, StatusBarHeight());
 			if (panel->GetName() == name)
 			{
 				if (bool* visible = panel->VisiblePtr(); visible != nullptr)

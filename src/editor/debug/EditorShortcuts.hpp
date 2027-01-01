@@ -41,6 +41,8 @@ namespace aether::editor::shortcuts
 	inline constexpr Binding kSaveAs{ImGuiKey_S, "Ctrl+Shift+S", "Save the scene under a new name", Context::Global};
 	inline constexpr Binding kUndo{ImGuiKey_Z, "Ctrl+Z", "Undo, in the focused document or the scene", Context::Global};
 	inline constexpr Binding kRedo{ImGuiKey_Y, "Ctrl+Y  /  Ctrl+Shift+Z", "Redo", Context::Global};
+	// One per tab, so the call site counts up from here.
+	inline constexpr Binding kLayoutTab{ImGuiKey_1, "Ctrl+1 to 9", "Switch to a layout on the top bar", Context::Global};
 	inline constexpr Binding kShortcuts{ImGuiKey_F1, "F1", "This list", Context::Global};
 	inline constexpr Binding kReloadScripts{ImGuiKey_F5, "F5", "Reload C# scripts", Context::Global};
 	inline constexpr Binding kPausePlay{ImGuiKey_F6, "F6", "Pause / resume play", Context::Global};
@@ -90,7 +92,7 @@ namespace aether::editor::shortcuts
 	// Everything above, for the reference to render. A binding missing from here is a binding
 	// nobody can discover, so add to this when you add one.
 	inline constexpr Binding kAll[] = {
-	        kCommandPalette, kSave, kSaveAs, kUndo, kRedo, kShortcuts, kReloadScripts, kPausePlay, kStepFrame,
+	        kCommandPalette, kSave, kSaveAs, kUndo, kRedo, kLayoutTab, kShortcuts, kReloadScripts, kPausePlay, kStepFrame,
 	        kCopy, kCut, kPaste, kDuplicate, kGroup, kRename, kDelete,
 	        kGizmoMove, kGizmoRotate, kGizmoScale, kFrameSelection, kFillView,
 	        kTilePencil, kTileRectangle, kTileFill, kTileErase, kTilePicker, kTileFlipX, kTileFlipY,

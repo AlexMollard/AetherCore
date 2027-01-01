@@ -176,7 +176,7 @@ namespace aether::editor
 			const ImVec4 muted = chrome::kMuted;
 
 			const auto save = [&] { return Row{ICON_FA_FLOPPY_DISK, accent, "Save Scene", shortcuts::kSave.display, [&] { SaveCurrentScene(context); }}; };
-			const auto togglePlay = [&] { return Row{playing ? ICON_FA_STOP : ICON_FA_PLAY, accent, playing ? "Stop" : "Play", "", [&] { app::TogglePlaySession(context); }}; };
+			const auto togglePlay = [&] { return Row{playing ? ICON_FA_STOP : ICON_FA_PLAY, accent, playing ? "Stop" : "Play", "", [&] { TogglePlay(context); }}; };
 			auto* scripting = context.TryGet<app::scripting::CSharpScriptingSubsystem>();
 			const bool csharp = scripting != nullptr && m_projects.HasCurrentProject() && m_projects.CurrentProject().language == app::GameplayLanguage::CSharp;
 			const auto reload = [&] { return Row{ICON_FA_CODE, accent, "Reload C# Scripts", shortcuts::kReloadScripts.display, [scripting] { scripting->RequestReload(); }}; };

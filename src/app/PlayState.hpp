@@ -12,6 +12,8 @@
 
 namespace aether::app
 {
+	struct LayerContext;
+
 	class PlayState
 	{
 	public:
@@ -173,6 +175,8 @@ namespace aether::app
 		// not the ECS, so script-driven paints during play must revert on Stop like the
 		// ECS snapshot does. Empty when no tilemaps were loaded at play start.
 		std::unordered_map<std::string, TileMapAsset> tileStopSnapshot;
+		// See StartPlaySession.
+		std::function<void(LayerContext&)> prepare;
 
 	private:
 		Mode m_mode = Mode::Editing;
