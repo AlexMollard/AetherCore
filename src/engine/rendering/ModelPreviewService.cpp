@@ -361,7 +361,16 @@ namespace aether
 			fc.skyZenithColor = glm::vec4(0.42f, 0.44f, 0.48f, 0.0f);
 			fc.skyVoidColor = glm::vec4(0.16f, 0.16f, 0.17f, 0.0f);
 			fc.sunColor = glm::vec4(1.0f, 1.0f, 1.0f, fc.sunColor.a);
-			fc.sunDirectionIntensity = glm::vec4(glm::normalize(glm::vec3(-0.4f, -0.75f, -0.5f)), 2.6f);
+			// Towards the light: over the camera's left shoulder, so a turning model is always
+			// lit from the front.
+			const glm::mat3 cameraAxes = glm::transpose(glm::mat3(fc.view));
+			fc.sunDirectionIntensity = glm::vec4(cameraAxes * glm::normalize(glm::vec3(-0.5f, 0.7f, 0.8f)), 2.6f);
+			// The scene's own air must not tint the studio.
+			fc.ambientColor = glm::vec4(0.05f, 0.05f, 0.05f, 1.0f);
+			fc.skyParams.x = 0.0f;
+			fc.skyParams.z = 0.0f;
+			fc.fogParams.x = 0.0f;
+			fc.shadingParams.y = 0.0f;
 		}
 		fc.RefreshDerived();
 		m_constants.Write(frameIdx, fc);
@@ -412,6 +421,9 @@ namespace aether
 		        .draws = m_draws,
 		        .extent = {m_size, m_size},
 		        .colorLoadOp = gpu::LoadOp::Clear,
+		        // See-through around the model in a live preview, so the window supplies the backdrop.
+		        // Baked thumbnails keep their black one.
+		        .colorClearValue = ClearColorValue(0.0f, 0.0f, 0.0f, m_atlasCols > 1u ? 1.0f : 0.0f),
 		        .depthLoadOp = gpu::LoadOp::Clear,
 		});
 		pass.Execute(
@@ -445,7 +457,7 @@ namespace aether
 			                TonemapContracts::PushConstants push{};
 			                push.hdrSlot = m_colorBindlessSlot;
 			                push.mode = static_cast<std::uint32_t>(postProcess.GetTonemapMode());
-			                push.exposure = postProcess.GetExposure();
+			                push.exposure = m_sceneEnvironment.load(std::memory_order_relaxed) ? postProcess.GetExposure() : 1.0f;
 			                push.debugCompare = 0u;
 			                push.debugModeCount = 0u;
 			                push.inspectX = -1;

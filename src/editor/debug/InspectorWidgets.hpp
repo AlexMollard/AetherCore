@@ -416,7 +416,8 @@ namespace aether::editor::iw
 	}
 
 	// A wide swatch that opens the picker, and the colour as hex beside it. `channels` is 3 or 4.
-	inline bool PropColor(const char* label, float* color, const int channels, const char* tooltip, const bool mixed)
+	// `hdr` lets the picker go past 1, for light a surface gives off.
+	inline bool PropColor(const char* label, float* color, const int channels, const char* tooltip, const bool mixed, const bool hdr = false)
 	{
 		ImGui::PushID(label);
 		LabelColumn(label);
@@ -436,7 +437,7 @@ namespace aether::editor::iw
 		if (ImGui::BeginPopup("##picker"))
 		{
 			ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 12.0f);
-			const ImGuiColorEditFlags pickerFlags = ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_DisplayHex;
+			const ImGuiColorEditFlags pickerFlags = ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_DisplayHex | (hdr ? ImGuiColorEditFlags_HDR : ImGuiColorEditFlags_None);
 			changed |= alpha ? ImGui::ColorPicker4("##pick", color, pickerFlags | ImGuiColorEditFlags_AlphaBar) : ImGui::ColorPicker3("##pick", color, pickerFlags);
 			ImGui::EndPopup();
 		}
@@ -477,9 +478,9 @@ namespace aether::editor::iw
 		return changed;
 	}
 
-	inline bool PropColor3(const char* label, float* rgb, const char* tooltip = nullptr, const bool mixed = false)
+	inline bool PropColor3(const char* label, float* rgb, const char* tooltip = nullptr, const bool mixed = false, const bool hdr = false)
 	{
-		return PropColor(label, rgb, 3, tooltip, mixed);
+		return PropColor(label, rgb, 3, tooltip, mixed, hdr);
 	}
 
 	inline bool PropColor4(const char* label, float* rgba, const bool mixed = false)

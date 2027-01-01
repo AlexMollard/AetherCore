@@ -1277,15 +1277,23 @@ namespace aether::editor
 		{
 			if (std::string reveal = selection->ConsumeRevealRequest(); !reveal.empty())
 			{
-				const std::filesystem::path revealPath = std::filesystem::u8path(reveal);
+				const std::filesystem::path revealPath = reveal.starts_with("project://") ? PhysicalPathFor(reveal) : std::filesystem::u8path(reveal);
 				std::error_code revealEc;
-				if (std::filesystem::is_directory(revealPath, revealEc))
+				if (std::filesystem::exists(revealPath, revealEc))
 				{
+					const bool isFile = !std::filesystem::is_directory(revealPath, revealEc);
 					m_treeDirty = true;
 					RescanTree();
-					OpenDirectory(context, revealPath);
-					SetVisible(true);
-					ImGui::SetWindowFocus("File Explorer");
+					m_search[0] = '\0';
+					OpenDirectory(context, isFile ? revealPath.parent_path() : revealPath);
+					if (const Entry* entry = isFile ? FindEntryByPath(ToUtf8Path(revealPath)) : nullptr)
+					{
+						m_selectedPath = ToUtf8Path(entry->path);
+						m_selectedPayloadPath = entry->payloadPath;
+						m_selectedKind = entry->kind;
+						m_selectedIsDirectory = false;
+						m_selectedPaths.assign(1, m_selectedPath);
+					}
 				}
 			}
 		}

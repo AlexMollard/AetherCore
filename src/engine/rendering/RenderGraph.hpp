@@ -91,6 +91,7 @@ namespace aether
 			gpu::Extent2D extent;
 			gpu::LoadOp colorLoadOp = gpu::LoadOp::Load;
 			gpu::StoreOp colorStoreOp = gpu::StoreOp::Store;
+			gpu::ClearValue colorClearValue = ClearColorValue();
 			gpu::LoadOp depthLoadOp = gpu::LoadOp::Load;
 			gpu::StoreOp depthStoreOp = gpu::StoreOp::Store;
 			gpu::ClearValue depthClearValue = ClearDepthValue(1.0f);

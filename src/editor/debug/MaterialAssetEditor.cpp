@@ -10,6 +10,7 @@
 
 #include "assets/AssetManager.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/InspectorWidgets.hpp"
 #include "Icons.hpp"
 #include "EditorDragDrop.hpp"
 #include "io/FileSystem.hpp"
@@ -140,7 +141,7 @@ namespace aether::editor
 	// Edits the .material.toml itself, rather than a copy living on some entity. This is
 	// what makes a material an asset: change it here and every object that references it
 	// changes, instead of you re-applying a preset object by object.
-	void DrawMaterialAssetEditor(app::LayerContext& context, World& world, const std::string& assetPath, MaterialAssetEditState& state)
+	void DrawMaterialAssetEditor(const std::string& assetPath, MaterialAssetEditState& state)
 	{
 		if (!state.loaded || state.path != assetPath)
 		{
@@ -189,177 +190,26 @@ namespace aether::editor
 		}
 
 		MaterialAsset& m = state.spec.material;
-		bool changed = false;
-
-		// ImGui puts a widget's label to its RIGHT, which in an inspector column this narrow
-		// truncates every one of them to "Roughness..." or "Receives s". A two-column table
-		// puts the labels on the left where they fit and gives every control the same width,
-		// which is also what makes the column read as a list rather than as a pile.
-		const auto row = [](const char* label, const char* tip = nullptr)
+		constexpr ImGuiTreeNodeFlags kOpen = ImGuiTreeNodeFlags_DefaultOpen;
+		if (iw::SectionHeader(ICON_FA_IMAGE "  Textures", kOpen))
 		{
-			ImGui::TableNextRow();
-			ImGui::TableSetColumnIndex(0);
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted(label);
-			if (tip != nullptr)
-			{
-				ImGui::SetItemTooltip("%s", tip);
-			}
-			ImGui::TableSetColumnIndex(1);
-			ImGui::SetNextItemWidth(-FLT_MIN);
-		};
-
-		// A colour that fills its column instead of a stamp-sized square stranded beside a
-		// lot of empty space. ColorEdit with NoInputs ignores the item width and always draws
-		// one frame-height square, so the swatch and its picker are built here instead.
-		const auto colourRow = [&](const char* id, float* rgba, bool hasAlpha, bool hdr)
-		{
-			const ImVec4 shown(rgba[0], rgba[1], rgba[2], hasAlpha ? rgba[3] : 1.0f);
-			ImGuiColorEditFlags flags = ImGuiColorEditFlags_AlphaPreviewHalf;
-			if (hdr)
-			{
-				flags |= ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float;
-			}
-			if (!hasAlpha)
-			{
-				flags |= ImGuiColorEditFlags_NoAlpha;
-			}
-			const ImVec2 swatch(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight());
-			if (ImGui::ColorButton(id, shown, flags, swatch))
-			{
-				ImGui::OpenPopup(id);
-			}
-			ImGui::SetItemTooltip("Click to pick");
-			bool edited = false;
-			if (ImGui::BeginPopup(id))
-			{
-				edited = hasAlpha ? ImGui::ColorPicker4("##pick", rgba, flags | ImGuiColorEditFlags_AlphaBar)
-				                  : ImGui::ColorPicker3("##pick", rgba, flags);
-				ImGui::EndPopup();
-			}
-			return edited;
-		};
-
-		constexpr ImGuiTableFlags kFieldTable = ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
-		ImGui::SeparatorText("Surface");
-		if (ImGui::BeginTable("##surface", 2, kFieldTable))
-		{
-			// A fixed label column: proportional sizing shrank the labels away again as soon
-			// as the panel narrowed, which is the whole problem.
-			ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-			ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
-
-			row("Base colour");
-			changed |= colourRow("##base", &m.baseColorFactor.x, /*hasAlpha*/ true, /*hdr*/ false);
-
-			row("Metallic", "0 for everything except bare metal.");
-			changed |= ImGui::SliderFloat("##metallic", &m.metallicFactor, 0.0f, 1.0f, "%.2f");
-
-			row("Roughness", "0 is a mirror, 1 is chalk.");
-			changed |= ImGui::SliderFloat("##roughness", &m.roughnessFactor, 0.0f, 1.0f, "%.2f");
-
-			row("Occlusion", "How strongly the occlusion texture darkens ambient light.");
-			changed |= ImGui::SliderFloat("##occlusion", &m.occlusionStrength, 0.0f, 1.0f, "%.2f");
-
-			row("Emissive", "Light this surface gives off. Not affected by lighting.");
-			changed |= colourRow("##emissive", &m.emissiveFactor.x, /*hasAlpha*/ false, /*hdr*/ true);
-
-			if (m.alphaMask)
-			{
-				row("Cutoff", "Pixels below this alpha are discarded.");
-				changed |= ImGui::SliderFloat("##cutoff", &m.alphaCutoff, 0.0f, 1.0f, "%.2f");
-			}
-			ImGui::EndTable();
-		}
-
-		ImGui::SeparatorText("Options");
-		if (ImGui::BeginTable("##options", 2, ImGuiTableFlags_SizingStretchSame))
-		{
-			const auto toggle = [&](const char* label, bool* value, const char* tip)
-			{
-				ImGui::TableNextColumn();
-				changed |= ImGui::Checkbox(label, value);
-				ImGui::SetItemTooltip("%s", tip);
+			const std::pair<const char*, std::string*> slots[] = {
+			        {"Base color", &state.spec.albedoPath},
+			        {"Normal", &state.spec.normalPath},
+			        {"Metallic / roughness", &state.spec.metallicRoughnessPath},
+			        {"Occlusion", &state.spec.occlusionPath},
+			        {"Emissive", &state.spec.emissivePath},
 			};
-			toggle("Two-sided", &m.doubleSided, "Draw back faces as well as front faces.");
-			toggle("Blend", &m.alphaBlend, "Blend with what is behind, using the base colour's alpha.");
-			toggle("Alpha mask", &m.alphaMask, "Discard pixels below the cutoff instead of blending.");
-			toggle("Shadows", &m.receiveShadows, "Receive shadows cast by other objects.");
-			ImGui::EndTable();
-		}
-		// The longest label, so it gets the full width rather than being clipped to
-		// "Vertex colou" in a half-width cell.
-		changed |= ImGui::Checkbox("Vertex colour", &m.modulateVertexColor);
-		ImGui::SetItemTooltip("Multiply the base colour by the mesh's own vertex colours.");
-
-		ImGui::SeparatorText("Anime");
-		bool animeEnabled = m.anime.has_value();
-		if (ImGui::Checkbox("Enable anime shading", &animeEnabled))
-		{
-			if (animeEnabled)
-			{
-				m.anime.emplace();
-			}
-			else
-			{
-				m.anime.reset();
-			}
-			changed = true;
-		}
-		if (m.anime.has_value() && ImGui::BeginTable("##anime", 2, kFieldTable))
-		{
-			ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-			ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
-
-			AnimeMaterialSettings& anime = *m.anime;
-			row("Role", "Which shading conventions apply: faces, hair and eyes are lit unlike cloth.");
-			changed |= DrawAnimeRoleCombo("##role", anime.role);
-			ForEachAnimeField(anime,
-			        [&](const char* key, const char* label, auto& value, float maximum, const char* tip)
-			        {
-				        row(label, tip);
-				        ImGui::PushID(key);
-				        if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
-				        {
-					        changed |= ImGui::SliderFloat("##value", &value, 0.0f, maximum, "%.3f");
-				        }
-				        else
-				        {
-					        changed |= colourRow("##value", &value.x, /*hasAlpha*/ false, /*hdr*/ maximum > 1.0f);
-				        }
-				        ImGui::PopID();
-			        });
-			ImGui::EndTable();
-		}
-
-		ImGui::SeparatorText("Textures");
-		const std::pair<const char*, std::string*> slots[] = {
-		        {"Albedo", &state.spec.albedoPath},
-		        {"Normal", &state.spec.normalPath},
-		        {"Metal/Rough", &state.spec.metallicRoughnessPath},
-		        {"Occlusion", &state.spec.occlusionPath},
-		        {"Emissive", &state.spec.emissivePath},
-		};
-		if (ImGui::BeginTable("##textures", 3, ImGuiTableFlags_SizingFixedFit))
-		{
-			ImGui::TableSetupColumn("##slot", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-			ImGui::TableSetupColumn("##path", ImGuiTableColumnFlags_WidthStretch);
-			ImGui::TableSetupColumn("##clear", ImGuiTableColumnFlags_WidthFixed);
 			for (const auto& [label, path]: slots)
 			{
 				ImGui::PushID(label);
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0);
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(label);
-
-				ImGui::TableSetColumnIndex(1);
+				iw::LabelColumn(label);
 				const bool assigned = !path->empty();
-				const std::string name = assigned ? std::filesystem::path(*path).filename().generic_string() : std::string("Empty");
-				// A framed slot the width of the cell, so an empty one still looks like
-				// somewhere a texture goes and the whole row is the drop target - not just
-				// the few pixels the filename happens to cover.
-				const ImVec2 slotSize(-FLT_MIN, 0.0f);
+				const std::string name = (assigned ? std::filesystem::path(*path).filename().generic_string() : std::string("Empty")) + "###slot";
+				// A framed slot the width of the row, so an empty one still looks like
+				// somewhere a texture goes and all of it is the drop target.
+				const float side = ImGui::GetFrameHeight();
+				const ImVec2 slotSize(std::max(1.0f, ImGui::GetContentRegionAvail().x - side - 4.0f), 0.0f);
 				ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
 				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(assigned ? ImGuiCol_Text : ImGuiCol_TextDisabled));
 				ImGui::ButtonEx(name.c_str(), slotSize, ImGuiButtonFlags_AlignTextBaseLine);
@@ -374,18 +224,16 @@ namespace aether::editor
 						if (file->kind == dragdrop::FileKind::Texture)
 						{
 							*path = file->path;
-							changed = true;
 						}
 					}
 					ImGui::EndDragDropTarget();
 				}
 
-				ImGui::TableSetColumnIndex(2);
+				ImGui::SameLine(0.0f, 4.0f);
 				ImGui::BeginDisabled(!assigned);
-				if (ImGui::SmallButton(ICON_FA_XMARK))
+				if (chrome::GhostIconButton(ICON_FA_XMARK, "##clear", ImVec2(side, side)))
 				{
 					path->clear();
-					changed = true;
 				}
 				ImGui::EndDisabled();
 				if (assigned)
@@ -394,55 +242,63 @@ namespace aether::editor
 				}
 				ImGui::PopID();
 			}
-			ImGui::EndTable();
 		}
-		ImGui::Spacing();
 
-		// `changed` only tells us a widget reported an edit; whether anything actually moved
-		// is a comparison against what is on disk. That is also what drives the preview, so a
-		// drag updates it continuously rather than only on mouse-up.
-		(void) changed;
+		if (iw::SectionHeader(ICON_FA_SLIDERS "  Surface", kOpen))
+		{
+			iw::PropColor4("Base color", &m.baseColorFactor.x);
+			iw::PropSlider("Metallic", &m.metallicFactor, 0.0f, 1.0f, "%.2f", "0 for everything except bare metal.");
+			iw::PropSlider("Roughness", &m.roughnessFactor, 0.0f, 1.0f, "%.2f", "0 is a mirror, 1 is chalk.");
+			iw::PropSlider("Occlusion", &m.occlusionStrength, 0.0f, 1.0f, "%.2f", "How strongly the occlusion texture darkens ambient light.");
+			iw::PropColor3("Emissive", &m.emissiveFactor.x, "Light this surface gives off. Not affected by lighting.", /*mixed*/ false, /*hdr*/ true);
+		}
+
+		if (iw::SectionHeader(ICON_FA_GEAR "  Options", kOpen))
+		{
+			iw::PropCheckbox("Two-sided", &m.doubleSided, "Draw back faces as well as front faces.");
+			iw::PropCheckbox("Blend", &m.alphaBlend, "Blend with what is behind, using the base color's alpha.");
+			iw::PropCheckbox("Alpha mask", &m.alphaMask, "Discard pixels below the cutoff instead of blending.");
+			if (m.alphaMask)
+			{
+				iw::PropSlider("Cutoff", &m.alphaCutoff, 0.0f, 1.0f, "%.2f", "Pixels below this alpha are discarded.");
+			}
+			iw::PropCheckbox("Receives shadows", &m.receiveShadows, "Show shadows cast by other objects.");
+			iw::PropCheckbox("Vertex color", &m.modulateVertexColor, "Multiply the base color by the mesh's own vertex colors.");
+		}
+
+		if (iw::SectionHeader(ICON_FA_PAINTBRUSH "  Anime shading", m.anime.has_value() ? kOpen : ImGuiTreeNodeFlags_None))
+		{
+			bool animeEnabled = m.anime.has_value();
+			if (iw::PropCheckbox("Enabled", &animeEnabled))
+			{
+				m.anime = animeEnabled ? std::optional<AnimeMaterialSettings>(AnimeMaterialSettings{}) : std::nullopt;
+			}
+			if (m.anime.has_value())
+			{
+				AnimeMaterialSettings& anime = *m.anime;
+				iw::PropLabel("Role");
+				DrawAnimeRoleCombo("##role", anime.role);
+				ImGui::SetItemTooltip("Which shading conventions apply: faces, hair and eyes are lit unlike cloth.");
+				ForEachAnimeField(anime,
+				        [](const char* key, const char* label, auto& value, float maximum, const char* tip)
+				        {
+					        ImGui::PushID(key);
+					        if constexpr (std::is_same_v<std::remove_reference_t<decltype(value)>, float>)
+					        {
+						        iw::PropSlider(label, &value, 0.0f, maximum, "%.3f", tip);
+					        }
+					        else
+					        {
+						        iw::PropColor3(label, &value.x, tip, /*mixed*/ false, /*hdr*/ maximum > 1.0f);
+					        }
+					        ImGui::PopID();
+				        });
+			}
+		}
+
+		// A comparison with the file, not a flag from the widgets: it also drives the preview.
+		// Nothing is written here. There is no undo for a file, so its window saves when asked.
 		state.dirty = !MaterialSpecEquals(state.spec, state.saved);
-
-		ImGui::Separator();
-
-		// Written only when asked. Saving on every mouse-up rewrites the asset - and with it
-		// every object linked to the asset - for a slider you were only auditioning, and
-		// there is no undo for a file.
-		ImGui::BeginDisabled(!state.dirty || !state.loaded);
-		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
-		{
-			if (auto written = io::FileSystem::WriteFileText(assetPath, MaterialSerializer::ToToml(state.spec)); !written)
-			{
-				state.error = "Could not write this material.";
-			}
-			else
-			{
-				state.saved = state.spec;
-				state.dirty = false;
-				state.linkedCount = PropagateMaterialAsset(context, world, assetPath);
-			}
-		}
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Revert"))
-		{
-			state.spec = state.saved;
-			state.dirty = false;
-		}
-		ImGui::EndDisabled();
-		ImGui::SameLine();
-		if (state.dirty)
-		{
-			ImGui::TextColored(chrome::kWarning, "Unsaved changes");
-		}
-		else if (state.linkedCount > 0)
-		{
-			ImGui::TextDisabled("Saved - updated %d linked object%s", state.linkedCount, state.linkedCount == 1 ? "" : "s");
-		}
-		else
-		{
-			ImGui::TextDisabled("Saved");
-		}
 	}
 
 } // namespace aether::editor

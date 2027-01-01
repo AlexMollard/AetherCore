@@ -12,7 +12,7 @@ namespace aether
 
 namespace aether::app
 {
-	class LayerContext;
+	struct LayerContext;
 }
 
 namespace aether::editor
@@ -33,24 +33,19 @@ namespace aether::editor
 		bool loaded = false;
 		bool dirty = false;
 		std::string error;
-		int linkedCount = 0;
 	};
 
 	// Why a material's text would not parse. Imported models write the cooked form, which is
 	// not a broken file, so it must not be reported as one.
 	[[nodiscard]] inline std::string MaterialParseError(const std::string_view text)
 	{
-		return text.starts_with("MATL") ? "It was imported with a model. Select an object that uses it in the Scene window to change it there."
+		return text.starts_with("MATL") ? "It was imported with a model. Open the Material window to see it or make an editable copy."
 		                                : "The file is not readable TOML, and editing it would overwrite it with defaults. Fix the file first.";
 	}
 
-	// Draws the material's own fields and saves them back to the asset, then pushes the change
-	// into every entity linked to it.
-	//
-	// Shared by the Inspector and the Material Editor window: a second copy of this would be
-	// the fourth place in this feature where the same logic was duplicated, and the previous
-	// three had already drifted apart by the time anyone noticed.
-	void DrawMaterialAssetEditor(app::LayerContext& context, World& world, const std::string& assetPath, MaterialAssetEditState& state);
+	// Draws the material's own fields and keeps `state.dirty` true while they differ from the
+	// file. The window holding it does the saving.
+	void DrawMaterialAssetEditor(const std::string& assetPath, MaterialAssetEditState& state);
 
 	// Role picker shared with the inspector's per-entity material section.
 	bool DrawAnimeRoleCombo(const char* id, AnimeMaterialRole& role);

@@ -53,6 +53,23 @@ TEST_CASE("A cycle is reported instead of overflowing the stack")
 	CHECK(error.find("itself") != std::string::npos);
 }
 
+TEST_CASE("An open UV pin samples at the mesh's own coordinates")
+{
+	for (const MaterialNodeType type: {MaterialNodeType::TextureSample, MaterialNodeType::NormalMap, MaterialNodeType::Panner, MaterialNodeType::Noise})
+	{
+		CAPTURE(static_cast<int>(type));
+		MaterialGraph graph;
+		graph.nodes.push_back(MaterialNode{.id = 1, .type = MaterialNodeType::Output});
+		graph.nodes.push_back(MaterialNode{.id = 2, .type = type});
+		graph.links.push_back(MaterialLink{.id = 10, .fromNode = 2, .fromPin = 0, .toNode = 1, .toPin = 0});
+		std::string error;
+		const std::string shader = GenerateMaterialShader(graph, error);
+		const std::size_t node = shader.find(" n2 = ");
+		REQUIRE(node != std::string::npos);
+		CHECK(shader.substr(node, shader.find('\n', node) - node).contains("input.uv"));
+	}
+}
+
 TEST_CASE("A node feeding two inputs is emitted once")
 {
 	MaterialGraph graph;

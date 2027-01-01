@@ -318,7 +318,7 @@ namespace aether
 		}
 		if (desc.color.IsValid())
 		{
-			pass.WriteColor(desc.color, desc.colorLoadOp, desc.colorStoreOp);
+			pass.WriteColor(desc.color, desc.colorLoadOp, desc.colorStoreOp, desc.colorClearValue);
 		}
 		if (desc.depth.IsValid())
 		{

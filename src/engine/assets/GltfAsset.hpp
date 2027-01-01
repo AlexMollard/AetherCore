@@ -245,6 +245,10 @@ namespace aether::assets
 
 		[[nodiscard]] static std::string ResolveMeshPath(std::string_view vfsPath);
 
+		// The material file each primitive was imported with, without loading the geometry.
+		// Empty when the packed mesh is missing or malformed.
+		[[nodiscard]] static std::vector<std::string> MaterialPathsByPrimitive(std::string_view path);
+
 		// Logical identity when available; legacy meshes use a geometry fingerprint.
 		[[nodiscard]] static std::string PrimitiveKey(const GltfPrimitive& primitive);
 		[[nodiscard]] static std::string GeometryPrimitiveKey(const GltfPrimitive& primitive);

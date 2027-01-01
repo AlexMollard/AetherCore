@@ -5,7 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <unordered_map>
 #include <vector>
 
 #include "debug/MaterialAssetEditor.hpp"
@@ -14,6 +14,7 @@
 #include "material/PipelineCache.hpp"
 #include "materialgraph/MaterialGraph.hpp"
 #include "mesh/PrimitiveMeshes.hpp"
+#include "scene/Entity.hpp"
 
 namespace aether::editor
 {
@@ -54,11 +55,31 @@ namespace aether::editor
 		bool UndoIfFocused();
 		bool RedoIfFocused();
 
+		void OnDetach(app::LayerContext& context) override;
+
 	public:
 		[[nodiscard]] bool HasUnsavedWork(app::LayerContext& context) const override;
 		bool SaveUnsavedWork(app::LayerContext& context) override;
 
 	private:
+		// A material cooked from a model: shown in full, edited only through a copy.
+		struct ImportedMap
+		{
+			const char* label = "";
+			std::string path;
+			TextureHandle texture;
+			std::uint64_t imguiId = 0;
+		};
+		bool m_imported = false;
+		std::vector<ImportedMap> m_maps;
+		// Mesh path -> the material file of each of its primitives.
+		std::unordered_map<std::string, std::vector<std::string>> m_meshMaterials;
+		void DrawImported(app::LayerContext& context);
+		void DrawImportedMap(app::LayerContext& context, ImportedMap& map);
+		void MakeEditableCopy(app::LayerContext& context);
+		[[nodiscard]] std::vector<Entity> FindUsers(app::LayerContext& context);
+		void ReleaseMaps(app::LayerContext& context);
+
 		void FollowSelection(app::LayerContext& context);
 		void Open(app::LayerContext& context, const std::string& materialPath);
 
@@ -84,7 +105,7 @@ namespace aether::editor
 		bool WriteMaterial(app::LayerContext& context);
 		void RefreshPreview(app::LayerContext& context);
 		void DrawPreviewControls(app::LayerContext& context, float width);
-		void DrawPreview(float side) const;
+		void DrawPreview(float width) const;
 		[[nodiscard]] std::string GraphSignature() const;
 
 		// Whether the node graph on screen differs from the one in the file. Compared against

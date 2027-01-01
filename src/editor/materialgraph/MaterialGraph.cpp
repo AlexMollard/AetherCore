@@ -621,6 +621,12 @@ namespace aether::editor
 				return Adapt(var, MaterialNodeOutputType(graph, link->fromNode), want);
 			}
 
+			// A UV pin left open means the mesh's own coordinates, not one texel at the origin.
+			std::string UvInput(int nodeId)
+			{
+				return graph.LinkInto(nodeId, 0) != nullptr ? Input(nodeId, 0, kF2, 0.0f) : "input.uv";
+			}
+
 			std::string Visit(int nodeId)
 			{
 				if (const auto it = done.find(nodeId); it != done.end())
@@ -667,7 +673,7 @@ namespace aether::editor
 					{
 						// Sampling at the node's own UV rather than the interpolated one is
 						// the whole point of having a Panner or any other UV maths upstream.
-						const std::string uv = Input(nodeId, 0, kF2, 0.0f);
+						const std::string uv = UvInput(nodeId);
 						expr = portable ? std::format("GraphSampleTexture({}u, {})", static_cast<unsigned>(node->slot), uv)
 						                : std::format("(({} != kNoTexture) ? g_textures[{}].Sample(g_linearSampler, {}) : float4(1, 1, 1, 1))", SlotExpression(node->slot), SlotExpression(node->slot), uv);
 						break;
@@ -676,7 +682,7 @@ namespace aether::editor
 					{
 						// Unpacked from [0,1] and rotated into world space by the same TBN the
 						// standard shader builds, so a normal map reads identically in both.
-						const std::string uv = Input(nodeId, 0, kF2, 0.0f);
+						const std::string uv = UvInput(nodeId);
 						if (portable)
 						{
 							// Texture presence varies per instance. Evaluate UV derivatives and
@@ -691,10 +697,10 @@ namespace aether::editor
 						break;
 					}
 					case MaterialNodeType::Panner:
-						expr = std::format("({} + {} * float2({}, {}))", Input(nodeId, 0, kF2, 0.0f), portable ? "frame.time.x" : "fc->elapsedTime", node->value[0], node->value[1]);
+						expr = std::format("({} + {} * float2({}, {}))", UvInput(nodeId), portable ? "frame.time.x" : "fc->elapsedTime", node->value[0], node->value[1]);
 						break;
 					case MaterialNodeType::Noise:
-						expr = std::format("GraphValueNoise({} * {})", Input(nodeId, 0, kF2, 0.0f), node->value[0]);
+						expr = std::format("GraphValueNoise({} * {})", UvInput(nodeId), node->value[0]);
 						break;
 					case MaterialNodeType::Step:
 						expr = std::format("step({}, {})", Input(nodeId, 0, outType, 0.5f), Input(nodeId, 1, outType, 0.0f));

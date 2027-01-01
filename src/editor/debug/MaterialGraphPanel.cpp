@@ -14,8 +14,13 @@
 #include <imnodes.h>
 
 #include "assets/AssetManager.hpp"
+#include "assets/GltfAsset.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/EditorWindowActions.hpp"
+#include "debug/InspectorWidgets.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "gpu/ResourceRegistry.hpp"
+#include "scene/Components.hpp"
 #include "debug/EditorShortcuts.hpp"
 #include "Icons.hpp"
 #include "SceneSelection.hpp"
@@ -970,13 +975,17 @@ namespace aether::editor
 				meshIndex = i;
 			}
 		}
-		ImGui::SetNextItemWidth(width);
+		ImGui::SetNextItemWidth(std::min(width, ImGui::GetFontSize() * 9.0f));
 		if (ImGui::Combo("##mesh", &meshIndex, meshNames, IM_ARRAYSIZE(meshNames)))
 		{
 			m_previewMesh = kMeshes[meshIndex];
 			RefreshPreview(context);
 		}
 
+		if (width > ImGui::GetFontSize() * 22.0f)
+		{
+			ImGui::SameLine();
+		}
 		bool sceneSky = preview.IsSceneEnvironmentEnabled();
 		if (ImGui::Checkbox("Scene sky", &sceneSky))
 		{
@@ -993,19 +1002,24 @@ namespace aether::editor
 		ImGui::SetItemTooltip("Stop the turntable to look at one angle.");
 	}
 
-	void MaterialGraphPanel::DrawPreview(const float side) const
+	void MaterialGraphPanel::DrawPreview(const float width) const
 	{
+		const float height = std::min(width, ImGui::GetFontSize() * 15.0f);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImU32 top = chrome::U32(chrome::WithAlpha(chrome::kStroke, 0.85f));
+		const ImU32 bottom = chrome::U32(chrome::kPanel);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilledMultiColor(min, ImVec2(min.x + width, min.y + height), top, top, bottom, bottom);
 		if (m_previewImGuiId != 0)
 		{
-			ImGui::Image(static_cast<ImTextureID>(m_previewImGuiId), ImVec2(side, side));
+			// Square and see-through around the model, so it sits in the middle of the backdrop.
+			const float left = min.x + (width - height) * 0.5f;
+			drawList->AddImage(static_cast<ImTextureID>(m_previewImGuiId), ImVec2(left, min.y), ImVec2(left + height, min.y + height));
 		}
-		else if (!m_previewError.empty())
+		ImGui::Dummy(ImVec2(width, height));
+		if (!m_previewError.empty())
 		{
 			ImGui::TextColored(chrome::kWarning, "%s", m_previewError.c_str());
-		}
-		else
-		{
-			ImGui::Dummy(ImVec2(side, side));
 		}
 	}
 
@@ -1032,6 +1046,8 @@ namespace aether::editor
 		m_previewImGuiId = 0;
 		m_previewError.clear();
 		m_previewValid = false;
+		m_imported = false;
+		ReleaseMaps(context);
 
 		auto text = io::FileSystem::ReadFileText(materialPath);
 		if (!text)
@@ -1039,14 +1055,38 @@ namespace aether::editor
 			m_edit.error = "Could not read this material.";
 			return;
 		}
+		if (text->starts_with("MATL"))
+		{
+			auto spec = MaterialSerializer::Load(materialPath);
+			if (!spec)
+			{
+				m_edit.error = "This imported material is damaged. Import the model again to replace it.";
+				return;
+			}
+			// m_edit.loaded stays false, so nothing here can save over the importer's file.
+			m_edit.spec = std::move(*spec);
+			m_imported = true;
+			// Shown as it is, not tinted by whatever evening the open scene has.
+			if (auto* rendering = context.TryGet<RenderingSubsystem>(); rendering != nullptr)
+			{
+				rendering->GetModelPreview().SetSceneEnvironmentEnabled(false);
+			}
+			m_meshMaterials.clear();
+			const MaterialPresetSpec& s = m_edit.spec;
+			for (const auto& [label, path]: {std::pair{"Base color", &s.albedoPath}, {"Normal", &s.normalPath}, {"Metallic / roughness", &s.metallicRoughnessPath}, {"Occlusion", &s.occlusionPath}, {"Emissive", &s.emissivePath}})
+			{
+				if (!path->empty())
+				{
+					m_maps.push_back({.label = label, .path = *path});
+				}
+			}
+			RefreshPreview(context);
+			return;
+		}
 		// Not loaded when it does not parse: Parse hands back a DEFAULT spec, and WriteMaterial
 		// would then save those defaults over the user's material.
 		bool parsed = false;
-		// The cooked "MATL" form is binary; handing it to the TOML parser only logs an error.
-		if (!text->starts_with("MATL"))
-		{
-			m_edit.spec = MaterialSerializer::Parse(materialPath, *text, &parsed);
-		}
+		m_edit.spec = MaterialSerializer::Parse(materialPath, *text, &parsed);
 		if (!parsed)
 		{
 			m_edit.error = MaterialParseError(*text);
@@ -1150,7 +1190,7 @@ namespace aether::editor
 
 	bool MaterialGraphPanel::SaveIfFocusedAndDirty(app::LayerContext& context)
 	{
-		if (!m_focused || !m_edit.loaded || !m_edit.dirty || m_path.empty())
+		if (!m_focused || !HasUnsavedWork(context))
 		{
 			return false;
 		}
@@ -1246,22 +1286,30 @@ namespace aether::editor
 
 	void MaterialGraphPanel::DrawToolbar(app::LayerContext& context)
 	{
-		ImGui::TextUnformatted(std::filesystem::path(m_path).filename().generic_string().c_str());
+		const bool unsaved = HasUnsavedWork(context);
+		const std::string file = m_path.substr(m_path.rfind('/') + 1);
+		chrome::PanelHeader(file.substr(0, file.find('.')).c_str(), unsaved ? "Not saved" : "Saved", ICON_FA_PALETTE);
 		ImGui::SetItemTooltip("%s", m_path.c_str());
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+
+		ImGui::BeginDisabled(!unsaved);
+		if (chrome::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save") && WriteMaterial(context))
 		{
-			if (WriteMaterial(context))
-			{
-				m_status = "Saved.";
-				m_statusIsError = false;
-			}
+			m_status = "Saved.";
+			m_statusIsError = false;
 		}
+		ImGui::SetItemTooltip("Write the file and update every object that uses it.");
+		ImGui::SameLine();
+		if (chrome::OutlineButton(ICON_FA_ROTATE_LEFT "  Revert"))
+		{
+			Open(context, std::string(m_path));
+		}
+		ImGui::SetItemTooltip("Go back to what the file holds.");
+		ImGui::EndDisabled();
 
 		if (!m_graph)
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Add a node graph"))
+			if (chrome::OutlineButton(ICON_FA_DIAGRAM_PROJECT "  Add a node graph"))
 			{
 				m_graph = GraphFromMaterial(m_edit.spec);
 				ClearGraphHistory();
@@ -1332,11 +1380,213 @@ namespace aether::editor
 		// A child rather than a group: a group is only as wide as its widest item, so one
 		// control that asked for the remaining width made the column swallow the canvas.
 		ImGui::BeginChild("##sidebar", ImVec2(width, 0.0f));
-		DrawPreview(width);
-		DrawPreviewControls(context, width);
-		ImGui::Separator();
-		DrawMaterialAssetEditor(context, context.Get<World>(), m_path, m_edit);
+		const float inner = ImGui::GetContentRegionAvail().x;
+		DrawPreview(inner);
+		DrawPreviewControls(context, inner);
+		ImGui::Spacing();
+		DrawMaterialAssetEditor(m_path, m_edit);
 		ImGui::EndChild();
+	}
+
+	void MaterialGraphPanel::ReleaseMaps(app::LayerContext& context)
+	{
+		auto* assets = context.TryGet<AssetManager>();
+		auto* imgui = context.TryGet<ImguiSubsystem>();
+		for (const ImportedMap& map: m_maps)
+		{
+			if (imgui != nullptr && map.imguiId != 0)
+			{
+				imgui->UnregisterTexture(static_cast<ImTextureID>(map.imguiId));
+			}
+			if (assets != nullptr && map.texture.IsValid())
+			{
+				assets->GetTextureRegistry().Release(map.texture);
+			}
+		}
+		m_maps.clear();
+	}
+
+	void MaterialGraphPanel::OnDetach(app::LayerContext& context)
+	{
+		ReleaseMaps(context);
+	}
+
+	std::vector<Entity> MaterialGraphPanel::FindUsers(app::LayerContext& context)
+	{
+		// A few meshes a frame, so a large scene fills the count in instead of stalling.
+		int reads = 2;
+		std::vector<Entity> users;
+		World& world = context.Get<World>();
+		for (const auto& [enttE, source]: world.GetRegistry().view<MeshSourceComponent>().each())
+		{
+			const Entity entity = World::FromEntt(enttE);
+			if (const auto* link = world.TryGet<MaterialLinkComponent>(entity); link != nullptr && !link->assetPath.empty())
+			{
+				if (link->assetPath == m_path)
+				{
+					users.push_back(entity);
+				}
+				continue;
+			}
+			if (source.kind != MeshSourceComponent::Kind::Model)
+			{
+				continue;
+			}
+			auto found = m_meshMaterials.find(source.path);
+			if (found == m_meshMaterials.end())
+			{
+				if (reads-- <= 0)
+				{
+					continue;
+				}
+				found = m_meshMaterials.emplace(source.path, assets::GltfAsset::MaterialPathsByPrimitive(source.path)).first;
+			}
+			if (source.primitiveIndex < found->second.size() && found->second[source.primitiveIndex] == m_path)
+			{
+				users.push_back(entity);
+			}
+		}
+		return users;
+	}
+
+	void MaterialGraphPanel::MakeEditableCopy(app::LayerContext& context)
+	{
+		// Files hides the extension, so the same stem would show two identical names.
+		const std::string stem = m_path.substr(0, m_path.rfind('.')) + " Copy";
+		std::string copy = stem + ".material.toml";
+		for (int i = 2; io::FileSystem::Exists(copy); ++i)
+		{
+			copy = std::format("{} {}.material.toml", stem, i);
+		}
+		if (!io::FileSystem::WriteFileText(copy, MaterialSerializer::ToToml(m_edit.spec)))
+		{
+			m_status = "Could not write the copy next to the original.";
+			m_statusIsError = true;
+			return;
+		}
+		// Selected first, or following the selection would reopen the original.
+		if (auto* selection = context.TryGet<SceneSelection>(); selection != nullptr)
+		{
+			selection->SelectAsset(SceneSelection::AssetKind::Material, copy, copy.substr(copy.rfind('/') + 1));
+			selection->RequestReveal(copy);
+		}
+		Open(context, copy);
+		m_status = "Copied. Drag it from Files onto an object to use it.";
+	}
+
+	void MaterialGraphPanel::DrawImportedMap(app::LayerContext& context, ImportedMap& map)
+	{
+		auto& textures = context.Get<AssetManager>().GetTextureRegistry();
+		if (!map.texture.IsValid())
+		{
+			const bool colour = map.path == m_edit.spec.albedoPath || map.path == m_edit.spec.emissivePath;
+			map.texture = textures.Acquire(map.path, colour ? TextureColorSpace::Srgb : TextureColorSpace::Linear);
+		}
+		if (const std::uint32_t slot = textures.ResolveSlot(map.texture); map.imguiId == 0 && slot != textures.ResolveSlot(textures.DefaultHandle()))
+		{
+			for (const gpu::DebugTextureInfo& info: gpu::ResourceRegistry::ListDebugTextures())
+			{
+				if (info.hasBindlessSampled && info.bindlessSampledSlot == slot && info.view != nullptr)
+				{
+					map.imguiId = static_cast<std::uint64_t>(context.Get<ImguiSubsystem>().RegisterTexture(info.view, gpu::ImageLayout::ShaderReadOnly));
+					break;
+				}
+			}
+		}
+
+		ImGui::PushID(map.label);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float font = ImGui::GetFontSize();
+		const float side = font * 2.9f;
+		const float button = ImGui::GetFrameHeight();
+		const ImVec2 min(ImGui::GetCursorScreenPos().x + 4.0f, ImGui::GetCursorScreenPos().y);
+		const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		const ImVec2 max(min.x + side, min.y + side);
+		drawList->AddRectFilled(min, max, chrome::U32(chrome::kPictureBacking), 2.0f);
+		if (map.imguiId != 0)
+		{
+			drawList->AddImageRounded(static_cast<ImTextureID>(map.imguiId), min, max, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, 2.0f);
+		}
+		ImGui::InvisibleButton("##map", ImVec2(std::max(1.0f, right - min.x - button - 4.0f), side));
+		ImGui::SetItemTooltip("%s", map.path.c_str());
+
+		const ImVec2 text(max.x + font * 0.7f, min.y + side * 0.5f - font * 1.05f);
+		drawList->PushClipRect(min, ImVec2(right - button - 4.0f, max.y), true);
+		drawList->AddText(text, chrome::U32(chrome::kText), map.label);
+		chrome::TextSized(drawList, font * 0.87f, ImVec2(text.x, text.y + font * 1.2f), chrome::kMuted, map.path.substr(map.path.rfind('/') + 1).c_str());
+		drawList->PopClipRect();
+
+		const ImVec2 next(ImGui::GetCursorScreenPos());
+		ImGui::SetCursorScreenPos(ImVec2(right - button, min.y + (side - button) * 0.5f));
+		if (chrome::GhostIconButton(ICON_FA_LOCATION_CROSSHAIRS, "##reveal", ImVec2(button, button)))
+		{
+			context.Get<SceneSelection>().RequestReveal(map.path);
+			if (const auto* windows = context.TryGet<EditorWindowActions>(); windows != nullptr && windows->focusWindow)
+			{
+				windows->focusWindow("File Explorer");
+			}
+		}
+		ImGui::SetItemTooltip("Show in Files");
+		ImGui::SetCursorScreenPos(ImVec2(next.x, max.y + font * 0.6f));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		ImGui::PopID();
+	}
+
+	void MaterialGraphPanel::DrawImported(app::LayerContext& context)
+	{
+		const std::string file = m_path.substr(m_path.rfind('/') + 1);
+		chrome::PanelHeader(file.substr(0, file.rfind('.')).c_str(), ICON_FA_LOCK "  Imported", ICON_FA_PALETTE);
+		ImGui::SetItemTooltip("Made by importing a model. Importing it again replaces this file, so edit a copy.");
+
+		const float width = ImGui::GetContentRegionAvail().x;
+		DrawPreview(width);
+		ImGui::Spacing();
+
+		const std::vector<Entity> users = FindUsers(context);
+		const ImVec2 half((width - ImGui::GetStyle().ItemSpacing.x) * 0.5f, ImGui::GetFrameHeight() + 6.0f);
+		const bool copy = chrome::PrimaryButton(ICON_FA_CLONE "  Make editable copy", half);
+		ImGui::SetItemTooltip("Write a material you can edit next to this one.");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(users.empty());
+		const std::string select = users.empty() ? ICON_FA_OBJECT_GROUP "  Not used in this scene###select" : std::format(ICON_FA_OBJECT_GROUP "  Select object{} ({})###select", users.size() == 1 ? "" : "s", users.size());
+		if (chrome::OutlineButton(select.c_str(), half))
+		{
+			context.Get<SceneSelection>().Replace(users, users.front());
+		}
+		ImGui::EndDisabled();
+		if (!m_status.empty())
+		{
+			ImGui::TextColored(m_statusIsError ? chrome::kWarning : chrome::kSuccess, "%s", m_status.c_str());
+		}
+		ImGui::Spacing();
+
+		if (!m_maps.empty() && iw::SectionHeader(ICON_FA_IMAGE "  Textures", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			for (ImportedMap& map: m_maps)
+			{
+				DrawImportedMap(context, map);
+			}
+		}
+		if (iw::SectionHeader(ICON_FA_SLIDERS "  Surface", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			MaterialAsset shown = m_edit.spec.material;
+			ImGui::BeginDisabled();
+			if (shown.baseColorFactor != glm::vec4(1.0f))
+			{
+				iw::PropColor4("Base color", &shown.baseColorFactor.x);
+			}
+			iw::PropSlider("Metallic", &shown.metallicFactor, 0.0f, 1.0f, "%.2f");
+			iw::PropSlider("Roughness", &shown.roughnessFactor, 0.0f, 1.0f, "%.2f");
+			if (shown.emissiveFactor != glm::vec3(0.0f))
+			{
+				iw::PropColor3("Emissive", &shown.emissiveFactor.x);
+			}
+			ImGui::EndDisabled();
+		}
+		if (copy)
+		{
+			MakeEditableCopy(context);
+		}
 	}
 
 	void MaterialGraphPanel::OnImGui(app::LayerContext& context)
@@ -1363,12 +1613,9 @@ namespace aether::editor
 			return;
 		}
 
-		if (m_path.ends_with(".material"))
+		if (m_imported)
 		{
-			// The importer's cooked binary. Editing it would be overwritten by the next model
-			// import, and there is no authored source to edit instead.
-			ImGui::TextUnformatted(std::filesystem::path(m_path).filename().generic_string().c_str());
-			ImGui::TextDisabled("Imported with a model - not editable.");
+			DrawImported(context);
 			ImGui::End();
 			return;
 		}
@@ -1391,7 +1638,7 @@ namespace aether::editor
 		// hard-coded width did once already.
 		const float available = ImGui::GetContentRegionAvail().x;
 		m_sidebarWidth = std::clamp(m_sidebarWidth, 220.0f, std::max(220.0f, available - 220.0f));
-		DrawSidebar(context, m_sidebarWidth);
+		DrawSidebar(context, m_graph ? m_sidebarWidth : 0.0f);
 
 		if (m_graph)
 		{

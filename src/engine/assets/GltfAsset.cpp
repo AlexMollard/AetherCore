@@ -1378,6 +1378,77 @@ namespace aether::assets
 		return LoadFromMesh(meshData, meshPath, budget);
 	}
 
+	std::vector<std::string> GltfAsset::MaterialPathsByPrimitive(std::string_view path)
+	{
+		std::string meshPath = io::FileSystem::ResolveAssetPath(path);
+		if (!meshPath.empty() && !meshPath.ends_with(".mesh"))
+		{
+			meshPath = ResolveMeshPath(meshPath);
+		}
+		if (meshPath.empty() || !io::FileSystem::Exists(meshPath))
+		{
+			return {};
+		}
+		const auto data = io::FileSystem::ReadFile(meshPath);
+		if (!data)
+		{
+			return {};
+		}
+
+		BinaryReader reader(*data);
+		MeshHeaderDisk hdr;
+		if (!reader.TryRead(hdr) || std::memcmp(hdr.magic, MESH_MAGIC, 4) != 0 || hdr.version < 3 || hdr.version > MESH_VERSION || hdr.subMeshCount > kMaxSubMeshes || hdr.materialCount > kMaxMaterials)
+		{
+			return {};
+		}
+		const auto skip = [&reader](const std::uint64_t bytes)
+		{
+			if (bytes > static_cast<std::uint64_t>(reader.Remaining()))
+			{
+				return false;
+			}
+			reader.Advance(static_cast<std::size_t>(bytes));
+			return true;
+		};
+		if (!skip(static_cast<std::uint64_t>(hdr.vertexCount) * sizeof(DiskMeshVertex)) || !skip(static_cast<std::uint64_t>(hdr.indexCount) * (hdr.indexType == 0 ? sizeof(std::uint16_t) : sizeof(std::uint32_t))))
+		{
+			return {};
+		}
+		std::vector<SubMeshHeaderDisk> subMeshes(hdr.subMeshCount);
+		for (SubMeshHeaderDisk& subMesh: subMeshes)
+		{
+			if (!reader.TryRead(subMesh))
+			{
+				return {};
+			}
+		}
+		for (std::uint32_t i = 0; hdr.version >= 4 && i < hdr.subMeshCount; ++i)
+		{
+			(void)reader.ReadString();
+		}
+		if (!skip(hdr.skinRefPathLen))
+		{
+			return {};
+		}
+		std::vector<std::string> materials(hdr.materialCount);
+		for (std::string& material: materials)
+		{
+			material = reader.ReadString();
+			if (!material.empty())
+			{
+				material = ResolveRelativeVfsPath(meshPath, material);
+			}
+		}
+
+		std::vector<std::string> result(std::max<std::size_t>(subMeshes.size(), 1));
+		for (std::size_t i = 0; i < result.size() && !materials.empty(); ++i)
+		{
+			const std::uint32_t index = i < subMeshes.size() ? subMeshes[i].materialIndex : 0;
+			result[i] = materials[index < materials.size() ? index : 0];
+		}
+		return result;
+	}
+
 	Expected<GltfAsset> GltfAsset::LoadFromMemory(const std::vector<std::byte>& meshData, std::string_view debugPath)
 	{
 		const std::string resolved = io::FileSystem::ResolveAssetPath(debugPath);

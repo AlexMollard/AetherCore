@@ -319,6 +319,25 @@ TEST_CASE("Model bake cache repairs every missing companion and header-valid mes
 	CHECK(fixture.LoadMesh(*repaired));
 }
 
+TEST_CASE("Material paths by primitive match the materials a loaded model uses")
+{
+	using namespace aether;
+	ModelBakeFixture fixture;
+	const auto processed = fixture.Process("first");
+	REQUIRE(assetpipeline::BakeAllModels(fixture.root).baked == 1);
+	const auto mesh = ReadBakeBytes(fixture.root / "assets/models/first.mesh");
+	REQUIRE(fixture.LoadMesh(mesh));
+
+	const auto paths = assets::GltfAsset::MaterialPathsByPrimitive("model_bake_fixture://assets/models/first.mesh");
+	REQUIRE(paths.size() == 1);
+	CHECK(paths.front() == "model_bake_fixture://" + processed.materialFiles.front().first);
+
+	// A cut-off file gives no paths rather than reading past its end.
+	std::filesystem::resize_file(fixture.root / "assets/models/first.mesh", mesh.size() / 2);
+	CHECK(assets::GltfAsset::MaterialPathsByPrimitive("model_bake_fixture://assets/models/first.mesh").empty());
+	CHECK(assets::GltfAsset::MaterialPathsByPrimitive("model_bake_fixture://assets/models/none.mesh").empty());
+}
+
 TEST_CASE("Model bake cache detects source and dependency edits with preserved timestamps")
 {
 	using namespace aether;
