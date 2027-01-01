@@ -119,7 +119,7 @@ namespace aether
 		}
 		else if (m_swapchain.present_mode != desired)
 		{
-			AE_WARN(LogCategory::Engine, "Swapchain {} present mode unsupported; driver selected mode {}.", name, static_cast<int>(m_swapchain.present_mode));
+			AE_INFO(LogCategory::Engine, "Swapchain {} present mode unsupported; driver selected mode {}.", name, static_cast<int>(m_swapchain.present_mode));
 		}
 		else
 		{

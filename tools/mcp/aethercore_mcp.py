@@ -806,7 +806,7 @@ INSTRUCTIONS = """AetherCore engine tools. Three ways in:
 The common methods have a tool each. Find the rest (prefabs, scripts, tiles, sprites, publishing, pause and step, ...) with engine_describe, then use engine_call or agent_editor_call.
 
 Working in an editor:
-- Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
+- An entity's name works wherever its id does. list_entities finds them, get_component and set_component edit them, list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each is one undo step.
 - See the result with screenshot. Check get_console_log with minimumLevel "warn" after changes.
 - play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
 - While it runs, wait_for answers when a script property reaches a value or an entity appears or goes: never poll. set_script changes a script's properties. screenshot view:"game" shows the game alone.
@@ -877,6 +877,10 @@ def _handle(msg: dict):
         is_error = isinstance(out, dict) and "error" in out
         payload = out.get("result", out.get("error")) if isinstance(out, dict) else out
         text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        if is_error and "does not contain a definition for" in text:
+            if exist := script_api.hints(REPO / "managed" / "AetherCore", text):
+                payload = (payload if isinstance(payload, dict) else {"message": payload}) | {"closestScriptApi": exist}
+                text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
         response = {"content": [{"type": "text", "text": text}], "isError": is_error}
         if isinstance(payload, dict):
             response['structuredContent'] = payload

@@ -1121,7 +1121,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "type": {
             "type": "string"
@@ -1148,7 +1152,11 @@
                   "type": "object"
                 },
                 "id": {
-                  "type": "integer"
+                  "description": "entity id or name",
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 },
                 "type": {
                   "type": "string"
@@ -1267,7 +1275,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "properties": {
             "type": "object"
@@ -1291,7 +1303,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -1414,20 +1430,7 @@
                   "type": "array"
                 },
                 "scripts": {
-                  "items": {
-                    "properties": {
-                      "properties": {
-                        "type": "object"
-                      },
-                      "type": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "type": "object"
-                  },
+                  "description": "class names, or {type, properties}",
                   "maxItems": 64,
                   "type": "array"
                 }
@@ -1453,7 +1456,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -1473,7 +1480,11 @@
             "items": {
               "properties": {
                 "id": {
-                  "type": "integer"
+                  "description": "entity id or name",
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 }
               },
               "required": [
@@ -1521,7 +1532,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -1538,7 +1553,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "type": {
             "type": "string"
@@ -1607,10 +1626,18 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "parent": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -1627,7 +1654,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "type": {
             "type": "string"
@@ -1651,7 +1682,11 @@
             "items": {
               "properties": {
                 "id": {
-                  "type": "integer"
+                  "description": "entity id or name",
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 },
                 "type": {
                   "type": "string"
@@ -1682,7 +1717,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "type": {
             "type": "string"
@@ -1703,7 +1742,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "name": {
             "type": "string"
@@ -1724,7 +1767,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -1758,7 +1805,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "type": "object"
@@ -1772,11 +1823,18 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "ids": {
             "items": {
-              "type": "integer"
+              "type": [
+                "integer",
+                "string"
+              ]
             },
             "type": "array"
           }
@@ -1805,7 +1863,11 @@
             "type": "object"
           },
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "type": {
             "type": "string"
@@ -1835,7 +1897,11 @@
                   "type": "object"
                 },
                 "id": {
-                  "type": "integer"
+                  "description": "entity id or name",
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 },
                 "type": {
                   "type": "string"
@@ -1879,7 +1945,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "position": {
             "items": {
@@ -1923,7 +1993,11 @@
             "items": {
               "properties": {
                 "id": {
-                  "type": "integer"
+                  "description": "entity id or name",
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
                 },
                 "position": {
                   "items": {
@@ -1974,7 +2048,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -2008,7 +2086,11 @@
             "type": "boolean"
           },
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "name": {
             "type": "string"
@@ -2049,7 +2131,11 @@
             "type": "string"
           },
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "name": {
             "type": "string"
@@ -2057,6 +2143,13 @@
           "solid": {
             "description": "give every tile Full collision (default false)",
             "type": "boolean"
+          },
+          "solidTiles": {
+            "description": "sprite indices of the tiles that are solid, such as walls; set_tile_collision changes them later",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2079,7 +2172,11 @@
             "type": "boolean"
           },
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "layer": {
             "type": "integer"
@@ -2115,7 +2212,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -2126,7 +2227,7 @@
       "tool": "get_tile_map"
     },
     {
-      "description": "Paint tilemap cells. Each cell is {x, y, tile?, flipX?, flipY?} where 'tile' is a tileset tile index (get_tile_map lists them); omit 'tile' to erase. Cells beyond what the physics engine can carry collision for are refused, and every cell is checked before any is painted. Edits join the editor's undo stack. 'save' (default true) persists the tilemap asset.",
+      "description": "Paint tilemap cells. Draw a level as text with 'rows' (top row first, a space leaves its cell alone), 'legend' and 'topLeft', or list 'cells': each is {x, y, tile?, flipX?, flipY?} where 'tile' is a tileset tile index (get_tile_map lists them); omit 'tile' to erase. Cells beyond what the physics engine can carry collision for are refused, and every cell is checked before any is painted. Edits join the editor's undo stack. 'save' (default true) persists the tilemap asset.",
       "mutates": true,
       "name": "tiles.paint",
       "paramsSchema": {
@@ -2161,31 +2262,59 @@
             "type": "array"
           },
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "layer": {
             "type": "integer"
           },
+          "legend": {
+            "description": "character to tile index, or null to erase, such as {\"#\": 1, \".\": 0}",
+            "type": "object"
+          },
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "type": "array"
+          },
           "save": {
             "type": "boolean"
+          },
+          "topLeft": {
+            "description": "cell [x, y] of the first character",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
           }
         },
         "required": [
-          "id",
-          "cells"
+          "id"
         ],
         "type": "object"
       },
       "tool": "paint_tiles"
     },
     {
-      "description": "Read the non-empty cells of an inclusive cell rect [x0, y0, x1, y1] back as {x, y, tile, flipX, flipY} with 'tile' as a tileset index. Large rects are capped - check 'truncated'.",
+      "description": "Read the non-empty cells of an inclusive cell rect [x0, y0, x1, y1] back as {x, y, tile, flipX, flipY} with 'tile' as a tileset index. Large rects are capped - check 'truncated'. rows:true answers with the rows, legend and topLeft paint_tiles takes instead, which is shorter and shows the shape of the level.",
       "mutates": false,
       "name": "tiles.read",
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "layer": {
             "type": "integer"
@@ -2198,6 +2327,9 @@
             "maxItems": 4,
             "minItems": 4,
             "type": "array"
+          },
+          "rows": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2604,7 +2736,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "name": {
             "type": "string"
@@ -2722,7 +2858,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -2739,7 +2879,11 @@
       "paramsSchema": {
         "properties": {
           "id": {
-            "type": "integer"
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "properties": {
             "type": "object"
@@ -2804,6 +2948,50 @@
         "type": "object"
       },
       "tool": "wait_for"
+    },
+    {
+      "description": "Make tiles of an entity's tileset solid or not, for every map that uses it. 'oneWay' names the only side a solid tile stops things from: 'up' is a platform you can jump up through. Saved to the tileset at once; like the Tile Palette panel, not an undo step.",
+      "mutates": true,
+      "name": "tiles.set_collision",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "oneWay": {
+            "enum": [
+              "none",
+              "up",
+              "down",
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "solid": {
+            "type": "boolean"
+          },
+          "tiles": {
+            "description": "tileset tile indices, from get_tile_map",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "tiles",
+          "solid"
+        ],
+        "type": "object"
+      },
+      "tool": "set_tile_collision"
     }
   ]
 }

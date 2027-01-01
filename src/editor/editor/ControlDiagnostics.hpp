@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +38,14 @@ namespace aether::editor
 	// What is wrong with a request's parameters against the schema its method declares, at any
 	// depth, or empty. Names starting with '_' are client metadata and pass.
 	[[nodiscard]] std::string DescribeParameterProblem(const nlohmann::json& params, const nlohmann::json& schema, std::string_view method);
+
+	// Wherever a method takes an entity id ('id', 'parent' or 'ids', also inside a list of
+	// items), a caller may give the entity's name. Resolve swaps names for ids before the
+	// request is checked, and says what is wrong when a name does not pick out one entity.
+	[[nodiscard]] std::string ResolveEntityNames(nlohmann::json& params, const nlohmann::json& schema, const std::function<std::vector<std::uint32_t>(const std::string&)>& find);
+
+	// The same schema as callers should see it.
+	void AdvertiseEntityNames(nlohmann::json& schema);
 
 	// One short line on what a request was aimed at, for the log a person reads. Says
 	// nothing of a request that mentions a password.

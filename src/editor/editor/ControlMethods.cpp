@@ -6,6 +6,7 @@
 # include <unistd.h>
 #endif
 #include "editor/ControlMethods.hpp"
+#include "editor/ControlDiagnostics.hpp"
 #include "editor/ControlSchema.hpp"
 
 #include "imgui/UiAutomationMethods.hpp"
@@ -540,7 +541,7 @@ namespace aether::editor
 				        {
 					        continue;
 				        }
-				        entries.push_back(json{{"seq", record.seq}, {"time", record.time}, {"level", LogLevelName(record.level)}, {"category", record.category}, {"message", record.message}, {"file", record.file}, {"line", record.line}});
+				        entries.push_back(json{{"seq", record.seq}, {"time", record.time}, {"level", LogLevelName(record.level)}, {"category", record.category}, {"message", record.message}, {"file", std::filesystem::path(record.file).filename().string()}, {"line", record.line}});
 			        }
 			        std::reverse(entries.begin(), entries.end());
 			        return json{{"entries", std::move(entries)},
@@ -1525,7 +1526,7 @@ namespace aether::editor
 		        {"scale", kVec3},
 		        {"parent", json{{"description", "Entity id, or the name of one in the scene or earlier in this request. Transforms stay world-space."}}},
 		        {"components", json{{"type", "array"}, {"items", componentSpec}, {"maxItems", 64}}},
-		        {"scripts", json{{"type", "array"}, {"items", scriptSpec}, {"maxItems", 64}}}});
+		        {"scripts", json{{"type", "array"}, {"description", "class names, or {type, properties}"}, {"maxItems", 64}}}});
 		const json transformSpec = Obj({{"id", IntProp()}, {"position", kVec3}, {"rotationEuler", kVec3}, {"scale", kVec3}}, {"id"});
 		const json componentItemSpec = Obj({{"id", IntProp()}, {"type", StrProp()}, {"values", json{{"type", "object"}}}, {"fields", json{{"type", "object"}}}}, {"id", "type"});
 
@@ -1580,7 +1581,7 @@ namespace aether::editor
 			return found.front();
 		};
 
-		const auto createEntityWithComponents = [createEntity, addComponentWithValues, deleteEntity, findParent, parentEntity](const json& p, MethodContext& ctx) -> json
+		const auto createEntityWithComponents = [createEntity, addComponentWithValues, deleteEntity, findParent, parentEntity, scriptSpec](const json& p, MethodContext& ctx) -> json
 		{
 			json parent;
 			if (p.contains("parent"))
@@ -1616,6 +1617,14 @@ namespace aether::editor
 				std::size_t index = 0;
 				for (json request: p.value(list, json::array()))
 				{
+					if (request.is_string() && list == std::string_view("scripts"))
+					{
+						request = json{{"type", request}};
+					}
+					if (std::string problem = list == std::string_view("scripts") ? DescribeParameterProblem(request, scriptSpec, "a script") : std::string{}; !problem.empty() || !request.is_object())
+					{
+						return undone(json{{"error", problem.empty() ? "each script must be a class name or {type, properties}" : problem}}, part, index);
+					}
 					request["id"] = id;
 					if (const json result = add(request, ctx); result.contains("error"))
 					{

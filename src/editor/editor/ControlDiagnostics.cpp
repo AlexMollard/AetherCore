@@ -135,6 +135,98 @@ namespace aether::editor
 		return ProblemAt(params.is_object() ? params : json::object(), schema, {}, method);
 	}
 
+	namespace
+	{
+		bool TakesEntityId(std::string_view key, const json& schema)
+		{
+			return (key == "id" || key == "parent") && schema.value("type", json{}) == "integer";
+		}
+
+		bool TakesEntityIds(std::string_view key, const json& schema)
+		{
+			return key == "ids" && schema.value("type", json{}) == "array";
+		}
+
+		bool TakesItems(const json& schema)
+		{
+			const auto items = schema.find("items");
+			return items != schema.end() && items->contains("properties");
+		}
+	} // namespace
+
+	std::string ResolveEntityNames(json& params, const json& schema, const std::function<std::vector<std::uint32_t>(const std::string&)>& find)
+	{
+		const auto resolve = [&find](json& value) -> std::string
+		{
+			if (!value.is_string())
+			{
+				return {};
+			}
+			const std::vector<std::uint32_t> found = find(value.get_ref<const std::string&>());
+			if (found.size() != 1)
+			{
+				return (found.empty() ? std::string("no entity is") : std::to_string(found.size()) + " entities are") + " named " + value.dump() + (found.empty() ? "; list_entities shows them" : "; use an id from list_entities");
+			}
+			value = found.front();
+			return {};
+		};
+		const auto props = schema.find("properties");
+		if (!params.is_object() || props == schema.end() || !props->is_object())
+		{
+			return {};
+		}
+		for (auto& [key, value]: params.items())
+		{
+			const auto declared = props->find(key);
+			if (declared == props->end())
+			{
+				continue;
+			}
+			std::string problem = TakesEntityId(key, *declared) ? resolve(value) : std::string{};
+			if (value.is_array() && (TakesEntityIds(key, *declared) || TakesItems(*declared)))
+			{
+				for (json& each: value)
+				{
+					problem = each.is_object() ? ResolveEntityNames(each, (*declared)["items"], find) : resolve(each);
+					if (!problem.empty())
+					{
+						break;
+					}
+				}
+			}
+			if (!problem.empty())
+			{
+				return problem;
+			}
+		}
+		return {};
+	}
+
+	void AdvertiseEntityNames(json& schema)
+	{
+		const auto props = schema.find("properties");
+		if (props == schema.end() || !props->is_object())
+		{
+			return;
+		}
+		for (auto& [key, declared]: props->items())
+		{
+			if (TakesEntityId(key, declared))
+			{
+				declared["type"] = {"integer", "string"};
+				declared["description"] = "entity id or name";
+			}
+			else if (TakesEntityIds(key, declared))
+			{
+				declared["items"] = {{"type", {"integer", "string"}}};
+			}
+			else if (TakesItems(declared))
+			{
+				AdvertiseEntityNames(declared["items"]);
+			}
+		}
+	}
+
 	// A bare "unknown method" hands back nothing the caller can act on, even though
 	// the server knows every name it would have accepted. Callers reach for a
 	// plausible-but-wrong name far more often than they misspell one, so the useful

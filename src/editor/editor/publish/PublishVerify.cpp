@@ -198,7 +198,7 @@ namespace aether::editor
 		if (!hasVersion(bundleDir / "dotnet/host/fxr", {kHostFxr}) || !hasVersion(runtime, {kCoreClr, kHostPolicy, "System.Private.CoreLib.dll"}))
 		{
 			return PublishIssue{.message = "C# delivered products require a complete bundled .NET runtime under dotnet/host/fxr and dotnet/shared/Microsoft.NETCore.App; system runtime fallback is unavailable.",
-			        .remediation = "Use an engine distribution with its bundled runtime, or stage the supported runtime and its notices in the editor bundle before publishing."};
+			        .remediation = "Use an engine distribution with its bundled runtime. In a build of your own, run once: pwsh scripts/Stage-DotnetRuntime.ps1 -SourceRoot <installed dotnet folder> -Version <its newest 10.0.x> -PayloadDir \"" + bundleDir.generic_string() + "\", then: pwsh scripts/Add-ManagedPackageNotices.ps1 -PayloadDir \"" + bundleDir.generic_string() + "\""};
 		}
 		return std::nullopt;
 	}
