@@ -385,6 +385,7 @@ namespace aether::editor
 				const ImVec2 pos = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
 				const bool selected = line.firstSeq == m_selected;
+				app::NameNextWidget(r.message);
 				if (ImGui::InvisibleButton("##row", ImVec2(std::max(width, 1.0f), rowHeight)))
 				{
 					// A second click on the line closes its details.

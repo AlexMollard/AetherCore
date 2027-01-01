@@ -295,38 +295,6 @@ namespace aether::editor
 		{
 			return std::ranges::search(text, needle, [](char lhs, char rhs) { return std::tolower(static_cast<unsigned char>(lhs)) == std::tolower(static_cast<unsigned char>(rhs)); }).begin() != text.end();
 		}
-		// A free function rather than a switch inside the asset.select lambda: MSVC 14.51
-		// hits an internal compiler error on the latter, in a lambda nested that deep.
-		SceneSelection::AssetKind AssetKindForFile(const std::string& path)
-		{
-			using editor::dragdrop::FileKind;
-			const FileKind kind = editor::dragdrop::ClassifyFile(std::filesystem::path(path));
-			if (kind == FileKind::Model)
-			{
-				return SceneSelection::AssetKind::Model;
-			}
-			if (kind == FileKind::Material)
-			{
-				return SceneSelection::AssetKind::Material;
-			}
-			if (kind == FileKind::Texture)
-			{
-				return SceneSelection::AssetKind::Texture;
-			}
-			if (kind == FileKind::Script)
-			{
-				return SceneSelection::AssetKind::Script;
-			}
-			if (kind == FileKind::Prefab)
-			{
-				return SceneSelection::AssetKind::Prefab;
-			}
-			if (kind == FileKind::Scene)
-			{
-				return SceneSelection::AssetKind::Scene;
-			}
-			return SceneSelection::AssetKind::File;
-		}
 
 	} // namespace
 
@@ -561,19 +529,48 @@ namespace aether::editor
 
 		methods.push_back({"scene.entities",
 		        "list_entities",
-		        "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested.",
+		        "List every entity in the live scene with id, name, world position, and parent id (0 when it sits at the root). The parent is what makes the list a tree rather than a flat set - without it nothing outside the editor can tell how the scene is nested. "
+		        "A big scene is a big reply, so narrow it: 'component' keeps entities with that component (Camera, Rigid Body; names from list_component_types), 'name' keeps names containing that text in any case, and 'limit' caps the rows while 'matched' still counts them all.",
 		        false,
-		        Obj(),
-		        [](const json&, MethodContext& ctx) -> json
+		        Obj({{"component", StrProp()}, {"name", StrProp()}, {"limit", json{{"type", "integer"}, {"minimum", 1}}}}),
+		        [](const json& p, MethodContext& ctx) -> json
 		        {
+			        const std::string component = p.value("component", std::string{});
+			        const auto* reflected = reflect::FindComponentType(component);
+			        const auto* entry = FindComponent(component);
+			        if (!component.empty() && reflected == nullptr && entry == nullptr)
+			        {
+				        return json{{"error", "unknown component '" + component + "' (names come from list_component_types)"}};
+			        }
+			        const auto lower = [](std::string text)
+			        {
+				        std::ranges::transform(text, text.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				        return text;
+			        };
+			        const std::string wanted = lower(p.value("name", std::string{}));
+			        const std::size_t limit = p.contains("limit") ? static_cast<std::size_t>(std::max(1, p["limit"].get<int>())) : std::numeric_limits<std::size_t>::max();
+
 			        auto* scenes = ctx.services.TryGet<SceneSubsystem>();
 			        json arr = json::array();
+			        std::size_t matched = 0;
 			        if (scenes != nullptr)
 			        {
 				        World& world = scenes->GetWorld();
 				        for (auto enttEntity: world.View<NameComponent>())
 				        {
 					        const Entity entity = World::FromEntt(enttEntity);
+					        if (!component.empty() && !(reflected != nullptr ? reflected->tryGetRawConst(world, entity) != nullptr : entry->has(world, entity)))
+					        {
+						        continue;
+					        }
+					        if (!wanted.empty() && !lower(world.Get<NameComponent>(entity).name).contains(wanted))
+					        {
+						        continue;
+					        }
+					        if (++matched > limit)
+					        {
+						        continue;
+					        }
 					        json e{{"id", entity.id}, {"name", world.Get<NameComponent>(entity).name}};
 					        if (const auto* t = world.TryGet<TransformComponent>(entity))
 					        {
@@ -587,7 +584,7 @@ namespace aether::editor
 					        arr.push_back(std::move(e));
 				        }
 			        }
-			        return json{{"entities", arr}};
+			        return json{{"entities", std::move(arr)}, {"matched", matched}};
 		        }});
 
 		methods.push_back({"ui.layout",
@@ -1814,28 +1811,47 @@ namespace aether::editor
 					ok = TogglePlaySession(lc);
 				}
 				const auto* playState = ctx.services.TryGet<app::PlayState>();
-				const char* state = "editing";
-				bool paused = false;
-				double elapsed = 0.0;
-				std::uint64_t frames = 0;
-				float speed = 1.0f;
-				if (playState != nullptr)
+				const auto report = [playState, ok]() -> json
 				{
-					paused = playState->IsPaused();
-					state = playState->IsPlaying() ? (paused ? "paused" : "playing") : (playState->IsCompiling() ? "compiling" : "editing");
-					elapsed = playState->PlayElapsedSeconds();
-					frames = playState->PlayFrameCount();
-					speed = playState->TimeScale();
+					const char* state = "editing";
+					bool paused = false;
+					double elapsed = 0.0;
+					std::uint64_t frames = 0;
+					float speed = 1.0f;
+					if (playState != nullptr)
+					{
+						paused = playState->IsPaused();
+						state = playState->IsPlaying() ? (paused ? "paused" : "playing") : (playState->IsCompiling() ? "compiling" : "editing");
+						elapsed = playState->PlayElapsedSeconds();
+						frames = playState->PlayFrameCount();
+						speed = playState->TimeScale();
+					}
+					return json{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+				};
+				if (w == "play" && ok && playState != nullptr && params.value("wait", false))
+				{
+					// Shorter than aether-ctl's own 30 s, so a long build is answered, not timed out.
+					ctx.later = [playState, report, deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25)]() -> std::optional<json>
+					{
+						if (playState->IsCompiling() && std::chrono::steady_clock::now() < deadline)
+						{
+							return std::nullopt;
+						}
+						if (!playState->IsPlaying() && !playState->IsCompiling())
+						{
+							return json{{"error", "Play did not start; read console.logs with minimumLevel 'error' for the reason"}};
+						}
+						return report();
+					};
 				}
-				// the C# build runs on a worker thread. Poll `info`.playState until it
-				return json{{"ok", ok}, {"playing", playState != nullptr && playState->IsPlaying()}, {"paused", paused}, {"state", state}, {"elapsed", elapsed}, {"frame", frames}, {"speed", speed}};
+				return report();
 			};
 		};
 		methods.push_back({"engine.play",
 		        "play",
-		        "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing'. The editor never blocks. Mirrors the Play button.",
+		        "Enter Play mode (async): rebuild the C# scripts on a worker thread, then snapshot + start. Returns immediately with state='compiling'; poll info.playState until 'playing', or pass wait:true to be answered once the game runs (or the build fails; still 'compiling' after 25 s means keep polling). Other requests queue behind a waiting one. The editor never blocks. Mirrors the Play button.",
 		        true,
-		        Obj(),
+		        Obj({{"wait", BoolProp()}}),
 		        playHandler("play")});
 		methods.push_back({"engine.stop", "stop", "Exit Play mode and restore the pre-play scene snapshot.", true, Obj(), playHandler("stop")});
 		methods.push_back({"engine.toggle_play", "toggle_play", "Toggle Play/Stop.", true, Obj(), playHandler("toggle")});
@@ -2170,7 +2186,7 @@ namespace aether::editor
 		        "pass any of sunColor, sunIntensity, ambient, objectAmbient, objectLight0Color, objectLight1Color as [r,g,b] (sunIntensity a number) "
 		        "to change them live. Returns the current values. Save the scene to keep them.",
 		        true,
-		        Obj(),
+		        Obj({{"sunColor", kVec3}, {"sunIntensity", NumProp()}, {"ambient", kVec3}, {"objectAmbient", kVec3}, {"objectLight0Color", kVec3}, {"objectLight1Color", kVec3}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* renderer = ctx.services.TryGet<Renderer>();
@@ -2391,9 +2407,9 @@ namespace aether::editor
 
 		methods.push_back({"viewport.screenshot",
 		        "screenshot",
-		        "Capture the current editor frame to a .png on disk and return its path - use it to SEE what the editor is rendering. Pass 'path' or get a default under %LOCALAPPDATA%/AetherCore/screenshots.",
+		        "Take a screenshot: capture the current editor frame, to SEE what the editor is rendering. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
 		        false,
-		        Obj({{"path", StrProp()}}),
+		        Obj({{"path", StrProp()}, {"preview", BoolProp()}}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* shot = ctx.services.TryGet<ScreenshotService>();
@@ -2407,7 +2423,8 @@ namespace aether::editor
 				        const std::filesystem::path dir = io::PlatformPaths::GetUserConfigDir() / "screenshots";
 				        path = io::PlatformPaths::PathToUtf8(dir / ("shot_" + std::to_string(ctx.frameIndex) + ".png"));
 			        }
-			        ctx.later = ReplyWhenCaptured(shot->Request(path), path, "capture failed");
+			        const bool preview = p.value("preview", true);
+			        ctx.later = ReplyWhenCaptured(shot->Request(path, -1.0f, preview), path, "capture failed", preview);
 			        return {};
 		        }});
 
@@ -2516,9 +2533,9 @@ namespace aether::editor
 		methods.push_back({"render.capture_texture",
 		        "capture_texture",
 		        "Capture a registered texture / render target (name from list_textures) to a .png and return its path - use it to SEE any GPU texture, not just the viewport. Handles 8-bit color, depth (normalized grayscale) and HDR (tonemapped) "
-		        "targets.",
+		        "targets. Also writes the small JPEG 'preview' that screenshot does; preview:false skips it.",
 		        false,
-		        Obj({{"name", StrProp()}, {"path", StrProp()}}, {"name"}),
+		        Obj({{"name", StrProp()}, {"path", StrProp()}, {"preview", BoolProp()}}, {"name"}),
 		        [](const json& p, MethodContext& ctx) -> json
 		        {
 			        auto* shot = ctx.services.TryGet<ScreenshotService>();
@@ -2557,10 +2574,10 @@ namespace aether::editor
 				        }
 				        path = io::PlatformPaths::PathToUtf8(io::PlatformPaths::GetUserConfigDir() / "screenshots" / ("tex_" + safe + ".png"));
 			        }
-			        const auto capture = [shot, path](const gpu::DebugTextureInfo& t)
+			        const auto capture = [shot, path, preview = p.value("preview", true)](const gpu::DebugTextureInfo& t)
 			        {
 				        void* image = gpu::ResourceRegistry::ResolveTextureImage(t.handle);
-				        return ReplyWhenCaptured(shot->RequestImage(image, t.extent, t.format, t.aspect, gpu::ImageLayout::ShaderReadOnly, path), path, "capture failed (format may be unsupported - 8-bit color only)");
+				        return ReplyWhenCaptured(shot->RequestImage(image, t.extent, t.format, t.aspect, gpu::ImageLayout::ShaderReadOnly, path, preview), path, "capture failed (format may be unsupported - 8-bit color only)", preview);
 			        };
 
 			        // An aliased target shares its memory with passes that run after it, so by the
@@ -2770,24 +2787,31 @@ namespace aether::editor
 					return json{{"queued", false}, {"reason", redo ? "nothing to redo" : "nothing to undo"}};
 				}
 				actions->historyStep(redo);
-				return json{{"queued", true}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
+				// The step is taken while the next frame draws. An open dialog can hold it back.
+				ctx.later = [undo, redo, depth, frames = 10]() mutable -> std::optional<json>
+				{
+					const bool done = static_cast<int>(redo ? undo->RedoDepth() : undo->UndoDepth()) != depth;
+					if (!done && frames-- > 0)
+					{
+						return std::nullopt;
+					}
+					return json{{"queued", true}, {"done", done}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
+				};
+				return {};
 			};
 		};
 
 		methods.push_back({"editor.undo",
-		        // Namespaced, because edit.undo already answers to the bare "undo". Two
-		        // methods sharing one alias meant the MCP manifest, which is keyed by
-		        // alias, kept whichever was registered last and dropped the other.
-		        "editor_undo",
-		        "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. The step lands on the next editor frame, so read editor.undo_status afterwards to confirm it was consumed. Refused while playing or "
+		        "undo",
+		        "Undo the last scene edit, exactly as Ctrl+Z does - selection is remapped through the undone command. Replies once the step has been taken, with the depths it left ('done' is false if an open dialog held it back). Refused while playing or "
 		        "compiling, and when there is nothing to undo ('queued' comes back false).",
 		        true,
 		        Obj(),
 		        historyStep(false)});
 
 		methods.push_back({"editor.redo",
-		        "editor_redo",
-		        "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, the step lands on the next editor frame and 'queued' comes back false when the redo stack is empty.",
+		        "redo",
+		        "Redo the last undone scene edit, exactly as Ctrl+Y does. Like editor.undo, it replies once the step has been taken, and 'queued' comes back false when the redo stack is empty.",
 		        true,
 		        Obj(),
 		        historyStep(true)});
@@ -2997,32 +3021,6 @@ namespace aether::editor
 			        }
 			        windows->focusInspectorComponent(component);
 			        return json{{"focused", component}};
-		        }});
-
-		methods.push_back({"asset.select",
-		        // editor.select_asset already answers to "select_asset".
-		        "asset_select",
-		        "Select a project asset by path (project:// or absolute). The File Explorer mirrors it (preview card) and the Inspector shows the asset. Kind is inferred from the extension.",
-		        true,
-		        Obj({{"path", StrProp()}}, {"path"}),
-		        [](const json& p, MethodContext& ctx) -> json
-		        {
-			        auto* selection = ctx.services.TryGet<SceneSelection>();
-			        if (selection == nullptr)
-			        {
-				        return json{{"error", "no selection service (editor only)"}};
-			        }
-			        const std::string path = p.value("path", std::string{});
-			        if (path.empty())
-			        {
-				        return json{{"error", "path is required"}};
-			        }
-			        // Shared with the File Explorer, so selecting a file from a script and
-			        // clicking the same file in the browser agree on what it is.
-			        const SceneSelection::AssetKind kind = AssetKindForFile(path);
-			        const std::string name = std::filesystem::path(path).filename().generic_string();
-			        selection->SelectAsset(kind, path, name);
-			        return json{{"selected", path}, {"kind", static_cast<int>(kind)}};
 		        }});
 
 		methods.push_back({"scene.select",
@@ -3339,46 +3337,6 @@ namespace aether::editor
 		AppendPixelArtMethods(methods);
 		AppendUiAutomationMethods(methods);
 		AppendTwinsanityMethods(methods);
-
-		// Undo / redo endpoints (mirror Ctrl+Z / Ctrl+Y). They run the editor
-		// command history and remap the selection through the applied command so it
-		// survives the edit.
-		const auto undoRedo = [](bool redo)
-		{
-			return [redo](const json&, MethodContext& ctx) -> json
-			{
-				auto* undo = ctx.services.TryGet<UndoStack>();
-				auto* scenes = ctx.services.TryGet<SceneSubsystem>();
-				if (undo == nullptr || scenes == nullptr)
-				{
-					return json{{"ok", false}, {"error", "undo history unavailable"}};
-				}
-				World& world = scenes->GetWorld();
-				IEditorCommand* command = redo ? undo->Redo(world, ctx.services) : undo->Undo(world, ctx.services);
-				if (command != nullptr)
-				{
-					if (auto* selection = ctx.services.TryGet<SceneSelection>())
-					{
-						std::vector<Entity> remapped = selection->All();
-						for (Entity& e: remapped)
-						{
-							e = command->Remap(e);
-						}
-						const Entity primary = command->Remap(selection->Primary());
-						selection->Replace(std::move(remapped), primary);
-						selection->Prune(world);
-					}
-				}
-				return json{{"ok", command != nullptr}, {"label", command != nullptr ? std::string(command->Label()) : std::string{}}, {"undoDepth", undo->UndoDepth()}, {"redoDepth", undo->RedoDepth()}};
-			};
-		};
-		methods.push_back({"edit.undo",
-		        "undo",
-		        "Undo the last scene edit (mirrors Ctrl+Z). Applies the top command in place so entity ids and the selection are preserved. Returns ok=false when the undo history is empty; undoDepth/redoDepth report the remaining stack sizes.",
-		        true,
-		        Obj(),
-		        undoRedo(false)});
-		methods.push_back({"edit.redo", "redo", "Redo the last undone scene edit (mirrors Ctrl+Y). Returns ok=false when the redo stack is empty.", true, Obj(), undoRedo(true)});
 
 		// Every scene-mutating method records its own typed command at the point of
 		// mutation - there is no generic snapshot-diff wrapper. A method that mutates

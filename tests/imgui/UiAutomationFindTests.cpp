@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 #include "imgui/UiAutomation.hpp"
 
@@ -162,6 +163,37 @@ TEST_CASE("A clipped widget is recorded as clipped")
 	}
 	CHECK(sawWhole);
 	CHECK(sawCut);
+}
+
+TEST_CASE("A widget is named by its words, then by its panel, then by its id")
+{
+	UiAutomation& ui = UiAutomation::Get();
+	Frame frame;
+	frame.Item("Viewport", "\xef\x82\xb2 Move##tool");
+	ui.RecordNextName("Ember");
+	frame.Item("Scene", "##row");
+	// The row covers the y band that Frame::Item draws in.
+	ui.RecordRow("Size", "Inspector", 0.0f, 20.0f, 60.0f);
+	frame.Item("Inspector", "##min");
+	frame.Item("Inspector", "##max");
+	frame.Item("Inspector", "Reset");
+	frame.Item("Other", "##frames");
+	frame.Item("Other", "");
+	frame.Commit();
+
+	std::vector<std::string> names;
+	for (const UiItem& item: ui.Snapshot())
+	{
+		names.push_back(item.name);
+	}
+	CHECK(names == std::vector<std::string>{"Move", "Ember", "Size", "Size 2", "Reset", "frames", ""});
+
+	std::string err;
+	const auto hit = ui.FindItem("Scene", "Ember", err);
+	REQUIRE_MESSAGE(hit.has_value(), err);
+	CHECK(hit->label == "##row");
+	// "Size" is whole here, although "Size 2" contains it.
+	CHECK(FindError("Inspector", "Size").empty());
 }
 
 TEST_CASE("Clipping records which axis it happened on")

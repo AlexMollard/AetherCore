@@ -1,18 +1,20 @@
 # AetherCore MCP server
 
 A dependency-free (Python stdlib only) [Model Context Protocol](https://modelcontextprotocol.io)
-server that gives an AI agent three capabilities over AetherCore:
+server that lets an AI agent work on AetherCore:
 
 1. **Run the test gauntlet** — build + unit + (optionally) GPU validation smokes,
    returning the structured pass/fail report. No running engine needed.
 2. **Run project gameplay jobs** — inspect, create, build, test, run/relaunch and
    publish Rust/C# projects without a running editor, with persistent reports.
-3. **Drive the live editor** — query engine state, list/create/delete entities,
-   edit transforms, and dump the render graph, by shelling out to the `aether-ctl`
+3. **Run an editor of its own** — launch, call and close a named background editor
+   that shares nothing with the one you have open.
+4. **Drive the live editor** — query engine state, author scenes, play, take
+   screenshots and use the editor's own panels, by shelling out to the `aether-ctl`
    binary which speaks the editor's JSON-over-ENet control endpoint.
 
 ENet is a C library with no maintained Python binding, so it lives entirely on
-the C++ side (`src/app/editor/ControlServer`, `tools/control-client/aether-ctl`).
+the C++ side (`src/editor/editor/ControlServer`, `tools/control-client/aether-ctl`).
 This server only spawns subprocesses — it imports nothing beyond the stdlib.
 
 ```
@@ -26,11 +28,18 @@ This server only spawns subprocesses — it imports nothing beyond the stdlib.
 
 ## Tools
 
-The live endpoint's `describe` is authoritative for that running app's wire
-methods; the MCP server generates the corresponding live tools from it. The server
-also defines offline tools such as gameplay jobs and gauntlets, which are available
-without that endpoint. MCP `tools/list` describes the tools exposed by the connected
-server; reconnect after server/schema updates. The table below is a **selection**.
+A client sees under 50 tools, because models choose worse from longer lists: the offline
+ones (gameplay jobs, gauntlets, Kenney packs, owned editors), the 33 engine methods used
+most (`_LISTED_ENGINE_TOOLS`), and two that reach everything else:
+
+- `engine_describe {filter}` searches every method and gives its description and parameters,
+  with or without an editor running. No filter lists them all, one line each.
+- `engine_call {method, arguments}` runs any of them in the editor the user has open;
+  `agent_editor_call` does the same in an editor you launched.
+
+The endpoint's own `describe` is where these come from, so a new C++ method is found and
+callable with no change here. `manifest.json` caches it, and `engine_describe` refreshes
+the cache. The table below is a **selection**; those without a tool go through `engine_call`.
 
 For gameplay authoring, start with [Script APIs and examples](../../docs/getting-started.md#script-apis-and-examples).
 The public SDK declarations and reference games answer which calls belong inside a
@@ -38,8 +47,33 @@ script. `describe`, component reflection and `list_script_types` answer editor/r
 discovery questions; they are not a scripting API reference.
 
 ```powershell
-aether-ctl describe        # every method, with parameters and descriptions
+aether-ctl describe                             # every method, with parameters and descriptions
+aether-ctl describe '{"filter":"scene."}'       # only those whose name or tool contains this
 ```
+
+What a caller can rely on:
+
+- A method answers to its wire name (`scene.entities`) and its tool name (`list_entities`).
+- A misspelt method gets the nearest real names back; a misspelt or mistyped parameter is
+  refused with the list the method accepts. Nothing is silently ignored.
+- `ui_click`, `ui_drag`, `ui_hover`, `ui_input_text`, `ui_key` and `ui_scroll` answer once the
+  editor has acted on them, so the next `ui_query` or `screenshot` shows the result. A
+  disabled widget is refused rather than clicked to no effect.
+- `ui_query` gives every widget the name a person would use (a field's label, a row's text, a
+  tool button's tooltip), and `ui_click` takes it. A panel whose widget has only an `##id`
+  label names it with `app::NameNextWidget` or `app::NameRow`.
+- `undo` / `redo` answer once the step is taken, with `done` and the new depths.
+  Every scene edit made through a tool is undoable; a batch is one step.
+- `play` with `wait: true` answers once the game runs, or with the reason it did not.
+- Tools that only read carry `readOnlyHint`; of the others, those that only add or are
+  trivially reversed carry `destructiveHint: false`.
+- Cancelling a gauntlet ends its build and test processes too.
+
+## Protocol
+
+The server speaks MCP [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
+and nothing older. A client that still opens with `initialize` is told so (error -32022) and
+needs updating: Claude Code 2.1.323 or later works, OpenCode 1.17 does not.
 
 | Tool | Needs editor running? | Purpose |
 |------|:---:|---------|
@@ -55,7 +89,7 @@ aether-ctl describe        # every method, with parameters and descriptions
 | `open_project` / `create_project` | Launcher | Open an existing project or create a project, then hand the same control port to the Editor. `create_project.language` is `csharp` (default) or `rust`; Rust supports `blank_2d` / `blank_3d` authoring. |
 | `engine_info` | yes | Scene name and 2D/3D kind, entity count, frame index, fps. |
 | `get_console_log` | yes | Bounded, filterable live console tail with levels, categories, source locations, and monotonic sequence ids for polling. |
-| `list_entities` | yes | Every entity: id, name, world position. |
+| `list_entities` | yes | Entities: id, name, world position. Narrow with `component`, `name` (contains, any case) and `limit`; `matched` counts all that fit. |
 | `get_entity` | yes | One entity's full detail: name, position, scale, component types. |
 | `select_entity` / `get_selection` | yes | Set / read the editor's entity selection (the Inspector shows the primary). `select_entity` first, then `set_window` the Inspector open, then `screenshot` to *see* an entity's components. |
 | `list_windows` / `set_window` | yes | List every editor panel + visibility; open/close one by name (case-insensitive). Lets the agent stage the editor before a screenshot. |
@@ -66,14 +100,14 @@ aether-ctl describe        # every method, with parameters and descriptions
 | `parent_entity` | yes | Set an entity's parent by `id` (`parent:0` unparents to root). |
 | `set_transform` | yes | Set an entity's `position` / `rotationEuler` (deg) / `scale` by `id`. |
 | `set_transforms` | yes | Batch transform updates for up to 10,000 entities with ordered per-item results. |
-| `add_component` / `remove_component` | yes | Add/remove a core component (`Transform`, `Name`, `Hierarchy`) by `id`. |
+| `add_component` / `remove_component` | yes | Add/remove any component from `list_component_types` on an entity by `id`. |
 | `add_components` / `remove_components` / `set_components` | yes | Batch component creation, removal, and reflected-field updates. `add_components` can initialize fields in the same call. |
 | `delete_entity` | yes | Delete an entity by `id`. |
 | `delete_entities` | yes | Batch deletion for up to 10,000 entities with partial-failure reporting. |
 | `save_scene` | yes | Save the live scene to its committable `.scene.toml`. |
 | `load_scene` | yes | Switch the editor to a scene by `name`. |
 | `new_scene` | yes | Replace the live scene with a fresh empty one. |
-| `play` / `stop` / `toggle_play` | yes | Enter/exit Play mode (mirrors the editor Play button; `play` rebuilds + starts the C# scripts). |
+| `play` / `stop` / `toggle_play` | yes | Enter/exit Play mode (mirrors the editor Play button; `play` rebuilds + starts the scripts; `wait: true` holds the answer until the game runs). |
 | `query_rendergraph` | yes | Every compiled pass: type, dependencies, produced/consumed frame products, CPU time. |
 | `render_stats` | yes | Render-graph frame profile: pass/barrier counts, transient cache hit/miss, transient GPU heap used vs. capacity, fps. |
 | `render_benchmark` | yes | Per-pass CPU-time benchmark of the last frame, slowest-first, plus hottest pass and total graph CPU ms. Poll to sample min/avg/max. |
@@ -84,8 +118,8 @@ aether-ctl describe        # every method, with parameters and descriptions
 | `camera_info` | yes | Active camera: projection, world position, forward direction, vertical FOV, and orthographic height. |
 | `get_settings` | yes | Read one engine setting by key, or every setting when no key is given. |
 | `set_setting` | yes | Set one engine setting by key and apply it live, as the Settings panel does. |
-| `list_component_types` | yes | The 28 components the ComponentCatalog can add (name + category). |
-| `screenshot` | yes | Capture the current editor frame to a compressed `.png` and return its path — lets the agent *see* what's rendered. |
+| `list_component_types` | yes | Every component that can be added, with its category and fields. |
+| `screenshot` | yes | Capture the current editor frame. The agent gets a picture back, at most 1568 px on its longer side, and the path of the full-size `.png`. `capture_texture` answers the same way; `preview: false` skips the picture. |
 | `get_component` / `set_component` | yes | Read and write one component's reflected fields on an entity by catalog name. |
 | `render_memory` | yes | GPU memory breakdown by texture and buffer; pass `limit:0` for the totals alone. |
 | `add_model` | yes | Spawn a glTF model into the scene, baking it first if only the raw asset exists. |
@@ -116,12 +150,12 @@ endpoint, pick the port, toggle auto-start, and watch live request stats.
 
 ```powershell
 # 1. Build the editor and the control client
-cmake --build build/vs2022-msvc --config Debug --target Editor aether-ctl
+cmake --build --preset default --target Editor Launcher aether-ctl
 
 # 2. Launch the hub. Its localhost MCP endpoint starts on 8787 by default, so
 #    launcher_info, list_projects, open_project, create_project, and screenshot
 #    are available immediately. The same port is handed to the spawned Editor:
-.\build\vs2022-msvc\src\app\Debug\Launcher.exe   # run from the build-tree root; open a project in the hub
+cd build\default; .\src\app\RelWithDebInfo\Launcher.exe   # run from the build-tree root; open a project in the hub
 ```
 
 `run_gauntlet` works without step 2.
@@ -144,7 +178,7 @@ Resolution (read once at launcher startup from
 | `off` / `none` / `0`                  | disabled - no Launcher or spawned-Editor endpoint |
 
 You can still bypass the Launcher and run the Editor directly:
-`$env:AETHER_CONTROL_PORT="8787"; .\build\vs2022-msvc\src\app\Debug\Editor.exe --project <path>`.
+`$env:AETHER_CONTROL_PORT="8787"; .\src\app\RelWithDebInfo\Editor.exe --project <path>`, from the build-tree root.
 
 ## Install into Codex / OpenCode / Claude Code (one command)
 
@@ -177,8 +211,8 @@ Add to `opencode.jsonc` under `"mcp"`:
 | Var | Default | Meaning |
 |-----|---------|---------|
 | `AETHER_REPO` | two levels above this file | Repo root. |
-| `AETHER_BUILD_DIR` | first of `build/vs2022-msvc`, `build/default`, `build/ninja-clang` | CMake build dir. |
-| `AETHER_CTL` | found under the build dir | Path to `aether-ctl(.exe)`. |
+| `AETHER_BUILD_DIR` | the preset folder Editor was last built in | CMake build dir; the only one searched when set. |
+| `AETHER_CTL` | the newest build of it | Path to `aether-ctl(.exe)`. |
 | `AETHER_CONTROL_PORT` | `8787` | Editor control port (must match the editor's `AETHER_CONTROL_PORT`). |
 | `AETHER_PWSH` | `pwsh` | PowerShell used to run the gauntlet. |
 
@@ -188,22 +222,23 @@ Gameplay jobs and owned-editor helper launches fill missing `RUSTUP_HOME` and `C
 
 Explicit process values (including empty values) take priority. Only these two home variables are recovered; PATH, toolchain selection, the parent environment and Windows settings are unchanged. The helper reads string/expandable-string settings and tolerates absent or inaccessible registry entries. Standard default Rust installations and Linux/macOS keep their inherited behavior. Rust/Cargo still need to be installed and discoverable through PATH or the existing `AETHERCORE_RUSTC` / `AETHERCORE_CARGO` overrides. Updating an already-running server's owned-editor helper code uses the normal MCP server reload.
 
-Qualification reproduced a rustup shim failing with no default toolchain because the old client lacked the persisted Rust home. After the fix, that same MCP connection compiled and ran both Rust and C# headless jobs and their 90-tick desktop reference games, including a checkpoint, score and collision assertions, without changing its configuration or restarting it. Evidence is recorded in `logs/rust-mcp-acceptance.json`. Process/transport regressions include override preservation, registry precedence and failure handling, Unicode child environments, cancellation and timeout cleanup.
+## Testing the server
 
-Qualification on Windows (2026-10-21): project tests ran 46 cases with two opt-in GPU skips; all 24 MCP tests passed. The full native gauntlet passed 1,463 cases and both GPU validation smokes with zero findings (`logs/rust-mcp-native.json`). Fresh review found no remaining issues. Owned runtime/editor/test processes were closed; smoke-generated shader edits were removed. Browser runtime code and the existing C# build path were unchanged.
+```powershell
+python -m unittest discover -s tools/mcp
+```
 
 ## Quick manual check (no MCP client)
 
 ```bash
-printf '%s\n%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  | python tools/mcp/aethercore_mcp.py
+cd tools/mcp
+python -c "import json, mcp_request as m; print(json.dumps(m.request('server/discover'))); print(json.dumps(m.call('engine_describe', {'filter': 'prefab'}, 2)))" \
+  | python aethercore_mcp.py
 ```
 
 ## Gameplay jobs and owned editors
 
-`gameplay_job_start/status/cancel` run persistent desktop Rust/C# project jobs without an editor. `agent_editor_launch/call/close` manage named editors with ownership receipts; launch defaults to a hidden window and disables autosave. Always use the receipt for calls to that editor and close it when finished. See [the gameplay pipeline guide](../../docs/architecture/gameplay-abi.md#agent-gameplay-pipeline) for request fields, PowerShell examples, limits and cleanup policy. Restart the MCP client after updating the server to discover these static tools.
+`gameplay_job_start/status/cancel` run persistent desktop Rust/C# project jobs without an editor. `agent_editor_launch/call/close` manage named editors with ownership receipts; launch defaults to a hidden window, disables autosave, and keeps settings, layout, game saves, logs and crash reports in `logs/agent-editor/user-data` (`userDataDir` in the receipt), apart from your own; set `AETHER_USER_DATA_DIR` to choose another folder. Always use the receipt for calls to that editor and close it when finished. See [the gameplay pipeline guide](../../docs/architecture/gameplay-abi.md#agent-gameplay-pipeline) for request fields, PowerShell examples, limits and cleanup policy. Restart the MCP client after updating the server to discover these static tools.
 
 Start with `operation: "inspect"` for resolved paths, language/build inputs, startup and
 authored scenes; optional `scene` adds bounded entity/script records. Terminal status

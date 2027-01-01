@@ -404,9 +404,15 @@ namespace aether::editor
 
 		if (method == "describe")
 		{
+			// The whole table is about 80 KB; 'filter' answers "what is there for X" cheaply.
+			const std::string filter = params.is_object() && params.contains("filter") && params["filter"].is_string() ? params["filter"].get<std::string>() : std::string{};
 			json arr = json::array();
 			for (const ControlMethod& m: m_impl->methods)
 			{
+				if (!m.name.contains(filter) && !m.tool.contains(filter))
+				{
+					continue;
+				}
 				arr.push_back(json{{"name", m.name}, {"tool", m.tool}, {"description", m.description}, {"mutates", m.mutates}, {"paramsSchema", m.paramsSchema}});
 			}
 			return json{{"methods", arr}}.dump();
@@ -414,7 +420,7 @@ namespace aether::editor
 
 		for (const ControlMethod& m: m_impl->methods)
 		{
-			if (m.name == method)
+			if (m.name == method || m.tool == method)
 			{
 				// Enforce the schema's required fields BEFORE the handler runs. Handlers read declared
 				// fields with the plain `p["key"]`, which on a const json asserts when the key is absent -
@@ -443,7 +449,7 @@ namespace aether::editor
 				// filters nothing makes an error hunt look clean. Names starting with '_' are
 				// left alone by convention for client metadata.
 				if (const auto props = m.paramsSchema.find("properties");
-				    props != m.paramsSchema.end() && props->is_object() && !props->empty() && params.is_object())
+				    props != m.paramsSchema.end() && props->is_object() && params.is_object())
 				{
 					for (const auto& [key, value]: params.items())
 					{
@@ -466,7 +472,7 @@ namespace aether::editor
 							accepted += accepted.empty() ? "" : ", ";
 							accepted += name;
 						}
-						return json{{"error", "unknown parameter: " + key + " (accepts: " + accepted + ")"}}.dump();
+						return json{{"error", "unknown parameter: " + key + " (" + m.name + " accepts: " + (accepted.empty() ? "none" : accepted) + ")"}}.dump();
 					}
 				}
 

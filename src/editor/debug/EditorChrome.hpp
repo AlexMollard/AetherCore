@@ -9,6 +9,7 @@
 
 #include "Color.hpp"
 #include "Icons.hpp"
+#include "imgui/UiAutomation.hpp"
 
 namespace aether::editor::chrome
 {
@@ -459,6 +460,7 @@ namespace aether::editor::chrome
 	inline bool TileButton(const char* icon, const char* label, const ImVec2 size)
 	{
 		ImGui::PushID(label);
+		app::NameNextWidget(label);
 		const bool pressed = ImGui::InvisibleButton("##tile", size);
 		ImGui::PopID();
 		const ImVec2 min = ImGui::GetItemRectMin();

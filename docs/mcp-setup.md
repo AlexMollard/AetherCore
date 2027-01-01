@@ -92,11 +92,11 @@ the desktop session is locked or otherwise not the active foreground
 session - the normal state for an unattended agent run.
 
 **Never reaches game UI, focus irrelevant** - `ui.click`'s raw `{x,y}` mode
-(and `ui.hover`/`ui.drag`). `UiInputScript::QueueClick` (`UiInputScript.cpp:61`),
-drained in `UiAutomation.cpp:112-116`, injects via `ImGuiIO::AddMousePosEvent`/
+(and `ui.hover`/`ui.drag`). `UiInputScript::QueueClick`,
+drained in `UiAutomation.cpp`, injects via `ImGuiIO::AddMousePosEvent`/
 `AddMouseButtonEvent` - these populate only ImGui's own `io.MousePos`/
 `io.MouseDown[]`, read exclusively by ImGui widget hit-testing (the editor's
-own panels; `UiAutomationMethods.cpp` lives under `src/app/imgui/`). There is
+own panels; `UiAutomationMethods.cpp` lives under `src/editor/imgui/`). There is
 no wiring from ImGui's `io` to the engine's `Input` class at all, so a
 `ui.click` at a game UI button's exact screen coordinate does nothing, on any
 machine, focused or not - it is architecturally scoped to ImGui, not a focus

@@ -20,6 +20,7 @@
 #include "Icons.hpp"
 #include "debug/EditorChrome.hpp"
 #include "debug/FieldLabel.hpp"
+#include "imgui/UiAutomation.hpp"
 
 namespace aether::editor::iw
 {
@@ -220,6 +221,7 @@ namespace aether::editor::iw
 	// "Linear damp..." reads as deliberate.
 	inline void LabelColumn(const char* label)
 	{
+		app::NameRow(label);
 		ImGui::AlignTextToFramePadding();
 		const float startX = ImGui::GetCursorPosX();
 		const ImVec2 screenPos = ImGui::GetCursorScreenPos();
@@ -652,6 +654,7 @@ namespace aether::editor::iw
 			std::snprintf(dragId, sizeof(dragId), "##d%d", i);
 			const bool axisMixed = (mixedAxes & (1u << i)) != 0;
 			ImGui::PushStyleColor(ImGuiCol_Text, axisMixed ? chrome::kMuted : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+			app::NameNextWidget(std::string(label) + " " + axes[i].tag);
 			changed |= ImGui::DragFloat(dragId, axes[i].component, speed, 0.0f, 0.0f, axisMixed ? kMixedText : format, ImGuiSliderFlags_NoRoundToFormat);
 			ImGui::PopStyleColor();
 			if (!showChips)

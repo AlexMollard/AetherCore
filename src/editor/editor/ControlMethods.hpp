@@ -15,6 +15,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "rendering/ScreenshotService.hpp"
+
 namespace aether
 {
 	class ServiceContainer;
@@ -58,15 +60,21 @@ namespace aether::editor
 	[[nodiscard]] inline std::function<std::optional<nlohmann::json>()> ReplyWhenCaptured(std::future<std::string> capture,
 	        std::string path,
 	        std::string failure,
+	        bool preview = false,
 	        std::chrono::milliseconds timeout = std::chrono::seconds(8))
 	{
-		return [capture = std::make_shared<std::future<std::string>>(std::move(capture)), path = std::move(path), failure = std::move(failure),
+		return [preview, capture = std::make_shared<std::future<std::string>>(std::move(capture)), path = std::move(path), failure = std::move(failure),
 		               deadline = std::chrono::steady_clock::now() + timeout]() -> std::optional<nlohmann::json>
 		{
 			if (capture->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 			{
 				const std::string saved = capture->get();
-				return saved.empty() ? nlohmann::json{{"error", failure}} : nlohmann::json{{"path", saved}};
+				nlohmann::json reply = saved.empty() ? nlohmann::json{{"error", failure}} : nlohmann::json{{"path", saved}};
+				if (preview && !saved.empty())
+				{
+					reply["preview"] = ScreenshotService::PreviewPath(saved);
+				}
+				return reply;
 			}
 			if (std::chrono::steady_clock::now() >= deadline)
 			{

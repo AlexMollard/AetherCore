@@ -611,7 +611,11 @@ namespace aether::editor
 				const bool selected = texture.handle.bits == m_selectedTextureBits;
 				const ImVec2 pos = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
+				const auto source = m_sources.find(texture.handle.bits);
+				const bool file = source != m_sources.end();
+				const std::string name = file ? source->second.name : ShortRenderPassName(texture.debugName);
 				ImGui::PushID(static_cast<int>(texture.handle.bits));
+				app::NameNextWidget(name);
 				if (ImGui::InvisibleButton("##row", ImVec2(width, height)))
 				{
 					m_selectedTextureBits = texture.handle.bits;
@@ -631,8 +635,6 @@ namespace aether::editor
 				const float edge = height - 8.0f;
 				const ImVec2 thumb(pos.x + 8.0f, pos.y + 4.0f);
 				const ImVec2 thumbMax(thumb.x + edge, thumb.y + edge);
-				const auto source = m_sources.find(texture.handle.bits);
-				const bool file = source != m_sources.end();
 				drawList->AddRectFilled(thumb, thumbMax, chrome::U32(file ? chrome::kPictureBacking : chrome::kPanelHi), 2.0f);
 				// A render target may be mid-write this frame, so only files show their picture.
 				const std::uint64_t picture = file && texture.view != nullptr && HasFlag(texture.usage, gpu::ImageUsage::Sampled) ? PictureId(context, texture) : 0;
@@ -648,7 +650,6 @@ namespace aether::editor
 				}
 
 				const std::string size = std::format("{} x {}", texture.extent.width, texture.extent.height);
-				const std::string name = file ? source->second.name : ShortRenderPassName(texture.debugName);
 				std::string detail = file ? (source->second.usedBy.empty() ? size : source->second.usedBy) : FormatName(texture.format);
 				if (const auto writer = m_writers.find(TransientIndex(texture.debugName).value_or(UINT32_MAX)); writer != m_writers.end())
 				{

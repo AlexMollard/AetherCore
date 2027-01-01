@@ -1411,6 +1411,7 @@ namespace aether::editor
 		const ImVec2 rowStart = ImGui::GetCursorScreenPos();
 		const float fullRowWidth = ImGui::GetContentRegionAvail().x;
 		ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+		app::NameNextWidget(std::format("{} ({})", NumberedStem(EntityDisplayName(world, head)), entry.runLength));
 		ImGui::InvisibleButton("##row", ImVec2(std::max(1.0f, fullRowWidth - ImGui::GetFrameHeight() * 5.0f), ImGui::GetFrameHeight()), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 		ImGui::PopItemFlag();
 		const bool rowHovered = ImGui::IsItemHovered();
@@ -1546,6 +1547,7 @@ namespace aether::editor
 		const float fullRowWidth = ImGui::GetContentRegionAvail().x;
 		const float rowWidth = std::max(1.0f, fullRowWidth - utilityReserve);
 		ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+		app::NameNextWidget(EntityDisplayName(world, e));
 		ImGui::InvisibleButton("##row", ImVec2(rowWidth, ImGui::GetFrameHeight()), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 		ImGui::PopItemFlag();
 		const ImVec2 rowMin = ImGui::GetItemRectMin();
@@ -1761,6 +1763,7 @@ namespace aether::editor
 			const bool isSelected = m_openSceneSelected == entry.name;
 
 			const float rowStart = ImGui::GetCursorPosX();
+			app::NameNextWidget(entry.name);
 			if (ImGui::Selectable("##row", isSelected, ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0.0f, ImGui::GetFrameHeight() + 6.0f)))
 			{
 				m_openSceneSelected = entry.name;
@@ -2188,6 +2191,7 @@ namespace aether::editor
 						// The backdrop above already shows the selection.
 						ImGui::PushStyleColor(ImGuiCol_HeaderHovered, chrome::kHoverBg);
 						ImGui::PushStyleColor(ImGuiCol_HeaderActive, chrome::kHoverBg);
+						app::NameNextWidget(EntityDisplayName(world, e));
 						ImGui::Selectable("##row", false, ImGuiSelectableFlags_SpanAllColumns, ImVec2(0.0f, ImGui::GetFrameHeight()));
 						ImGui::PopStyleColor(2);
 						ImGui::PopItemFlag();

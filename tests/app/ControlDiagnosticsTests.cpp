@@ -17,7 +17,7 @@ using nlohmann::json;
 namespace
 {
 	// A slice of the real table: two crowded namespaces, one leaf name that also exists
-	// elsewhere, and the alias/name split that dispatch does not bridge.
+	// elsewhere, and the aliases dispatch takes too.
 	const std::vector<MethodIdentity>& Methods()
 	{
 		static const std::vector<MethodIdentity> methods = {
@@ -32,6 +32,8 @@ namespace
 		        {"render.stats", "render_stats"},
 		        {"ui.scroll", "ui_scroll"},
 		        {"viewport.screenshot", "screenshot"},
+		        {"editor.windows", "list_windows"},
+		        {"engine.play", "play"},
 		};
 		return methods;
 	}
@@ -59,11 +61,15 @@ TEST_CASE("DescribeUnknownMethod finds a leaf that lives in another namespace")
 	CHECK(shot.find("viewport.screenshot") != std::string::npos);
 }
 
-TEST_CASE("DescribeUnknownMethod names the method when the MCP alias was used")
+TEST_CASE("DescribeUnknownMethod puts a near miss of an MCP alias first")
 {
-	const std::string aliased = DescribeUnknownMethod("list_entities", Methods());
-	CHECK(aliased.find("scene.entities") != std::string::npos);
-	CHECK(aliased.find("alias") != std::string::npos);
+	CHECK(DescribeUnknownMethod("list_entity", Methods()).find("Closest: scene.entities") != std::string::npos);
+}
+
+TEST_CASE("DescribeUnknownMethod sees a noun and verb the wrong way round")
+{
+	CHECK(DescribeUnknownMethod("windows.list", Methods()).find("Closest: editor.windows") != std::string::npos);
+	CHECK(DescribeUnknownMethod("play.start", Methods()).find("Closest: engine.play") != std::string::npos);
 }
 
 TEST_CASE("DescribeUnknownMethod does not treat a shared namespace as a suggestion")
@@ -155,12 +161,17 @@ TEST_CASE("A capture reply is held until the picture is saved")
 	saved.set_value("a.png");
 	CHECK(poll().value() == json{{"path", "a.png"}});
 
+	std::promise<std::string> small;
+	const auto withPreview = aether::editor::ReplyWhenCaptured(small.get_future(), "a.png", "failed", /*preview=*/true);
+	small.set_value("a.png");
+	CHECK(withPreview().value() == json{{"path", "a.png"}, {"preview", "a.png.jpg"}});
+
 	std::promise<std::string> broken;
 	const auto failing = aether::editor::ReplyWhenCaptured(broken.get_future(), "a.png", "failed");
 	broken.set_value("");
 	CHECK(failing().value() == json{{"error", "failed"}});
 
 	std::promise<std::string> never;
-	const auto late = aether::editor::ReplyWhenCaptured(never.get_future(), "a.png", "failed", std::chrono::milliseconds(0));
+	const auto late = aether::editor::ReplyWhenCaptured(never.get_future(), "a.png", "failed", /*preview=*/false, std::chrono::milliseconds(0));
 	CHECK(late().value().value("status", "") == "requested (still saving)");
 }

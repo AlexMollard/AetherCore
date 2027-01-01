@@ -1548,6 +1548,7 @@ namespace aether::editor
 			        {
 				        // Wide enough for the icon's own advance, or it is pushed to the left.
 				        const ImVec2 size(std::max(height, ImGui::CalcTextSize(icon).x + ImGui::GetStyle().FramePadding.x * 2.0f), height);
+				        app::NameNextWidget(tooltip);
 				        if (m_gizmoOp == op ? chrome::ActiveToolButton(icon, size) : chrome::GhostButton(icon, size))
 				        {
 					        m_gizmoOp = op;

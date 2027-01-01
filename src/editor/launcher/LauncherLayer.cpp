@@ -204,9 +204,9 @@ namespace aether::app
 
 			methods.push_back({"viewport.screenshot",
 			        "screenshot",
-			        "Capture the current Launcher hub frame to a .png and return its path. Pass 'path' or get a default under %LOCALAPPDATA%/AetherCore/screenshots.",
+			        "Take a screenshot: capture the current Launcher hub frame. Saves a full-size .png ('path', or a default under the user data folder's screenshots) and a small JPEG 'preview' beside it, at most 1568 px wide or high, which MCP shows as a picture. preview:false skips that.",
 			        false,
-			        Obj({{"path", StrProp()}}),
+			        Obj({{"path", StrProp()}, {"preview", json{{"type", "boolean"}}}}),
 			        [](const json& params, editor::MethodContext& ctx) -> json
 			        {
 				        auto* screenshot = ctx.services.TryGet<ScreenshotService>();
@@ -221,7 +221,8 @@ namespace aether::app
 					        const std::filesystem::path dir = io::PlatformPaths::GetUserConfigDir() / "screenshots";
 					        path = io::PlatformPaths::PathToUtf8(dir / ("launcher_" + std::to_string(ctx.frameIndex) + ".png"));
 				        }
-				        ctx.later = editor::ReplyWhenCaptured(screenshot->Request(path), path, "capture failed");
+				        const bool preview = params.value("preview", true);
+				        ctx.later = editor::ReplyWhenCaptured(screenshot->Request(path, -1.0f, preview), path, "capture failed", preview);
 				        return {};
 			        }});
 

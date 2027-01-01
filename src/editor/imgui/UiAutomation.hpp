@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -33,7 +34,18 @@ namespace aether::app
 		// case worth acting on: a control drawn past the side of its panel, where nothing on
 		// screen says it is there.
 		bool clippedHorizontally = false;
+		// Drawn inside BeginDisabled, so a click on it does nothing.
+		bool disabled = false;
+		// What a person would call it: the words of its label, or for a label that is only an
+		// id, what the panel said with NameRow or NameNextWidget, else the id itself.
+		std::string name;
 	};
+
+	// Call these before drawing a widget whose own label shows no words, such as "##row".
+	void NameNextWidget(std::string_view name);
+
+	// Names every such widget on the line about to be drawn: "Size", "Size 2", "Size 3".
+	void NameRow(std::string_view name);
 
 	// Global singleton bridging ImGui's test-engine item hooks and synthetic input
 	// to the MCP control methods. Lives on the main (loop) thread; all access is
@@ -53,13 +65,32 @@ namespace aether::app
 		[[nodiscard]] UiInputScript& Input() { return m_input; }
 
 		// Hook sinks (called from the ImGuiTestEngineHook_* symbols):
-		void RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped = false, bool clippedHorizontally = false);
+		void RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped = false, bool clippedHorizontally = false, bool disabled = false);
 		void RecordItemInfo(unsigned int id, const char* label);
+		void RecordNextName(std::string_view name) { m_nextName = name; }
+		void RecordRow(std::string_view name, const char* window, float x, float top, float bottom);
 		[[nodiscard]] const char* DebugLabel(unsigned int id) const;
 
 	private:
 		UiAutomation() = default;
 
+		struct Row
+		{
+			std::string name;
+			std::string window;
+			float x = 0.0f;
+			float top = 0.0f;
+			float bottom = 0.0f;
+			int named = 0;
+		};
+
+		static constexpr std::size_t kNoRow = static_cast<std::size_t>(-1);
+
+		void NameBuiltItems();
+
+		std::string m_nextName;
+		std::vector<Row> m_rows;
+		std::vector<std::size_t> m_rowOf; // parallel to m_building
 		std::vector<UiItem> m_building;
 		std::unordered_map<unsigned int, std::size_t> m_buildingIndex;
 		std::vector<UiItem> m_snapshot;

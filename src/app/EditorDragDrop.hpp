@@ -31,7 +31,7 @@ namespace aether::editor::dragdrop
 
 	// The one place a file's extension decides what it is.
 	//
-	// This lived in three: the file explorer, the asset.select control method, and the
+	// This lived in three: the file explorer, the control method that selects one, and the
 	// inspector's idea of what it was looking at. They disagreed about materials, so a
 	// .material.toml selected from a script showed up as a plain File and got no material
 	// UI at all, while the same file clicked in the browser did.

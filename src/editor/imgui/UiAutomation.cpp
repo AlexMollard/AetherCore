@@ -1,6 +1,7 @@
 #include "imgui/UiAutomation.hpp"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -8,16 +9,94 @@
 
 namespace aether::app
 {
+	namespace
+	{
+		// The part of a label a person reads: no "##id", no icon glyphs (the private use
+		// area, U+E000 to U+F8FF), no space around what is left.
+		std::string VisibleWords(std::string_view label)
+		{
+			label = label.substr(0, label.find("##"));
+			std::string words;
+			for (std::size_t i = 0; i < label.size(); ++i)
+			{
+				const auto byte = [&](const std::size_t at) { return at < label.size() ? static_cast<unsigned char>(label[at]) : 0u; };
+				if (byte(i) == 0xEE || (byte(i) == 0xEF && byte(i + 1) < 0xA4))
+				{
+					i += 2;
+					continue;
+				}
+				words += label[i];
+			}
+			const std::size_t first = words.find_first_not_of(' ');
+			return first == std::string::npos ? std::string{} : words.substr(first, words.find_last_not_of(' ') - first + 1);
+		}
+	} // namespace
+
+	void NameNextWidget(const std::string_view name)
+	{
+		UiAutomation::Get().RecordNextName(name);
+	}
+
+	void NameRow(const std::string_view name)
+	{
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		UiAutomation::Get().RecordRow(name, ImGui::GetCurrentWindow()->Name, at.x, at.y, at.y + ImGui::GetFrameHeight());
+	}
+
 	UiAutomation& UiAutomation::Get()
 	{
 		static UiAutomation instance;
 		return instance;
 	}
 
-	void UiAutomation::RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped, bool clippedHorizontally)
+	void UiAutomation::RecordItemAdd(unsigned int id, float x, float y, float w, float h, const char* window, bool clipped, bool clippedHorizontally, bool disabled)
 	{
 		m_buildingIndex[id] = m_building.size();
-		m_building.push_back(UiItem{id, std::string{}, window != nullptr ? window : "", x, y, w, h, clipped, clippedHorizontally});
+		UiItem& item = m_building.emplace_back(UiItem{id, std::string{}, window != nullptr ? window : "", x, y, w, h, clipped, clippedHorizontally, disabled, std::exchange(m_nextName, std::string{})});
+		const float middle = y + h * 0.5f;
+		const bool inRow = !m_rows.empty() && m_rows.back().window == item.window && x >= m_rows.back().x && middle >= m_rows.back().top && middle <= m_rows.back().bottom;
+		m_rowOf.push_back(inRow ? m_rows.size() - 1 : kNoRow);
+	}
+
+	void UiAutomation::RecordRow(std::string_view name, const char* window, float x, float top, float bottom)
+	{
+		m_rows.push_back(Row{std::string(name), window != nullptr ? window : "", x, top, bottom});
+	}
+
+	// Run when the frame is complete, because ImGui reports an item's label after the item.
+	void UiAutomation::NameBuiltItems()
+	{
+		for (std::size_t i = 0; i < m_building.size(); ++i)
+		{
+			UiItem& item = m_building[i];
+			if (!item.name.empty())
+			{
+				item.name = VisibleWords(item.name);
+				continue;
+			}
+			item.name = VisibleWords(item.label);
+			if (!item.name.empty())
+			{
+				continue;
+			}
+			if (m_rowOf[i] != kNoRow)
+			{
+				Row& row = m_rows[m_rowOf[i]];
+				item.name = VisibleWords(row.name);
+				if (++row.named > 1)
+				{
+					item.name += " " + std::to_string(row.named);
+				}
+				continue;
+			}
+			if (const std::size_t id = item.label.rfind("##"); id != std::string::npos)
+			{
+				item.name = item.label.substr(id + 2);
+			}
+		}
+		m_rows.clear();
+		m_rowOf.clear();
+		m_nextName.clear();
 	}
 
 	void UiAutomation::RecordItemInfo(unsigned int id, const char* label)
@@ -43,6 +122,7 @@ namespace aether::app
 
 	void UiAutomation::BeginFrameSwap()
 	{
+		NameBuiltItems();
 		m_snapshot = std::move(m_building);
 		m_building.clear();
 		m_buildingIndex.clear();
@@ -58,13 +138,23 @@ namespace aether::app
 		// were rejected.
 		//
 		// Exact is still tried first so a label that is a prefix of a longer one ("Save"
-		// beside "Save As...") resolves to itself rather than reporting an ambiguity.
-		for (const bool exact: {true, false})
+		// beside "Save As...") resolves to itself rather than reporting an ambiguity. The
+		// readable name comes second: a label is what ImGui itself tells widgets apart by.
+		enum class Match
 		{
+			Label,
+			Name,
+			Part
+		};
+		for (const Match match: {Match::Label, Match::Name, Match::Part})
+		{
+			const bool exact = match != Match::Part;
 			std::vector<const UiItem*> hits;
 			for (const UiItem& item: m_snapshot)
 			{
-				const bool labelMatches = exact ? item.label == label : item.label.find(label) != std::string::npos;
+				const bool labelMatches = match == Match::Label ? item.label == label
+				                          : match == Match::Name ? item.name == label
+				                                                 : item.label.find(label) != std::string::npos || item.name.find(label) != std::string::npos;
 				if (!labelMatches)
 				{
 					continue;
@@ -90,7 +180,8 @@ namespace aether::app
 				constexpr std::size_t kMaxListed = 6;
 				for (std::size_t i = 0; i < hits.size() && i < kMaxListed; ++i)
 				{
-					err += "\n  '" + hits[i]->label + "' in '" + hits[i]->window + "'";
+					const bool labelSaysIt = hits[i]->label.find(hits[i]->name) != std::string::npos;
+					err += "\n  '" + (labelSaysIt ? hits[i]->label : hits[i]->name) + "' in '" + hits[i]->window + "'";
 				}
 				if (hits.size() > kMaxListed)
 				{
@@ -131,7 +222,7 @@ namespace aether::app
 // Required by imgui.cpp when IMGUI_ENABLE_TEST_ENGINE is defined. Forward every
 // item into the singleton registry. Signatures must match imgui_internal.h.
 
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData*)
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData* item)
 {
 	const ImGuiWindow* current = (ctx != nullptr) ? ctx->CurrentWindow : nullptr;
 	const char* window = (current != nullptr) ? current->Name : "";
@@ -140,7 +231,8 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
 	// view, which is ordinary and would drown the genuinely half-drawn ones in noise.
 	const bool clipped = current != nullptr && current->ClipRect.Overlaps(bb) && !current->ClipRect.Contains(bb);
 	const bool clippedHorizontally = clipped && (bb.Max.x > current->ClipRect.Max.x || bb.Min.x < current->ClipRect.Min.x);
-	aether::app::UiAutomation::Get().RecordItemAdd(static_cast<unsigned int>(id), bb.Min.x, bb.Min.y, bb.Max.x - bb.Min.x, bb.Max.y - bb.Min.y, window, clipped, clippedHorizontally);
+	const bool disabled = item != nullptr && (item->ItemFlags & ImGuiItemFlags_Disabled) != 0;
+	aether::app::UiAutomation::Get().RecordItemAdd(static_cast<unsigned int>(id), bb.Min.x, bb.Min.y, bb.Max.x - bb.Min.x, bb.Max.y - bb.Min.y, window, clipped, clippedHorizontally, disabled);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID id, const char* label, ImGuiItemStatusFlags)

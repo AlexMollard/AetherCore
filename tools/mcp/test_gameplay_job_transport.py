@@ -9,6 +9,8 @@ import sys
 import unittest
 from unittest import mock
 
+import mcp_request
+
 SPEC = importlib.util.spec_from_file_location('gameplay_jobs_mcp', Path(__file__).with_name('aethercore_mcp.py'))
 mcp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mcp)
@@ -17,7 +19,7 @@ SPEC.loader.exec_module(mcp)
 class GameplayJobTransportTests(unittest.TestCase):
     def test_stdio_decodes_utf8_even_when_the_desktop_inherited_a_legacy_encoding(self):
         method = 'unknown caf\u00e9 \u4e16\u754c'
-        request = dict(jsonrpc='2.0', id=1, method=method)
+        request = mcp_request.request(method)
         process = subprocess.run([sys.executable, str(Path(mcp.__file__))],
             input=(json.dumps(request, ensure_ascii=False) + '\n').encode('utf-8'), capture_output=True,
             env=dict(os.environ, PYTHONIOENCODING='cp1252'), timeout=10,
@@ -56,7 +58,7 @@ class GameplayJobTransportTests(unittest.TestCase):
         result = dict(jobId='uuid', report=dict(status='queued', exitCode=None))
         with mock.patch.object(mcp.gameplay_jobs, 'start_job', return_value=result) as start, \
                 mock.patch.object(mcp, '_engine_tools', side_effect=AssertionError('editor must not be queried')):
-            response = mcp._handle(dict(id=1, method='tools/call', params=dict(name='gameplay_job_start', arguments=request)))
+            response = mcp._handle(mcp_request.call('gameplay_job_start', request))
         self.assertEqual(start.call_args.args, (request,))
         self.assertFalse(response['result']['isError'])
         self.assertEqual(response['result']['structuredContent'], result)
@@ -67,7 +69,7 @@ class GameplayJobTransportTests(unittest.TestCase):
         for action in ('status', 'cancel'):
             with self.subTest(action=action), mock.patch.object(mcp.gameplay_jobs, action + '_job', return_value=result), \
                     mock.patch.object(mcp, '_engine_tools', side_effect=AssertionError('editor must not be queried')):
-                response = mcp._handle(dict(id=2, method='tools/call', params=dict(name='gameplay_job_' + action, arguments={'jobId': 'uuid'})))
+                response = mcp._handle(mcp_request.call('gameplay_job_' + action, {'jobId': 'uuid'}))
                 self.assertTrue(response['result']['isError'])
                 self.assertEqual(response['result']['structuredContent'], result)
 

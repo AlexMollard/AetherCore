@@ -327,7 +327,8 @@ namespace aether::editor
 		ImGui::PushID(pass.name.c_str());
 
 		ImGui::SetNextItemAllowOverlap();
-		if (ImGui::InvisibleButton("##row", ImVec2(max.x - min.x, height)))
+		app::NameNextWidget(pass.name);
+		if (ImGui::InvisibleButton("##row",ImVec2(max.x - min.x, height)))
 		{
 			m_picked = pass.name;
 		}

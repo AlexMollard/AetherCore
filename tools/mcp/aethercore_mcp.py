@@ -9,9 +9,10 @@ A dependency-free (stdlib-only) Model Context Protocol server over stdio.
   * gameplay_job_start/status/cancel - persistent project pipeline jobs, with no
                    editor endpoint required.
   * engine/launcher tools - GENERATED from the editor control endpoint's "describe"
-                   manifest. The endpoint (src/app/editor/ControlMethods.cpp) is
-                   the single source of truth; adding a capability there makes the
-                   MCP tool appear automatically, with zero changes here. The
+                   manifest. The endpoint (src/editor/editor/ControlMethods.cpp) is
+                   the single source of truth; a capability added there is found by
+                   engine_describe and run by engine_call with zero changes here.
+                   Only the common ones (_LISTED_ENGINE_TOOLS) get their own tool. The
                    manifest is merged into manifest.json next to this file so
                    Launcher and Editor tools stay visible across handoff and
                    even when neither endpoint is running.
@@ -21,23 +22,26 @@ the C++ side; this server only spawns subprocesses (aether-ctl + PowerShell).
 
 Path/port resolution (all overridable by environment):
   AETHER_REPO          repo root (default: two levels above this file)
-  AETHER_BUILD_DIR     CMake build dir (default: first existing under the repo)
-  AETHER_CTL           path to aether-ctl(.exe) (default: found under the build dir)
+  AETHER_BUILD_DIR     CMake build dir (default: the preset folder Editor was last built in)
+  AETHER_CTL           path to aether-ctl(.exe) (default: the newest build of it)
   AETHER_CONTROL_PORT  editor control port (default: 8787)
   AETHER_PWSH          PowerShell executable for the gauntlet (default: pwsh)
   AETHER_PROJECT_TOOL  standalone aether-project worker (default: newest app bundle)
 """
 
+import base64
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import signal
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'project'))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'project')]
 import gameplay_jobs
+import owned_editor
 from toolchain_environment import child_environment
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -48,76 +52,44 @@ PWSH = os.environ.get("AETHER_PWSH", "pwsh")
 MANIFEST_CACHE = Path(__file__).resolve().parent / "manifest.json"
 
 
-# Candidate build dirs, tried in order. Includes the legacy hyphenated name so an
-# older local layout still resolves. `build/vs2022-msvc` is the current default.
-_BUILD_DIR_NAMES = ("build/vs2022-msvc", "build-vs2022-msvc", "build/default", "build", "build/ninja-clang")
+# The presets someone may have built; the most recently built one wins.
+_BUILD_DIR_NAMES = ("build/default", "build/vs2022-msvc", "build/vs2026-msvc", "build/vs2022-clang", "build/vs2026-clang", "build/ninja-clang", "build/linux-clang")
 
 
-def _find_build_dir() -> Path:
+def _newest_binary(folder: str, name: str) -> Path | None:
+    """The newest build of one program across every candidate build dir and config, or
+    None. Looked up per call, so one built after the server started is found, and a
+    stale tree on disk never wins over a fresh one. Single-config generators put the
+    program straight in the folder."""
     env = os.environ.get("AETHER_BUILD_DIR")
-    if env:
-        return Path(env)
-    for name in _BUILD_DIR_NAMES:
-        candidate = REPO / name
-        if candidate.exists():
-            return candidate
-    return REPO / "build/vs2022-msvc"
+    exe = name + (".exe" if os.name == "nt" else "")
+    found = [candidate
+             for base in ([env] if env else _BUILD_DIR_NAMES)
+             for config in ("RelWithDebInfo", "Debug", "Release", "")
+             if (candidate := REPO / base / folder / config / exe).is_file()]
+    return max(found, key=lambda path: path.stat().st_mtime, default=None)
 
 
-BUILD_DIR = _find_build_dir()
+def _build_dir() -> Path:
+    """AETHER_BUILD_DIR, else the tree Editor was last built in, else the first that exists."""
+    if env := os.environ.get("AETHER_BUILD_DIR"):
+        return REPO / env
+    if editor := _newest_binary("src/app", "Editor"):
+        return next(parent for parent in editor.parents if parent.parent == REPO / "build")
+    return next((REPO / name for name in _BUILD_DIR_NAMES if (REPO / name).is_dir()), REPO / _BUILD_DIR_NAMES[0])
 
 
 def _ctl_path() -> str:
-    """Locate aether-ctl. Resolved LAZILY (per call, not at import) so a client built
-    *after* the server started is picked up without restarting the MCP, and so a wrong
-    build dir cached at startup can't stick. Prefers AETHER_CTL, then the NEWEST
-    (by mtime) exe across every candidate build dir / config: with several build
-    trees on disk, first-found returned stale binaries missing newer CLI features
-    (e.g. the '-' stdin params mode -> "params is not valid JSON: -"). Falls back
-    to the primary Debug path so the 'build it' error names a sensible target."""
-    env = os.environ.get("AETHER_CTL")
-    if env:
-        return env
-    exe = "aether-ctl.exe" if os.name == "nt" else "aether-ctl"
-    build_env = os.environ.get("AETHER_BUILD_DIR")
-    names = ([build_env] if build_env else []) + list(_BUILD_DIR_NAMES)
-    fallback: Path | None = None
-    existing: list[Path] = []
-    for name in names:
-        base = Path(name) if os.path.isabs(name) else (REPO / name)
-        for cfg in ("RelWithDebInfo", "Debug", "Release", None):
-            cand = base / "tools" / "control-client" / cfg / exe if cfg else base / "tools" / "control-client" / exe
-            fallback = fallback or cand
-            if cand.exists():
-                existing.append(cand)
-    if existing:
-        return str(max(existing, key=lambda p: p.stat().st_mtime))
-    return str(fallback)
+    return os.environ.get("AETHER_CTL") or str(_newest_binary("tools/control-client", "aether-ctl") or "aether-ctl")
 
 
 def _assetpacker_path() -> str:
-    """Locate AssetPacker. Same lazy/newest-mtime resolution as _ctl_path(): resolved
-    per call (not at import) so a client built after the server started is picked up
-    without restarting the MCP, preferring the NEWEST (by mtime) exe across every
-    candidate build dir / config. AssetPacker's own RUNTIME_OUTPUT_DIRECTORY is
-    <buildDir>/tools directly - one level up from aether-ctl's tools/control-client -
-    and single-config generators (e.g. the clangd/Ninja preset) put the exe straight
-    there with no <Config> subfolder at all, so that bare path is tried too."""
-    exe = "AssetPacker.exe" if os.name == "nt" else "AssetPacker"
-    build_env = os.environ.get("AETHER_BUILD_DIR")
-    names = ([build_env] if build_env else []) + list(_BUILD_DIR_NAMES)
-    fallback: Path | None = None
-    existing: list[Path] = []
-    for name in names:
-        base = Path(name) if os.path.isabs(name) else (REPO / name)
-        for cfg in ("RelWithDebInfo", "Debug", "Release", None):
-            cand = base / "tools" / cfg / exe if cfg else base / "tools" / exe
-            fallback = fallback or cand
-            if cand.exists():
-                existing.append(cand)
-    if existing:
-        return str(max(existing, key=lambda p: p.stat().st_mtime))
-    return str(fallback)
+    return str(_newest_binary("tools", "AssetPacker") or "AssetPacker")
+
+
+def _missing_binary(target: str) -> dict:
+    return {"error": f"{target} is not built (looked in {_build_dir()} and the other presets' folders under {REPO}). "
+                     f"Build it: cmake --build {_build_dir()} --config RelWithDebInfo --target {target}"}
 
 
 GAUNTLET = REPO / "scripts" / "Run-DebugGauntlet.ps1"
@@ -127,14 +99,14 @@ KENNEY_CACHE_DIR = REPO / ".temp" / "kenney-cache"
 
 # ── Subprocess bridges ───────────────────────────────────────────────────────
 
-def _ctl(method: str, params: dict | None = None) -> dict:
+def _ctl(method: str, params: dict | None = None, *, ctl: str | None = None, port: int | str | None = None, timeout: float = 45) -> dict:
     """Invoke aether-ctl for one control-endpoint method; return a result dict
     ({"result": ...} on success, {"error": ...} on failure). Shared gameplay
     report failures retain both keys so MCP error content keeps the full report."""
-    ctl = _ctl_path()
+    ctl = ctl or _ctl_path()
     if not Path(ctl).exists():
-        return {"error": f"aether-ctl not found (searched build dirs under {REPO}); build it: cmake --build {BUILD_DIR} --target aether-ctl"}
-    args = [ctl, "--port", str(PORT), method]
+        return _missing_binary("aether-ctl")
+    args = [ctl, "--port", str(port or PORT), method]
     input_json = None
     if params:
         # Avoid Windows' ~32 KiB command-line limit. Batch scene requests can
@@ -143,7 +115,7 @@ def _ctl(method: str, params: dict | None = None) -> dict:
         input_json = json.dumps(params)
     try:
         # Generous: engine.play rebuilds C# scripts before replying.
-        proc = subprocess.run(args, input=input_json, capture_output=True, text=True, encoding="utf-8", timeout=45)
+        proc = subprocess.run(args, input=input_json, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"aether-ctl failed to run: {exc}"}
     if proc.returncode != 0:
@@ -167,6 +139,62 @@ def _ctl(method: str, params: dict | None = None) -> dict:
         return {"result": out}
 
 
+class _Job:
+    """One slow request, and the process it waits on, so that cancelling stops the work."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cancelled = False
+        self.process = None
+
+    def watch(self, process: subprocess.Popen | None) -> None:
+        with self.lock:
+            self.process = process
+            if self.cancelled and process is not None:
+                _kill_tree(process)
+
+    def cancel(self) -> None:
+        with self.lock:
+            self.cancelled = True
+            if self.process is not None:
+                _kill_tree(self.process)
+
+
+_CURRENT = threading.local()
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=30,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _run_tree(args: list[str], timeout: float) -> tuple[int, str]:
+    """Run a script that starts others, returning its exit code and output. Running out of
+    time, or the client cancelling the request, ends all of them."""
+    job = getattr(_CURRENT, 'job', None) or _Job()
+    # A file, because a grandchild can hold a pipe open after the script is gone.
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen(args, cwd=REPO, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
+                                   creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else 0,
+                                   start_new_session=os.name != 'nt')
+        job.watch(process)
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(process)
+            process.wait(timeout=30)
+            raise
+        finally:
+            job.watch(None)
+        output.seek(0)
+        return code, output.read().decode('utf-8-sig', errors='replace')
+
+
 def _kenney(args: list[str]) -> dict:
     """Invoke `AssetPacker kenney <args>`; return a result dict ({"result": ...} on
     success, {"error": ...} on failure). Every invocation prints exactly one line of
@@ -174,7 +202,7 @@ def _kenney(args: list[str]) -> dict:
     gated on the return code (mirrors AssetPacker's kenney CLI contract)."""
     assetpacker = _assetpacker_path()
     if not Path(assetpacker).exists():
-        return {"error": f"AssetPacker not found (searched build dirs under {REPO}); build it: cmake --build {BUILD_DIR} --target AssetPacker"}
+        return _missing_binary("AssetPacker")
     try:
         # Generous: a cold pack download can take a few seconds.
         proc = subprocess.run([assetpacker, "kenney", *args], capture_output=True, text=True, timeout=180)
@@ -192,20 +220,23 @@ def _kenney(args: list[str]) -> dict:
 def _run_gauntlet(mode: str, config: str) -> dict:
     if not GAUNTLET.exists():
         return {"error": f"gauntlet not found at {GAUNTLET}"}
-    args = [PWSH, "-NoProfile", "-File", str(GAUNTLET), "-BuildDir", str(BUILD_DIR), "-Config", config]
+    report = _build_dir() / "gauntlet-report.json"
+    args = [PWSH, "-NoProfile", "-File", str(GAUNTLET), "-BuildDir", str(report.parent), "-Config", config]
     if mode == "ci":
         args.append("-CI")
     try:
-        subprocess.run(args, capture_output=True, text=True, timeout=1200)
+        # A run that dies early writes no report, and the last run's must not stand in for it.
+        report.unlink(missing_ok=True)
+        code, output = _run_tree(args, timeout=1200)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"gauntlet failed to run: {exc}"}
-    report = BUILD_DIR / "gauntlet-report.json"
-    if not report.exists():
-        return {"error": "gauntlet produced no report.json"}
     try:
-        return {"result": json.loads(report.read_text(encoding="utf-8"))}
+        response = {"result": json.loads(report.read_text(encoding="utf-8-sig"))}
     except (OSError, json.JSONDecodeError) as exc:
-        return {"error": f"could not read report: {exc}"}
+        return {"error": f"gauntlet wrote no readable report ({exc}). Its last output:\n{output[-3000:]}"}
+    if code != 0:
+        response["error"] = "gauntlet failed"
+    return response
 
 
 # ── Tools ────────────────────────────────────────────────────────────────────
@@ -253,8 +284,7 @@ def _agent_editor(name: str, arguments: dict) -> dict:
             raise ValueError('Port must be an integer from 1 through 65535.')
         timeout = arguments.get('timeoutSeconds', 90)
         params = ['-Project', arguments.get('project', ''), '-Name', arguments.get('name', ''), '-Port', str(port), '-TimeoutSeconds', str(timeout)]
-        if arguments.get('buildDir'):
-            params += ['-BuildDir', arguments['buildDir']]
+        params += ['-BuildDir', arguments.get('buildDir') or str(_build_dir())]
         if arguments.get('background', True) is False:
             params.append('-Visible')
         return _agent_editor_helper('Start-AgentEditor.ps1', params, timeout + 25)
@@ -265,27 +295,52 @@ def _agent_editor(name: str, arguments: dict) -> dict:
         if arguments.get('discardChanges', False):
             params.append('-DiscardChanges')
         return _agent_editor_helper('Stop-AgentEditor.ps1', params, timeout + 5)
-    timeout = arguments.get('timeoutMs', 45000)
-    params_root = REPO / 'logs/agent-editor/requests'
-    params_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='call-', dir=params_root) as temporary:
-        params_path = Path(temporary) / 'params.json'
-        params_path.write_text(json.dumps(arguments.get('arguments', {}), ensure_ascii=False), encoding='utf-8')
-        return _agent_editor_helper('Invoke-AgentEditor.ps1', ['-Receipt', receipt, '-Method', arguments.get('method', ''),
-                                   '-ParamsPath', str(params_path), '-TimeoutMs', str(timeout)], timeout / 1000 + 15)
+    return _agent_editor_call(receipt, arguments.get('method', ''), arguments.get('arguments', {}), arguments.get('timeoutMs', 45000))
+
+
+def _agent_editor_call(receipt_path: str, method: str, params: dict, timeout_ms: int) -> dict:
+    """One call to the editor the receipt names, refused unless it is still that editor."""
+    envelope = {'ok': False, 'receiptPath': receipt_path, 'cleanupRequired': True,
+                'cleanupInstructions': 'Close this owned editor with agent_editor_close using its receiptPath when finished.'}
+    try:
+        if not isinstance(params, dict):
+            raise ValueError('Method arguments must be a JSON object.')
+        if type(timeout_ms) is not int or not 1 <= timeout_ms <= 120000:
+            raise ValueError('timeoutMs must be 1..120000.')
+        receipt = json.loads(Path(receipt_path).read_text(encoding='utf-8-sig'))
+        endpoint = {'ctl': receipt['controlClient'], 'port': receipt['port']}
+        with owned_editor.held_process(receipt) as check:
+            check()
+            info = _ctl('info', **endpoint, timeout=5)
+            if 'error' in info:
+                raise RuntimeError(info['error'])
+            owned_editor.check_identity(receipt, info['result'])
+            check()
+            answer = _ctl(method, params, **endpoint, timeout=timeout_ms / 1000)
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        message = f'The receipt has no {exc}.' if isinstance(exc, KeyError) else str(exc)
+        return {'result': envelope | {'message': message}, 'error': message}
+    if 'error' not in answer:
+        return {'result': envelope | {'ok': True, 'result': answer['result']}}
+    envelope['message'] = answer['error']
+    if 'result' in answer:
+        envelope['result'] = answer['result']
+    return {'result': envelope, 'error': answer['error']}
 
 
 AGENT_EDITOR_TOOLS = [
     {'name': 'agent_editor_launch',
-     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call with that receiptPath for every call to this window; default engine tools may address another editor. Close it with agent_editor_close when finished.',
+     'description': 'Launch an owned, named editor on an explicit control port, in the background by default. Returns an ownership receipt and cleanup reminder. Use agent_editor_call with that receiptPath for every call to this window; default engine tools may address another editor. Its settings, window layout, saves and crash reports live in the receipt\'s userDataDir, apart from the user\'s own. Close it with agent_editor_close when finished.',
      'inputSchema': {'type': 'object', 'properties': {
-         'project': {'type': 'string'}, 'name': {'type': 'string'},
-         'port': {'type': 'integer', 'minimum': 1, 'maximum': 65535},
-         'background': {'type': 'boolean', 'default': True}, 'buildDir': {'type': 'string'},
+         'project': {'type': 'string', 'description': 'Project root holding ProjectSettings.toml.'},
+         'name': {'type': 'string', 'description': 'Shown in the window title, so a person can tell whose editor it is.'},
+         'port': {'type': 'integer', 'minimum': 1, 'maximum': 65535, 'description': 'Any free UDP port but 8787, which the user\'s own editor uses.'},
+         'background': {'type': 'boolean', 'default': True},
+         'buildDir': {'type': 'string', 'description': 'Build tree to run from. Default: the one Editor was last built in.'},
          'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 600, 'default': 90},
      }, 'required': ['project', 'name', 'port']}},
     {'name': 'agent_editor_call',
-     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling. Uses that editor\'s manifest and never the default control port. Keep the receipt for agent_editor_close cleanup.',
+     'description': 'Call a wire method (such as info or scene.create) or MCP tool name (such as engine_info) on the editor identified by receiptPath. Validates PID, start time, executable, port, project, name, and autosave policy before calling, and never uses the default control port. engine_describe lists the methods and their parameters. Keep the receipt for agent_editor_close cleanup.',
      'inputSchema': {'type': 'object', 'properties': {
          'receiptPath': {'type': 'string'}, 'method': {'type': 'string'},
          'arguments': {'type': 'object', 'default': {}},
@@ -327,24 +382,12 @@ def _run_browser_gauntlet(arguments: dict) -> dict:
         if arguments.get(key):
             params.extend([flag, arguments[key]])
     report.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryFile() as output:
-        process = subprocess.Popen(params, cwd=REPO, stdout=output, stderr=output,
-                                   creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else 0,
-                                   start_new_session=os.name != 'nt')
-        try:
-            code = process.wait(timeout=seconds + 30)
-            output.seek(0)
-            response_text = output.read().decode('utf-8-sig')
-        except subprocess.TimeoutExpired:
-            if os.name == 'nt':
-                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=30,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
-            else:
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait(timeout=30)
-            return {'result': {'schemaVersion': 1, 'status': 'cancelled', 'target': 'web', 'phase': 'timeout',
-                               'diagnostics': [{'code': 'BROWSER_TIMEOUT', 'message': 'Owned browser process tree exceeded its bound'}]},
-                    'error': 'Browser verification timed out'}
+    try:
+        code, response_text = _run_tree(params, timeout=seconds + 30)
+    except subprocess.TimeoutExpired:
+        return {'result': {'schemaVersion': 1, 'status': 'cancelled', 'target': 'web', 'phase': 'timeout',
+                           'diagnostics': [{'code': 'BROWSER_TIMEOUT', 'message': 'Owned browser process tree exceeded its bound'}]},
+                'error': 'Browser verification timed out'}
     try:
         payload = json.loads(response_text)
     except (OSError, ValueError) as exc:
@@ -365,7 +408,7 @@ RUN_GAUNTLET = {
         "type": "object",
         "properties": {
             "mode": {"type": "string", "enum": ["full", "ci"], "default": "ci", "description": "'ci' = build + unit only; 'full' = also GPU validation smokes."},
-            "config": {"type": "string", "enum": ["Debug", "Release"], "default": "Debug"},
+            "config": {"type": "string", "enum": ["Debug", "RelWithDebInfo", "Release"], "default": "Debug", "description": "A config the build tree has not been built in yet is a full rebuild."},
         },
     },
 }
@@ -520,8 +563,8 @@ KENNEY_IMPORT_FONT = {
 }
 
 
-def _fetch_manifest() -> list:
-    """Return the union of cached and live endpoint methods.
+def _fetch_manifest(live: bool) -> list:
+    """Return the union of cached and (when live) the running endpoint's methods.
 
     Launcher and Editor expose different method sets on the same port. Keeping
     their union makes a fixed MCP client tool list usable before and after the
@@ -534,7 +577,7 @@ def _fetch_manifest() -> list:
         except (OSError, ValueError):
             pass
 
-    result = _ctl("describe")
+    result = _ctl("describe") if live else {}
     methods = result["result"].get("methods") if isinstance(result.get("result"), dict) else None
     if methods is not None:
         merged = list(cached)
@@ -546,31 +589,99 @@ def _fetch_manifest() -> list:
             else:
                 index_by_tool[tool] = len(merged)
                 merged.append(method)
-        try:
-            MANIFEST_CACHE.write_text(json.dumps({"methods": merged}, indent=2), encoding="utf-8")
-        except OSError:
-            pass
+        if merged != cached:
+            try:
+                MANIFEST_CACHE.write_text(json.dumps({"methods": merged}, indent=2), encoding="utf-8")
+            except OSError:
+                pass
         return merged
     return cached
 
 
-def _engine_tools() -> list:
+def _engine_tools(live: bool = True) -> list:
     tools = []
-    for m in _fetch_manifest():
+    for m in _fetch_manifest(live):
         tools.append({
             "name": m["tool"],
             "wire": m["name"],
             "description": m["description"],
             "inputSchema": m.get("paramsSchema") or {"type": "object", "properties": {}},
+            "readOnly": not m.get("mutates", True),
         })
     return tools
 
 
+# The engine methods that get a tool of their own. Models pick worse from a long list, so
+# the rest are found with engine_describe and called with engine_call.
+_LISTED_ENGINE_TOOLS = (
+    "engine_info", "list_entities", "get_entity", "create_entities", "delete_entities", "set_transforms",
+    "list_component_types", "get_component", "add_components", "set_components", "add_model", "select_entity",
+    "load_scene", "save_scene", "undo", "play", "stop", "send_input", "play_input_sequence",
+    "screenshot", "capture_texture", "get_console_log", "get_settings", "set_setting", "set_window", "set_editor_camera",
+    "ui_query", "ui_click", "ui_input_text", "ui_key", "ui_scroll", "list_projects", "open_project",
+)
+
+ENGINE_DESCRIBE = {
+    "name": "engine_describe",
+    "description": "Search every engine and editor method, including those without a tool of their own: prefabs, scripts, tiles, sprites, animation, pixel art, publishing, streaming, lights, cameras, render graph and GPU memory, layouts, recovery, windows, pause and step. Without a filter it lists each method in one line; with one it gives the matching methods' descriptions and parameters. Works with no editor running.",
+    "inputSchema": {"type": "object", "properties": {
+        "filter": {"type": "string", "description": "Text in the method or tool name, such as 'prefab' or 'scene.'. When no name has it, descriptions are searched."},
+    }},
+}
+
+ENGINE_CALL = {
+    "name": "engine_call",
+    "description": "Call any method engine_describe lists, by either of its names, in the editor or Launcher the user has open. For an editor you launched yourself, use agent_editor_call.",
+    "inputSchema": {"type": "object", "properties": {
+        "method": {"type": "string", "description": "Such as 'render.stats' or 'render_stats'."},
+        "arguments": {"type": "object", "default": {}},
+    }, "required": ["method"]},
+}
+
+
+def _engine_describe(text: str) -> dict:
+    methods = _fetch_manifest(live=True)
+    text = text.strip().lower()
+    if text:
+        found = [m for m in methods if text in m["name"].lower() or text in m["tool"].lower()] \
+            or [m for m in methods if text in m["description"].lower()]
+        if not found:
+            return {"error": f"no method mentions '{text}'. Call engine_describe with no filter to see them all."}
+        if len(found) <= 20:
+            return {"result": {"methods": found}}
+        methods = found
+    return {"result": {
+        "methods": [f"{m['name']} ({m['tool']}): {m['description'].split('. ')[0][:140]}" for m in methods],
+        "hint": "Narrow the filter to see parameters.",
+    }}
+
+
+# What a client may run without asking, and what it need not warn about. MCP takes a tool
+# with no hints for one that may destroy things and reach the internet.
+_READ_ONLY_TOOLS = {"kenney_list_packs", "kenney_list_models", "gameplay_job_status", "engine_describe"}
+_HARMLESS_TOOLS = {"agent_editor_launch", "create_entities", "add_components", "add_model", "select_entity", "play", "set_window", "set_editor_camera", "run_gauntlet"}
+
+
+def _annotations(tool: dict) -> dict:
+    name = tool["name"]
+    hints = {"readOnlyHint": tool.get("readOnly", name in _READ_ONLY_TOOLS), "openWorldHint": name.startswith("kenney_")}
+    if not hints["readOnlyHint"]:
+        hints["destructiveHint"] = name not in _HARMLESS_TOOLS
+    return hints
+
+
 def _list_tools() -> list:
-    return [RUN_GAUNTLET, RUN_BROWSER_GAUNTLET, KENNEY_LIST_PACKS, KENNEY_LIST_MODELS, KENNEY_IMPORT, KENNEY_IMPORT_PACK, KENNEY_IMPORT_FONT] + GAMEPLAY_JOB_TOOLS + AGENT_EDITOR_TOOLS + _engine_tools()
+    # From the cache: with no editor open, asking would hold up a client's start by 3 s.
+    engine = {tool["name"]: tool for tool in _engine_tools(live=False)}
+    return [RUN_GAUNTLET, RUN_BROWSER_GAUNTLET, KENNEY_LIST_PACKS, KENNEY_LIST_MODELS, KENNEY_IMPORT, KENNEY_IMPORT_PACK, KENNEY_IMPORT_FONT] \
+        + GAMEPLAY_JOB_TOOLS + AGENT_EDITOR_TOOLS + [ENGINE_DESCRIBE, ENGINE_CALL] + [engine[name] for name in _LISTED_ENGINE_TOOLS if name in engine]
 
 
 def _call_tool(name: str, arguments: dict) -> dict:
+    if name == "engine_describe":
+        return _engine_describe(arguments.get("filter", ""))
+    if name == "engine_call":
+        return _engine_call(arguments.get("method", ""), arguments.get("arguments") or {})
     if name in ('agent_editor_launch', 'agent_editor_call', 'agent_editor_close'):
         return _agent_editor(name, arguments)
     if name in ('gameplay_job_start', 'gameplay_job_status', 'gameplay_job_cancel'):
@@ -623,44 +734,89 @@ def _call_tool(name: str, arguments: dict) -> dict:
             arguments.get("charMapZipMemberPath") or "-", str(project_root), arguments.get("fontName", ""),
             str(KENNEY_CACHE_DIR),
         ])
-    for tool in _engine_tools():
-        if tool["name"] == name:
-            return _ctl(tool["wire"], arguments)
-    return {"error": f"unknown tool: {name}"}
+    return _engine_call(name, arguments)
+
+
+def _engine_call(name: str, arguments: dict) -> dict:
+    # The cached manifest is enough to route a call. A name it lacks goes to the endpoint
+    # as it is: that takes tool names too, and suggests the nearest when it has no such one.
+    wire = next((tool["wire"] for tool in _engine_tools(live=False) if tool["name"] == name), name)
+    return _ctl(wire, arguments)
 
 
 # ── Minimal MCP (JSON-RPC 2.0 over newline-delimited stdio) ───────────────────
+# https://modelcontextprotocol.io/specification/2026-07-28 - stateless: no handshake, every
+# request says which version it speaks.
 
-PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "aethercore", "version": "0.2.0"}
+PROTOCOL_VERSION = "2026-07-28"
+SERVER_INFO = {"name": "aethercore", "version": "0.4.0"}
+_META = "io.modelcontextprotocol/"
+# The list follows the editor's build, which a developer may change at any time.
+_CACHE = {"ttlMs": 60000, "cacheScope": "private"}
+
+# Part of server/discover; clients put it in front of the model.
+INSTRUCTIONS = """AetherCore engine tools. Three ways in:
+- No editor needed: gameplay_job_start (begin with operation "inspect", then poll gameplay_job_status), run_gauntlet, run_browser_gauntlet, kenney_*.
+- Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
+- The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
+The common methods have a tool each. For the rest (prefabs, scripts, tiles, sprites, pixel art, publishing, lights, render graph, pause and step, and more) search with engine_describe, then use engine_call or agent_editor_call.
+
+Working in an editor:
+- Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
+- See the result with screenshot, which shows you a picture and returns the path of the full-size .png. Check get_console_log with minimumLevel "warn" after changes.
+- play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
+- These tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
+
+# These run for minutes, so they get a thread each and the server keeps answering.
+_SLOW_TOOLS = {"run_gauntlet", "run_browser_gauntlet", "kenney_import", "kenney_import_pack", "kenney_import_font"}
 
 
 def _result(msg_id, result):
-    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+    return {"jsonrpc": "2.0", "id": msg_id, "result": {"resultType": "complete", **result, "_meta": {_META + "serverInfo": SERVER_INFO}}}
 
 
-def _error(msg_id, code, message):
-    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+def _error(msg_id, code, message, data=None):
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message} | ({"data": data} if data else {})}
+
+
+def _pictures(payload: dict) -> list:
+    """The small copy of a screenshot, as content the model can look at. An owned editor's
+    answer is one level down."""
+    nested = payload.get("result")
+    preview = payload.get("preview") or (nested.get("preview") if isinstance(nested, dict) else None)
+    if not isinstance(preview, str) or not preview.endswith(".jpg"):
+        return []
+    try:
+        data = Path(preview).read_bytes()
+    except OSError:
+        return []
+    return [{"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": "image/jpeg"}]
 
 
 def _handle(msg: dict):
     method = msg.get("method")
     msg_id = msg.get("id")
     params = msg.get("params") or {}
-
-    if method == "initialize":
-        return _result(msg_id, {
-            "protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
-            "capabilities": {"tools": {}},
-            "serverInfo": SERVER_INFO,
-        })
-    if method in ("notifications/initialized", "initialized"):
+    if msg_id is None:
         return None
-    if method == "ping":
-        return _result(msg_id, {})
+
+    # Each request names its protocol version. One that does not is from an older client,
+    # whose own "initialize" carries the version it wanted.
+    meta = params.get("_meta") or {}
+    requested = meta.get(_META + "protocolVersion", params.get("protocolVersion") if method == "initialize" else None)
+    if requested is not None and requested != PROTOCOL_VERSION or method == "initialize":
+        return _error(msg_id, -32022, f"Unsupported protocol version: this server speaks only MCP {PROTOCOL_VERSION}. Update the client.",
+                      {"supported": [PROTOCOL_VERSION], "requested": requested})
+    missing = [key for key in ("protocolVersion", "clientCapabilities") if _META + key not in meta]
+    if missing:
+        return _error(msg_id, -32602, "missing _meta: " + ", ".join(_META + key for key in missing))
+
+    if method == "server/discover":
+        return _result(msg_id, {"supportedVersions": [PROTOCOL_VERSION], "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS, **_CACHE})
     if method == "tools/list":
-        listed = [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]} for t in _list_tools()]
-        return _result(msg_id, {"tools": listed})
+        listed = [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"],
+                   "annotations": _annotations(t)} for t in _list_tools()]
+        return _result(msg_id, {"tools": listed, **_CACHE})
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}
@@ -670,20 +826,35 @@ def _handle(msg: dict):
             out = {"error": f"tool raised: {exc}"}
         is_error = isinstance(out, dict) and "error" in out
         payload = out.get("result", out.get("error")) if isinstance(out, dict) else out
-        text = json.dumps(payload, indent=2)
+        text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
         response = {"content": [{"type": "text", "text": text}], "isError": is_error}
         if isinstance(payload, dict):
             response['structuredContent'] = payload
+            response['content'] += _pictures(payload)
         return _result(msg_id, response)
 
-    if msg_id is not None:
-        return _error(msg_id, -32601, f"method not found: {method}")
-    return None
+    return _error(msg_id, -32601, f"method not found: {method}")
 
 
 def main():
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
+    lock = threading.Lock()
+    slow = {}  # request id -> the job its thread works on
+
+    def answer(msg: dict, job: "_Job | None" = None) -> None:
+        _CURRENT.job = job
+        response = _handle(msg)
+        with lock:
+            if job is not None:
+                slow.pop(msg.get("id"), None)
+                # A cancelled request must get no answer.
+                if job.cancelled:
+                    return
+            if response is not None:
+                sys.stdout.write(json.dumps(response) + "\n")
+                sys.stdout.flush()
+
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -692,10 +863,19 @@ def main():
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        response = _handle(msg)
-        if response is not None:
-            sys.stdout.write(json.dumps(response) + "\n")
-            sys.stdout.flush()
+        params = msg.get("params") or {}
+        if msg.get("method") == "notifications/cancelled":
+            with lock:
+                job = slow.get(params.get("requestId"))
+            if job is not None:
+                job.cancel()
+        elif msg.get("method") == "tools/call" and params.get("name") in _SLOW_TOOLS:
+            job = _Job()
+            with lock:
+                slow[msg.get("id")] = job
+            threading.Thread(target=answer, args=(msg, job)).start()
+        else:
+            answer(msg)
 
 
 if __name__ == "__main__":
