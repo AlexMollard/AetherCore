@@ -357,15 +357,15 @@ flags, and an expression's material changes and overrides. `projects/AnimeNPR` i
 
 Start with the project's configured language and target. Use the existing CLI
 `./scripts/Run-GameplayPipeline.ps1 -Project <root> -Operation inspect`, or call
-`gameplay_job_start` with `project` and `operation: "inspect"`, then poll
-`gameplay_job_status`. The [project inventory](architecture/gameplay-abi.md#read-only-project-discovery)
+`gameplay_job_start` with `project` and `operation: "inspect"`. The [project inventory](architecture/gameplay-abi.md#read-only-project-discovery)
 resolves script/build/SDK paths; it does not compile scripts or reflect their types.
 Missing `[scripting].language` means C#. Keep edits in the project's resolved scripts
 folder; the engine SDK is a dependency, not the place to write game behaviour.
 
 ### Public APIs
 
-Read the actual declarations for signatures and lifecycle rules. Use the symbol graph
+Read the actual declarations for signatures and lifecycle rules. For C#, the `script_api` MCP
+tool looks them up by type or word. Use the symbol graph
 for precise navigation and graphify for subsystem relationships; if those tools are
 unavailable or an index is stale, read these source files directly.
 

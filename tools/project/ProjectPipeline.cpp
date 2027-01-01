@@ -166,7 +166,7 @@ namespace aether::project_tool
 		{
 			const auto language = app::ParseGameplayLanguage(request.value("language", "csharp"));
 			const auto projectTemplate = app::project::ProjectTemplateFromName(request.value("template", "blank_2d"));
-			if (!language || !projectTemplate) { return fail("GAMEPLAY_CREATE_ARGUMENT", "Invalid project language or template"); }
+			if (!language || !projectTemplate) { return fail("GAMEPLAY_CREATE_ARGUMENT", "Invalid project language or template. Languages: csharp, rust. Templates: blank_2d, blank_3d, multiplayer_2d, multiplayer_3d"); }
 			if (app::project::HasProjectDescriptor(root)) { return fail("GAMEPLAY_PROJECT_EXISTS", "Create requires a new project; existing content was preserved"); }
 			std::string error;
 			if (!app::project::WriteProjectDescriptor(root, request.value("name", root.filename().string()), error, *projectTemplate, *language)) { return fail("GAMEPLAY_CREATE", error); }

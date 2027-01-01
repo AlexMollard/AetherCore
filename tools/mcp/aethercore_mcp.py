@@ -37,11 +37,13 @@ import sys
 import tempfile
 import threading
 import signal
+import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'project')]
 import gameplay_jobs
 import owned_editor
+import script_api
 from toolchain_environment import child_environment
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -421,7 +423,7 @@ GAMEPLAY_ASSERTION_SCHEMA = {'type': 'object', 'properties': {
 
 GAMEPLAY_JOB_START = {
     'name': 'gameplay_job_start',
-    'description': 'Start a persistent gameplay pipeline job and return its queued report immediately. Create, inspect, build, bounded run/relaunch/test, or publish a desktop/Web project without a running editor. Inspect returns a read-only authored project inventory in terminal status.inspection; optional scene adds entity/script details without compiling or runtime verification. Web publishing runs target preflight and relocated browser verification. Poll gameplay_job_status; cancel only this job with gameplay_job_cancel.',
+    'description': 'Start a persistent gameplay pipeline job and answer with its report once it ends, or still running after waitSeconds. Create, inspect, build, bounded run/relaunch/test, or publish a desktop/Web project without a running editor. Inspect returns a read-only authored project inventory in terminal status.inspection; optional scene adds entity/script details without compiling or runtime verification. Web publishing runs target preflight and relocated browser verification. Follow a longer job with gameplay_job_status; cancel only this job with gameplay_job_cancel.',
     'inputSchema': {
         'type': 'object',
         'properties': {
@@ -430,8 +432,9 @@ GAMEPLAY_JOB_START = {
             'target': {'type': 'string', 'enum': ['desktop', 'web'], 'default': 'desktop'},
             'scene': {'type': 'string', 'description': 'Bare scene name. For inspect, optionally include authored entity/script details; omitted means project inventory only.'},
             'name': {'type': 'string'},
-            'template': {'type': 'string'},
-            'language': {'type': 'string'},
+            'template': {'type': 'string', 'enum': ['blank_2d', 'blank_3d', 'multiplayer_2d', 'multiplayer_3d'], 'default': 'blank_2d', 'description': 'For create.'},
+            'language': {'type': 'string', 'enum': ['csharp', 'rust'], 'default': 'csharp', 'description': 'For create. Rust has the blank templates only.'},
+            'waitSeconds': {'type': 'number', 'minimum': 0, 'maximum': 600, 'default': 100, 'description': 'How long to wait for the job to end; 0 answers at once.'},
             'ticks': {'type': 'integer', 'minimum': 1, 'maximum': 1000000, 'default': 60},
             'step': {'type': 'number', 'exclusiveMinimum': 0, 'maximum': 1, 'default': 1 / 60},
             'timeoutMs': {'type': 'integer', 'minimum': 100, 'maximum': 600000, 'default': 180000},
@@ -471,12 +474,19 @@ GAMEPLAY_JOB_START['inputSchema']['properties']['cases'] = {
 GAMEPLAY_JOB_TOOLS = [GAMEPLAY_JOB_START] + [
     {'name': 'gameplay_job_' + action,
      'description': description + ' Works across MCP restarts and needs no editor endpoint.',
-     'inputSchema': {'type': 'object', 'properties': {'jobId': {'type': 'string'}}, 'required': ['jobId']}}
-    for action, description in (
-        ('status', 'Read the persisted snapshot or terminal schema-v1 report for one gameplay job.'),
-        ('cancel', 'Request cancellation of this owned gameplay job and its worker tree; poll status for terminal cleanup.'),
+     'inputSchema': {'type': 'object', 'properties': {'jobId': {'type': 'string'}} | extra, 'required': ['jobId']}}
+    for action, description, extra in (
+        ('status', 'Read the persisted snapshot or terminal schema-v1 report for one gameplay job. waitSeconds waits that long for it to end.',
+         {'waitSeconds': {'type': 'number', 'minimum': 0, 'maximum': 600, 'default': 0}}),
+        ('cancel', 'Request cancellation of this owned gameplay job and its worker tree; poll status for terminal cleanup.', {}),
     )
 ]
+
+SCRIPT_API = {
+    'name': 'script_api',
+    'description': 'Look up the C# gameplay API that scripts are written against, read from the SDK source. No query lists every public type with a line each; a type name (EntityScript, Physics2D, Input) gives its members; any other words find the members that mention them all ("velocity 2d"). Needs no editor. For Rust read rust/aethercore/src/lib.rs.',
+    'inputSchema': {'type': 'object', 'properties': {'query': {'type': 'string'}}},
+}
 
 
 KENNEY_LIST_PACKS = {
@@ -658,7 +668,7 @@ def _engine_describe(text: str) -> dict:
 
 # What a client may run without asking, and what it need not warn about. MCP takes a tool
 # with no hints for one that may destroy things and reach the internet.
-_READ_ONLY_TOOLS = {"kenney_list_packs", "kenney_list_models", "gameplay_job_status", "engine_describe"}
+_READ_ONLY_TOOLS = {"script_api", "kenney_list_packs", "kenney_list_models", "gameplay_job_status", "engine_describe"}
 _HARMLESS_TOOLS = {"agent_editor_launch", "create_entities", "add_components", "add_model", "select_entity", "play", "set_window", "set_editor_camera", "run_gauntlet"}
 
 
@@ -674,10 +684,23 @@ def _list_tools() -> list:
     # From the cache: with no editor open, asking would hold up a client's start by 3 s.
     engine = {tool["name"]: tool for tool in _engine_tools(live=False)}
     return [RUN_GAUNTLET, RUN_BROWSER_GAUNTLET, KENNEY_LIST_PACKS, KENNEY_LIST_MODELS, KENNEY_IMPORT, KENNEY_IMPORT_PACK, KENNEY_IMPORT_FONT] \
-        + GAMEPLAY_JOB_TOOLS + AGENT_EDITOR_TOOLS + [ENGINE_DESCRIBE, ENGINE_CALL] + [engine[name] for name in _LISTED_ENGINE_TOOLS if name in engine]
+        + GAMEPLAY_JOB_TOOLS + [SCRIPT_API] + AGENT_EDITOR_TOOLS + [ENGINE_DESCRIBE, ENGINE_CALL] + [engine[name] for name in _LISTED_ENGINE_TOOLS if name in engine]
+
+
+def _wait_for_job(result: dict, seconds: float) -> dict:
+    """The job's report once it ends, or the newest one when the time is up. Cancelling the
+    request stops only the waiting: gameplay_job_cancel is what ends a job."""
+    request = getattr(_CURRENT, 'job', None)
+    deadline = time.monotonic() + min(seconds, 600)
+    while result['report']['status'] not in gameplay_jobs.TERMINAL and time.monotonic() < deadline and not (request and request.cancelled):
+        time.sleep(0.25)
+        result = gameplay_jobs.status_job(result['jobId'], repo=REPO)
+    return result
 
 
 def _call_tool(name: str, arguments: dict) -> dict:
+    if name == "script_api":
+        return script_api.lookup(REPO / "managed" / "AetherCore", arguments.get("query", ""))
     if name == "engine_describe":
         return _engine_describe(arguments.get("filter", ""))
     if name == "engine_call":
@@ -686,9 +709,10 @@ def _call_tool(name: str, arguments: dict) -> dict:
         return _agent_editor(name, arguments)
     if name in ('gameplay_job_start', 'gameplay_job_status', 'gameplay_job_cancel'):
         if name == 'gameplay_job_start':
-            result = gameplay_jobs.start_job(arguments, repo=REPO)
+            result = _wait_for_job(gameplay_jobs.start_job({key: value for key, value in arguments.items() if key != 'waitSeconds'}, repo=REPO),
+                                   arguments.get('waitSeconds', 100))
         elif name == 'gameplay_job_status':
-            result = gameplay_jobs.status_job(arguments.get('jobId'), repo=REPO)
+            result = _wait_for_job(gameplay_jobs.status_job(arguments.get('jobId'), repo=REPO), arguments.get('waitSeconds', 0))
         else:
             result = gameplay_jobs.cancel_job(arguments.get('jobId'), repo=REPO)
         response = {'result': result}
@@ -756,7 +780,7 @@ _CACHE = {"ttlMs": 60000, "cacheScope": "private"}
 
 # Part of server/discover; clients put it in front of the model.
 INSTRUCTIONS = """AetherCore engine tools. Three ways in:
-- No editor needed: gameplay_job_start (begin with operation "inspect", then poll gameplay_job_status), run_gauntlet, run_browser_gauntlet, kenney_*.
+- No editor needed: gameplay_job_start (create, inspect, build, test and publish a game), script_api, run_gauntlet, run_browser_gauntlet, kenney_*.
 - Your own editor: agent_editor_launch, then agent_editor_call with its receiptPath for every call, then agent_editor_close. Prefer this for any testing; it never touches the user's window, layout or settings.
 - The editor or Launcher the user has open on the default port: every other tool. It is their live session, so change only what they asked for.
 The common methods have a tool each. For the rest (prefabs, scripts, tiles, sprites, pixel art, publishing, lights, render graph, pause and step, and more) search with engine_describe, then use engine_call or agent_editor_call.
@@ -765,10 +789,14 @@ Working in an editor:
 - Find things with list_entities (component / name / limit filters), then get_component and set_component. list_component_types gives names and fields. Use the batch tools (create_entities, set_components, ...) for many edits; each batch is one undo step.
 - See the result with screenshot, which shows you a picture and returns the path of the full-size .png. Check get_console_log with minimumLevel "warn" after changes.
 - play with wait:true answers once the game runs. send_input and play_input_sequence reach the game; ui_* tools reach only the editor's own panels.
-- These tools cover editor operations, not the gameplay scripting API: read docs/getting-started.md for that."""
+
+Making a game:
+- Look up script names with script_api instead of guessing. After writing a script, reload_scripts compiles and loads it, so it can be attached.
+- create_entities takes components, scripts and a parent for each entity: one call can build a level. Values of the wrong kind are refused, and the message says what fits.
+- Save the scene, then prove the change with a gameplay_job_start "test": scheduled keys, and assertions on script fields."""
 
 # These run for minutes, so they get a thread each and the server keeps answering.
-_SLOW_TOOLS = {"run_gauntlet", "run_browser_gauntlet", "kenney_import", "kenney_import_pack", "kenney_import_font"}
+_SLOW_TOOLS = {"gameplay_job_start", "gameplay_job_status", "run_gauntlet","run_browser_gauntlet", "kenney_import", "kenney_import_pack", "kenney_import_font"}
 
 
 def _result(msg_id, result):

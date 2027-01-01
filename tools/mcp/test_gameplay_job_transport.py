@@ -58,11 +58,26 @@ class GameplayJobTransportTests(unittest.TestCase):
         result = dict(jobId='uuid', report=dict(status='queued', exitCode=None))
         with mock.patch.object(mcp.gameplay_jobs, 'start_job', return_value=result) as start, \
                 mock.patch.object(mcp, '_engine_tools', side_effect=AssertionError('editor must not be queried')):
-            response = mcp._handle(mcp_request.call('gameplay_job_start', request))
+            response = mcp._handle(mcp_request.call('gameplay_job_start', dict(request, waitSeconds=0)))
         self.assertEqual(start.call_args.args, (request,))
         self.assertFalse(response['result']['isError'])
         self.assertEqual(response['result']['structuredContent'], result)
         self.assertEqual(json.loads(response['result']['content'][0]['text']), result)
+
+    def test_start_answers_with_the_report_of_the_finished_job(self):
+        queued, running, passed = (dict(jobId='uuid', report=dict(status=status)) for status in ('queued', 'running', 'passed'))
+        with mock.patch.object(mcp.gameplay_jobs, 'start_job', return_value=queued), \
+                mock.patch.object(mcp.gameplay_jobs, 'status_job', side_effect=[running, passed]):
+            response = mcp._handle(mcp_request.call('gameplay_job_start', dict(project='game', operation='build')))
+        self.assertEqual(response['result']['structuredContent'], passed)
+
+    def test_cancelling_the_request_stops_the_waiting(self):
+        running = dict(jobId='uuid', report=dict(status='running'))
+        request = mcp._Job()
+        request.cancel()
+        with mock.patch.object(mcp._CURRENT, 'job', request, create=True), \
+                mock.patch.object(mcp.gameplay_jobs, 'status_job', side_effect=AssertionError('must not ask again')):
+            self.assertEqual(mcp._wait_for_job(running, 600), running)
 
     def test_status_and_cancel_keep_terminal_failure_report(self):
         result = dict(jobId='uuid', report=dict(status='cancelled', exitCode=130))
