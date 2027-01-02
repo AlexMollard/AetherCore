@@ -279,16 +279,10 @@ namespace aether::editor
 	{
 		const Entity character = Alive(world, m_selected) ? CharacterOf(world, m_user, m_selected) : Entity{};
 		const auto child = character.IsValid() ? app::scene::TimelineChildPath(world, m_user, character) : std::nullopt;
-		const auto animators = child ? AnimatorsOf(world, character) : std::vector<Animator>{};
-		const AnimationDatabase* db = animators.empty() ? nullptr : animators.front().smc->animDb;
-		if (db == nullptr || !db->IsAlive())
-		{
-			return;
-		}
-		if (const auto pose = db->SampleNodeWorld(*animators.front().smc))
+		if (child)
 		{
 			posing.character = character;
-			posing.bones = BonesOf(db->GetNodeNames(), db->GetNodeParents(), db->GetSkinJoints(), *pose, world.Get<TransformComponent>(animators.front().entity).localToWorld);
+			posing.bones = SkeletonOf(world, character);
 			m_posedChild = *child;
 		}
 	}
@@ -297,7 +291,7 @@ namespace aether::editor
 	{
 		auto& posing = context.Get<BonePosing>();
 		posing.bones.clear();
-		posing.turned.reset();
+		posing.turned.clear();
 		m_recording = m_recording && CanShow(context);
 		if (!m_recording || m_playing)
 		{
@@ -337,9 +331,12 @@ namespace aether::editor
 					m_status = std::format("{} was not recorded: another child is found first under that name. Give it a name of its own.", NameOf(world, change.target.entity));
 				}
 			}
-			if (const auto& posing = context.Get<BonePosing>(); posing.turned && m_path == m_recordedPath)
+			if (const auto& posing = context.Get<BonePosing>(); !posing.turned.empty() && m_path == m_recordedPath)
 			{
-				TurnBone(m_timeline, m_posedChild, posing.picked, m_recordedTime, *posing.turned);
+				for (const BonePosing::Turn& turn: posing.turned)
+				{
+					TurnBone(m_timeline, m_posedChild, turn.bone, m_recordedTime, turn.turn);
+				}
 				m_popTime = m_recordedTime;
 				m_popAt = ImGui::GetTime();
 			}

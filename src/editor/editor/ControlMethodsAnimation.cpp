@@ -5,10 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "PlayState.hpp"
 #include "animation/AnimationDatabase.hpp"
 #include "animation/AnimationGraph.hpp"
 #include "animation/ClipCatalog.hpp"
@@ -16,6 +19,7 @@
 #include "editor/TimelineEditing.hpp"
 #include "io/FileSystem.hpp"
 #include "scene/Components.hpp"
+#include "scene/SceneSerializer.hpp"
 #include "scene/SceneSubsystem.hpp"
 #include "scene/TimelineTargets.hpp"
 #include "scene/World.hpp"
@@ -255,6 +259,96 @@ namespace aether::editor
 				        PublishTimeline(scenes->GetWorld(), path, *timeline);
 			        }
 			        return result;
+		        }});
+
+		methods.push_back({"animation.pose_limb",
+		        "pose_limb",
+		        "Bring a character's hand or foot to a world position at a time on its timeline, bending the arm or leg, as keys on its bone tracks; or name the elbow or knee to swing it towards the position while the hand or foot stays. Saves the timeline file, which the entity must already have (set_timeline gives it one). Answers with where the bone got to, which falls short when the limb does not reach. "
+		        "Bones between two keys turn from pose to pose, so give a foot that must stay put more keys. To turn any other bone, give it a track with set_timeline.",
+		        true,
+		        Obj({{"id", IntProp()},
+		                    {"bone", json{{"type", "string"}, {"description", "a hand, foot, elbow or knee, named as in get_animation (the elbow is the lower arm, the knee the lower leg)"}}},
+		                    {"position", json{{"type", "array"}, {"items", NumProp()}, {"minItems", 3}, {"maxItems", 3}}},
+		                    {"time", json{{"type", "number"}, {"description", "seconds on the timeline"}}},
+		                    {"child", json{{"type", "string"}, {"description", "the character, as in set_timeline, when it is a child of the entity with the timeline"}}}},
+		                {"id", "bone", "position", "time"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        Entity entity;
+			        World* world = FindEntity(p, ctx, entity);
+			        auto* component = world != nullptr ? world->TryGet<TimelineComponent>(entity) : nullptr;
+			        const Timeline* current = component != nullptr ? ResolveTimeline(*component) : nullptr;
+			        if (current == nullptr)
+			        {
+				        return json{{"error", "no such entity with a timeline; give it one with set_timeline"}};
+			        }
+			        if (const auto* play = ctx.services.TryGet<app::PlayState>(); play != nullptr && play->GetMode() != app::PlayState::Mode::Editing)
+			        {
+				        return json{{"error", "limbs cannot be posed while the game runs: call engine.stop first"}};
+			        }
+			        const float time = p.value("time", 0.0f);
+			        if (!(time >= 0.0f && time <= current->seconds))
+			        {
+				        return json{{"error", std::format("time must be within the timeline, 0 to {} seconds", current->seconds)}};
+			        }
+			        const std::string child = p.value("child", std::string{});
+			        const std::string bone = p.value("bone", std::string{});
+			        const auto animators = app::scene::TimelineAnimators(*world, entity, child);
+			        if (animators.empty())
+			        {
+				        return json{{"error", "there is no character there"}};
+			        }
+			        const Entity character = animators.front().entity;
+			        const auto at = p.at("position").get<std::vector<float>>();
+			        const glm::vec3 target(at[0], at[1], at[2]);
+
+			        Timeline timeline = *current;
+			        glm::vec3 reached(0.0f);
+			        std::string error;
+			        {
+				        // The Timeline window may be showing its own moment; it goes on with that afterwards.
+				        auto& shared = world->GetRegistry().ctx();
+				        std::optional<app::scene::ShownOverScene> window;
+				        if (auto* shown = shared.find<app::scene::ShownOverScene>())
+				        {
+					        shown->swap(true);
+					        window = std::move(*shown);
+				        }
+				        TimelinePreview preview;
+				        preview.Show(*world, entity, timeline, time);
+				        const auto bones = SkeletonOf(*world, character);
+				        const auto turns = MoveBone(bones, bone, target, glm::vec3(world->Get<TransformComponent>(character).localToWorld[2]));
+				        if (turns.empty())
+				        {
+					        const bool known = std::ranges::find(bones, bone, &BonePosing::Bone::name) != bones.end();
+					        error = known ? "'" + bone + "' is not a hand, foot, elbow or knee joined to an arm or leg; turn it with a track in set_timeline" : "the character has no bone '" + bone + "'; get_animation lists them";
+				        }
+				        for (const BonePosing::Turn& turn: turns)
+				        {
+					        TurnBone(timeline, child, turn.bone, time, turn.turn);
+				        }
+				        preview.Show(*world, entity, timeline, time);
+				        for (const BonePosing::Bone& moved: SkeletonOf(*world, character))
+				        {
+					        reached = moved.name == bone ? glm::vec3(moved.world[3]) : reached;
+				        }
+				        preview.Restore(*world);
+				        if (window)
+				        {
+					        shared.insert_or_assign(std::move(*window)).swap(false);
+				        }
+			        }
+			        if (!error.empty())
+			        {
+				        return json{{"error", error}};
+			        }
+			        const std::string path = component->path;
+			        if (const auto written = io::FileSystem::WriteFileText(io::FileSystem::ResolveAssetPath(path), timeline.ToToml()); !written)
+			        {
+				        return json{{"error", written.error().ToString()}};
+			        }
+			        PublishTimeline(*world, path, std::move(timeline));
+			        return json{{"path", path}, {"time", time}, {"reached", {reached.x, reached.y, reached.z}}};
 		        }});
 	}
 } // namespace aether::editor

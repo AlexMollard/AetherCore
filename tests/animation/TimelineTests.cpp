@@ -1,11 +1,15 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "animation/LimbIk.hpp"
 #include "animation/Timeline.hpp"
 #include "../material/FakeSlotSink.hpp"
 #include "../material/FakeTextureSink.hpp"
@@ -337,6 +341,95 @@ TEST_CASE("Turning a bone again and again adds up to one key, from where the ani
 	const glm::mat4 expected = glm::mat4_cast(glm::angleAxis(glm::radians(60.0f), axis));
 	CheckNear(glm::vec3(half[0]), glm::vec3(expected[0]));
 	CheckNear(glm::vec3(half[1]), glm::vec3(expected[1]));
+}
+
+TEST_CASE("A limb reaches for a point, keeps its bend and its lengths, and stops where it ends")
+{
+	const glm::vec3 hip(0.0f, 2.0f, 0.0f);
+	const glm::vec3 knee(0.0f, 1.0f, 0.2f);
+	const glm::vec3 foot(0.0f, 0.1f, 0.0f);
+	const auto after = [&](const LimbTurn& turn, const glm::vec3& joint, const glm::vec3& end) { return std::pair{hip + turn.upper * (joint - hip), hip + turn.upper * (joint - hip) + turn.lower * (end - joint)}; };
+
+	for (const glm::vec3 target: {glm::vec3(0.3f, 0.6f, 0.4f), glm::vec3(0.0f, 1.9f, 0.9f), glm::vec3(-0.5f, 1.0f, -0.6f)})
+	{
+		CheckNear(after(ReachLimb(hip, knee, foot, target, {}), knee, foot).second, target);
+	}
+	CHECK(after(ReachLimb(hip, knee, foot, {0.0f, 0.8f, 0.0f}, {0.0f, 0.0f, -1.0f}), knee, foot).first.z > 0.2f);
+
+	// Too far: straight towards it, and it still bends the same way when it comes back.
+	const auto [farKnee, farFoot] = after(ReachLimb(hip, knee, foot, {0.0f, -5.0f, 0.0f}, {}), knee, foot);
+	CHECK(farFoot.y == doctest::Approx(2.0f - (glm::distance(hip, knee) + glm::distance(knee, foot)) * 0.998f));
+	CHECK(after(ReachLimb(hip, farKnee, farFoot, {0.0f, 0.8f, 0.0f}, {0.0f, 0.0f, -1.0f}), farKnee, farFoot).first.z > 0.2f);
+
+	// Straight: the way it is told to, and never off into nothing.
+	const glm::vec3 straightKnee(0.0f, 1.0f, 0.0f);
+	const glm::vec3 straightFoot(0.0f);
+	const auto [bent, lifted] = after(ReachLimb(hip, straightKnee, straightFoot, {0.0f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}), straightKnee, straightFoot);
+	CHECK(bent.z > 0.5f);
+	CheckNear(lifted, {0.0f, 0.5f, 0.0f});
+	CheckNear(after(ReachLimb(hip, straightKnee, straightFoot, {0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}), straightKnee, straightFoot).second, {0.0f, 0.5f, 0.0f});
+	CHECK(std::isfinite(after(ReachLimb(hip, straightKnee, straightFoot, hip, {0.0f, 0.0f, 1.0f}), straightKnee, straightFoot).second.y));
+
+	const auto [swung, held] = after(SwingLimb(hip, knee, foot, {3.0f, 1.0f, 0.0f}), knee, foot);
+	CheckNear(held, foot);
+	CHECK(swung.x == doctest::Approx(0.2f).epsilon(0.05));
+	CHECK(SwingLimb(hip, straightKnee, straightFoot, {1.0f, 1.0f, 0.0f}).upper == glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE("Moving a hand or foot turns its arm or leg, seen from bones with axes of their own")
+{
+	using Bone = editor::BonePosing::Bone;
+	const auto place = [](const glm::vec3& at, const glm::vec3& degrees) { return ComposeTransform(at, degrees, glm::vec3(0.01f)); };
+	const std::vector<Bone> bones{
+	        {"Hips", -1, place({0.0f, 2.0f, 0.0f}, {})},
+	        {"LeftUpLeg", 0, place({0.1f, 2.0f, 0.0f}, {10.0f, 50.0f, 180.0f})},
+	        {"LeftLeg", 1, place({0.1f, 1.0f, 0.2f}, {-20.0f, 0.0f, 90.0f})},
+	        {"LeftFoot", 2, place({0.1f, 0.1f, 0.0f}, {60.0f, 5.0f, 0.0f})},
+	        {"LeftToeBase", 3, place({0.1f, 0.0f, 0.2f}, {})},
+	        {"LeftArm", 0, place({0.5f, 3.0f, 0.0f}, {})},
+	        {"LeftArmTwist", 5, place({0.7f, 3.0f, 0.0f}, {})},
+	        {"LeftForeArm", 6, place({1.0f, 3.0f, -0.1f}, {0.0f, 30.0f, 0.0f})},
+	        {"LeftHand", 7, place({1.5f, 3.0f, 0.0f}, {0.0f, -30.0f, 0.0f})},
+	        {"LeftHandIndex1", 8, place({1.6f, 3.0f, 0.0f}, {})},
+	        {"Foot.L", 0, place({0.1f, 0.1f, 0.0f}, {})},
+	};
+	for (const char* name: {"LeftFoot", "LeftLeg", "LeftHand", "LeftForeArm"})
+	{
+		CHECK(editor::CanMoveBone(bones, name));
+	}
+	for (const char* name: {"Hips", "LeftUpLeg", "LeftHandIndex1", "LeftArmTwist", "Foot.L", ""})
+	{
+		CHECK_FALSE(editor::CanMoveBone(bones, name));
+		CHECK(editor::MoveBone(bones, name, {}, {0.0f, 0.0f, 1.0f}).empty());
+	}
+
+	// Plays the turns as the skeleton would: each in the bone's own axes, carrying what hangs from it.
+	const auto played = [&](const std::vector<editor::BonePosing::Turn>& turns)
+	{
+		std::vector<Bone> posed = bones;
+		for (std::size_t index = 0; index < bones.size(); ++index)
+		{
+			const auto turn = std::ranges::find(turns, bones[index].name, &editor::BonePosing::Turn::bone);
+			const glm::mat4 own = turn != turns.end() ? glm::mat4_cast(turn->turn) : glm::mat4(1.0f);
+			const auto parent = static_cast<std::size_t>(std::max(bones[index].parent, 0));
+			posed[index].world = (bones[index].parent < 0 ? bones[index].world : posed[parent].world * glm::inverse(bones[parent].world) * bones[index].world) * own;
+		}
+		return posed;
+	};
+	const glm::vec3 step(0.3f, 0.5f, 0.4f);
+	const auto stepped = played(editor::MoveBone(bones, "LeftFoot", step, {0.0f, 0.0f, 1.0f}));
+	CheckNear(glm::vec3(stepped[3].world[3]), step);
+	CheckNear(glm::vec3(stepped[3].world[1]) * 100.0f, glm::vec3(bones[3].world[1]) * 100.0f); // as flat as it was
+
+	const glm::vec3 wave(0.9f, 3.6f, 0.3f);
+	const auto turns = editor::MoveBone(bones, "LeftHand", wave, {0.0f, 0.0f, 1.0f});
+	CHECK(turns.size() == 2);
+	CheckNear(glm::vec3(played(turns)[8].world[3]), wave);
+
+	const auto swung = played(editor::MoveBone(bones, "LeftForeArm", {1.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 1.0f}));
+	CHECK(swung[7].world[3].y < 2.95f);
+	CheckNear(glm::vec3(swung[8].world[3]), glm::vec3(bones[8].world[3]));
+	CheckNear(glm::vec3(swung[8].world[0]) * 100.0f, glm::vec3(bones[8].world[0]) * 100.0f);
 }
 
 TEST_CASE("A skeleton for the viewport skips what bends nothing, and a model's part leads to the character")

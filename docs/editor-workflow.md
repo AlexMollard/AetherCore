@@ -63,6 +63,8 @@ Imported animations go on the same timeline, for a cutscene or a chest that open
 To pose a character, select it while recording. Its bones appear in the viewport:
 
 - Click a bone and turn it with the rings; that becomes a key at the playhead. Click anywhere else to let go of it. The toolbar's snapping and local or world axes apply as usual.
+- With the **Move** tool, a hand or foot gets arrows instead: drag it and the whole arm or leg follows. An elbow or knee swings round while the hand or foot stays where it is. They move freely whatever the snapping is set to; hold Ctrl to snap. This needs a hand or foot that hangs from its arm or leg in the model and is named like one; others only turn.
+- Between two keys the bones turn from pose to pose, so a foot that has to stay on the spot wants a few more keys.
 - The keys turn the bone on top of whatever the character is doing, so they can lift an arm in the middle of a walk or pose a character that stands still. 0, 0, 0 leaves the animation as it is. From one key to the next a bone turns the short way, so more than half a turn needs a key in between.
 - **Animate** lists the bones too, for a key with exact degrees.
 

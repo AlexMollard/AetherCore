@@ -33,6 +33,7 @@
 #include "debug/SelectionBounds.hpp"
 #include "debug/ScenePicker.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "editor/TimelineEditing.hpp"
 #include "editor/UndoStack.hpp"
 #include "animation/SpriteAnimationSystem.hpp"
 #include "assets/AssetDatabase.hpp"
@@ -845,8 +846,9 @@ namespace aether::editor
 		}
 		auto& posing = context.Get<BonePosing>();
 		const BonePosing::Bone* bone = posing.Picked();
-		// A skeleton keeps its shape, so a bone only turns.
-		const int gizmoOp = bone != nullptr ? 1 : m_gizmoOp;
+		// A skeleton keeps its shape, so bones turn. What moves is a hand or foot, by bending its limb.
+		const bool moveLimb = bone != nullptr && m_gizmoOp == 0 && CanMoveBone(posing.bones, posing.picked);
+		const int gizmoOp = bone != nullptr && !moveLimb ? 1 : m_gizmoOp;
 		const ImGuizmo::OPERATION op = constrain2D ? (gizmoOp == 0          ? static_cast<ImGuizmo::OPERATION>(ImGuizmo::TRANSLATE_X | ImGuizmo::TRANSLATE_Y)
 		                                                     : gizmoOp == 1 ? ImGuizmo::ROTATE_Z
 		                                                                    : static_cast<ImGuizmo::OPERATION>(ImGuizmo::SCALE_X | ImGuizmo::SCALE_Y))
@@ -858,7 +860,8 @@ namespace aether::editor
 		// Ctrl does the opposite of the switch in the toolbar, for one drag.
 		const auto tool = static_cast<std::size_t>(gizmoOp);
 		const std::array<float, 3> steps{m_snapStep[tool], m_snapStep[tool], m_snapStep[tool]};
-		const float* snap = m_snapOn[tool] != ImGui::GetIO().KeyCtrl ? steps.data() : nullptr;
+		// Steps made for placing objects are too coarse for a limb, so those move freely.
+		const float* snap = (m_snapOn[tool] && !moveLimb) != ImGui::GetIO().KeyCtrl ? steps.data() : nullptr;
 
 		// While the gizmo is idle, keep a fresh pre-drag snapshot of every entity the
 		// gizmo would move. ImGuizmo only reports "using" once a drag has begun, so
@@ -905,9 +908,13 @@ namespace aether::editor
 		}
 		if (bone != nullptr)
 		{
-			if (moved)
+			if (moved && moveLimb)
 			{
-				posing.turned = glm::normalize(glm::quat_cast(glm::inverse(glm::mat3(before)) * glm::mat3(model)));
+				posing.turned = MoveBone(posing.bones, posing.picked, glm::vec3(model[3]), glm::vec3(tc->localToWorld[2]));
+			}
+			else if (moved)
+			{
+				posing.turned = {{.bone = posing.picked, .turn = glm::normalize(glm::quat_cast(glm::inverse(glm::mat3(before)) * glm::mat3(model)))}};
 			}
 			return true;
 		}

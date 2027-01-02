@@ -1,12 +1,18 @@
 #include "editor/TimelineEditing.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <nlohmann/json.hpp>
 
+#include "animation/AnimationDatabase.hpp"
+#include "animation/AnimationSystem.hpp"
+#include "animation/LimbIk.hpp"
 #include "debug/EditorCommand.hpp"
 #include "editor/UndoStack.hpp"
 #include "scene/Components.hpp"
@@ -360,6 +366,125 @@ namespace aether::editor
 		glm::vec3 scale;
 		DecomposeTRS(ComposeTransform({}, before, glm::vec3(1.0f)) * glm::mat4_cast(glm::normalize(turn)), position, euler, scale);
 		track.SetKey(time, glm::vec4(NearestEuler(euler, before), 0.0f));
+	}
+
+	std::vector<BonePosing::Bone> SkeletonOf(World& world, const Entity character)
+	{
+		const auto animators = AnimatorsOf(world, character);
+		const AnimationDatabase* db = animators.empty() ? nullptr : animators.front().smc->animDb;
+		if (db == nullptr || !db->IsAlive())
+		{
+			return {};
+		}
+		const auto pose = db->SampleNodeWorld(*animators.front().smc);
+		return pose ? BonesOf(db->GetNodeNames(), db->GetNodeParents(), db->GetSkinJoints(), *pose, world.Get<TransformComponent>(animators.front().entity).localToWorld) : std::vector<BonePosing::Bone>{};
+	}
+
+	namespace
+	{
+		[[nodiscard]] bool Names(const std::string_view name, const std::initializer_list<std::string_view> words)
+		{
+			return std::ranges::any_of(words, [&](const std::string_view word) { return !std::ranges::search(name, word, [](const unsigned char a, const unsigned char b) { return std::tolower(a) == b; }).empty(); });
+		}
+
+		// An arm or leg, as places among the bones.
+		struct Limb
+		{
+			std::int32_t upper = -1;
+			std::int32_t middle = -1;
+			std::int32_t end = -1;
+			bool leg = false;
+		};
+
+		// The arm or leg that ends in this bone. A foot that hangs from the root instead of its leg, as
+		// on rigs exported with their controls, has none.
+		[[nodiscard]] std::optional<Limb> LimbEndingIn(const std::vector<BonePosing::Bone>& bones, const std::int32_t end)
+		{
+			const auto at = [&](const std::int32_t index) -> const BonePosing::Bone& { return bones[static_cast<std::size_t>(index)]; };
+			const auto ends = [&](const std::int32_t index) { return Names(at(index).name, {"hand", "palm", "wrist", "foot", "ankle", "paw", "hoof"}); };
+			const auto above = [&](std::int32_t index)
+			{
+				index = at(index).parent;
+				while (index >= 0 && Names(at(index).name, {"twist", "roll"}))
+				{
+					index = at(index).parent;
+				}
+				return index;
+			};
+			// Fingers often have "hand" in their names too, and hang from one.
+			if (!ends(end) || at(end).parent < 0 || ends(at(end).parent))
+			{
+				return std::nullopt;
+			}
+			const std::int32_t middle = above(end);
+			const std::int32_t upper = middle >= 0 ? above(middle) : -1;
+			if (upper < 0 || at(upper).parent < 0)
+			{
+				return std::nullopt;
+			}
+			return Limb{.upper = upper, .middle = middle, .end = end, .leg = Names(at(end).name, {"foot", "ankle", "paw", "hoof"})};
+		}
+
+		// The arm or leg whose end or middle this bone is.
+		[[nodiscard]] std::optional<Limb> LimbOf(const std::vector<BonePosing::Bone>& bones, const std::string& bone)
+		{
+			for (std::size_t index = 0; index < bones.size(); ++index)
+			{
+				const auto limb = LimbEndingIn(bones, static_cast<std::int32_t>(index));
+				if (limb && (bones[index].name == bone || bones[static_cast<std::size_t>(limb->middle)].name == bone))
+				{
+					return limb;
+				}
+			}
+			return std::nullopt;
+		}
+	} // namespace
+
+	bool CanMoveBone(const std::vector<BonePosing::Bone>& bones, const std::string& bone)
+	{
+		return LimbOf(bones, bone).has_value();
+	}
+
+	std::vector<BonePosing::Turn> MoveBone(const std::vector<BonePosing::Bone>& bones, const std::string& bone, const glm::vec3& target, const glm::vec3& facing)
+	{
+		const auto limb = LimbOf(bones, bone);
+		if (!limb)
+		{
+			return {};
+		}
+		// Some models look the other way along their axis; their toes tell.
+		float sense = 0.0f;
+		for (const BonePosing::Bone& toe: bones)
+		{
+			if (toe.parent >= 0 && Names(toe.name, {"toe", "ball"}) && Names(bones[static_cast<std::size_t>(toe.parent)].name, {"foot", "ankle"}))
+			{
+				sense += glm::dot(glm::vec3(toe.world[3] - bones[static_cast<std::size_t>(toe.parent)].world[3]), facing);
+			}
+		}
+		const glm::vec3 forward = sense < 0.0f ? -facing : facing;
+
+		const BonePosing::Bone& upper = bones[static_cast<std::size_t>(limb->upper)];
+		const BonePosing::Bone& middle = bones[static_cast<std::size_t>(limb->middle)];
+		const BonePosing::Bone& end = bones[static_cast<std::size_t>(limb->end)];
+		const bool swing = bone == middle.name;
+		const glm::vec3 root(upper.world[3]);
+		const glm::vec3 joint(middle.world[3]);
+		const glm::vec3 tip(end.world[3]);
+		const LimbTurn turn = swing ? SwingLimb(root, joint, tip, target) : ReachLimb(root, joint, tip, target, limb->leg ? forward : -forward);
+
+		// A turn in the world, made one in the bone's own axes once what it hangs from has turned.
+		const auto own = [](const BonePosing::Bone& turned, const glm::quat& above, const glm::quat& whole)
+		{
+			const glm::mat3 axes(glm::normalize(glm::vec3(turned.world[0])), glm::normalize(glm::vec3(turned.world[1])), glm::normalize(glm::vec3(turned.world[2])));
+			return BonePosing::Turn{.bone = turned.name, .turn = glm::normalize(glm::quat_cast(glm::inverse(glm::mat3_cast(above) * axes) * (glm::mat3_cast(whole) * axes)))};
+		};
+		const glm::quat none(1.0f, 0.0f, 0.0f, 0.0f);
+		std::vector<BonePosing::Turn> turns{own(upper, none, turn.upper), own(middle, turn.upper, turn.lower)};
+		if (limb->leg || swing)
+		{
+			turns.push_back(own(end, turn.lower, none));
+		}
+		return turns;
 	}
 
 	glm::vec3 NearestEuler(const glm::vec3 euler, const glm::vec3 reference)

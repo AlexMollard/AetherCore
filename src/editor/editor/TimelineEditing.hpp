@@ -93,8 +93,18 @@ namespace aether::editor
 	[[nodiscard]] Entity CharacterOf(World& world, Entity root, Entity entity);
 	// The nodes that bend a skin. `joints` may name one more than once.
 	[[nodiscard]] std::vector<BonePosing::Bone> BonesOf(std::span<const std::string> names, std::span<const std::int32_t> parents, std::span<const std::uint32_t> joints, std::span<const glm::mat4> nodeWorld, const glm::mat4& toWorld);
+	// The character's bones as it stands now, in the world; empty for anything without a skeleton.
+	[[nodiscard]] std::vector<BonePosing::Bone> SkeletonOf(World& world, Entity character);
 	// Turns a bone further, in its own axes, as a key at `time`, on a new track if need be.
 	void TurnBone(Timeline& timeline, const std::string& child, const std::string& bone, float time, const glm::quat& turn);
+
+	// Whether MoveBone can: hands, feet, elbows and knees, told by the names of hands and feet.
+	[[nodiscard]] bool CanMoveBone(const std::vector<BonePosing::Bone>& bones, const std::string& bone);
+	// The turns that bring a hand or foot to `target`, as far as its arm or leg reaches, or that swing
+	// an elbow or knee towards it while the hand or foot stays. Empty for any other bone. A foot keeps
+	// its angle to the ground and a hand follows its forearm. `facing` is where the character looks,
+	// for a limb that is straight and so shows no way to bend.
+	[[nodiscard]] std::vector<BonePosing::Turn> MoveBone(const std::vector<BonePosing::Bone>& bones, const std::string& bone, const glm::vec3& target, const glm::vec3& facing);
 
 	// The same rotation as `euler` in the numbers closest to `reference`, so that turning on past
 	// 180 degrees does not come out as turning back.

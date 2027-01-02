@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,7 +13,7 @@
 namespace aether::editor
 {
 	// The bones of the selected character while the Timeline window records. The viewport draws
-	// them, picks one and turns it; the Timeline window makes a key of that.
+	// them, picks one and turns or moves it; the Timeline window makes a key of that.
 	struct BonePosing
 	{
 		struct Bone
@@ -24,10 +23,16 @@ namespace aether::editor
 			glm::mat4 world{1.0f};
 		};
 
+		struct Turn
+		{
+			std::string bone;
+			glm::quat turn{1.0f, 0.0f, 0.0f, 0.0f}; // in the bone's own axes
+		};
+
 		Entity character{};
 		std::vector<Bone> bones; // empty while there is nothing to pose
 		std::string picked;
-		std::optional<glm::quat> turned; // this frame, in the picked bone's own axes
+		std::vector<Turn> turned; // this frame: the picked bone, or the limb it is part of
 
 		[[nodiscard]] const Bone* Picked() const
 		{

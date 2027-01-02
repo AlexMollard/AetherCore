@@ -3114,6 +3114,50 @@
         "type": "object"
       },
       "tool": "set_timeline"
+    },
+    {
+      "description": "Bring a character's hand or foot to a world position at a time on its timeline, bending the arm or leg, as keys on its bone tracks; or name the elbow or knee to swing it towards the position while the hand or foot stays. Saves the timeline file, which the entity must already have (set_timeline gives it one). Answers with where the bone got to, which falls short when the limb does not reach. Bones between two keys turn from pose to pose, so give a foot that must stay put more keys. To turn any other bone, give it a track with set_timeline.",
+      "mutates": true,
+      "name": "animation.pose_limb",
+      "paramsSchema": {
+        "properties": {
+          "bone": {
+            "description": "a hand, foot, elbow or knee, named as in get_animation (the elbow is the lower arm, the knee the lower leg)",
+            "type": "string"
+          },
+          "child": {
+            "description": "the character, as in set_timeline, when it is a child of the entity with the timeline",
+            "type": "string"
+          },
+          "id": {
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "position": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "time": {
+            "description": "seconds on the timeline",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "bone",
+          "position",
+          "time"
+        ],
+        "type": "object"
+      },
+      "tool": "pose_limb"
     }
   ]
 }
