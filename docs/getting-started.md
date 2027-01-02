@@ -184,6 +184,20 @@ You can also drive it without the UI, which is what the test tooling does:
 ./build/default/tools/control-client/RelWithDebInfo/aether-ctl.exe project.publish_status
 ```
 
+### Updating a released game
+
+Publishing replaces the last build, so keep a copy of each release you hand out. To update players,
+publish the new version, then make an update from it and every release so far, oldest first:
+
+```powershell
+./build/default/tools/RelWithDebInfo/AssetPacker.exe make-update <new game> <update folder> <1.0> <1.1>
+```
+
+The update folder holds only what changed. Copied over any of those releases, it gives the new
+version: `project.patch.pak` sits beside `project.pak`, and the game reads the two as one. It always
+builds on the first release you name, so when updates grow large, hand out a full copy and start
+again from that. A patch left over from another release is ignored, with an error in the log.
+
 ## Sharing a project with someone else
 
 A generated `scripts/AetherGame.csproj` references the engine SDK by absolute path, because a

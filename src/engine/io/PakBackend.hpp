@@ -15,7 +15,8 @@
 
 namespace aether::io
 {
-	// The on-disk format is defined in include/PakFormat.hpp (shared with AssetPacker).
+	// The on-disk format is defined in include/PakFormat.hpp (shared with AssetPacker). A patch beside
+	// the pak is laid over it, so the game sees one set of files.
 	class PakBackend final : public IFileBackend
 	{
 	public:
@@ -42,6 +43,7 @@ namespace aether::io
 			uint64_t size; // bytes on disk (compressed size when PAK_FLAG_ZSTD is set)
 			uint64_t hash;
 			uint32_t flags;
+			bool patched = false; // the data is in the patch
 		};
 
 		// Lookups ignore case; the keys keep the packed spelling.
@@ -63,6 +65,8 @@ namespace aether::io
 
 		std::filesystem::path m_pakPath;
 		uint64_t m_assetDataBase{0};
+		std::filesystem::path m_patchPath;
+		uint64_t m_patchDataBase{0};
 		Index m_index;
 		std::unordered_set<std::string, PathHash, PathEqual> m_folders;
 		std::optional<uint32_t> m_declaredPipelineVersion;

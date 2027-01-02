@@ -48,7 +48,7 @@ namespace aether::io
 		}
 		PakHeader header;
 		std::memcpy(&header, bytes.data(), sizeof(header));
-		if (std::memcmp(header.magic, "AEPK", 4) != 0 || header.version != PAK_VERSION || header.flags != 0 || header.headerReserved != 0 || header.numEntries > 262144)
+		if (std::memcmp(header.magic, "AEPK", 4) != 0 || header.version != PAK_VERSION || header.flags != 0 || header.patchedIndexHash != 0 || header.numEntries > 262144)
 		{
 			AE_UNEXPECTED(AetherError::FileSystem("Unsupported or corrupt package header"));
 		}

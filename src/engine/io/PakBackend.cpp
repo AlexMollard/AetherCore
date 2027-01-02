@@ -15,12 +15,13 @@
 
 #include <zstd.h>
 
-#define XXH_INLINE_ALL
-#include <xxhash.h>
+#include <PakIndex.hpp>
 
 #include "GlobMatch.hpp"
+#include "PlatformPaths.hpp"
 #include "utils/AetherExceptions.hpp"
 #include "utils/Expected.hpp"
+#include "utils/Logger.hpp"
 #include "utils/StringUtils.hpp"
 
 namespace aether::io
@@ -28,91 +29,70 @@ namespace aether::io
 	PakBackend::PakBackend(std::filesystem::path pakPath, bool enforceVersion)
 	      : m_pakPath(std::move(pakPath))
 	{
-		std::ifstream pak(m_pakPath, std::ios::binary);
-		if (!pak)
+		const auto readIndex = [](const std::filesystem::path& path)
 		{
-			throw FileSystemError("Cannot open pak file: " + m_pakPath.string());
-		}
-
-		PakHeader header{};
-		pak.read(reinterpret_cast<char*>(&header), sizeof(header));
-
-		if (!pak || std::string_view(header.magic, 4) != "AEPK")
-		{
-			throw FileSystemError("Invalid pak magic in: " + m_pakPath.string());
-		}
-
-		if (header.version != PAK_VERSION)
-		{
-			throw FileSystemError("Unsupported pak version (" + std::to_string(header.version) + ", expected " + std::to_string(PAK_VERSION) + ") in: " + m_pakPath.string());
-		}
-
-		std::error_code sizeEc;
-		const std::uintmax_t fileSize = std::filesystem::file_size(m_pakPath, sizeEc);
-		if (sizeEc)
-		{
-			throw FileSystemError("Cannot stat pak file: " + m_pakPath.string());
-		}
-
-		constexpr uint32_t kMaxEntries = 8u * 1024u * 1024u;
-		if (header.numEntries > kMaxEntries)
-		{
-			throw FileSystemError("Corrupt pak index (entry count out of range) in: " + m_pakPath.string());
-		}
-		const uint64_t entryTableSize = static_cast<uint64_t>(header.numEntries) * sizeof(PakEntry);
-		const uint64_t indexEnd = sizeof(PakHeader) + entryTableSize;
-		if (indexEnd > fileSize || header.pathDataOffset != indexEnd || header.pathDataSize > fileSize - header.pathDataOffset || header.assetDataOffset != header.pathDataOffset + header.pathDataSize || header.assetDataOffset > fileSize
-		        || header.assetDataSize > fileSize - header.assetDataOffset)
-		{
-			throw FileSystemError("Corrupt pak index (offsets out of range) in: " + m_pakPath.string());
-		}
-
-		std::vector<PakEntry> entries(header.numEntries);
-		pak.read(reinterpret_cast<char*>(entries.data()), static_cast<std::streamsize>(entryTableSize));
-
-		std::vector<char> pathData(static_cast<std::size_t>(header.pathDataSize));
-		pak.seekg(static_cast<std::streamoff>(header.pathDataOffset));
-		pak.read(pathData.data(), static_cast<std::streamsize>(header.pathDataSize));
-
-		if (!pak)
-		{
-			throw FileSystemError("Failed to read pak index from: " + m_pakPath.string());
-		}
-
-		{
-			XXH3_state_t* xstate = XXH3_createState();
-			XXH3_64bits_reset(xstate);
-			XXH3_64bits_update(xstate, entries.data(), static_cast<size_t>(entryTableSize));
-			XXH3_64bits_update(xstate, pathData.data(), pathData.size());
-			const uint64_t actualIndexHash = XXH3_64bits_digest(xstate);
-			XXH3_freeState(xstate);
-			if (actualIndexHash != header.indexHash)
+			PakIndex index;
+			if (const std::string problem = ReadPakIndex(path, index); !problem.empty())
 			{
-				throw FileSystemError("Corrupt pak index (hash mismatch) in: " + m_pakPath.string());
+				throw FileSystemError(problem + " in: " + path.string());
+			}
+			return index;
+		};
+
+		const PakIndex base = readIndex(m_pakPath);
+		if ((base.header.flags & PAK_HEADER_FLAG_PATCH) != 0u)
+		{
+			throw FileSystemError("This pak only updates another one: " + m_pakPath.string());
+		}
+		m_assetDataBase = base.header.assetDataOffset;
+		m_index.reserve(base.entries.size());
+		for (const PakEntry& e: base.entries)
+		{
+			if (!m_index.emplace(base.Path(e), EntryInfo{.offset = e.dataOffset, .size = e.dataSize, .hash = e.contentHash, .flags = e.flags}).second)
+			{
+				throw FileSystemError("Corrupt pak index (duplicate path) in: " + m_pakPath.string());
 			}
 		}
 
-		m_assetDataBase = header.assetDataOffset;
-		m_index.reserve(header.numEntries);
-
-		for (const auto& e: entries)
+		std::filesystem::path patchPath = m_pakPath;
+		patchPath.replace_extension(PAK_PATCH_EXTENSION);
+		if (std::error_code ec; std::filesystem::exists(patchPath, ec))
 		{
-			if (e.pathOffset > header.pathDataSize || e.pathLen > header.pathDataSize - e.pathOffset || e.dataOffset > header.assetDataSize || e.dataSize > header.assetDataSize - e.dataOffset)
+			const PakIndex patch = readIndex(patchPath);
+			if ((patch.header.flags & PAK_HEADER_FLAG_PATCH) == 0u)
 			{
-				throw FileSystemError("Corrupt pak entry (range out of bounds) in: " + m_pakPath.string());
+				throw FileSystemError("Not a patch: " + patchPath.string());
 			}
+			if (patch.header.patchedIndexHash != base.header.indexHash)
+			{
+				// Left behind by a full install over an updated game, or meant for another release.
+				AE_ERROR(LogCategory::FileSystem, "Ignoring '{}': it updates a different release of '{}'.", PlatformPaths::PathToUtf8(patchPath), PlatformPaths::PathToUtf8(m_pakPath.filename()));
+			}
+			else
+			{
+				for (const PakEntry& e: patch.entries)
+				{
+					std::string path(patch.Path(e));
+					m_index.erase(path); // its spelling may have changed too
+					if ((e.flags & PAK_FLAG_REMOVED) == 0u)
+					{
+						m_index.emplace(std::move(path), EntryInfo{.offset = e.dataOffset, .size = e.dataSize, .hash = e.contentHash, .flags = e.flags, .patched = true});
+					}
+				}
+				m_patchPath = std::move(patchPath);
+				m_patchDataBase = patch.header.assetDataOffset;
+				AE_INFO(LogCategory::FileSystem, "Applied '{}' ({} changes)", PlatformPaths::PathToUtf8(m_patchPath), patch.entries.size());
+			}
+		}
 
-			std::string path(pathData.data() + e.pathOffset, e.pathLen);
+		for (const auto& [path, info]: m_index)
+		{
 			for (std::size_t slash = path.rfind('/'); slash != std::string::npos && slash != 0; slash = path.rfind('/', slash - 1))
 			{
 				if (!m_folders.emplace(path, 0, slash).second)
 				{
 					break; // its parents are already in
 				}
-			}
-			if (!m_index.emplace(std::move(path), EntryInfo{.offset = e.dataOffset, .size = e.dataSize, .hash = e.contentHash, .flags = e.flags}).second)
-			{
-				throw FileSystemError("Corrupt pak index (duplicate path) in: " + m_pakPath.string());
 			}
 		}
 
@@ -172,13 +152,14 @@ namespace aether::io
 
 		const auto& info = it->second;
 
-		std::ifstream pak(m_pakPath, std::ios::binary);
+		const std::filesystem::path& file = info.patched ? m_patchPath : m_pakPath;
+		std::ifstream pak(file, std::ios::binary);
 		if (!pak)
 		{
-			AE_UNEXPECTED(AetherError::FileSystem("cannot open pak file for read: " + m_pakPath.string()));
+			AE_UNEXPECTED(AetherError::FileSystem("cannot open pak file for read: " + file.string()));
 		}
 
-		pak.seekg(static_cast<std::streamoff>(m_assetDataBase + info.offset));
+		pak.seekg(static_cast<std::streamoff>((info.patched ? m_patchDataBase : m_assetDataBase) + info.offset));
 
 		if (info.size > std::numeric_limits<std::size_t>::max() || !reserve || !reserve(static_cast<std::size_t>(info.size)))
 			AE_UNEXPECTED(AetherError::FileSystem("Pak read reservation rejected: " + std::string(relativePath)));

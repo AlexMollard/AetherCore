@@ -14,6 +14,7 @@
 #include "BakeAll.hpp"
 #include "BakeOutputs.hpp"
 #include "FontProcessor.hpp"
+#include "GameUpdate.hpp"
 #include "KenneyImport.hpp"
 #include "MaterialImporter.hpp"
 #include "MeshProcessor.hpp"
@@ -143,6 +144,7 @@ static std::optional<Args> ParseArgs(int argc, char* argv[])
 		std::cerr << "       AssetPacker bake-font <ttf> <outDir> [--axis <tag>=<value>]... [--name <stem>]\n";
 		std::cerr << "       AssetPacker bake <gltf-or-glb-path> <project-root>\n";
 		std::cerr << "       AssetPacker bake-all <project-root>\n";
+		std::cerr << "       AssetPacker make-update <new-game-dir> <update-dir> <first-release-dir> [<later-release-dir>]...\n";
 		std::cerr << "       AssetPacker migrate-assets <project-root> [--apply]\n";
 		std::cerr << "       AssetPacker move-asset <project-root> <source-relative> <destination-relative>\n";
 		std::cerr << "       AssetPacker asset-references <project-root> <uid-or-project-path>\n";
@@ -644,6 +646,18 @@ int main(int argc, char* argv[])
 		}
 		std::cout << (apply ? "Migration applied\n" : "Preview only; use --apply to migrate\n");
 		return 0;
+	}
+	if (argc >= 2 && std::string_view(argv[1]) == "make-update")
+	{
+		if (argc < 5)
+		{
+			std::cerr << "Usage: AssetPacker make-update <new-game-dir> <update-dir> <first-release-dir> [<later-release-dir>]...\n";
+			return 1;
+		}
+		const std::vector<fs::path> releases(argv + 4, argv + argc);
+		const GameUpdateResult update = MakeGameUpdate(fs::path(argv[2]), fs::path(argv[3]), releases);
+		(update.ok ? std::cout : std::cerr) << update.message << "\n";
+		return update.ok ? 0 : 1;
 	}
 	if (argc >= 2 && std::string_view(argv[1]) == "move-asset")
 	{
