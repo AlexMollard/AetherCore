@@ -57,7 +57,7 @@ namespace aether
 		void RegisterPasses();
 
 		// tonemapMode/exposure/grade: the main view's, published on each component for the UI.
-		void PrepareQueues(std::uint32_t drawSlot, World& world, std::uint32_t tonemapMode, float exposure, const glm::vec4& grade);
+		void PrepareQueues(std::uint32_t drawSlot, World& world, std::uint32_t tonemapMode, float exposure, const glm::vec4& grade, float meshLodPixelError);
 		[[nodiscard]] bool IsRebuildPending() const
 		{
 			return m_rebuildPending.load(std::memory_order_acquire);

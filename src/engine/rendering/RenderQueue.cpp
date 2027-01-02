@@ -851,9 +851,9 @@ namespace aether
 				};
 
 				m_cullInputMapped[globalDrawIdx] = CullContracts::DrawInput{
-				        .indexCount = (dc.mesh != nullptr) ? dc.mesh->GetIndexCount() : 0u,
+				        .indexCount = dc.lod.indexCount != 0 ? dc.lod.indexCount : (dc.mesh != nullptr) ? dc.mesh->GetIndexCount() : 0u,
 				        .instanceCount = 1u,
-				        .firstIndex = 0u,
+				        .firstIndex = dc.lod.firstIndex,
 				        .vertexOffset = 0,
 				        .firstInstance = globalDrawIdx,
 				        .batchIndex = batchIdx,

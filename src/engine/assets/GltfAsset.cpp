@@ -1,11 +1,15 @@
 #include "assets/GltfAsset.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <limits>
 #include <queue>
+#include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -824,6 +828,27 @@ namespace aether::assets
 				}
 			}
 
+			std::vector<std::vector<MeshLod>> lods(hdr.subMeshCount);
+			for (uint32_t sm = 0; hdr.version >= 6 && sm < hdr.subMeshCount; ++sm)
+			{
+				uint32_t lodCount = 0;
+				if (!reader.TryRead(lodCount) || lodCount > kMaxMeshLods)
+				{
+					AE_UNEXPECTED(AetherError::Asset("invalid mesh LOD count: " + std::string(meshVfsPath)));
+				}
+				for (uint32_t i = 0; i < lodCount; ++i)
+				{
+					MeshLodDisk lod;
+					const float previousError = i > 0 ? lods[sm].back().error : 0.0f;
+					if (!reader.TryRead(lod) || lod.indexCount == 0 || lod.indexCount % 3 != 0 || lod.indexCount > subMeshes[sm].indexCount || lod.firstIndex > indices.size() || lod.indexCount > indices.size() - lod.firstIndex ||
+					    !std::isfinite(lod.error) || lod.error < previousError)
+					{
+						AE_UNEXPECTED(AetherError::Asset("invalid mesh LOD: " + std::string(meshVfsPath)));
+					}
+					lods[sm].push_back({.firstIndex = lod.firstIndex, .indexCount = lod.indexCount, .error = lod.error});
+				}
+			}
+
 			auto ConvertVertex = [](const DiskMeshVertex& src, MeshVertex& dst)
 			{
 				dst.position = glm::vec3(src.position[0], src.position[1], src.position[2]);
@@ -879,6 +904,22 @@ namespace aether::assets
 							remap[off] = localVerts++;
 						}
 						prim.indices[k] = remap[off];
+					}
+					prim.lods = std::move(lods[sm]);
+					for (MeshLod& lod: prim.lods)
+					{
+						if (!budget.Add(lod.indexCount, sizeof(uint32_t)))
+							AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
+						const std::span source(indices.data() + lod.firstIndex, lod.indexCount);
+						lod.firstIndex = static_cast<uint32_t>(prim.indices.size() + prim.lodIndices.size());
+						for (const uint32_t index: source)
+						{
+							if (index < minVert || index > maxVert || remap[index - minVert] == UINT32_MAX)
+							{
+								AE_UNEXPECTED(AetherError::Asset("mesh LOD uses a vertex its full mesh does not: " + std::string(meshVfsPath)));
+							}
+							prim.lodIndices.push_back(remap[index - minVert]);
+						}
 					}
 
 					if (!budget.Add(localVerts, sizeof(MeshVertex)))
@@ -1156,7 +1197,7 @@ namespace aether::assets
 		for (const auto& skin: skins) { text(skin.name); payload(skin.joints); payload(skin.inverseBindMatrices); }
 		for (const auto& primitive: primitives)
 		{
-			text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices);
+			text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices); payload(primitive.lodIndices); payload(primitive.lods);
 			payload(primitive.morphTargets); payload(primitive.morphExpressions);
 			for (const auto& target: primitive.morphTargets) { text(target.name); payload(target.vertices); }
 			for (const auto& expression: primitive.morphExpressions) { text(expression.name); text(expression.presetName); payload(expression.bindings); }
@@ -1220,7 +1261,8 @@ namespace aether::assets
 	{
 		for (auto& primitive : primitives)
 		{
-			for (const auto index : primitive.indices)
+			const std::array indexLists{std::span(primitive.indices), std::span(primitive.lodIndices)};
+			for (const auto index : indexLists | std::views::join)
 			{
 				if (index >= primitive.vertices.size()) { return std::unexpected(AetherError::Asset("Model vertex index outside primitive")); }
 			}
@@ -1232,7 +1274,7 @@ namespace aether::assets
 			if (primitive.indices.empty()) { continue; }
 			const std::size_t originalCount = primitive.vertices.size();
 			if (originalCount > std::numeric_limits<std::uint32_t>::max()) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
-			const std::size_t maximumUnique = std::min(originalCount, primitive.indices.size());
+			const std::size_t maximumUnique = std::min(originalCount, primitive.indices.size() + primitive.lodIndices.size());
 			std::size_t capacity = 1;
 			while (capacity < maximumUnique)
 			{
@@ -1247,7 +1289,7 @@ namespace aether::assets
 			{
 				constexpr auto unused = std::numeric_limits<std::uint32_t>::max();
 				std::vector<std::uint32_t> table(capacity, unused), remap(originalCount, unused);
-				for (auto& index : primitive.indices)
+				for (auto& index : indexLists | std::views::join)
 				{
 					const auto& vertex = primitive.vertices[index];
 					for (const auto& target: primitive.morphTargets)
@@ -1295,7 +1337,7 @@ namespace aether::assets
 					}
 					++count;
 				}
-				for (auto& index : primitive.indices) { index = remap[index]; }
+				for (auto& index : indexLists | std::views::join) { index = remap[index]; }
 			}
 			// Free the indexing workspace before allocating exact-sized retained storage.
 			// resize alone would retain the old CPU capacity even though GPU bytes fell.

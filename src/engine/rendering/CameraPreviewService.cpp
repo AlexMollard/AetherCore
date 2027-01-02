@@ -139,7 +139,7 @@ namespace aether
 		m_extent = built;
 	}
 
-	void CameraPreviewService::PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes)
+	void CameraPreviewService::PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes, float meshLodPixelError)
 	{
 		if (m_request.enabled && (m_request.extent.width != m_extent.width || m_request.extent.height != m_extent.height))
 		{
@@ -156,7 +156,7 @@ namespace aether
 		if (m_request.enabled && drawMeshes)
 		{
 			latched.benders = ExtractGrassBenders(world, m_request.cameraPos);
-			WorldRenderer::Flush(world, m_queue, m_request.cameraPos, /*shadowPass*/ false);
+			WorldRenderer::Flush(world, m_queue, m_request.cameraPos, /*shadowPass*/ false, {}, false, MeshLodErrorPerMetre(m_request.proj, m_request.extent.height, meshLodPixelError));
 		}
 	}
 

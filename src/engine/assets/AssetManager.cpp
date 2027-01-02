@@ -32,6 +32,20 @@
 
 namespace aether
 {
+	namespace
+	{
+		// What is left to upload of a primitive's vertex or index buffer, as far as it is contiguous.
+		std::span<const std::byte> UploadRemainder(const assets::GltfPrimitive& primitive, bool indices, std::uint64_t offset)
+		{
+			if (!indices)
+			{
+				return std::as_bytes(std::span(primitive.vertices)).subspan(static_cast<std::size_t>(offset));
+			}
+			const auto full = std::as_bytes(std::span(primitive.indices));
+			return offset < full.size() ? full.subspan(static_cast<std::size_t>(offset)) : std::as_bytes(std::span(primitive.lodIndices)).subspan(static_cast<std::size_t>(offset) - full.size());
+		}
+	} // namespace
+
 	void AssetManager::Initialize(VulkanContext& context,
 	        BindlessManager& bindlessManager,
 	        MaterialRegistry& materialRegistry,
@@ -284,7 +298,7 @@ namespace aether
 			if (primitive.vertices.empty())
 				continue;
 			const std::uint64_t vertices = primitive.vertices.size() * sizeof(Mesh::Vertex);
-			const std::uint64_t indices = primitive.indices.size() * sizeof(std::uint32_t);
+			const std::uint64_t indices = (primitive.indices.size() + primitive.lodIndices.size()) * sizeof(std::uint32_t);
 			addBuffer(vertices, gpu::BufferUsage::Vertex | gpu::BufferUsage::TransferDst | gpu::BufferUsage::ShaderDeviceAddress);
 			addBuffer(indices, gpu::BufferUsage::Index | gpu::BufferUsage::TransferDst | gpu::BufferUsage::ShaderDeviceAddress);
 			addStaging(vertices);
@@ -380,7 +394,7 @@ namespace aether
 				const auto& primitive = source.primitives[i];
 				if (primitive.vertices.empty())
 					continue;
-				upload->meshes[i] = Mesh::CreateUninitialized(static_cast<std::uint32_t>(primitive.vertices.size()), static_cast<std::uint32_t>(primitive.indices.size()), primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius);
+				upload->meshes[i] = Mesh::CreateUninitialized(static_cast<std::uint32_t>(primitive.vertices.size()), static_cast<std::uint32_t>(primitive.indices.size() + primitive.lodIndices.size()), primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius);
 				if (!upload->meshes[i].IsValid() || (!primitive.indices.empty() && !upload->meshes[i].IsIndexed()))
 					return std::unexpected(AetherError::Asset("Failed to allocate streamed model mesh: " + upload->path));
 			}
@@ -412,8 +426,8 @@ namespace aether
 				++primitiveIndex;
 				continue;
 			}
-			const auto bytes = indices ? primitive.indices.size() * sizeof(std::uint32_t) : primitive.vertices.size() * sizeof(Mesh::Vertex);
-			if (offset == bytes)
+			const auto remainder = UploadRemainder(primitive, indices, offset);
+			if (remainder.empty())
 			{
 				offset = 0;
 				if (!indices && !primitive.indices.empty())
@@ -425,7 +439,7 @@ namespace aether
 				}
 				continue;
 			}
-			const auto count = std::min<std::uint64_t>(bytes - offset, budget & ~std::uint64_t{3});
+			const auto count = std::min<std::uint64_t>(remainder.size(), budget & ~std::uint64_t{3});
 			if (!count)
 				return 0;
 			gpu::MappedBufferDesc desc{};
@@ -462,8 +476,8 @@ namespace aether
 					++upload.primitive;
 					continue;
 				}
-				const auto bytes = upload.indices ? primitive.indices.size() * sizeof(std::uint32_t) : primitive.vertices.size() * sizeof(Mesh::Vertex);
-				if (upload.offset == bytes)
+				const auto remainder = UploadRemainder(primitive, upload.indices, upload.offset);
+				if (remainder.empty())
 				{
 					upload.offset = 0;
 					if (!upload.indices && !primitive.indices.empty())
@@ -475,7 +489,7 @@ namespace aether
 					}
 					continue;
 				}
-				const auto count = std::min<std::uint64_t>(bytes - upload.offset, budget & ~std::uint64_t{3});
+				const auto count = std::min<std::uint64_t>(remainder.size(), budget & ~std::uint64_t{3});
 				if (!count)
 					return progress;
 				gpu::MappedBufferDesc desc{};
@@ -494,8 +508,7 @@ namespace aether
 						gpu::ResourceRegistry::DeferDestructionCallback(std::move(retirement.callback));
 					return std::unexpected(AetherError::Asset("Failed to map streamed mesh staging"));
 				}
-				const auto* data = upload.indices ? reinterpret_cast<const std::byte*>(primitive.indices.data()) : reinterpret_cast<const std::byte*>(primitive.vertices.data());
-				std::memcpy(view.mappedPtr, data + upload.offset, static_cast<std::size_t>(count));
+				std::memcpy(view.mappedPtr, remainder.data(), static_cast<std::size_t>(count));
 				gpu::ResourceRegistry::FlushMappedBuffer(staging, 0, count);
 				const auto destination = upload.indices ? upload.meshes[upload.primitive].GetIndexBuffer() : upload.meshes[upload.primitive].GetBuffer();
 				const auto ticket = m_uploadContext->CopyBufferAsyncOwned(staging, destination, count, upload.offset, std::move(retirement.callback));
@@ -632,12 +645,19 @@ namespace aether
 					}
 				}
 			} failureGuard{loadedPrim, *m_textureRegistry, *m_uploadContext, uploadTicket};
+			std::vector<std::uint32_t> indices;
+			if (!preparedMeshes)
+			{
+				indices.reserve(primitive.indices.size() + primitive.lodIndices.size());
+				indices.insert(indices.end(), primitive.indices.begin(), primitive.indices.end());
+				indices.insert(indices.end(), primitive.lodIndices.begin(), primitive.lodIndices.end());
+			}
 			if (preparedMeshes)
 				loadedPrim.mesh = std::move((*preparedMeshes)[primIdx]);
 			else if (uploadTicket)
 			{
 				std::uint64_t meshTicket = 0;
-				loadedPrim.mesh = Mesh::Create(*m_uploadContext, primitive.vertices, primitive.indices, primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius, &meshTicket);
+				loadedPrim.mesh = Mesh::Create(*m_uploadContext, primitive.vertices, indices, primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius, &meshTicket);
 				*uploadTicket = std::max(*uploadTicket, meshTicket);
 				if (!loadedPrim.mesh.IsValid() || (!primitive.indices.empty() && !loadedPrim.mesh.IsIndexed()))
 				{
@@ -646,7 +666,8 @@ namespace aether
 				}
 			}
 			else
-				loadedPrim.mesh = CreateMesh(primitive.vertices, primitive.indices, primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius);
+				loadedPrim.mesh = CreateMesh(primitive.vertices, indices, primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius);
+			loadedPrim.mesh.SetLods(static_cast<std::uint32_t>(primitive.indices.size()), primitive.lods);
 			loadedPrim.primitiveKey = assets::GltfAsset::PrimitiveKey(primitive);
 			loadedPrim.legacyGeometryKey = primitive.primitiveKey.empty() ? loadedPrim.primitiveKey : assets::GltfAsset::GeometryPrimitiveKey(primitive);
 			loadedPrim.skinIndex = primitive.skinIndex;

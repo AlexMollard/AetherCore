@@ -140,7 +140,7 @@ namespace aether::assets
 			AE_TRY(model, GltfAsset::LoadFromMemory(*data, path, reserve));
 			for (const auto& primitive: model->primitives)
 			{
-				result.byteSize += primitive.vertices.size() * sizeof(MeshVertex) + primitive.indices.size() * sizeof(std::uint32_t);
+				result.byteSize += primitive.vertices.size() * sizeof(MeshVertex) + (primitive.indices.size() + primitive.lodIndices.size()) * sizeof(std::uint32_t);
 			}
 			for (auto& material: model->materials)
 			{

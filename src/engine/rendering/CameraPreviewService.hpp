@@ -88,7 +88,7 @@ namespace aether
 		void OnRenderGraphReset();
 
 		// Game thread: latch the request and mirror the scene's mesh draws into this view's queue.
-		void PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes);
+		void PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes, float meshLodPixelError);
 
 		// Render thread: this view's constants, starting from the main frame's.
 		void BuildFrameConstants(const FrameConstants& mainFc, std::uint32_t frameIdx, LightingManager* lighting, std::span<const ResourceEntry> mainResources);

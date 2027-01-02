@@ -1327,11 +1327,13 @@ namespace aether
 		const Entity renderRoot = ecs::CameraRenderRootForBacking(world, cameras.GetMainCamera().id);
 		const Camera* const mainCam = cameras.TryGetMainCamera();
 		const glm::vec3 eyeWorldPos = mainCam ? mainCam->GetPosition() : glm::vec3(0.0f);
+		const float meshLodPixelError = m_settings.graphics.meshLodPixelError;
+		const float lodErrorPerMetre = mainCam && extent.height != 0 ? MeshLodErrorPerMetre(mainCam->GetProjectionMatrix(static_cast<float>(extent.width) / static_cast<float>(extent.height)), extent.height, meshLodPixelError) : 0.0f;
 		if (!collisionOnly)
 		{
 			// The eye transparent geometry is ordered against. No main camera means nothing is
 			// being viewed from anywhere in particular, and the ordering is moot.
-			WorldRenderer::Flush(world, renderQueue, eyeWorldPos, false, renderRoot);
+			WorldRenderer::Flush(world, renderQueue, eyeWorldPos, false, renderRoot, false, lodErrorPerMetre);
 		}
 
 		{
@@ -1339,7 +1341,7 @@ namespace aether
 			const auto& post = m_rendering->GetPostProcessStack();
 			const float exposure = post.GetExposure() * (post.IsAutoExposureEnabled() ? post.GetAutoExposureValue() : 1.0f);
 			const glm::vec4 grade{post.GetGradeContrast(), post.GetGradeSaturation(), post.GetGradeTemperature(), post.GetGradeTint()};
-			rttService.PrepareQueues(drawSlot, world, static_cast<std::uint32_t>(post.GetTonemapMode()), exposure, grade);
+			rttService.PrepareQueues(drawSlot, world, static_cast<std::uint32_t>(post.GetTonemapMode()), exposure, grade, meshLodPixelError);
 		}
 
 		const glm::vec4 sunDirIntensity = renderer.GetDirectionalLightVector();
@@ -1348,12 +1350,12 @@ namespace aether
 		// What the world actually submitted this frame, measured after the flush. This is
 		// what the shadow, AO and preview targets are allocated against - never a scene
 		// feature flag, which every scene carries whether or not it has the content.
-		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
-		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos);
+		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos, lodErrorPerMetre);
+		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos, lodErrorPerMetre);
 		bool extraViews = false;
 		for (CameraPreviewService& view: m_rendering->GetSceneViews())
 		{
-			view.PrepareQueue(drawSlot, world, !collisionOnly);
+			view.PrepareQueue(drawSlot, world, !collisionOnly, meshLodPixelError);
 			extraViews = extraViews || view.GetRequest().enabled;
 		}
 		m_rendering->GetModelPreview().PrepareQueue(drawSlot);

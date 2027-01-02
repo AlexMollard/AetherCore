@@ -14,6 +14,7 @@
 #include "gpu/ResourceRegistry.hpp"
 
 #include "animation/AnimationDatabase.hpp"
+#include "mesh/MeshLod.hpp"
 #include "rendering/AnimJobDedupe.hpp"
 #include "rendering/BatchRuns.hpp"
 #include "rendering/GpuContracts.hpp"
@@ -39,6 +40,7 @@ namespace aether
 	{
 		const GraphicsPipeline* pipeline = nullptr;
 		const Mesh* mesh = nullptr; // must be indexed; null draws are not supported
+		MeshLod lod{}; // indexCount 0 draws the full mesh
 		std::uint32_t instanceCount = 1;
 		glm::mat4 modelMatrix{1.0f};
 		std::uint32_t materialIndex = 0xFFFFFFFFu;

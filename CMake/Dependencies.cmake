@@ -362,6 +362,16 @@ CPMAddPackage(
     DOWNLOAD_ONLY  YES
 )
 
+# ── Mesh simplification (packer only) ─────────────────────────────────────────
+# Builds the automatic LODs. The few sources it takes compile directly into AssetPipeline.
+CPMAddPackage(
+    NAME meshoptimizer
+    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+    GIT_TAG        v0.25
+    GIT_SHALLOW    TRUE
+    DOWNLOAD_ONLY  YES
+)
+
 
 # ── Compression ───────────────────────────────────────────────────────────────
 CPMAddPackage(

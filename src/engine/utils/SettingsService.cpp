@@ -267,6 +267,13 @@ namespace aether
 				engine->SetMipLodBias(m_values.graphics.mipLodBias);
 			}
 		}
+		else if (key == "graphics.meshLodPixelError")
+		{
+			if (auto* engine = m_services.TryGet<AetherCore>())
+			{
+				engine->SetMeshLodPixelError(m_values.graphics.meshLodPixelError);
+			}
+		}
 		else if (key == "window.mode")
 		{
 			if (auto* engine = m_services.TryGet<AetherCore>())

@@ -215,7 +215,7 @@ The MCP server auto-detects the build dir (override with `AETHER_BUILD_DIR`) and
 
 Dependencies are managed through CPM. Third-party sources live under `build/_deps/` and must not be edited directly.
 
-Key libraries: Vulkan SDK, GLFW, GLM, vk-bootstrap, volk, VMA, EnTT, Jolt Physics, Tracy, stb, cgltf, FreeType, zstd, xxHash, toml++, and bc7enc_rdo. Audio is miniaudio (single-header; see docs/audio.md). C# gameplay runs on .NET (CoreCLR, hosted through nethost); Rust gameplay uses the safe `aethercore` SDK and shared gameplay host. See [Script APIs and examples](docs/getting-started.md#script-apis-and-examples).
+Key libraries: Vulkan SDK, GLFW, GLM, vk-bootstrap, volk, VMA, EnTT, Jolt Physics, Tracy, stb, cgltf, FreeType, zstd, xxHash, toml++, bc7enc_rdo, and meshoptimizer (packer only). Audio is miniaudio (single-header; see docs/audio.md). C# gameplay runs on .NET (CoreCLR, hosted through nethost); Rust gameplay uses the safe `aethercore` SDK and shared gameplay host. See [Script APIs and examples](docs/getting-started.md#script-apis-and-examples).
 
 ## Repo hygiene
 

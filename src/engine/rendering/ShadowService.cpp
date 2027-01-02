@@ -162,7 +162,7 @@ namespace aether
 		m_shadowRenderQueue.Clear(drawSlot);
 	}
 
-	bool ShadowService::PrepareQueues(const std::uint32_t drawSlot, World& world, Entity renderRoot, glm::vec3 eyeWorldPos)
+	bool ShadowService::PrepareQueues(const std::uint32_t drawSlot, World& world, Entity renderRoot, glm::vec3 eyeWorldPos, float lodErrorPerMetre)
 	{
 		AE_PROFILE_ZONE();
 		m_shadowRenderQueue.SetWriteSlot(drawSlot);
@@ -172,7 +172,7 @@ namespace aether
 			return false;
 		}
 		// Depth only, so nothing blends and the transparent ordering cannot matter.
-		WorldRenderer::Flush(world, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot);
+		WorldRenderer::Flush(world, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot, false, lodErrorPerMetre);
 		const bool hasShadowCasters = !m_shadowRenderQueue.IsEmpty(drawSlot);
 		if (!m_shadowTargetsReady)
 		{

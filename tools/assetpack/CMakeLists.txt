@@ -33,6 +33,9 @@ add_library(AssetPipeline STATIC
     ${ASSETPIPELINE_HEADERS}
     "${bc7enc_rdo_SOURCE_DIR}/bc7enc.cpp"
     "${bc7enc_rdo_SOURCE_DIR}/rgbcx.cpp"
+    "${meshoptimizer_SOURCE_DIR}/src/allocator.cpp"
+    "${meshoptimizer_SOURCE_DIR}/src/simplifier.cpp"
+    "${meshoptimizer_SOURCE_DIR}/src/vcacheoptimizer.cpp"
 )
 
 target_include_directories(AssetPipeline PUBLIC
@@ -46,6 +49,7 @@ target_include_directories(AssetPipeline PRIVATE
 # SYSTEM: these deps trip deprecated-CRT / unused-internal warnings on Windows.
 target_include_directories(AssetPipeline SYSTEM PRIVATE
     "${bc7enc_rdo_SOURCE_DIR}"      # bc7enc.h, rgbcx.h
+    "${meshoptimizer_SOURCE_DIR}/src" # meshoptimizer.h
     "${stb_SOURCE_DIR}"             # stb_image.h
     "${cgltf_SOURCE_DIR}"           # cgltf.h
     "${glm_SOURCE_DIR}"             # glm/glm.hpp

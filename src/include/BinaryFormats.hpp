@@ -10,6 +10,7 @@ inline constexpr uint32_t kMaxMeshIndices = 1u << 25;
 inline constexpr uint32_t kMaxMeshSubMeshes = 1u << 13;
 inline constexpr uint32_t kMaxMeshMaterials = 1u << 11;
 inline constexpr uint32_t kMaxSkeletonBones = 4096;
+inline constexpr uint32_t kMaxMeshLods = 7; // per submesh, besides the full mesh
 
 #pragma pack(push, 1)
 
@@ -65,7 +66,8 @@ struct NodeConstraintDisk
 };
 
 inline constexpr char MESH_MAGIC[4] = {'M', 'E', 'S', 'H'};
-inline constexpr uint32_t MESH_VERSION = 5;
+// v6 appends each submesh's LODs: a uint32 count, then that many MeshLodDisk.
+inline constexpr uint32_t MESH_VERSION = 6;
 
 struct MeshHeaderDisk
 {
@@ -89,6 +91,14 @@ struct SubMeshHeaderDisk
 	uint32_t firstIndex;
 	uint32_t indexCount;
 	uint32_t materialIndex; // UINT32_MAX: the source gave this primitive no material
+};
+
+// A coarser triangle list over its submesh's vertices, in the mesh's index data.
+struct MeshLodDisk
+{
+	uint32_t firstIndex = 0;
+	uint32_t indexCount = 0;
+	float error = 0.0f; // in mesh units; never less than the level before
 };
 
 struct MorphTargetHeaderDisk

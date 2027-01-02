@@ -4,9 +4,12 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <span>
+#include <utility>
+#include <vector>
 #include "gpu/GpuTypes.hpp"
 #include "gpu/GpuHandles.hpp"
 #include "gpu/UploadContext.hpp"
+#include "mesh/MeshLod.hpp"
 #include "mesh/MeshVertex.hpp"
 
 namespace aether
@@ -85,9 +88,21 @@ namespace aether
 			return m_vertexCount;
 		}
 
+		// The full mesh's indices; any LODs follow them in the same buffer.
 		[[nodiscard]] std::uint32_t GetIndexCount() const
 		{
 			return m_indexCount;
+		}
+
+		void SetLods(std::uint32_t fullIndexCount, std::vector<MeshLod> lods)
+		{
+			m_indexCount = fullIndexCount;
+			m_lods = std::move(lods);
+		}
+
+		[[nodiscard]] std::span<const MeshLod> GetLods() const
+		{
+			return m_lods;
 		}
 
 		[[nodiscard]] gpu::DeviceSize GetVertexByteOffset() const
@@ -135,6 +150,7 @@ namespace aether
 		gpu::DeviceSize m_indexByteOffset = 0;
 		gpu::DeviceAddress m_vertexDeviceAddress = 0;
 		gpu::DeviceAddress m_indexDeviceAddress = 0;
+		std::vector<MeshLod> m_lods;
 
 		glm::vec3 m_aabbMin{0.0f};
 		glm::vec3 m_aabbMax{0.0f};

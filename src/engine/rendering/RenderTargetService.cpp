@@ -228,7 +228,7 @@ namespace aether
 		}
 	}
 
-	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world, const std::uint32_t tonemapMode, const float exposure, const glm::vec4& grade)
+	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world, const std::uint32_t tonemapMode, const float exposure, const glm::vec4& grade, const float meshLodPixelError)
 	{
 		AE_PROFILE_ZONE();
 		std::vector<Request> requests;
@@ -279,7 +279,7 @@ namespace aether
 			rt.lastPosition = latched.position;
 			// Each target has its own camera, and transparent geometry has to be ordered
 			// against the eye that will actually see it rather than the main view's.
-			WorldRenderer::Flush(world, *rt.renderQueue, latched.position, false, latched.root, /*isolateSky*/ true);
+			WorldRenderer::Flush(world, *rt.renderQueue, latched.position, false, latched.root, /*isolateSky*/ true, MeshLodErrorPerMetre(latched.proj, rt.extent.height, meshLodPixelError));
 		}
 	}
 

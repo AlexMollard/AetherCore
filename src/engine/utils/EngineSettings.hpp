@@ -126,6 +126,8 @@ namespace aether
 			// (Twinsanity's 128px ground) reads sharper there than derivative LOD does; a
 			// negative bias is the stand-in.
 			float mipLodBias = 0.0f;
+			// How many pixels a mesh may be off by before a more detailed level of it draws.
+			float meshLodPixelError = 1.0f;
 			// Short screen-space ray toward the sun, recovering the contact-scale occlusion
 			// a shadow cascade texel is too coarse to hold.
 			bool contactShadows = false;
@@ -354,6 +356,7 @@ namespace aether
 		f("graphics.exposure", settings.graphics.exposure);
 		f("graphics.anisotropy", settings.graphics.anisotropy);
 		f("graphics.mipLodBias", settings.graphics.mipLodBias);
+		f("graphics.meshLodPixelError", settings.graphics.meshLodPixelError);
 		f("graphics.contactShadows", settings.graphics.contactShadows);
 		f("graphics.reflections", settings.graphics.reflections);
 		f("graphics.reflectionMaxRoughness", settings.graphics.reflectionMaxRoughness);

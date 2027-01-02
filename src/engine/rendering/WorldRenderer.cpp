@@ -37,7 +37,7 @@ namespace aether
 
 	} // namespace
 
-	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot, bool isolateSky)
+	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot, bool isolateSky, float lodErrorPerMetre)
 	{
 		AE_PROFILE_ZONE();
 		auto view = world.GetRegistry().view<const PipelineComponent, const MeshComponent, const TransformComponent>();
@@ -187,9 +187,11 @@ namespace aether
 
 			const float viewDepthSq = glm::dot(glm::vec3(worldSphere) - eyeWorldPos, glm::vec3(worldSphere) - eyeWorldPos);
 			const std::uint32_t meshGeneration = meshComp.mesh ? meshComp.mesh->GetGeneration() : 0;
+			const MeshLod* lod = meshComp.mesh ? SelectMeshLod(meshComp.mesh->GetLods(), worldSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre) : nullptr;
 			DrawCommand draw{
 			        .pipeline = pipelineComp.pipeline,
 			        .mesh = meshComp.mesh,
+			        .lod = lod ? *lod : MeshLod{},
 			        .modelMatrix = transformComp.localToWorld,
 			        .materialIndex = materialIndex,
 			        .effectParamIndex = effectParamIndex,

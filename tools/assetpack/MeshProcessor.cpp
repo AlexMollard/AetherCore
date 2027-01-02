@@ -1,5 +1,6 @@
 #include "MeshProcessor.hpp"
 
+#include "MeshLods.hpp"
 #include "PipelineUtils.hpp"
 
 #include <BinaryFormats.hpp>
@@ -3238,6 +3239,35 @@ namespace aether::assetpipeline
 
 			if (!mesh.verts.empty())
 			{
+				// LODs are measured on the face at rest, so keep every vertex an expression moves.
+				std::vector<unsigned char> morphed(mesh.verts.size());
+				std::vector<LodPart> parts;
+				for (const auto& sm: mesh.subMeshes)
+				{
+					parts.push_back({.firstIndex = sm.firstIndex, .indexCount = sm.indexCount});
+					for (const auto& deltas: sm.morphDeltas)
+					{
+						for (std::size_t v = 0; v < deltas.size(); ++v)
+						{
+							morphed[sm.morphVertexOffset + v] |= std::ranges::any_of(deltas[v].position, [](float moved) { return moved != 0.0f; });
+						}
+					}
+				}
+				std::vector<std::vector<MeshLodDisk>> lodHeaders;
+				for (const auto& lods: BuildMeshLods(mesh.verts, mesh.indices, parts, std::move(morphed)))
+				{
+					auto& headers = lodHeaders.emplace_back();
+					for (const BakedLod& lod: lods)
+					{
+						if (mesh.indices.size() + lod.indices.size() > kMaxMeshIndices)
+						{
+							break;
+						}
+						headers.push_back({.firstIndex = static_cast<uint32_t>(mesh.indices.size()), .indexCount = static_cast<uint32_t>(lod.indices.size()), .error = lod.error});
+						mesh.indices.insert(mesh.indices.end(), lod.indices.begin(), lod.indices.end());
+					}
+				}
+
 				uint32_t maxIdx = 0;
 				for (const auto& idx: mesh.indices)
 				{
@@ -3356,6 +3386,11 @@ namespace aether::assetpipeline
 						AppendStringData(result.meshData, names.second);
 						AppendBytes(result.meshData, bindings.data(), bindings.size() * sizeof(MorphBindingDisk));
 					}
+				}
+				for (const auto& lods: lodHeaders)
+				{
+					Append(result.meshData, static_cast<uint32_t>(lods.size()));
+					AppendBytes(result.meshData, lods.data(), lods.size() * sizeof(MeshLodDisk));
 				}
 			}
 

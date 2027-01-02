@@ -13,6 +13,7 @@
 
 #include "assets/HumanoidRig.hpp"
 #include "material/AnimeMaterial.hpp"
+#include "mesh/MeshLod.hpp"
 #include "mesh/MeshVertex.hpp"
 #include "utils/Expected.hpp"
 
@@ -177,6 +178,10 @@ namespace aether::assets
 		std::string legacyGeometryKey;
 		std::vector<MeshVertex> vertices;
 		std::vector<std::uint32_t> indices;
+		// Render-only LODs. Kept out of indices, which collision and grass read; the GPU index
+		// buffer is indices followed by lodIndices, and that is what each lod's firstIndex counts in.
+		std::vector<std::uint32_t> lodIndices;
+		std::vector<MeshLod> lods;
 		std::vector<GltfMorphTarget> morphTargets;
 		std::vector<GltfMorphExpression> morphExpressions;
 

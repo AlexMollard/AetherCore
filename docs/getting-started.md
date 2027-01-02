@@ -321,7 +321,13 @@ was merely out of date.
 
 ## Mesh LOD
 
-Use the **LOD Level** component on each visual representation root. Its meshes
+Meshes get simpler versions of themselves when they are baked, and the engine draws the
+simplest one that stays within `graphics.meshLodPixelError` pixels of the original (1 by
+default; 0 always draws full meshes). There is nothing to set up. Shadows use the same version
+as the main view, collision always uses the full mesh, and orthographic cameras and the Web
+renderer draw full meshes.
+
+To swap in models you made yourself, or to hide something past a distance, use the **LOD Level** component on each visual representation root. Its meshes
 and descendants render inside `[min_distance, max_distance)` in world metres;
 `max_distance = 0` has no upper limit. Adjacent representations use the same
 threshold and anchor so exactly one is selected at the boundary. Invalid or

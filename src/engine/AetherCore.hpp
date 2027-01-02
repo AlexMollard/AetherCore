@@ -255,6 +255,11 @@ namespace aether
 			m_settings.graphics.latencyPacing = enabled;
 		}
 
+		void SetMeshLodPixelError(float pixels)
+		{
+			m_settings.graphics.meshLodPixelError = pixels;
+		}
+
 		void SetTargetFps(float fps)
 		{
 			// The frame loop starts from this copy, so a cap set before it must land here too.
