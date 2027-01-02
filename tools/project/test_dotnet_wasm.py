@@ -218,6 +218,8 @@ assert.deepEqual(events, ['options', 'module', 'create', 'main']);
         source = (root / 'src/app/CMakeLists.txt').read_text(encoding='utf-8')
         target = source.split('add_library(WebManagedRuntime STATIC', 1)[1].split('${_managed_sources})', 1)[0]
         self.assertIn('scripting/interop/MeshRendererExports.cpp', target)
+        # EntityScript itself reads components, so without these no C# game links.
+        self.assertIn('scripting/interop/ComponentExports.cpp', target)
 
     def test_browser_host_exposes_tested_hierarchy_exports(self):
         root = Path(__file__).resolve().parents[2]

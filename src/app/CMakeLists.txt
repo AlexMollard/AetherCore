@@ -75,6 +75,7 @@ if(AETHERCORE_WEB_RUNTIME)
             scripting/interop/UiExports.cpp
             scripting/interop/WorldExports.cpp
             scripting/interop/MeshRendererExports.cpp
+            scripting/interop/ComponentExports.cpp
             scripting/interop/RagdollExports.cpp scripting/interop/AnimationExports.cpp
             scripting/interop/NetExports.cpp net/NetRpcExports.cpp net/BrowserScriptBridges.cpp
             scripting/interop/ServerConnectionExports.cpp
