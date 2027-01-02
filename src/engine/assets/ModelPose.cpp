@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -30,6 +31,11 @@ namespace aether::assets
 			// Scale first so large finite quaternions cannot overflow the length calculation.
 			const float magnitude = std::max({std::abs(value.x), std::abs(value.y), std::abs(value.z), std::abs(value.w)});
 			return magnitude == 0.0f ? glm::vec4{0.0f, 0.0f, 0.0f, 1.0f} : glm::normalize(value / magnitude);
+		}
+
+		glm::vec4 BlendRotation(const glm::vec4& from, const glm::vec4& to, float weight)
+		{
+			return NormalizeRotation(glm::mix(from, glm::dot(from, to) < 0.0f ? -to : to, weight));
 		}
 
 		glm::vec4 Sample(const GltfAnimationChannel& channel, float time)
@@ -107,16 +113,23 @@ namespace aether::assets
 		}
 	} // namespace
 
-	Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip, float time, bool looping, const PoseFade* fade, std::span<const JointRotationOffset> offsets, std::span<const JointPoseOverride> overrides)
+	Expected<ModelPose> EvaluateModelPose(const GltfAsset& asset, std::optional<std::uint32_t> clip, float time, bool looping, std::span<const AnimationBlend> blends, std::span<const JointRotationOffset> offsets, std::span<const JointPoseOverride> overrides, const RootTranslationOffset& rootOffset)
 	{
 		const auto& animations = asset.animations;
 		if (!std::isfinite(time) || asset.nodes.size() > std::numeric_limits<std::uint32_t>::max() || asset.skins.size() > std::numeric_limits<std::uint32_t>::max())
 		{
 			AE_UNEXPECTED(AetherError::Asset("Model pose has a non-finite time or unsupported node/skin count"));
 		}
-		if ((clip && *clip >= animations.size()) || (fade && fade->weight > 0.0f && (!clip || fade->clip >= animations.size() || !std::isfinite(fade->time))))
+		if (clip && *clip >= animations.size())
 		{
 			AE_UNEXPECTED(AetherError::Asset("Model pose animation clip index is out of range"));
+		}
+		for (const AnimationBlend& blend: blends)
+		{
+			if (blend.Contributes(animations.size()) && (!std::isfinite(blend.time) || !std::isfinite(blend.weight)))
+			{
+				AE_UNEXPECTED(AetherError::Asset("Model pose blend has a non-finite time or weight"));
+			}
 		}
 
 		std::vector<glm::vec3> translations;
@@ -167,11 +180,12 @@ namespace aether::assets
 
 		// Samples every channel of one clip over the pose. weight >= 1 overwrites; below 1 the
 		// sample is blended over what is already there (animation_sample.slang SampleClip: lerp
-		// for translation/scale, nlerp for rotation), so a crossfade's outgoing clip eases out
-		// over the incoming one and nodes it does not animate keep the other clip's value.
-		const auto sampleClip = [&](std::uint32_t clipIndex, float clipTime, bool clipLooping, float weight) -> Expected<void>
+		// for translation/scale, nlerp for rotation) and nodes it does not animate stay as they are.
+		const auto sampleClip = [&](const AnimationBlend& blend, bool clipLooping) -> Expected<void>
 		{
-			const auto& animation = animations[clipIndex];
+			const float clipTime = blend.time;
+			const float weight = blend.weight;
+			const auto& animation = animations[blend.clipIndex];
 			float duration = 0.0f;
 			for (const auto& channel: animation.channels)
 			{
@@ -221,6 +235,10 @@ namespace aether::assets
 			for (const auto& channel: animation.channels)
 			{
 				const auto node = channel.nodeIndex;
+				if (!blend.Covers(node))
+				{
+					continue;
+				}
 				// Mirror AnimationCompiler's root-lock targets (children of node zero).
 				// Keep the authored duration, as AnimationDatabase::Create does. External
 				// import compilation removes locked channels before computing its duration.
@@ -253,19 +271,8 @@ namespace aether::assets
 						break;
 					case GltfAnimationPath::Rotation:
 					{
-						if (overwrite)
-						{
-							rotations[node] = NormalizeRotation(sample);
-						}
-						else
-						{
-							glm::vec4 incoming = NormalizeRotation(sample);
-							if (glm::dot(rotations[node], incoming) < 0.0f)
-							{
-								incoming = -incoming;
-							}
-							rotations[node] = NormalizeRotation(glm::mix(rotations[node], incoming, weight));
-						}
+						const glm::vec4 incoming = NormalizeRotation(sample);
+						rotations[node] = overwrite ? incoming : BlendRotation(rotations[node], incoming, weight);
 						break;
 					}
 					case GltfAnimationPath::Scale:
@@ -281,11 +288,44 @@ namespace aether::assets
 		};
 		if (clip)
 		{
-			AE_TRY_VOID(sampleClip(*clip, time, looping, 1.0f));
-			if (fade && fade->weight > 0.0f)
+			const bool fades = std::ranges::any_of(blends, [](const AnimationBlend& blend) { return blend.layer == AnimationBlend::kBaseFade; });
+			const auto bindTranslations = fades ? translations : decltype(translations){};
+			const auto bindRotations = fades ? rotations : decltype(rotations){};
+			const auto bindScales = fades ? scales : decltype(scales){};
+			const auto bindMorphs = fades ? morphWeights : decltype(morphWeights){};
+			AE_TRY_VOID(sampleClip({.clipIndex = *clip, .time = time}, looping));
+			for (const AnimationBlend& blend: blends)
 			{
-				AE_TRY_VOID(sampleClip(fade->clip, fade->time, fade->looping, fade->weight));
+				if (!blend.Contributes(animations.size()))
+				{
+					continue;
+				}
+				if (blend.layer != AnimationBlend::kBaseFade)
+				{
+					AE_TRY_VOID(sampleClip(blend, false));
+					continue;
+				}
+				// A fading clip is a whole pose: what it does not animate is at bind.
+				const auto belowTranslations = std::exchange(translations, bindTranslations);
+				const auto belowRotations = std::exchange(rotations, bindRotations);
+				const auto belowScales = std::exchange(scales, bindScales);
+				const auto belowMorphs = std::exchange(morphWeights, bindMorphs);
+				AE_TRY_VOID(sampleClip({.clipIndex = blend.clipIndex, .time = blend.time, .mask = blend.mask}, false));
+				for (std::size_t node = 0; blend.weight < 1.0f && node < translations.size(); ++node)
+				{
+					translations[node] = glm::mix(belowTranslations[node], translations[node], blend.weight);
+					rotations[node] = BlendRotation(belowRotations[node], rotations[node], blend.weight);
+					scales[node] = glm::mix(belowScales[node], scales[node], blend.weight);
+					for (std::size_t target = 0; target < morphWeights[node].size(); ++target)
+					{
+						morphWeights[node][target] = glm::mix(belowMorphs[node][target], morphWeights[node][target], blend.weight);
+					}
+				}
 			}
+		}
+		if (rootOffset.node < translations.size())
+		{
+			translations[rootOffset.node] += rootOffset.translation;
 		}
 
 		ModelPose pose;

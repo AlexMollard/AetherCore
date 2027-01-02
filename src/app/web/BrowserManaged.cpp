@@ -108,7 +108,7 @@ namespace aether::app::web
 		return s_context;
 	}
 
-	void BindManagedBrowserSimulation(PhysicsSystem* physics, const aether::scripting::gameplay3d::ClipCatalog* clips)
+	void BindManagedBrowserSimulation(PhysicsSystem* physics, const aether::ClipCatalog* clips)
 	{
 		s_context.physics = physics;
 		s_context.clips = clips;

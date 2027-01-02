@@ -9,6 +9,7 @@
 #include <vector>
 #include "gpu/GpuTypes.hpp"
 
+#include "animation/AnimationBlend.hpp"
 #include "assets/GltfAsset.hpp"
 #include "utils/Expected.hpp"
 #include "vulkan/GpuHeap.hpp"
@@ -17,7 +18,9 @@ namespace aether
 {
 	class VulkanContext;
 	class AnimationDatabaseUpload;
+	struct AnimationPoseSource;
 	struct SkinnedMeshComponent;
+	struct TranslationTrack;
 	struct AnimationUploadProgress
 	{
 		std::size_t bytes = 0;
@@ -305,7 +308,9 @@ namespace aether
 		// Includes manual joint rotations, but excludes procedural global overrides.
 		[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(const SkinnedMeshComponent& state) const;
 		[[nodiscard]] Expected<std::vector<float>> SampleMorphWeights(std::uint32_t nodeIndex, std::span<const float> baseWeights, std::uint32_t clipIndex, float time,
-		        std::uint32_t fadeClipIndex = 0, float fadeTime = 0.0f, float fadeWeight = 0.0f) const;
+		        std::span<const AnimationBlend> blends = {}) const;
+		// Valid while this database is unchanged.
+		[[nodiscard]] AnimationPoseSource GetPoseSource() const;
 
 	private:
 		friend class AnimationDatabaseUpload;
@@ -368,6 +373,7 @@ namespace aether
 	};
 
 	[[nodiscard]] Expected<std::vector<glm::mat4>> SampleAnimationNodeWorld(const AnimationPoseSource& source, const SkinnedMeshComponent& state);
+	[[nodiscard]] std::vector<TranslationTrack> TranslationTracks(const AnimationPoseSource& source, std::uint32_t clip);
 
 	// Owns the destination heap and all source arrays until submission completes.
 	// If discarded without Take(), retain it until LatestTicket() completes.

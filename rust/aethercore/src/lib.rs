@@ -214,6 +214,36 @@ pub enum ClipRef<'a> {
     Name(&'a str),
     Index(u32),
 }
+/// How [`Context::play_animation_layer`] plays its clip.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerOptions<'a> {
+    /// 0..=1, reached over `fade_seconds`.
+    pub weight: f32,
+    pub fade_seconds: f32,
+    pub speed: f32,
+    /// `false` plays once and fades out by itself.
+    pub looping: bool,
+    /// Limits the layer to this joint and everything under it; empty for the whole body.
+    pub joint: &'a str,
+}
+impl Default for LayerOptions<'_> {
+    fn default() -> Self {
+        Self {
+            weight: 1.,
+            fade_seconds: 0.,
+            speed: 1.,
+            looping: true,
+            joint: "",
+        }
+    }
+}
+/// A moment an animation clip passed: its name, the clip's index and seconds into it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimationEvent {
+    pub name: String,
+    pub clip: u32,
+    pub time: f32,
+}
 /// Which contact an [`Event`] of kind `AE_GAMEPLAY_EVENT_PHYSICS` reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhysicsEventKind {
@@ -594,8 +624,8 @@ impl<'a> Context<'a> {
                     required: &mut required,
                 })
             };
-            // Diagnostics is read-only, so it alone can safely retry a growing result.
-            if op != 60 || code != AE_GAMEPLAY_BUFFER_TOO_SMALL || required as usize <= bytes.len() { break; }
+            // Safe to ask again: diagnostics only reads, and a short buffer leaves the event queued.
+            if (op != 60 && op != 62) || code != AE_GAMEPLAY_BUFFER_TOO_SMALL || required as usize <= bytes.len() { break; }
             bytes.resize(required as usize, 0);
         }
         status(code)?;
@@ -755,6 +785,103 @@ impl<'a> Context<'a> {
     pub fn current_animation_clip(&mut self, e: Entity) -> Result<u32> {
         let (out, _) = self.invoke(30, e, [0.; 4], 0, "", &[], 0)?;
         u32::try_from(out.integer).map_err(|_| Error(1, "clip index out of range".into()))
+    }
+    /// Plays a clip on `layer` (0..=15, higher over lower) over the one
+    /// [`Self::set_animation_clip`] controls, such as waving while walking. Whatever the layer was
+    /// playing fades out meanwhile. Errors with `INVALID_ARGUMENT` for an unknown clip or joint,
+    /// and `NOT_READY` (10) for a joint on a model that has not loaded.
+    pub fn play_animation_layer(
+        &mut self,
+        e: Entity,
+        layer: u32,
+        clip: &str,
+        options: LayerOptions<'_>,
+    ) -> Result {
+        if clip.is_empty() {
+            return Err(Error(1, "empty animation clip name".into()));
+        }
+        let vector = [
+            options.weight,
+            options.fade_seconds,
+            options.speed,
+            if options.looping { 0. } else { 1. },
+        ];
+        self.invoke(51, e, vector, i64::from(layer), clip, options.joint.as_bytes(), 0)?;
+        Ok(())
+    }
+    fn animation_layer(&mut self, e: Entity, layer: u32, vector: [f32; 4]) -> Result<f32> {
+        let (out, _) = self.invoke(52, e, vector, i64::from(layer), "", &[], 0)?;
+        match provider::decode_value(&out, "")? {
+            Value::Float(v) => Ok(v),
+            _ => Err(Error(1, "expected float".into())),
+        }
+    }
+    /// Moves a layer's weight (0..=1) over `fade_seconds`. Errors with `NOT_READY` (10) when the
+    /// layer plays nothing.
+    pub fn set_animation_layer_weight(
+        &mut self,
+        e: Entity,
+        layer: u32,
+        weight: f32,
+        fade_seconds: f32,
+    ) -> Result {
+        self.animation_layer(e, layer, [weight, fade_seconds, 0., 0.])?;
+        Ok(())
+    }
+    /// Fades a layer out over `fade_seconds`, or ends it at once with 0.
+    pub fn stop_animation_layer(&mut self, e: Entity, layer: u32, fade_seconds: f32) -> Result {
+        self.animation_layer(e, layer, [0., fade_seconds, 1., 0.])?;
+        Ok(())
+    }
+    /// A layer's weight right now, or 0 when it plays nothing.
+    pub fn animation_layer_weight(&mut self, e: Entity, layer: u32) -> Result<f32> {
+        self.animation_layer(e, layer, [0., 0., 2., 0.])
+    }
+    fn root_motion(&mut self, e: Entity, mode: i64) -> Result<Vec3> {
+        let (out, _) = self.invoke(53, e, [0.; 4], mode, "", &[], 0)?;
+        match provider::decode_value(&out, "")? {
+            Value::Vector3(v) => Ok(v),
+            _ => Err(Error(1, "expected vector".into())),
+        }
+    }
+    /// Hands the ground a clip covers to the script: the model then plays in place, and
+    /// [`Self::root_motion_delta`] says how far it should have moved. Nothing moves the entity
+    /// for you. Turning and height stay in the animation.
+    pub fn set_root_motion(&mut self, e: Entity, enabled: bool) -> Result {
+        self.root_motion(e, i64::from(enabled))?;
+        Ok(())
+    }
+    /// World-space movement of the last animation update; zero while root motion is off.
+    pub fn root_motion_delta(&mut self, e: Entity) -> Result<Vec3> {
+        self.root_motion(e, -1)
+    }
+    /// Reports `name` through [`Self::pop_animation_event`] each time the clip called `clip`
+    /// passes `time` seconds, such as a footstep.
+    pub fn add_animation_event(&mut self, e: Entity, clip: &str, time: f32, name: &str) -> Result {
+        if clip.is_empty() || name.is_empty() {
+            return Err(Error(1, "empty animation event clip or name".into()));
+        }
+        self.invoke(61, e, [time, 0., 0., 0.], 0, clip, name.as_bytes(), 0)?;
+        Ok(())
+    }
+    /// Removes every event of the entity, and those still waiting to be popped.
+    pub fn clear_animation_events(&mut self, e: Entity) -> Result {
+        self.invoke(61, e, [0.; 4], 0, "", &[], 0)?;
+        Ok(())
+    }
+    /// Takes the oldest event not read yet. Call it in a loop each update. Events arrive one
+    /// update after the clip passes them; past 256 unread, the oldest are dropped.
+    pub fn pop_animation_event(&mut self, e: Entity) -> Result<Option<AnimationEvent>> {
+        let (out, bytes) = self.invoke(62, e, [0.; 4], 0, "", &[], 256)?;
+        if out.r#type == 0 {
+            return Ok(None);
+        }
+        Ok(Some(AnimationEvent {
+            name: String::from_utf8(bytes).map_err(|_| Error(1, "invalid UTF-8".into()))?,
+            clip: u32::try_from(out.integer)
+                .map_err(|_| Error(1, "clip index out of range".into()))?,
+            time: out.vector[0],
+        }))
     }
     fn net_bool(&mut self, op: u32, entity: Entity, vector: [f32; 4], integer: i64, text: &str) -> Result<bool> {
         let (out, _) = self.invoke(op, entity, vector, integer, text, &[], 0)?;

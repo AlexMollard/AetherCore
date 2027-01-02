@@ -13,6 +13,8 @@ set(AETHER_WEB_ENGINE_SOURCES
     physics/RagdollBuilder.cpp
     physics/ColliderMeshSource.cpp
     animation/AnimationSystem.cpp
+    animation/ClipCatalog.cpp
+    animation/RootMotion.cpp
     scripting/Gameplay3D.cpp
     physics2d/TileMapCollision.cpp
     assets/AssetCatalog.cpp

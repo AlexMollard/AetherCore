@@ -270,7 +270,7 @@ namespace
 			AetherGameplayServicesApi services{sizeof(services),
 			        1,
 			        engine.context,
-			        reference ? ((UINT64_C(1) << (AE_GAMEPLAY_SERVICE_STREAMING_DIAGNOSTICS + 1)) - 2) : AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_KEY_DOWN),
+			        reference ? ((UINT64_C(1) << (AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT + 1)) - 2) : AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_KEY_DOWN),
 			        [](std::uint64_t context, const AetherGameplayServiceRequest* request, AetherGameplayPropertyValue* result, AetherGameplayUtf8Buffer buffer) -> AetherGameplayStatus
 			        {
 				        auto& app = Get();

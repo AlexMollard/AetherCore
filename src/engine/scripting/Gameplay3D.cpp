@@ -29,6 +29,12 @@ namespace aether::scripting::gameplay3d
 		{
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 		}
+
+		// -1, which every layer call refuses, for a number that is no layer.
+		[[nodiscard]] std::int32_t AnimationLayerIndex(std::int64_t value)
+		{
+			return value >= 0 && value < kMaxAnimationLayers ? static_cast<std::int32_t>(value) : -1;
+		}
 	} // namespace
 
 	void WarnDeferredBodyCall(RigidBodyComponent& body, std::uint32_t entityId, const char* what)
@@ -393,6 +399,179 @@ namespace aether::scripting::gameplay3d
 		return AE_GAMEPLAY_OK;
 	}
 
+	AetherGameplayStatus PlayLayer(World& world, Entity entity, std::int32_t layer, std::uint32_t clip, const LayerOptions& options, const ClipCatalog* clips)
+	{
+		if (layer < 0 || layer >= kMaxAnimationLayers || !(options.weight >= 0.0f && options.weight <= 1.0f) || !std::isfinite(options.fadeSeconds) || options.fadeSeconds < 0.0f || !std::isfinite(options.speed))
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		std::vector<Animator> animators;
+		if (auto* smc = world.TryGet<SkinnedMeshComponent>(entity))
+		{
+			animators.push_back({entity, smc});
+		}
+		if (const auto* hierarchy = world.TryGet<HierarchyComponent>(entity))
+		{
+			for (const Entity child: hierarchy->children)
+			{
+				if (auto* smc = world.TryGet<SkinnedMeshComponent>(child))
+				{
+					animators.push_back({child, smc});
+				}
+			}
+		}
+		if (animators.empty())
+		{
+			return AE_GAMEPLAY_UNSUPPORTED;
+		}
+		// Resolve the joint everywhere before changing anything.
+		std::vector<std::shared_ptr<const NodeMask>> masks(animators.size());
+		if (!options.joint.empty())
+		{
+			bool found = false;
+			for (std::size_t i = 0; i < animators.size(); ++i)
+			{
+				const ClipSource source(*animators[i].smc, animators[i].entity, clips);
+				if (source.NodeCount() == 0)
+				{
+					return AE_GAMEPLAY_NOT_READY;
+				}
+				if (const auto node = source.FindNode(options.joint))
+				{
+					masks[i] = SubtreeMask(source, *node);
+					found = true;
+				}
+				else
+				{
+					masks[i] = std::make_shared<const NodeMask>(); // covers nothing: this mesh has no such joint
+				}
+			}
+			if (!found)
+			{
+				return AE_GAMEPLAY_INVALID_ARGUMENT;
+			}
+		}
+		for (std::size_t i = 0; i < animators.size(); ++i)
+		{
+			PlayAnimationLayer(*animators[i].smc,
+			        {.clipIndex = clip,
+			                .time = options.speed < 0.0f ? ClipDuration(animators[i], clip, clips) : 0.0f,
+			                .weight = options.weight,
+			                .speed = options.speed,
+			                .layer = layer,
+			                .looping = options.looping,
+			                .mask = masks[i]},
+			        options.fadeSeconds);
+		}
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus StopLayer(World& world, Entity entity, std::int32_t layer, float fadeSeconds)
+	{
+		if (layer < 0 || layer >= kMaxAnimationLayers || !std::isfinite(fadeSeconds) || fadeSeconds < 0.0f)
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		return ForEachAnimator(world, entity.id, [layer, fadeSeconds](SkinnedMeshComponent& smc) { StopAnimationLayer(smc, layer, fadeSeconds); }) != 0 ? AE_GAMEPLAY_OK : AE_GAMEPLAY_UNSUPPORTED;
+	}
+
+	AetherGameplayStatus SetLayerWeight(World& world, Entity entity, std::int32_t layer, float weight, float fadeSeconds)
+	{
+		if (layer < 0 || layer >= kMaxAnimationLayers || !(weight >= 0.0f && weight <= 1.0f) || !std::isfinite(fadeSeconds) || fadeSeconds < 0.0f)
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		bool playing = false;
+		const auto reached = ForEachAnimator(world, entity.id, [&](SkinnedMeshComponent& smc) { playing |= SetAnimationLayerWeight(smc, layer, weight, fadeSeconds); });
+		return reached == 0 ? AE_GAMEPLAY_UNSUPPORTED : playing ? AE_GAMEPLAY_OK : AE_GAMEPLAY_NOT_READY;
+	}
+
+	AetherGameplayStatus GetLayerWeight(World& world, Entity entity, std::int32_t layer, float& out)
+	{
+		if (layer < 0 || layer >= kMaxAnimationLayers)
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		const auto* smc = FindSmcOrSpawned(world, entity.id);
+		if (smc == nullptr)
+		{
+			return AE_GAMEPLAY_UNSUPPORTED;
+		}
+		const auto* playing = FindAnimationLayer(*smc, layer);
+		out = playing != nullptr ? playing->weight : 0.0f;
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus SetRootMotion(World& world, Entity entity, bool enabled)
+	{
+		if (!Alive(world, entity))
+		{
+			return AE_GAMEPLAY_INVALID_HANDLE;
+		}
+		auto* component = world.TryGet<RootMotionComponent>(entity);
+		if (component == nullptr && enabled)
+		{
+			component = &world.Emplace<RootMotionComponent>(entity);
+		}
+		if (component != nullptr)
+		{
+			component->enabled = enabled;
+			// Turning it on again keeps the movement, for scripts that do so every update.
+			component->worldDelta = enabled ? component->worldDelta : glm::vec3{0.0f};
+		}
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus GetRootMotionDelta(World& world, Entity entity, glm::vec3& out)
+	{
+		const auto* component = world.TryGet<RootMotionComponent>(entity);
+		out = component != nullptr ? component->worldDelta : glm::vec3{0.0f};
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus AddAnimationEvent(World& world, Entity entity, std::string_view clip, float time, std::string_view name)
+	{
+		if (!Alive(world, entity))
+		{
+			return AE_GAMEPLAY_INVALID_HANDLE;
+		}
+		if (clip.empty() || name.empty() || !std::isfinite(time) || time < 0.0f)
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		auto* component = world.TryGet<AnimationEventsComponent>(entity);
+		if (component == nullptr)
+		{
+			component = &world.Emplace<AnimationEventsComponent>(entity);
+		}
+		component->events.push_back({.clip = std::string(clip), .time = time, .name = std::string(name)});
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus ClearAnimationEvents(World& world, Entity entity)
+	{
+		if (auto* component = world.TryGet<AnimationEventsComponent>(entity))
+		{
+			component->events.clear();
+			component->fired.clear();
+		}
+		return AE_GAMEPLAY_OK;
+	}
+
+	const AnimationEventRecord* NextAnimationEvent(World& world, Entity entity)
+	{
+		const auto* component = world.TryGet<AnimationEventsComponent>(entity);
+		return component != nullptr && !component->fired.empty() ? &component->fired.front() : nullptr;
+	}
+
+	void PopAnimationEvent(World& world, Entity entity)
+	{
+		if (auto* component = world.TryGet<AnimationEventsComponent>(entity); component != nullptr && !component->fired.empty())
+		{
+			component->fired.pop_front();
+		}
+	}
+
 	AetherGameplayStatus CopyGameplayBytes(const void* data, std::uint32_t length, AetherGameplayUtf8Buffer destination) noexcept
 	{
 		if (destination.required == nullptr || length == std::numeric_limits<std::uint32_t>::max() || (destination.data == nullptr && destination.capacity != 0) || (length != 0 && data == nullptr))
@@ -425,6 +604,7 @@ namespace aether::scripting::gameplay3d
 		const Entity entity{request.entity.id};
 		const glm::vec3 vector{request.vector[0], request.vector[1], request.vector[2]};
 		const std::string_view text(request.text.data != nullptr ? request.text.data : "", request.text.length);
+		const std::string_view text2(request.text2.data != nullptr ? request.text2.data : "", request.text2.length);
 		OperationResult result;
 		const auto fail = [&result](AetherGameplayStatus status)
 		{
@@ -556,6 +736,75 @@ namespace aether::scripting::gameplay3d
 				}
 				value.type = AE_GAMEPLAY_PROPERTY_INT;
 				value.integer = clip;
+				return result;
+			}
+			case AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER:
+			{
+				std::uint32_t clip = 0;
+				if (const auto status = ResolveClip(world, entity, text, -1, clip, clips); status != AE_GAMEPLAY_OK)
+				{
+					return fail(status);
+				}
+				return fail(PlayLayer(world, entity, AnimationLayerIndex(request.integer), clip, {.weight = vector.x, .fadeSeconds = vector.y, .speed = vector.z, .looping = request.vector[3] == 0.0f, .joint = text2}, clips));
+			}
+			case AE_GAMEPLAY_SERVICE_ANIMATION_LAYER:
+			{
+				const auto layer = AnimationLayerIndex(request.integer);
+				auto status = vector.z == 0.0f   ? SetLayerWeight(world, entity, layer, vector.x, vector.y)
+				              : vector.z == 1.0f ? StopLayer(world, entity, layer, vector.y)
+				              : vector.z == 2.0f ? AE_GAMEPLAY_OK
+				                                 : AE_GAMEPLAY_INVALID_ARGUMENT;
+				float weight = 0.0f;
+				if (status == AE_GAMEPLAY_OK)
+				{
+					status = GetLayerWeight(world, entity, layer, weight);
+				}
+				if (status == AE_GAMEPLAY_OK)
+				{
+					value.type = AE_GAMEPLAY_PROPERTY_FLOAT;
+					value.vector[0] = weight;
+				}
+				return fail(status);
+			}
+			case AE_GAMEPLAY_SERVICE_ROOT_MOTION:
+			{
+				if (request.integer < -1 || request.integer > 1)
+				{
+					return fail(AE_GAMEPLAY_INVALID_ARGUMENT);
+				}
+				auto status = request.integer >= 0 ? SetRootMotion(world, entity, request.integer == 1) : AE_GAMEPLAY_OK;
+				glm::vec3 delta{0.0f};
+				if (status == AE_GAMEPLAY_OK)
+				{
+					status = GetRootMotionDelta(world, entity, delta);
+				}
+				if (status == AE_GAMEPLAY_OK)
+				{
+					value.type = AE_GAMEPLAY_PROPERTY_VECTOR3;
+					value.vector[0] = delta.x;
+					value.vector[1] = delta.y;
+					value.vector[2] = delta.z;
+				}
+				return fail(status);
+			}
+			case AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT:
+				return fail(text.empty() && text2.empty() ? ClearAnimationEvents(world, entity) : AddAnimationEvent(world, entity, text, vector.x, text2));
+			case AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT:
+			{
+				const auto* event = NextAnimationEvent(world, entity);
+				if (event == nullptr)
+				{
+					return result;
+				}
+				// A caller whose buffer is too small asks again, so the event has to wait.
+				if (const auto status = CopyGameplayBytes(event->name.data(), static_cast<std::uint32_t>(event->name.size()), buffer); status != AE_GAMEPLAY_OK)
+				{
+					return fail(status);
+				}
+				value.type = AE_GAMEPLAY_PROPERTY_STRING;
+				value.integer = event->clipIndex;
+				value.vector[0] = event->time;
+				PopAnimationEvent(world, entity);
 				return result;
 			}
 			default:

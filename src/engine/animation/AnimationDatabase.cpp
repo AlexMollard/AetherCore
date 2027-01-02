@@ -9,7 +9,9 @@
 #include <limits>
 #include <new>
 #include <type_traits>
+#include <utility>
 #include <exception>
+#include "animation/ClipCatalog.hpp"
 #include "utils/Assert.hpp"
 #include "gpu/GpuTypes.hpp"
 #include "gpu/ResourceRegistry.hpp"
@@ -35,11 +37,17 @@ namespace aether
 #include "../../shaders/animation_sample.slang"
 	} // namespace cpu_sampling
 
+	// Blends that do not contribute are never sampled, so what they hold does not matter.
+	static bool FiniteBlends(std::span<const AnimationBlend> blends, std::size_t clipCount)
+	{
+		return std::ranges::all_of(blends, [clipCount](const AnimationBlend& blend) { return !blend.Contributes(clipCount) || (std::isfinite(blend.time) && std::isfinite(blend.weight)); });
+	}
+
 	Expected<std::vector<glm::mat4>> SampleAnimationNodeWorld(const AnimationPoseSource& source, const SkinnedMeshComponent& state)
 	{
 		const auto count = source.parents.size();
 		if (source.bindTranslations.size() != count || source.bindRotations.size() != count || source.bindScales.size() != count
-		        || !std::isfinite(state.animTime) || !std::isfinite(state.fadeTime) || !std::isfinite(state.fadeWeight))
+		        || !std::isfinite(state.animTime) || !FiniteBlends(state.blends, source.clips.size()))
 		{
 			AE_UNEXPECTED(AetherError::Asset("CPU animation pose has invalid bind arrays or non-finite time"));
 		}
@@ -50,16 +58,18 @@ namespace aether
 		std::vector<glm::vec4> translations(source.bindTranslations.begin(), source.bindTranslations.end());
 		std::vector<glm::vec4> rotations(source.bindRotations.begin(), source.bindRotations.end());
 		std::vector<glm::vec4> scales(source.bindScales.begin(), source.bindScales.end());
-		const auto sampleClip = [&](std::uint32_t index, float time, float weight) -> Expected<void>
+		const auto sampleClip = [&](const AnimationBlend& blend) -> Expected<void>
 		{
-			const auto& clip = source.clips[index];
+			const float time = blend.time;
+			const float weight = blend.weight;
+			const auto& clip = source.clips[blend.clipIndex];
 			if (clip.channelOffset > source.channels.size() || clip.channelCount > source.channels.size() - clip.channelOffset)
 			{
 				AE_UNEXPECTED(AetherError::Asset("CPU animation pose clip channels are out of range"));
 			}
 			for (const auto& channel: source.channels.subspan(clip.channelOffset, clip.channelCount))
 			{
-				if (channel.nodeIndex >= count)
+				if (channel.nodeIndex >= count || !blend.Covers(channel.nodeIndex))
 				{
 					continue;
 				}
@@ -102,11 +112,34 @@ namespace aether
 		// animation_sample.slang, including direct SetTime and partial clip layers.
 		if (state.clipIndex < source.clips.size())
 		{
-			AE_TRY_VOID(sampleClip(state.clipIndex, state.animTime, 1.0f));
-			if (state.fadeWeight > 0.0f && state.fadeClipIndex < source.clips.size())
+			AE_TRY_VOID(sampleClip({.clipIndex = state.clipIndex, .time = state.animTime}));
+			for (const AnimationBlend& blend: state.blends)
 			{
-				AE_TRY_VOID(sampleClip(state.fadeClipIndex, state.fadeTime, state.fadeWeight));
+				if (!blend.Contributes(source.clips.size()))
+				{
+					continue;
+				}
+				if (blend.layer != AnimationBlend::kBaseFade)
+				{
+					AE_TRY_VOID(sampleClip(blend));
+					continue;
+				}
+				// A fading clip is a whole pose: what it does not animate is at bind.
+				const auto belowTranslations = std::exchange(translations, {source.bindTranslations.begin(), source.bindTranslations.end()});
+				const auto belowRotations = std::exchange(rotations, {source.bindRotations.begin(), source.bindRotations.end()});
+				const auto belowScales = std::exchange(scales, {source.bindScales.begin(), source.bindScales.end()});
+				AE_TRY_VOID(sampleClip({.clipIndex = blend.clipIndex, .time = blend.time, .mask = blend.mask}));
+				for (std::size_t node = 0; blend.weight < 1.0f && node < count; ++node)
+				{
+					translations[node] = glm::mix(belowTranslations[node], translations[node], blend.weight);
+					rotations[node] = cpu_sampling::Nlerp(belowRotations[node], rotations[node], blend.weight);
+					scales[node] = glm::mix(belowScales[node], scales[node], blend.weight);
+				}
 			}
+		}
+		if (state.rootOffset.node < count)
+		{
+			translations[state.rootOffset.node] += glm::vec4(state.rootOffset.translation, 0.0f);
 		}
 		std::vector<glm::mat4> locals(count);
 		for (std::size_t node = 0; node < count; ++node)
@@ -162,6 +195,33 @@ namespace aether
 		return world;
 	}
 
+	std::vector<TranslationTrack> TranslationTracks(const AnimationPoseSource& source, std::uint32_t clipIndex)
+	{
+		std::vector<TranslationTrack> tracks;
+		if (clipIndex >= source.clips.size())
+		{
+			return tracks;
+		}
+		const auto& clip = source.clips[clipIndex];
+		if (clip.channelOffset > source.channels.size() || clip.channelCount > source.channels.size() - clip.channelOffset)
+		{
+			return tracks;
+		}
+		for (const auto& channel: source.channels.subspan(clip.channelOffset, clip.channelCount))
+		{
+			const std::size_t timesOffset = channel.timesOffset / sizeof(float);
+			const std::size_t valuesOffset = channel.valuesOffset / sizeof(glm::vec4);
+			const std::size_t valueCount = static_cast<std::size_t>(channel.timesCount) * (channel.interpolation == 2u ? 3u : 1u);
+			if (channel.animPath != 0u || channel.nodeIndex >= source.parents.size() || channel.timesCount == 0 || timesOffset > source.times.size() || channel.timesCount > source.times.size() - timesOffset
+			        || valuesOffset > source.values.size() || valueCount > source.values.size() - valuesOffset)
+			{
+				continue;
+			}
+			tracks.push_back({.node = channel.nodeIndex, .step = channel.interpolation == 1u, .cubic = channel.interpolation == 2u, .times = source.times.subspan(timesOffset, channel.timesCount), .values = source.values.subspan(valuesOffset, valueCount)});
+		}
+		return tracks;
+	}
+
 	assets::HumanoidRig AnimationDatabase::BuildHumanoidRig() const
 	{
 		std::vector<glm::mat4> locals(m_nodeParents.size());
@@ -175,14 +235,19 @@ namespace aether
 
 	Expected<std::vector<glm::mat4>> AnimationDatabase::SampleNodeWorld(const SkinnedMeshComponent& state) const
 	{
-		return SampleAnimationNodeWorld({m_clips, m_channels, m_times, m_values, m_bindTranslations, m_bindRotations, m_bindScales, m_nodeParents}, state);
+		return SampleAnimationNodeWorld(GetPoseSource(), state);
+	}
+
+	AnimationPoseSource AnimationDatabase::GetPoseSource() const
+	{
+		return {m_clips, m_channels, m_times, m_values, m_bindTranslations, m_bindRotations, m_bindScales, m_nodeParents};
 	}
 
 	Expected<std::vector<float>> AnimationDatabase::SampleMorphWeights(std::uint32_t nodeIndex, std::span<const float> baseWeights, std::uint32_t clipIndex, float time,
-	        std::uint32_t fadeClipIndex, float fadeTime, float fadeWeight) const
+	        std::span<const AnimationBlend> blends) const
 	{
 		std::vector<float> weights(baseWeights.begin(), baseWeights.end());
-		if (!std::isfinite(time) || !std::isfinite(fadeTime) || !std::isfinite(fadeWeight))
+		if (!std::isfinite(time) || !FiniteBlends(blends, m_clips.size()))
 		{
 			AE_UNEXPECTED(AetherError::Asset("CPU morph animation sample has non-finite state"));
 		}
@@ -252,9 +317,23 @@ namespace aether
 		if (clipIndex < m_clips.size())
 		{
 			AE_TRY_VOID(sampleClip(clipIndex, time, 1.0f));
-			if (fadeWeight > 0.0f)
+			for (const AnimationBlend& blend: blends)
 			{
-				AE_TRY_VOID(sampleClip(fadeClipIndex, fadeTime, fadeWeight));
+				if (!blend.Contributes(m_clips.size()) || !blend.Covers(nodeIndex))
+				{
+					continue;
+				}
+				if (blend.layer != AnimationBlend::kBaseFade)
+				{
+					AE_TRY_VOID(sampleClip(blend.clipIndex, blend.time, blend.weight));
+					continue;
+				}
+				const auto below = std::exchange(weights, {baseWeights.begin(), baseWeights.end()});
+				AE_TRY_VOID(sampleClip(blend.clipIndex, blend.time, 1.0f));
+				for (std::size_t target = 0; blend.weight < 1.0f && target < weights.size(); ++target)
+				{
+					weights[target] = glm::mix(below[target], weights[target], blend.weight);
+				}
 			}
 		}
 		return weights;

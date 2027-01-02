@@ -3,25 +3,31 @@
 #include <cstdint>
 #include <functional>
 
+#include "animation/AnimationBlend.hpp"
 #include "scene/Entity.hpp"
 #include "scene/System.hpp"
 
 namespace aether
 {
+	class ClipCatalog;
 	struct SkinnedMeshComponent;
 
 	// Starts `clip` from time 0 while the clip playing now keeps its own clock and fades out over
-	// `seconds`. A request mid-fade fades out whichever clip currently shows more. seconds <= 0
-	// switches outright, like setting clipIndex/animTime directly.
+	// `seconds`. Mid-fade, the clips already fading out keep doing so, so the pose never jumps.
+	// seconds <= 0 switches outright. Script layers play on either way.
 	void CrossFadeTo(SkinnedMeshComponent& smc, std::uint32_t clip, float seconds);
 
-	// Advances the playing clip's clock and any fade by dt. The durations wrap looping clips.
-	void AdvanceAnimation(SkinnedMeshComponent& smc, float dt, float clipDuration, float fadeClipDuration);
+	// Plays `entry` on entry.layer, reaching entry.weight over `seconds` while whatever that layer
+	// was playing fades out. Higher layers go over lower ones.
+	void PlayAnimationLayer(SkinnedMeshComponent& smc, AnimationBlend entry, float seconds);
+	void StopAnimationLayer(SkinnedMeshComponent& smc, std::int32_t layer, float seconds);
+	// False when nothing plays on the layer.
+	bool SetAnimationLayerWeight(SkinnedMeshComponent& smc, std::int32_t layer, float weight, float seconds);
+	// What a layer is playing, or null. A clip that is fading out no longer counts.
+	[[nodiscard]] const AnimationBlend* FindAnimationLayer(const SkinnedMeshComponent& smc, std::int32_t layer);
 
-	// Supplies the playing and fading clip durations of one skinned entity when it has no GPU
-	// animation database (the browser samples cooked glTF data on the CPU instead). Returns false
-	// when the entity has no clips, which skips it exactly like a native entity with an empty database.
-	using ClipDurationSource = std::function<bool(World&, Entity, const SkinnedMeshComponent&, float& clipDuration, float& fadeClipDuration)>;
+	// Advances every clock and fade by dt. `duration(clip)` wraps looping clips and ends the others.
+	void AdvanceAnimation(SkinnedMeshComponent& smc, float dt, const std::function<float(std::uint32_t)>& duration);
 
 	class AnimationSystem : public System
 	{
@@ -31,14 +37,15 @@ namespace aether
 			return "AnimationSystem";
 		}
 
-		void SetClipDurationSource(ClipDurationSource source)
+		// For hosts without AnimationDatabases (the browser). Not owned.
+		void SetClipCatalog(const ClipCatalog* catalog)
 		{
-			m_durationSource = std::move(source);
+			m_catalog = catalog;
 		}
 
 		void Update(World& world, float dt) override;
 
 	private:
-		ClipDurationSource m_durationSource;
+		const ClipCatalog* m_catalog = nullptr;
 	};
 } // namespace aether

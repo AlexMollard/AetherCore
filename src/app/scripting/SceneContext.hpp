@@ -45,7 +45,7 @@ namespace aether::effects
 	class EffectManager;
 }
 
-namespace aether::scripting::gameplay3d
+namespace aether
 {
 	class ClipCatalog;
 }
@@ -91,7 +91,7 @@ namespace aether::app::scripting
 		aether::Physics2DSystem* physics2D = nullptr;
 		// Clip names/durations for animators without an AnimationDatabase (the browser's cooked glTF
 		// clips); null on native, where every skinned mesh has one.
-		const aether::scripting::gameplay3d::ClipCatalog* clips = nullptr;
+		const aether::ClipCatalog* clips = nullptr;
 		// Null on a UiShell profile or when audio failed to init; every export
 		// treats that as "stay silent".
 		aether::audio::AudioSubsystem* audio = nullptr;

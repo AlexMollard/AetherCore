@@ -820,6 +820,74 @@ fn character_ragdoll_and_animation_calls_use_their_operations_and_arguments() {
 }
 
 #[test]
+fn animation_layer_root_motion_and_event_calls_use_their_operations_and_arguments() {
+    let engine = engine();
+    let services = services_with(0b111 << 51 | 0b11 << 61);
+    let mut ctx = unsafe { Context::from_raw(&engine, Some(&services), Entity::NONE) };
+    let e = scene_entity();
+    let options = LayerOptions {
+        weight: 0.5,
+        fade_seconds: 0.25,
+        looping: false,
+        joint: "Spine",
+        ..Default::default()
+    };
+    ctx.play_animation_layer(e, 2, "Wave", options).unwrap();
+    assert_eq!(ctx.play_animation_layer(e, 2, "", options).unwrap_err().0, 1);
+    REPLY_VALUE.with(|v| {
+        *v.borrow_mut() = Some(reply_value(1, [0.5, 0., 0., 0.], 0, Entity::NONE.raw()))
+    });
+    ctx.set_animation_layer_weight(e, 2, 1., 0.5).unwrap();
+    ctx.stop_animation_layer(e, 2, 0.5).unwrap();
+    assert_eq!(ctx.animation_layer_weight(e, 2).unwrap(), 0.5);
+    REPLY_VALUE.with(|v| {
+        *v.borrow_mut() = Some(reply_value(4, [1., 0., 2., 0.], 0, Entity::NONE.raw()))
+    });
+    ctx.set_root_motion(e, true).unwrap();
+    let delta = ctx.root_motion_delta(e).unwrap();
+    assert_eq!((delta.x, delta.z), (1., 2.));
+    ctx.add_animation_event(e, "Walk", 0.5, "step").unwrap();
+    assert_eq!(ctx.add_animation_event(e, "Walk", 0.5, "").unwrap_err().0, 1);
+    ctx.clear_animation_events(e).unwrap();
+    REPLY_VALUE.with(|v| {
+        *v.borrow_mut() = Some(reply_value(5, [0.5, 0., 0., 0.], 3, Entity::NONE.raw()))
+    });
+    REPLY_BYTES.with(|b| *b.borrow_mut() = b"step".to_vec());
+    assert_eq!(
+        ctx.pop_animation_event(e).unwrap(),
+        Some(AnimationEvent {
+            name: "step".into(),
+            clip: 3,
+            time: 0.5
+        })
+    );
+    REPLY_VALUE.with(|v| *v.borrow_mut() = Some(reply_value(0, [0.; 4], 0, Entity::NONE.raw())));
+    assert_eq!(ctx.pop_animation_event(e).unwrap(), None);
+    CALLS.with(|calls| {
+        let calls = calls.borrow();
+        let shape: Vec<(u32, [f32; 4], i64, &str, &[u8])> = calls
+            .iter()
+            .map(|c| (c.op, c.vector, c.integer, c.text.as_str(), c.text2.as_slice()))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (51, [0.5, 0.25, 1., 1.], 2, "Wave", &b"Spine"[..]),
+                (52, [1., 0.5, 0., 0.], 2, "", b""),
+                (52, [0., 0.5, 1., 0.], 2, "", b""),
+                (52, [0., 0., 2., 0.], 2, "", b""),
+                (53, [0.; 4], 1, "", b""),
+                (53, [0.; 4], -1, "", b""),
+                (61, [0.5, 0., 0., 0.], 0, "Walk", b"step"),
+                (61, [0.; 4], 0, "", b""),
+                (62, [0.; 4], 0, "", b""),
+                (62, [0.; 4], 0, "", b""),
+            ]
+        );
+    });
+}
+
+#[test]
 fn physics_events_report_kind_and_dimension() {
     let event = |code, flags| Event {
         kind: abi::AE_GAMEPLAY_EVENT_PHYSICS,

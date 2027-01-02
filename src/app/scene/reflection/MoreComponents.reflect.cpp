@@ -342,8 +342,50 @@ AE_HAND_AUTHORED_CATALOG()
 AE_COMPONENT_END()
 
 AE_COMPONENT(RootMotionComponent, "Root Motion", "Behaviors", ICON_FA_PERSON_RUNNING)
-AE_FIELD_NT("enabled", enabled, Bool, "Scripts read and set this through the animation API. Note that root motion is not implemented: nothing computes the delta yet, so this gates nothing and Animation.GetRootMotionDelta always returns zero.")
-AE_NOT_ADDABLE()
+AE_FIELD_NT("enabled", enabled, Bool, "Plays walking and running clips in place and hands the ground they cover to scripts as Animation.GetRootMotionDelta. Nothing moves the entity by itself.")
+AE_GENERIC_SERIALIZE()
+AE_COMPONENT_END()
+
+AE_COMPONENT(AnimationEventsComponent, "Animation Events", "Behaviors", ICON_FA_BELL)
+b.CustomListField(
+        "events",
+        {{"clip", reflect::FieldType::String}, {"time", reflect::FieldType::Float}, {"name", reflect::FieldType::String}},
+        [](const void* comp) -> reflect::FieldValue
+        {
+	        reflect::FieldValue v;
+	        v.type = reflect::FieldType::List;
+	        for (const AnimationEvent& event: static_cast<const AnimationEventsComponent*>(comp)->events)
+	        {
+		        reflect::FieldValue clip, time, name;
+		        clip.type = name.type = reflect::FieldType::String;
+		        clip.str = event.clip;
+		        time.num = event.time;
+		        name.str = event.name;
+		        v.list.push_back({clip, time, name});
+	        }
+	        return v;
+        },
+        [](void* comp, const reflect::FieldValue& v)
+        {
+	        auto& events = static_cast<AnimationEventsComponent*>(comp)->events;
+	        events.clear();
+	        for (const auto& row: v.list)
+	        {
+		        if (row.size() >= 3)
+		        {
+			        events.push_back({.clip = row[0].str, .time = std::max(0.0f, static_cast<float>(row[1].num)), .name = row[2].str});
+		        }
+	        }
+        },
+        reflect::FieldMeta{.tooltip = "Each time the named clip passes this many seconds, scripts get the event's name from Animation.TryPopEvent."});
+b.MeasureLast([](const void* comp, std::size_t& bytes, std::size_t& rows) {
+	const auto& events = static_cast<const AnimationEventsComponent*>(comp)->events;
+	bytes = 0;
+	for (const AnimationEvent& event: events) { bytes += event.clip.size() + event.name.size(); }
+	rows = events.size();
+	return true;
+});
+AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 
 // UI components: authored data (the runtime resolved-rect is not reflected). Addable via

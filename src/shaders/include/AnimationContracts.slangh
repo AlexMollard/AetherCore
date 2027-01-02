@@ -51,14 +51,28 @@ struct GpuClip
 //         globalTransforms verbatim; descendants inherit it through the ordinary walk.
 // kind 1: a script joint offset - `transform` is a rotation post-multiplied onto the node's
 //         sampled local transform.
+// kind 2: root motion - `transform` is a translation added to the node's sampled one.
 static const uint kNodeOverrideGlobal = 0;
 static const uint kNodeOverrideLocalRotation = 1;
+static const uint kNodeOverrideTranslation = 2;
 
 struct RagdollOverrideEntry
 {
     [[vk::offset(0)]]  uint    nodeIndex;
     [[vk::offset(4)]]  uint    kind;
     [[vk::offset(16)]] float4x4 transform;
+};
+
+// One clip mixed over the pose at `weight`, on the nodes its mask has set (maskWords 0 = all).
+struct AnimationBlendEntry
+{
+    [[vk::offset(0)]]  uint            clipIndex;
+    [[vk::offset(4)]]  float           time;
+    [[vk::offset(8)]]  float           weight;
+    [[vk::offset(12)]] uint            maskWords;
+    [[vk::offset(16)]] DevicePtr<uint> mask;
+    [[vk::offset(24)]] uint            fade; // 1 = a crossfade's outgoing clip, 0 = a layer
+    [[vk::offset(28)]] uint            _pad0;
 };
 
 struct AnimatorSampleJob
@@ -76,11 +90,14 @@ struct AnimatorSampleJob
     // RagdollOverrideEntry and node_flatten.slang's own use of this field.
     [[vk::offset(52)]] uint                          overrideCount;
     [[vk::offset(56)]] DevicePtr<RagdollOverrideEntry> overrides;
-    // Crossfade: outgoing clip sampled at its own time, blended over the pose at fadeWeight.
-    [[vk::offset(64)]] uint                          fadeClipIndex;
-    [[vk::offset(68)]] float                         fadeTime;
-    [[vk::offset(72)]] float                         fadeWeight;
+    // Crossfades and layers, blended over the playing clip in order.
+    [[vk::offset(64)]] DevicePtr<AnimationBlendEntry> blends;
+    [[vk::offset(72)]] uint                          blendCount;
     [[vk::offset(76)]] uint                          _pad0;
+    [[vk::offset(80)]] DevicePtr<float4>             bindTranslations;
+    [[vk::offset(88)]] DevicePtr<float4>             bindRotations;
+    [[vk::offset(96)]] DevicePtr<float4>             bindScales;
+    [[vk::offset(104)]] uint64_t                     _pad1;
 };
 
 struct SampledNodePose

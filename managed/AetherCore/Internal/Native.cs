@@ -1428,6 +1428,27 @@ internal static unsafe partial class Native
     internal static partial void aether_anim_set_layer_clip(uint id, int clipIndex);
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int aether_anim_play_layer(uint id, int layer, int clipIndex, float weight, float fadeSeconds, string? joint, int looping, float speed);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_stop_layer(uint id, int layer, float fadeSeconds);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_set_layer_weight(uint id, int layer, float weight, float fadeSeconds);
+
+    [LibraryImport(Lib)]
+    internal static partial float aether_anim_get_layer_weight(uint id, int layer);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int aether_anim_add_event(uint id, string clip, float time, string name);
+
+    [LibraryImport(Lib)]
+    internal static partial void aether_anim_clear_events(uint id);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_pop_event(uint id, byte* name, int capacity, int* clipIndex, float* time);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void aether_anim_set_joint_offset(uint id, string jointName, Vector4 rotation);
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]

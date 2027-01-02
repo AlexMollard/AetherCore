@@ -1,4 +1,3 @@
-#include <mutex>
 #include "scripting/interop/InteropCommon.hpp"
 
 #include <algorithm>
@@ -24,6 +23,7 @@
 #endif
 #include "animation/AnimationSystem.hpp"
 #include "animation/PoseOverrides.hpp"
+#include "animation/RootMotion.hpp"
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
@@ -271,28 +271,89 @@ AE_SCRIPT_API void aether_anim_set_layer_clip(std::uint32_t id, std::int32_t cli
 {
 	SafeExport([&] -> void
 	{
-	auto& w = ActiveWorld();
-	const auto layer = [clipIndex](aether::SkinnedMeshComponent& smc)
+	namespace g3d = aether::scripting::gameplay3d;
+	if (clipIndex < 0)
 	{
-		if (clipIndex < 0)
-		{
-			smc.fadeWeight = 0.f;
-			return;
-		}
-		// A partial clip (e.g. Crash's root-only spin) layered at full weight over the playing
-		// clip: the sample shader overwrites exactly the nodes the layer animates and keeps the
-		// rest of the playing clip's pose. fadeRate 0 pins the layer until it is cleared.
-		smc.fadeClipIndex = static_cast<std::uint32_t>(clipIndex);
-		smc.fadeTime = 0.f;
-		smc.fadeLooping = true;
-		smc.fadeWeight = 1.f;
-		smc.fadeRate = 0.f;
-	};
-	if (auto* smc = w.TryGet<aether::SkinnedMeshComponent>(aether::Entity{id}))
-	{
-		layer(*smc);
+		g3d::StopLayer(ActiveWorld(), aether::Entity{id}, 0, 0.0f);
+		return;
 	}
-	ForEachSpawnedSmc(w, id, layer);
+	const auto* smc = FindSmcOrSpawned(ActiveWorld(), id);
+	g3d::PlayLayer(ActiveWorld(), aether::Entity{id}, 0, static_cast<std::uint32_t>(clipIndex), {.speed = smc != nullptr ? smc->playbackSpeed : 1.0f}, ActiveContext().clips);
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_play_layer(std::uint32_t id, std::int32_t layer, std::int32_t clipIndex, float weight, float fadeSeconds, const char* joint, std::int32_t looping, float speed)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+	if (clipIndex < 0)
+	{
+		return 0;
+	}
+	const aether::scripting::gameplay3d::LayerOptions options{.weight = weight, .fadeSeconds = fadeSeconds, .speed = speed, .looping = looping != 0, .joint = joint != nullptr ? joint : ""};
+	return aether::scripting::gameplay3d::PlayLayer(ActiveWorld(), aether::Entity{id}, layer, static_cast<std::uint32_t>(clipIndex), options, ActiveContext().clips) == AE_GAMEPLAY_OK ? 1 : 0;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_stop_layer(std::uint32_t id, std::int32_t layer, float fadeSeconds)
+{
+	return SafeExport([&] -> std::int32_t { return aether::scripting::gameplay3d::StopLayer(ActiveWorld(), aether::Entity{id}, layer, fadeSeconds) == AE_GAMEPLAY_OK ? 1 : 0; });
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_set_layer_weight(std::uint32_t id, std::int32_t layer, float weight, float fadeSeconds)
+{
+	return SafeExport([&] -> std::int32_t { return aether::scripting::gameplay3d::SetLayerWeight(ActiveWorld(), aether::Entity{id}, layer, weight, fadeSeconds) == AE_GAMEPLAY_OK ? 1 : 0; });
+}
+
+AE_SCRIPT_API float aether_anim_get_layer_weight(std::uint32_t id, std::int32_t layer)
+{
+	return SafeExport([&] -> float
+	{
+	float weight = 0.0f;
+	(void) aether::scripting::gameplay3d::GetLayerWeight(ActiveWorld(), aether::Entity{id}, layer, weight);
+	return weight;
+	});
+}
+
+AE_SCRIPT_API std::int32_t aether_anim_add_event(std::uint32_t id, const char* clip, float time, const char* name)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+	return aether::scripting::gameplay3d::AddAnimationEvent(ActiveWorld(), aether::Entity{id}, clip != nullptr ? clip : "", time, name != nullptr ? name : "") == AE_GAMEPLAY_OK ? 1 : 0;
+	});
+}
+
+AE_SCRIPT_API void aether_anim_clear_events(std::uint32_t id)
+{
+	SafeExport([&] -> void { (void) aether::scripting::gameplay3d::ClearAnimationEvents(ActiveWorld(), aether::Entity{id}); });
+}
+
+// Returns the event name's length, or -1 when none is waiting. The event is taken only when the
+// whole name fits, so a caller can ask again with a larger buffer.
+AE_SCRIPT_API std::int32_t aether_anim_pop_event(std::uint32_t id, char* name, std::int32_t capacity, std::int32_t* clipIndex, float* time)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+	const auto* event = aether::scripting::gameplay3d::NextAnimationEvent(ActiveWorld(), aether::Entity{id});
+	if (event == nullptr)
+	{
+		return -1;
+	}
+	const auto length = static_cast<std::int32_t>(event->name.size());
+	if (name != nullptr && length <= capacity)
+	{
+		std::memcpy(name, event->name.data(), event->name.size());
+		if (clipIndex != nullptr)
+		{
+			*clipIndex = static_cast<std::int32_t>(event->clipIndex);
+		}
+		if (time != nullptr)
+		{
+			*time = event->time;
+		}
+		aether::scripting::gameplay3d::PopAnimationEvent(ActiveWorld(), aether::Entity{id});
+	}
+	return length;
 	});
 }
 
@@ -465,21 +526,21 @@ AE_SCRIPT_API std::int32_t aether_anim_sample_pose(std::uint32_t id, glm::mat4* 
 		state.animTime = skin.animTime;
 		state.playbackSpeed = skin.playbackSpeed;
 		state.looping = skin.looping;
-		state.fadeClipIndex = skin.fadeClipIndex;
-		state.fadeTime = skin.fadeTime;
-		state.fadeWeight = skin.fadeWeight;
-		state.fadeRate = skin.fadeRate;
-		state.fadeLooping = skin.fadeLooping;
+		state.blends = skin.blends;
 		state.jointOffsets = skin.jointOffsets;
+		const aether::ClipSource source(skin, animator.entity, ActiveContext().clips);
+		aether::AdvanceAnimation(state, advanceSeconds, [&source](std::uint32_t clip) { return source.Duration(clip); });
+		if (const auto* rootMotion = ActiveWorld().TryGet<aether::RootMotionComponent>(aether::Entity{id}); rootMotion != nullptr && rootMotion->enabled)
+		{
+			state.rootOffset = aether::RootMotionOffset(source, state);
+		}
 #if defined(AETHERCORE_WEB_RUNTIME)
 		const auto* catalog = ActiveContext().clips;
 		if (!catalog) { return 0; }
-		aether::AdvanceAnimation(state, advanceSeconds, catalog->ClipDuration(animator.entity, state.clipIndex), catalog->ClipDuration(animator.entity, state.fadeClipIndex));
 		auto pose = catalog->SampleNodeWorld(animator.entity, state);
 #else
 		const auto* db = animator.smc->animDb;
 		if (!db || !db->IsAlive()) { return 0; }
-		aether::AdvanceAnimation(state, advanceSeconds, db->GetClipDuration(state.clipIndex), db->GetClipDuration(state.fadeClipIndex));
 		auto pose = db->SampleNodeWorld(state);
 #endif
 		if (!pose || pose->size() > 4096) { return 0; }
@@ -560,22 +621,7 @@ AE_SCRIPT_API void aether_anim_set_root_motion_enabled(std::uint32_t id, std::in
 {
 	SafeExport([&] -> void
 	{
-	auto& w = ActiveWorld();
-	const aether::Entity entity{id};
-	const bool on = enabled != 0;
-	if (auto* rmComp = w.TryGet<aether::RootMotionComponent>(entity))
-	{
-		rmComp->enabled = on;
-	}
-	ForEachSpawnedSmc(w,
-	        id,
-	        [&](aether::SkinnedMeshComponent&)
-	        {
-		        if (auto* comp = w.TryGet<aether::RootMotionComponent>(aether::Entity{id}))
-		        {
-			        comp->enabled = on;
-		        }
-	        });
+	(void) aether::scripting::gameplay3d::SetRootMotion(ActiveWorld(), aether::Entity{id}, enabled != 0);
 	});
 }
 
@@ -592,13 +638,8 @@ AE_SCRIPT_API Vec3 aether_anim_get_root_motion_delta(std::uint32_t id)
 {
 	return SafeExport([&] -> Vec3
 	{
-	// Root motion is not implemented: poses are sampled on the GPU and the hips are never
-	// read back, so nothing writes accumulatedDelta and this is always zero. Say so once -
-	// a script driving a character from this sees no movement and no reason for it.
-	static std::once_flag warnOnce;
-	std::call_once(warnOnce,
-	        [] { AE_WARN(aether::LogCategory::Animation, "Animation.GetRootMotionDelta: root motion is not implemented; this always returns zero."); });
-	const auto* rmComp = ActiveWorld().TryGet<aether::RootMotionComponent>(aether::Entity{id});
-	return rmComp != nullptr ? FromGlm(rmComp->accumulatedDelta) : Vec3{};
+	glm::vec3 delta{0.0f};
+	(void) aether::scripting::gameplay3d::GetRootMotionDelta(ActiveWorld(), aether::Entity{id}, delta);
+	return FromGlm(delta);
 	});
 }

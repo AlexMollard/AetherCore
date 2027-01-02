@@ -14,6 +14,9 @@ public struct JointPoseOverride
     public JointPoseOverride(int joint, Matrix4x4 transform) { Joint=joint; Transform=transform; }
 }
 
+/// <summary>A moment an animation clip passed: its name, the clip's index and seconds into it.</summary>
+public readonly record struct AnimationEvent(string Name, int Clip, float Time);
+
 /// <summary>
 /// Skeletal animation control for entities with a skinned mesh. Clip indices span
 /// the compiled database clips followed by pending (added-but-not-compiled) clips.
@@ -97,13 +100,80 @@ public static unsafe class Animation
         => Native.aether_anim_crossfade(entity.Id, clipIndex, seconds);
 
     /// <summary>
-    /// Layer <paramref name="clipIndex"/> at full weight over the clip playing now: the layer
-    /// overwrites exactly the nodes it animates and the base clip keeps posing the rest. Intended
+    /// Loop <paramref name="clipIndex"/> at full weight on layer 0, over the clip playing now: it
+    /// overwrites exactly the nodes it animates and the clip below keeps posing the rest. Intended
     /// for partial clips (a clip that animates only a few joints). A negative index clears the
-    /// layer. A later CrossFade/SetClip also clears it.
+    /// layer. <see cref="PlayLayer"/> does the same with a weight, a fade and a body part.
     /// </summary>
     public static void SetLayerClip(Entity entity, int clipIndex)
         => Native.aether_anim_set_layer_clip(entity.Id, clipIndex);
+
+    /// <summary>Layers run from 0 to LayerCount - 1; higher ones go over lower ones.</summary>
+    public const int LayerCount = 16;
+
+    /// <summary>
+    /// Play <paramref name="clipIndex"/> on <paramref name="layer"/>, over the clip SetClip and
+    /// CrossFade control - such as waving while walking. It reaches <paramref name="weight"/> (0..1)
+    /// over <paramref name="fadeSeconds"/> while whatever the layer was playing fades out.
+    /// <paramref name="joint"/> limits it to that joint and everything under it ("spine" for the
+    /// upper body); leave it out for the whole body. With <paramref name="loop"/> false it plays
+    /// once and fades out by itself. Layers stay when the clip below them changes. Returns false
+    /// for a bad argument, an unknown joint, or a joint on a model that has not loaded yet.
+    /// </summary>
+    public static bool PlayLayer(Entity entity, int layer, int clipIndex, float weight = 1, float fadeSeconds = 0, string? joint = null, bool loop = true, float speed = 1)
+        => Native.aether_anim_play_layer(entity.Id, layer, clipIndex, weight, fadeSeconds, joint, loop ? 1 : 0, speed) != 0;
+
+    /// <summary>Fade a layer out over <paramref name="fadeSeconds"/>, or end it at once with 0.</summary>
+    public static bool StopLayer(Entity entity, int layer, float fadeSeconds = 0)
+        => Native.aether_anim_stop_layer(entity.Id, layer, fadeSeconds) != 0;
+
+    /// <summary>Move a layer's weight (0..1). Returns false when the layer plays nothing.</summary>
+    public static bool SetLayerWeight(Entity entity, int layer, float weight, float fadeSeconds = 0)
+        => Native.aether_anim_set_layer_weight(entity.Id, layer, weight, fadeSeconds) != 0;
+
+    /// <summary>A layer's weight right now, or 0 when it plays nothing.</summary>
+    public static float GetLayerWeight(Entity entity, int layer) => Native.aether_anim_get_layer_weight(entity.Id, layer);
+
+    /// <summary>
+    /// Report <paramref name="name"/> through <see cref="TryPopEvent"/> each time the clip called
+    /// <paramref name="clip"/> passes <paramref name="time"/> seconds - a footstep, a hit. Works on
+    /// the playing clip and on layers, but not on a clip that is fading out. The Animation Events
+    /// component holds the same list for the editor.
+    /// </summary>
+    public static bool AddEvent(Entity entity, string clip, float time, string name)
+        => Native.aether_anim_add_event(entity.Id, clip, time, name) != 0;
+
+    /// <summary>Remove every event of the entity, and those still waiting to be popped.</summary>
+    public static void ClearEvents(Entity entity) => Native.aether_anim_clear_events(entity.Id);
+
+    /// <summary>
+    /// Take the oldest event not read yet. Call it in a loop each update: clips can pass several.
+    /// Events arrive one update after the clip passes them; past 256 unread, the oldest are dropped.
+    /// </summary>
+    public static bool TryPopEvent(Entity entity, out AnimationEvent animationEvent)
+    {
+        animationEvent = default;
+        Span<byte> buffer = stackalloc byte[128];
+        while (true)
+        {
+            int length, clip;
+            float time;
+            fixed (byte* ptr = buffer)
+            {
+                length = Native.aether_anim_pop_event(entity.Id, ptr, buffer.Length, &clip, &time);
+            }
+            if (length < 0)
+            {
+                return false;
+            }
+            if (length <= buffer.Length)
+            {
+                animationEvent = new AnimationEvent(Encoding.UTF8.GetString(buffer[..length]), clip, time);
+                return true;
+            }
+            buffer = new byte[length];
+        }
+    }
 
     /// <summary>
     /// Turn joint <paramref name="jointName"/> by <paramref name="rotation"/> in its own local
@@ -124,19 +194,19 @@ public static unsafe class Animation
         => Native.aether_anim_set_morph_weight(entity.Id, name, weight) != 0;
 
     /// <summary>
-    /// NOT IMPLEMENTED. Pose sampling runs on the GPU and nothing reads the hips back, so no
-    /// delta is ever accumulated: this flag gates nothing and <see cref="GetRootMotionDelta"/>
-    /// always returns zero. Move a character from script instead.
+    /// Hand the ground a clip covers to the script: the model then plays in place, and
+    /// <see cref="GetRootMotionDelta"/> says how far it should have moved. Nothing moves the entity
+    /// for you. Turning and height stay in the animation.
     /// </summary>
     public static void SetRootMotionEnabled(Entity entity, bool enabled)
         => Native.aether_anim_set_root_motion_enabled(entity.Id, enabled ? 1 : 0);
 
-    /// <summary>NOT IMPLEMENTED - see <see cref="SetRootMotionEnabled"/>.</summary>
     public static bool GetRootMotionEnabled(Entity entity) => Native.aether_anim_get_root_motion_enabled(entity.Id) != 0;
 
     /// <summary>
-    /// NOT IMPLEMENTED: always returns zero. Nothing computes root motion, so a character
-    /// driven from this will simply never move. The engine warns once if you call it.
+    /// World-space movement of the last animation update, for the script to add to the position or
+    /// to divide by the frame time for a character controller. Zero while root motion is off and
+    /// for clips that stay in place.
     /// </summary>
     public static Vector3 GetRootMotionDelta(Entity entity) => Native.aether_anim_get_root_motion_delta(entity.Id);
 

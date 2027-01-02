@@ -78,12 +78,10 @@ namespace aether::app::scripting
 	AetherGameplayServicesApi RustGameplayServices::EngineApi() const noexcept
 	{
 		uint64_t capabilities = 0;
-		for (uint32_t operation = 1; operation <= AE_GAMEPLAY_SERVICE_NET_DISCONNECT_REASON; ++operation)
+		for (uint32_t operation = 1; operation <= AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT; ++operation)
 		{
 			capabilities |= AE_GAMEPLAY_SERVICE_CAP(operation);
 		}
-		for (uint32_t operation = AE_GAMEPLAY_SERVICE_STREAMING_SET_SOURCE; operation <= AE_GAMEPLAY_SERVICE_STREAMING_DIAGNOSTICS; ++operation)
-			capabilities |= AE_GAMEPLAY_SERVICE_CAP(operation);
 		if (m_context.input == nullptr)
 		{
 			capabilities &= ~(AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_KEY_DOWN) | AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_MOUSE_DOWN) | AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_MOUSE_DELTA) | AE_GAMEPLAY_SERVICE_CAP(AE_GAMEPLAY_SERVICE_SCROLL_DELTA));

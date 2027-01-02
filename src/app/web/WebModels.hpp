@@ -34,9 +34,6 @@ namespace aether::app::web
 		[[nodiscard]] bool RenderReady() const { return m_initial_ready; }
 		[[nodiscard]] bool StreamingPending() const { return m_streaming_pending || !m_pending_uploads.empty(); }
 		[[nodiscard]] bool StreamingBudgetBlocked() const { return m_budget_blocked; }
-		// AnimationSystem's duration source: the playing and fading clip lengths of a skinned
-		// entity, defined exactly like AnimationDatabase (longest channel key time).
-		[[nodiscard]] bool ClipDurations(World& world, Entity entity, const SkinnedMeshComponent& skin, float& clip, float& fade) const;
 		void ClearEntities();
 		void ReleaseUnused(World& world);
 
@@ -131,6 +128,7 @@ namespace aether::app::web
 			[[nodiscard]] std::optional<std::uint32_t> FindNode(Entity animator, std::string_view name) const override;
 			[[nodiscard]] Expected<std::vector<glm::mat4>> SampleNodeWorld(Entity animator, const SkinnedMeshComponent& state) const override;
 			[[nodiscard]] std::uint32_t NodeCount(Entity animator) const override;
+			[[nodiscard]] const assets::GltfAsset* Model(Entity animator) const override;
 			void Remap(Entity animator, assets::GltfAnimation& animation) const override;
 			void Compile(World& world, Entity entity) const override;
 

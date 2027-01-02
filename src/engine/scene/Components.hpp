@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <algorithm>
 #include <string>
@@ -8,6 +10,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "animation/AnimationBlend.hpp"
 #include "assets/AssetId.hpp"
 #include "assets/SpriteAnimationAsset.hpp"
 #include "assets/AssetTypes.hpp"
@@ -326,13 +329,10 @@ namespace aether
 		float playbackSpeed = 1.f;
 		std::uint32_t nodePoseOffset = 0;
 		bool looping = true;
-		// Crossfade (see CrossFadeTo): the clip being faded out keeps its own clock and shows at
-		// fadeWeight, which falls from 1 to 0 at fadeRate per second. fadeWeight 0 = no fade.
-		std::uint32_t fadeClipIndex = 0;
-		float fadeTime = 0.f;
-		float fadeWeight = 0.f;
-		float fadeRate = 0.f;
-		bool fadeLooping = true;
+		// Clips mixed over the playing one: crossfades first (see CrossFadeTo), then script layers
+		// from the lowest to the highest (see PlayAnimationLayer).
+		std::vector<AnimationBlend> blends;
+		RootTranslationOffset rootOffset; // AnimationSystem's, while root motion is on
 		std::vector<assets::GltfAnimation> pendingExternalAnims;
 		std::vector<JointRotationOffset> jointOffsets;
 		std::vector<JointRotationOffset> springOffsets; // SpringBoneSystem's, applied over jointOffsets
@@ -351,12 +351,36 @@ namespace aether
 		std::vector<assets::GltfMorphExpression> expressions;
 	};
 
+	// Sits on the animated entity or on the parent of its spawned meshes. While enabled, the ground
+	// the clips cover leaves the pose and is reported in worldDelta for a script to apply.
 	struct RootMotionComponent
 	{
-		std::uint32_t hipsNodeIdx = UINT32_MAX;
-		glm::vec3 prevHipsWorldPos{0.0f, 0.0f, 0.0f};
-		glm::vec3 accumulatedDelta{0.0f, 0.0f, 0.0f};
 		bool enabled = true;
+		glm::vec3 worldDelta{0.0f}; // over the last animation update
+	};
+
+	// A named moment of one clip, in seconds from its start.
+	struct AnimationEvent
+	{
+		std::string clip;
+		float time = 0.0f;
+		std::string name;
+	};
+
+	struct AnimationEventRecord
+	{
+		std::string name;
+		std::uint32_t clipIndex = 0;
+		float time = 0.0f;
+	};
+
+	// Same placement as RootMotionComponent. AnimationSystem queues an event in `fired` whenever
+	// the playing clip or a layer passes it; scripts pop them.
+	struct AnimationEventsComponent
+	{
+		static constexpr std::size_t kMaxQueued = 256;
+		std::vector<AnimationEvent> events;
+		std::deque<AnimationEventRecord> fired;
 	};
 
 	struct HiddenTag

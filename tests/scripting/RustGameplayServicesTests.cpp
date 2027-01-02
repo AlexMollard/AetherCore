@@ -795,16 +795,17 @@ TEST_CASE("Rust 3D animation operations resolve clips by name or index, cross-fa
 	// Cross-fade by name: the previous clip keeps fading out for the requested time.
 	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_SET_ANIMATION_CLIP, actor, {0.25f, 0.0f, 0.0f, 0.0f}, 0, "Run") == AE_GAMEPLAY_OK);
 	CHECK(smc.clipIndex == 1);
-	CHECK(smc.fadeClipIndex == 0);
-	CHECK(smc.fadeWeight == 1.0f);
-	CHECK(smc.fadeRate == doctest::Approx(4.0f));
+	REQUIRE(smc.blends.size() == 1);
+	CHECK(smc.blends[0].clipIndex == 0);
+	CHECK(smc.blends[0].weight == 1.0f);
+	CHECK(smc.blends[0].rate == doctest::Approx(4.0f));
 	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_GET_CURRENT_CLIP, actor) == AE_GAMEPLAY_OK);
 	CHECK(h.value.integer == 1);
 
 	// By index with no fade switches outright.
 	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_SET_ANIMATION_CLIP, actor, {0.0f, 0.0f, 0.0f, 0.0f}, 2) == AE_GAMEPLAY_OK);
 	CHECK(smc.clipIndex == 2);
-	CHECK(smc.fadeWeight == 0.0f);
+	CHECK(smc.blends.empty());
 
 	// Unknown clips and bad fades change nothing.
 	CHECK(h.Call(AE_GAMEPLAY_SERVICE_SET_ANIMATION_CLIP, actor, {0.0f, 0.0f, 0.0f, 0.0f}, 3) == AE_GAMEPLAY_INVALID_ARGUMENT);
@@ -835,6 +836,72 @@ TEST_CASE("Rust 3D animation operations resolve clips by name or index, cross-fa
 	CHECK(h.Call(AE_GAMEPLAY_SERVICE_FIND_ANIMATION_CLIP, bare, {}, 0, "Run") == AE_GAMEPLAY_UNSUPPORTED);
 	CHECK(h.Call(AE_GAMEPLAY_SERVICE_SET_ANIMATION_SPEED, actor, {std::numeric_limits<float>::infinity(), 0.0f, 0.0f, 0.0f}) == AE_GAMEPLAY_INVALID_ARGUMENT);
 	CHECK(smc.playbackSpeed == 2.0f);
+}
+
+TEST_CASE("Rust animation layers, root motion and clip events run through their operations")
+{
+	Physics3DHarness h(false);
+	for (const auto operation: {AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER, AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, AE_GAMEPLAY_SERVICE_ROOT_MOTION, AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT, AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT})
+	{
+		CHECK((h.api.capabilities & AE_GAMEPLAY_SERVICE_CAP(operation)) != 0);
+	}
+	const Entity actor = h.world.Create();
+	SkinnedMeshComponent skin;
+	for (const char* name: {"Idle", "Wave"})
+	{
+		assets::GltfAnimation clip;
+		clip.name = name;
+		skin.pendingExternalAnims.push_back(clip);
+	}
+	auto& smc = h.world.Emplace<SkinnedMeshComponent>(actor, std::move(skin));
+
+	// Layer 2 at half weight, double speed, played once.
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER, actor, {0.5f, 0.0f, 2.0f, 1.0f}, 2, "Wave") == AE_GAMEPLAY_OK);
+	REQUIRE(smc.blends.size() == 1);
+	CHECK(smc.blends[0].clipIndex == 1);
+	CHECK(smc.blends[0].layer == 2);
+	CHECK(smc.blends[0].speed == 2.0f);
+	CHECK_FALSE(smc.blends[0].looping);
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, actor, {0.0f, 0.0f, 2.0f, 0.0f}, 2) == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_FLOAT);
+	CHECK(h.value.vector[0] == 0.5f);
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, actor, {1.0f, 0.0f, 0.0f, 0.0f}, 2) == AE_GAMEPLAY_OK);
+	CHECK(h.value.vector[0] == 1.0f);
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, actor, {0.0f, 0.0f, 1.0f, 0.0f}, 2) == AE_GAMEPLAY_OK);
+	CHECK(smc.blends.empty());
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, actor, {1.0f, 0.0f, 0.0f, 0.0f}, 2) == AE_GAMEPLAY_NOT_READY);
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_ANIMATION_LAYER, actor, {1.0f, 0.0f, 3.0f, 0.0f}, 2) == AE_GAMEPLAY_INVALID_ARGUMENT);
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER, actor, {1.0f, 0.0f, 1.0f, 0.0f}, int64_t{1} << 32, "Wave") == AE_GAMEPLAY_INVALID_ARGUMENT);
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER, actor, {1.0f, 0.0f, 1.0f, 0.0f}, 0, "Nope") == AE_GAMEPLAY_INVALID_ARGUMENT);
+
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ROOT_MOTION, actor, {}, 1) == AE_GAMEPLAY_OK);
+	CHECK(h.world.Get<RootMotionComponent>(actor).enabled);
+	h.world.Get<RootMotionComponent>(actor).worldDelta = {1.0f, 0.0f, 2.0f};
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ROOT_MOTION, actor, {}, -1) == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_VECTOR3);
+	CHECK(h.Vector() == glm::vec3(1.0f, 0.0f, 2.0f));
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ROOT_MOTION, actor, {}, 0) == AE_GAMEPLAY_OK);
+	CHECK(h.Vector() == glm::vec3(0.0f));
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_ROOT_MOTION, actor, {}, 2) == AE_GAMEPLAY_INVALID_ARGUMENT);
+
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT, actor, {0.25f, 0.0f, 0.0f, 0.0f}, 0, "Idle", {"footstep", 8}) == AE_GAMEPLAY_OK);
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT, actor, {0.25f, 0.0f, 0.0f, 0.0f}, 0, "Idle") == AE_GAMEPLAY_INVALID_ARGUMENT);
+	auto& events = h.world.Get<AnimationEventsComponent>(actor);
+	REQUIRE(events.events.size() == 1);
+	CHECK(events.events[0].name == "footstep");
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT, actor) == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_NONE);
+	events.fired.push_back({.name = "footstep", .clipIndex = 1, .time = 0.25f});
+	// A short buffer leaves the event for the next call.
+	CHECK(h.Call(AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT, actor, {}, 0, {}, {}, 4) == AE_GAMEPLAY_BUFFER_TOO_SMALL);
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT, actor) == AE_GAMEPLAY_OK);
+	CHECK(std::string_view(h.bytes) == "footstep");
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_STRING);
+	CHECK(h.value.integer == 1);
+	CHECK(h.value.vector[0] == 0.25f);
+	CHECK(events.fired.empty());
+	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT, actor) == AE_GAMEPLAY_OK);
+	CHECK(events.events.empty());
 }
 
 TEST_CASE("Rust 3D clip catalog supplies clip names where the component has no animation database")

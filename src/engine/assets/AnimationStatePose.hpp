@@ -12,7 +12,6 @@ namespace aether::assets
 		const std::optional<std::uint32_t> clip = asset.animations.empty() ? std::nullopt : std::optional(state.clipIndex);
 		// AnimationSystem already advances looping clocks. Rewrapping here changes an
 		// exact end key or explicit SetTime relative to the native shader's current pose.
-		const PoseFade fade{state.fadeClipIndex, state.fadeTime, false, state.fadeClipIndex < asset.animations.size() ? state.fadeWeight : 0.0f};
-		return EvaluateModelPose(asset, clip, state.animTime, false, &fade, state.jointOffsets, overrides);
+		return EvaluateModelPose(asset, clip, state.animTime, false, state.blends, state.jointOffsets, overrides, state.rootOffset);
 	}
 } // namespace aether::assets

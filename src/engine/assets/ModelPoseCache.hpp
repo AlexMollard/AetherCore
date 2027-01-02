@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -19,9 +21,8 @@ namespace aether::assets
 		const GltfAsset* asset = nullptr;
 		std::optional<std::uint32_t> clip;
 		float time = 0.0f;
-		std::uint32_t fadeClip = 0;
-		float fadeTime = 0.0f;
-		float fadeWeight = 0.0f;
+		std::vector<AnimationBlend> blends; // only those that show
+		RootTranslationOffset rootOffset;
 		std::span<const JointRotationOffset> offsets;
 		std::span<const JointPoseOverride> overrides;
 
@@ -32,12 +33,8 @@ namespace aether::assets
 			{
 				if (!model.animations.empty()) { key.clip = state->clipIndex; }
 				key.time = state->animTime;
-				if (state->fadeWeight > 0.0f && state->fadeClipIndex < model.animations.size())
-				{
-					key.fadeClip = state->fadeClipIndex;
-					key.fadeTime = state->fadeTime;
-					key.fadeWeight = state->fadeWeight;
-				}
+				std::ranges::copy_if(state->blends, std::back_inserter(key.blends), [&model](const AnimationBlend& blend) { return blend.Contributes(model.animations.size()); });
+				key.rootOffset = state->rootOffset;
 				key.offsets = state->jointOffsets;
 				key.overrides = state->jointPoseOverrides;
 			}
@@ -46,8 +43,8 @@ namespace aether::assets
 
 		[[nodiscard]] bool operator==(const ModelPoseKey& other) const
 		{
-			if (asset != other.asset || clip != other.clip || Bits(time) != Bits(other.time) || fadeClip != other.fadeClip || Bits(fadeTime) != Bits(other.fadeTime)
-			    || Bits(fadeWeight) != Bits(other.fadeWeight) || offsets.size() != other.offsets.size() || overrides.size() != other.overrides.size()) { return false; }
+			if (asset != other.asset || clip != other.clip || Bits(time) != Bits(other.time) || !SameBlendPose(blends, other.blends) || rootOffset != other.rootOffset
+			    || offsets.size() != other.offsets.size() || overrides.size() != other.overrides.size()) { return false; }
 			for (std::size_t i = 0; i < offsets.size(); ++i)
 			{
 				if (offsets[i].node != other.offsets[i].node) { return false; }
@@ -77,7 +74,10 @@ namespace aether::assets
 			mix(reinterpret_cast<std::uintptr_t>(asset));
 			mix(clip.has_value());
 			mix(clip.value_or(0));
-			mix(Bits(time)); mix(fadeClip); mix(Bits(fadeTime)); mix(Bits(fadeWeight));
+			mix(Bits(time));
+			HashBlendPose(blends, mix);
+			mix(rootOffset.node);
+			for (int axis = 0; axis < 3; ++axis) { mix(Bits(rootOffset.translation[axis])); }
 			mix(offsets.size());
 			for (const JointRotationOffset& offset: offsets)
 			{

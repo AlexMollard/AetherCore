@@ -271,7 +271,7 @@ namespace aether::app::web
 		// clips and playback rates then advance in the same tick, before render extraction.
 		auto animation = std::make_unique<AnimationSystem>();
 		m_animation = animation.get();
-		m_animation->SetClipDurationSource([this](World& source, Entity entity, const SkinnedMeshComponent& skin, float& clip, float& fade) { return m_models.ClipDurations(source, entity, skin, clip, fade); });
+		m_animation->SetClipCatalog(m_models.Clips());
 		world.RegisterSystem(std::make_unique<SpriteAnimationSystem>(m_sprites));
 		auto physics3D = std::make_unique<PhysicsSystem>();
 		m_physics = physics3D.get();

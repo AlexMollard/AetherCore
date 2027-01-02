@@ -81,6 +81,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     // depth-level walk below - no second pass, no separate compute dispatch.
     float4x4 localOffset = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     bool hasLocalOffset = false;
+    float3 translationOffset = float3(0.0f, 0.0f, 0.0f);
     if (job.overrideCount > 0)
     {
         RagdollOverrideEntry* overrides = job.overrides.Ptr();
@@ -93,6 +94,11 @@ void main(uint3 dtid : SV_DispatchThreadID)
                 pc.globalTransforms.Ptr()[globalNodeIdx] = overrides[i].transform;
                 return;
             }
+            if (overrides[i].kind == kNodeOverrideTranslation)
+            {
+                translationOffset = mul(overrides[i].transform, float4(0.0f, 0.0f, 0.0f, 1.0f)).xyz;
+                continue;
+            }
             localOffset = overrides[i].transform;
             hasLocalOffset = true;
         }
@@ -103,6 +109,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float4x4* globalTransforms = pc.globalTransforms.Ptr();
 
     SampledNodePose p = sampled[globalNodeIdx];
+    p.translation.xyz += translationOffset;
     float4x4 localM = ComposeTrs(p.translation, p.rotation, p.scale);
     if (hasLocalOffset)
         localM = mul(localM, localOffset);

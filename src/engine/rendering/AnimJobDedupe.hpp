@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "animation/AnimationBlend.hpp"
 #include "rendering/GpuContracts.hpp"
 
 namespace aether::render_queue_anim
@@ -18,9 +19,42 @@ namespace aether::render_queue_anim
 	// function of that state alone, so one AnimatorSampleJob serves every draw that
 	// carries an identical key; the draws then differ only in which skin they copy.
 
-	// Everything an AnimatorSampleJob's output depends on. Fade fields are the job's
-	// effective values (zero when the draw is not mid-fade). Overrides are compared by
-	// content: a ragdoll's bones or a script's joint offsets are per instance, so two
+	// Buffer slots (each one AnimationBlendEntry wide) a job's blends and their masks take.
+	[[nodiscard]] inline std::size_t BlendSlots(std::span<const AnimationBlend> blends)
+	{
+		std::size_t slots = blends.size();
+		for (const AnimationBlend& blend: blends)
+		{
+			if (blend.mask)
+			{
+				slots += (blend.mask->size() * sizeof(std::uint32_t) + sizeof(AnimationContracts::AnimationBlendEntry) - 1) / sizeof(AnimationContracts::AnimationBlendEntry);
+			}
+		}
+		return slots;
+	}
+
+	// Writes a job's blends into `out`, which holds BlendSlots(blends) entries and sits at
+	// `address` on the GPU: first the entries, then the masks they point at.
+	inline void WriteBlends(std::span<const AnimationBlend> blends, AnimationContracts::AnimationBlendEntry* out, gpu::DeviceAddress address)
+	{
+		std::size_t slot = blends.size();
+		for (std::size_t i = 0; i < blends.size(); ++i)
+		{
+			const AnimationBlend& blend = blends[i];
+			AnimationContracts::AnimationBlendEntry entry{.clipIndex = blend.clipIndex, .time = blend.time, .weight = blend.weight, .fade = blend.layer == AnimationBlend::kBaseFade ? 1u : 0u};
+			if (blend.mask)
+			{
+				entry.maskWords = static_cast<std::uint32_t>(blend.mask->size());
+				entry.maskAddr = address + slot * sizeof(entry);
+				std::memcpy(out + slot, blend.mask->data(), blend.mask->size() * sizeof(std::uint32_t));
+				slot += BlendSlots({&blend, 1}) - 1;
+			}
+			out[i] = entry;
+		}
+	}
+
+	// Everything an AnimatorSampleJob's output depends on. Blends and overrides are compared
+	// by content: a ragdoll's bones or a script's joint offsets are per instance, so two
 	// instances only share a job when their overrides are bit-identical too - in which
 	// case the sampled poses are identical as well.
 	struct SampleKey
@@ -29,16 +63,13 @@ namespace aether::render_queue_anim
 		std::uint32_t dbGeneration = 0;
 		std::uint32_t clip = 0;
 		float time = 0.0f;
-		std::uint32_t fadeClip = 0;
-		float fadeTime = 0.0f;
-		float fadeWeight = 0.0f;
+		std::span<const AnimationBlend> blends;
 		std::span<const AnimationContracts::RagdollOverrideEntry> overrides;
 
 		[[nodiscard]] bool operator==(const SampleKey& o) const
 		{
 			// Floats compare by bits: a key is "the same input", not "a close input".
-			return db == o.db && dbGeneration == o.dbGeneration && clip == o.clip && std::bit_cast<std::uint32_t>(time) == std::bit_cast<std::uint32_t>(o.time) && fadeClip == o.fadeClip &&
-			       std::bit_cast<std::uint32_t>(fadeTime) == std::bit_cast<std::uint32_t>(o.fadeTime) && std::bit_cast<std::uint32_t>(fadeWeight) == std::bit_cast<std::uint32_t>(o.fadeWeight) &&
+			return db == o.db && dbGeneration == o.dbGeneration && clip == o.clip && std::bit_cast<std::uint32_t>(time) == std::bit_cast<std::uint32_t>(o.time) && SameBlendPose(blends, o.blends) &&
 			       overrides.size() == o.overrides.size() && (overrides.empty() || std::memcmp(overrides.data(), o.overrides.data(), overrides.size_bytes()) == 0);
 		}
 
@@ -48,8 +79,8 @@ namespace aether::render_queue_anim
 			const auto mix = [&h](std::uint64_t v) { h = (h ^ v) * 0x100000001b3ull; h ^= h >> 29; };
 			mix(reinterpret_cast<std::uintptr_t>(db));
 			mix((static_cast<std::uint64_t>(dbGeneration) << 32) | clip);
-			mix((static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(time)) << 32) | fadeClip);
-			mix((static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(fadeTime)) << 32) | std::bit_cast<std::uint32_t>(fadeWeight));
+			mix(std::bit_cast<std::uint32_t>(time));
+			HashBlendPose(blends, mix);
 			mix(overrides.size());
 			for (const AnimationContracts::RagdollOverrideEntry& ov: overrides)
 			{

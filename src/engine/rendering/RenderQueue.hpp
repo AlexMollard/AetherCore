@@ -49,10 +49,7 @@ namespace aether
 		std::uint32_t skinJointCount = 0;
 		std::uint32_t animClipIndex = 0;
 		float animTime = 0.0f;
-		// Crossfade: the outgoing clip, its own time, and how much of it still shows (0 = none).
-		std::uint32_t fadeClipIndex = 0;
-		float fadeTime = 0.0f;
-		float fadeWeight = 0.0f;
+		std::vector<AnimationBlend> blends; // crossfades and layers; empty for most draws
 		glm::vec4 worldBoundingSphere{};
 		// Ragdoll skin-drive seam (see RagdollSkinDrive.hpp). Empty for every ordinary
 		// draw - the default-constructed vector allocates nothing, so an unragdolled
@@ -94,7 +91,7 @@ namespace aether
 
 	struct AnimationScratchCapacity
 	{
-		std::uint32_t sampleJobs = 0, skinJobs = 0, nodes = 0, joints = 0, overrides = 0;
+		std::uint32_t sampleJobs = 0, skinJobs = 0, nodes = 0, joints = 0, overrides = 0, blends = 0;
 		bool operator==(const AnimationScratchCapacity&) const = default;
 	};
 
@@ -293,6 +290,7 @@ namespace aether
 		std::array<MappedPerFrame, kFramesInFlight> m_skinCopyJobs;
 		std::array<MappedPerFrame, kFramesInFlight> m_animationSampleJobs;
 		std::array<MappedPerFrame, kFramesInFlight> m_ragdollOverrides;
+		std::array<MappedPerFrame, kFramesInFlight> m_animationBlends;
 		std::array<MappedPerFrame, kFramesInFlight> m_morphWeights;
 
 		struct DevicePerFrame

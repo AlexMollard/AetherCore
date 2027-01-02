@@ -109,6 +109,16 @@ extern "C"
 #define AE_GAMEPLAY_SERVICE_NET_SET_REPLICATION_READY 48u
 #define AE_GAMEPLAY_SERVICE_NET_IS_REPLICATION_READY 49u
 #define AE_GAMEPLAY_SERVICE_NET_DISCONNECT_REASON 50u
+// 3D animation layers, root motion and clip events (continued at 61).
+// PLAY_ANIMATION_LAYER: text=clip name, integer=layer 0..15, vector={weight, fade seconds,
+// speed, 1 to play once}, text2=joint the layer is limited to (empty = whole body).
+// ANIMATION_LAYER: integer=layer, vector={weight, fade seconds, mode}; mode 0 sets the weight,
+// 1 stops the layer, 2 only reads. Returns the layer's weight as FLOAT.
+// ROOT_MOTION: integer=1 on, 0 off, -1 only reads. Returns the last update's world-space
+// movement as VECTOR3.
+#define AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER 51u
+#define AE_GAMEPLAY_SERVICE_ANIMATION_LAYER 52u
+#define AE_GAMEPLAY_SERVICE_ROOT_MOTION 53u
 // Streaming: SET_SOURCE uses text=id, vector=xyz/load radius, integer=priority,
 // text2 contains one little-endian float32 prefetch radius. REQUEST uses text=region,
 // integer=priority, vector[0]=activate. REMOVE uses text=id. CANCEL/RELEASE/STATE
@@ -120,6 +130,11 @@ extern "C"
 #define AE_GAMEPLAY_SERVICE_STREAMING_RELEASE 58u
 #define AE_GAMEPLAY_SERVICE_STREAMING_STATE 59u
 #define AE_GAMEPLAY_SERVICE_STREAMING_DIAGNOSTICS 60u
+// ADD_ANIMATION_EVENT: text=clip name, vector[0]=seconds into it, text2=event name; an empty
+// text and text2 remove every event. POP_ANIMATION_EVENT returns the oldest queued event as
+// STRING, with integer=clip index and vector[0]=seconds; type NONE when none is waiting.
+#define AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT 61u
+#define AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT 62u
 #define AE_GAMEPLAY_RAYCAST_PAYLOAD_BYTES 28u
 #define AE_GAMEPLAY_SERVICE_CAP(operation) (UINT64_C(1) << (operation))
 

@@ -723,6 +723,12 @@ namespace aether::app::web
 		return model ? static_cast<std::uint32_t>(model->data.nodes.size()) : 0;
 	}
 
+	const assets::GltfAsset* WebModels::Catalog::Model(Entity animator) const
+	{
+		const auto* model = m_owner.FindModel(animator);
+		return model ? &model->data : nullptr;
+	}
+
 	WebModels::Model* WebModels::FindModel(Entity entity) const
 	{
 		const auto found = m_models_by_entity.find(entity.id);
@@ -814,24 +820,6 @@ namespace aether::app::web
 		if (const auto* hierarchy = world.TryGet<HierarchyComponent>(entity))
 			for (const auto child : hierarchy->children) compile(child);
 	}
-
-	bool WebModels::ClipDurations(World& world, Entity entity, const SkinnedMeshComponent& skin, float& clip, float& fade) const
-	{
-		for (const auto& binding: m_bindings)
-		{
-			if (binding.entity.id != entity.id)
-			{
-				continue;
-			}
-			if (!binding.model || m_catalog.ClipCount(entity) == 0) return false;
-			clip = m_catalog.ClipDuration(entity, skin.clipIndex);
-			fade = m_catalog.ClipDuration(entity, skin.fadeClipIndex);
-			return true;
-		}
-		(void) world;
-		return false;
-	}
-
 
 	std::uint32_t WebModels::TakeSlot()
 	{

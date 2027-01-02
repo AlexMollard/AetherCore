@@ -139,15 +139,19 @@ float4 SampleRotation(GpuChannel channel, float animTime, float* times, float4* 
 }
 
 #ifndef __cplusplus
-// Samples every channel of `clipIndex` at `animTime` into the poses. weight 1 overwrites; below 1
-// the sample is blended over what is already there (a crossfade's outgoing clip over the new one).
-// Nodes a clip does not animate keep what is there: the bind pose, or the other clip's value.
-void SampleClip(AnimatorSampleJob job, uint clipIndex, float animTime, float weight, SampledNodePose* poses)
+// Samples every channel of the entry's clip into the poses. weight 1 overwrites; below 1 the
+// sample is blended over what is already there (a crossfade's outgoing clip over the new one).
+// Nodes a layer's clip does not animate, or its mask leaves out, keep what is there. In a fading
+// clip they are at their bind pose, which is how the clip looked while it played.
+void SampleClip(AnimatorSampleJob job, AnimationBlendEntry entry, SampledNodePose* poses)
 {
-    GpuClip clip = job.clips.Ptr()[clipIndex];
+    GpuClip clip = job.clips.Ptr()[entry.clipIndex];
     GpuChannel* channels = job.channels.Ptr();
     float* times = job.times.Ptr();
     float4* values = job.values.Ptr();
+    uint* mask = entry.mask.Ptr();
+    const float animTime = entry.time;
+    const float weight = entry.weight;
     const bool overwrite = weight >= 1.0f;
 
     for (uint chIdx = 0u; chIdx < clip.channelCount; ++chIdx)
@@ -157,6 +161,14 @@ void SampleClip(AnimatorSampleJob job, uint clipIndex, float animTime, float wei
         uint nodeIdx = channel.nodeIndex;
         if (nodeIdx >= job.nodeCount)
             continue;
+        if (entry.maskWords != 0u)
+        {
+            const uint word = nodeIdx >> 5u;
+            if (word >= entry.maskWords)
+                continue;
+            if (((mask[word] >> (nodeIdx & 31u)) & 1u) == 0u)
+                continue;
+        }
 
         uint animPath = channel.animPath;
         uint poseIdx = job.nodePoseOffset + nodeIdx;
@@ -164,7 +176,7 @@ void SampleClip(AnimatorSampleJob job, uint clipIndex, float animTime, float wei
         if (animPath == 0u)  // Translation
         {
             float4 sampled = SampleChannelValue(channel, animTime, times, values);
-            poses[poseIdx].translation = overwrite ? sampled : lerp(poses[poseIdx].translation, sampled, weight);
+            poses[poseIdx].translation.xyz = overwrite ? sampled.xyz : lerp(poses[poseIdx].translation.xyz, sampled.xyz, weight);
         }
         else if (animPath == 1u)  // Rotation
         {
@@ -176,6 +188,25 @@ void SampleClip(AnimatorSampleJob job, uint clipIndex, float animTime, float wei
             float4 sampled = SampleChannelValue(channel, animTime, times, values);
             poses[poseIdx].scale = overwrite ? sampled : lerp(poses[poseIdx].scale, sampled, weight);
         }
+        // translation.w is otherwise unused (0): it notes which paths this fade has written.
+        if (entry.fade != 0u && animPath <= 2u)
+            poses[poseIdx].translation.w = float(uint(poses[poseIdx].translation.w) | (1u << animPath));
+    }
+
+    if (entry.fade == 0u)
+        return;
+    for (uint node = 0u; node < job.nodeCount; ++node)
+    {
+        SampledNodePose pose = poses[job.nodePoseOffset + node];
+        const uint written = uint(pose.translation.w);
+        if ((written & 1u) == 0u)
+            pose.translation.xyz = lerp(pose.translation.xyz, job.bindTranslations.Load(node).xyz, weight);
+        if ((written & 2u) == 0u)
+            pose.rotation = Nlerp(pose.rotation, SafeNormalize(job.bindRotations.Load(node)), weight);
+        if ((written & 4u) == 0u)
+            pose.scale = lerp(pose.scale, job.bindScales.Load(node), weight);
+        pose.translation.w = 0.0f;
+        poses[job.nodePoseOffset + node] = pose;
     }
 }
 
@@ -198,10 +229,16 @@ void main(uint3 dtid : SV_DispatchThreadID)
         return;
 
     SampledNodePose* poses = pc.sampledPoses.Ptr();
-    SampleClip(job, job.animClipIndex, job.animTime, 1.0f, poses);
-    if (job.fadeWeight > 0.0f && job.fadeClipIndex < job.clipCount)
+    AnimationBlendEntry playing = (AnimationBlendEntry)0;
+    playing.clipIndex = job.animClipIndex;
+    playing.time = job.animTime;
+    playing.weight = 1.0f;
+    SampleClip(job, playing, poses);
+    for (uint i = 0u; i < job.blendCount; ++i)
     {
-        SampleClip(job, job.fadeClipIndex, job.fadeTime, job.fadeWeight, poses);
+        AnimationBlendEntry blend = job.blends.Load(i);
+        if (blend.weight > 0.0f && blend.clipIndex < job.clipCount)
+            SampleClip(job, blend, poses);
     }
 }
 #endif

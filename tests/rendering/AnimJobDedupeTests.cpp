@@ -2,6 +2,8 @@
 #include "rendering/AnimJobDedupe.hpp"
 #include "rendering/RenderQueue.hpp"
 
+#include <cstring>
+#include <memory>
 #include <vector>
 
 using namespace aether;
@@ -44,15 +46,52 @@ TEST_CASE("Distinct animator states get distinct sample jobs")
 	const std::uint32_t otherClip = FindOrAdd(table, Key(&kDbA, 4, 1.25f));
 	const std::uint32_t otherDb = FindOrAdd(table, Key(&kDbB, 3, 1.25f));
 	SampleKey fading = Key(&kDbA, 3, 1.25f);
-	fading.fadeClip = 1;
-	fading.fadeTime = 0.5f;
-	fading.fadeWeight = 0.3f;
+	const std::vector<AnimationBlend> blends{{.clipIndex = 1, .time = 0.5f, .weight = 0.3f}};
+	fading.blends = blends;
 	const std::uint32_t otherFade = FindOrAdd(table, fading);
-	CHECK(table.Size() == 5u);
-	CHECK(std::vector{base, otherTime, otherClip, otherDb, otherFade} == std::vector{0u, 1u, 2u, 3u, 4u});
+	SampleKey masked = fading;
+	auto maskedBlends = blends;
+	maskedBlends[0].mask = std::make_shared<const NodeMask>(3, 7u);
+	masked.blends = maskedBlends;
+	const std::uint32_t otherMask = FindOrAdd(table, masked);
+	CHECK(table.Size() == 6u);
+	CHECK(std::vector{base, otherTime, otherClip, otherDb, otherFade, otherMask} == std::vector{0u, 1u, 2u, 3u, 4u, 5u});
+	// Each mesh of a character builds its own mask; equal ones still share the job.
+	auto sameMask = blends;
+	sameMask[0].mask = std::make_shared<const NodeMask>(3, 7u);
+	masked.blends = sameMask;
+	CHECK(table.Find(masked) == otherMask);
 	// Every key still resolves to its own job afterwards.
 	CHECK(table.Find(Key(&kDbA, 4, 1.25f)) == otherClip);
 	CHECK(table.Find(fading) == otherFade);
+}
+
+TEST_CASE("Blends are written with their masks behind them, where their addresses point")
+{
+	using Entry = AnimationContracts::AnimationBlendEntry;
+	constexpr std::uint64_t kAddress = 0x1000;
+	const std::vector<AnimationBlend> blends{
+		{.clipIndex = 1, .time = 0.5f, .weight = 0.3f, .mask = std::make_shared<const NodeMask>(NodeMask{1, 2, 3, 4, 5, 6, 7, 8, 9})},
+		{.clipIndex = 2, .time = 0.75f},
+		{.clipIndex = 3, .mask = std::make_shared<const NodeMask>(NodeMask{42})},
+	};
+	REQUIRE(BlendSlots(blends) == 3 + 2 + 1);
+	std::vector<Entry> buffer(BlendSlots(blends));
+	WriteBlends(blends, buffer.data(), kAddress);
+	const auto word = [&](const Entry& entry, std::size_t index)
+	{
+		std::uint32_t value = 0;
+		std::memcpy(&value, reinterpret_cast<const std::byte*>(buffer.data()) + (entry.maskAddr - kAddress) + index * sizeof(value), sizeof(value));
+		return value;
+	};
+	CHECK(buffer[0].weight == 0.3f);
+	CHECK(buffer[0].maskWords == 9u);
+	CHECK(word(buffer[0], 0) == 1u);
+	CHECK(word(buffer[0], 8) == 9u);
+	CHECK(buffer[1].clipIndex == 2u);
+	CHECK(buffer[1].maskWords == 0u);
+	CHECK(buffer[2].maskWords == 1u);
+	CHECK(word(buffer[2], 0) == 42u);
 }
 
 TEST_CASE("Per-instance node overrides keep their own sample job")
@@ -140,18 +179,17 @@ TEST_CASE("Animation scratch accommodates growing crowds up to the unchanged ani
 	for (const std::uint32_t actors: {2u, 64u, 1024u})
 	{
 		std::vector<AnimationScratchDraw> draws;
+		const std::vector<AnimationBlend> fade{{.clipIndex = 1, .time = 0.25f, .weight = 0.5f}};
 		for (std::uint32_t actor = 0; actor < actors; ++actor)
 		{
 			SampleKey state = Key(&kDbA, 0, static_cast<float>(actor));
-			state.fadeClip = 1;
-			state.fadeTime = static_cast<float>(actor) + 0.25f;
-			state.fadeWeight = 0.5f;
+			state.blends = fade;
 			// Body and visible tool share the actor's pose and skin palette.
 			draws.push_back({.state = state, .nodeCount = 69, .jointCount = 65});
 			draws.push_back(draws.back());
 		}
 		const auto demand = MeasureAnimationScratch(draws);
-		CHECK(demand == AnimationScratchCapacity{actors, actors, actors * 69, actors * 65, 0});
+		CHECK(demand == AnimationScratchCapacity{actors, actors, actors * 69, actors * 65, 0, actors});
 		capacity = GrowAnimationScratch(capacity, demand, limits);
 		CHECK(capacity.sampleJobs >= demand.sampleJobs);
 		CHECK(capacity.skinJobs >= demand.skinJobs);

@@ -34,26 +34,26 @@ TEST_CASE("procedural global pose overrides move descendants and skin palettes")
 	asset.skins.resize(1);
 	asset.skins[0].joints = {0, 1, 2};
 	const aether::JointPoseOverride correction{1, glm::translate(glm::mat4(1), glm::vec3(2, 3, 0))};
-	const auto pose = EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&correction, 1));
+	const auto pose = EvaluateModelPose(asset, {}, 0, true, {}, {}, std::span(&correction, 1));
 	REQUIRE(pose.has_value());
 	CHECK(pose->nodeWorld[0][3].x == doctest::Approx(0));
 	CHECK(pose->nodeWorld[1][3].x == doctest::Approx(2));
 	CHECK(pose->nodeWorld[2][3].y == doctest::Approx(4));
 	CHECK(pose->skins[0][2][3].x == doctest::Approx(2));
 	const aether::JointPoseOverride invalid{99, glm::mat4(1)};
-	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&invalid, 1)).has_value());
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, {}, {}, std::span(&invalid, 1)).has_value());
 	const std::array<aether::JointPoseOverride, 2> duplicate{correction, correction};
-	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, duplicate).has_value());
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, {}, {}, duplicate).has_value());
 	auto nonfinite = correction;
 	nonfinite.transform[3].y = std::numeric_limits<float>::quiet_NaN();
-	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&nonfinite, 1)).has_value());
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, {}, {}, std::span(&nonfinite, 1)).has_value());
 	auto projective = correction;
 	projective.transform[0].w = 1.0f;
-	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&projective, 1)).has_value());
+	CHECK_FALSE(EvaluateModelPose(asset, {}, 0, true, {}, {}, std::span(&projective, 1)).has_value());
 	auto roundoff = correction;
 	roundoff.transform[0].w = 1e-7f;
 	roundoff.transform[3].w = std::nextafter(1.0f, 2.0f);
-	const auto affine = EvaluateModelPose(asset, {}, 0, true, nullptr, {}, std::span(&roundoff, 1));
+	const auto affine = EvaluateModelPose(asset, {}, 0, true, {}, {}, std::span(&roundoff, 1));
 	REQUIRE(affine.has_value());
 	CHECK(affine->nodeWorld[1][0].w == 0.0f);
 	CHECK(affine->nodeWorld[1][3].w == 1.0f);
@@ -312,7 +312,7 @@ TEST_CASE("joint offsets apply after animation and propagate to child skin matri
 	asset.nodes[1].translation = {1.0f, 0.0f, 0.0f};
 	asset.skins.push_back({.joints = {1}});
 	const std::vector<aether::JointRotationOffset> offsets{{.node = 0, .rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3{0.0f, 0.0f, 1.0f})}};
-	const auto pose = EvaluateModelPose(asset, 0u, 0.5f, false, nullptr, offsets);
+	const auto pose = EvaluateModelPose(asset, 0u, 0.5f, false, {}, offsets);
 	REQUIRE(pose.has_value());
 	CHECK(pose->nodeWorld[1][3].x == doctest::Approx(1.0f));
 	CHECK(pose->nodeWorld[1][3].y == doctest::Approx(1.0f));
@@ -606,13 +606,15 @@ TEST_CASE("frame pose cache distinguishes effective clocks fades and correction 
 	auto alternate = asset.animations[0];
 	for (auto& value: alternate.channels[0].values) { value.x += 10; }
 	asset.animations.push_back(std::move(alternate));
-	std::vector<aether::SkinnedMeshComponent> states(8);
+	std::vector<aether::SkinnedMeshComponent> states(10);
 	for (auto& state: states) { state.animTime = .5f; }
 	states[1].animTime = .75f;
 	states[2].clipIndex = 1;
-	states[3].fadeClipIndex = 1; states[3].fadeTime = .4f; states[3].fadeWeight = .3f;
-	states[4] = states[3]; states[4].fadeTime = .8f;
-	states[5] = states[3]; states[5].fadeWeight = .7f;
+	states[3].blends = {{.clipIndex = 1, .time = .4f, .weight = .3f}};
+	states[4] = states[3]; states[4].blends[0].time = .8f;
+	states[5] = states[3]; states[5].blends[0].weight = .7f;
+	states[8] = states[3]; states[8].blends[0].mask = std::make_shared<const aether::NodeMask>(1, 0u);
+	states[9].rootOffset = {.node = 0, .translation = {0, 0, 1}};
 	states[6].jointOffsets.push_back({.node = 0, .rotation = glm::angleAxis(.2f, glm::vec3{0, 0, 1})});
 	states[7].jointPoseOverrides.push_back({.node = 0, .transform = glm::translate(glm::mat4{1.0f}, glm::vec3{8, 0, 0})});
 	FrameModelPoseCache cache;
@@ -624,8 +626,8 @@ TEST_CASE("frame pose cache distinguishes effective clocks fades and correction 
 	}
 	CHECK(cache.EvaluationCount() == states.size());
 	aether::SkinnedMeshComponent samePose = states[0];
-	samePose.looping = false; samePose.playbackSpeed = 3; samePose.fadeRate = 5;
-	samePose.fadeClipIndex = UINT32_MAX; samePose.fadeTime = std::numeric_limits<float>::quiet_NaN(); samePose.fadeWeight = .8f;
+	samePose.looping = false; samePose.playbackSpeed = 3;
+	samePose.blends = {{.clipIndex = UINT32_MAX, .time = std::numeric_limits<float>::quiet_NaN(), .weight = .8f, .rate = 5}};
 	const auto same = cache.FindOrEvaluate(asset, &samePose);
 	REQUIRE(same.has_value()); CHECK(*same == 0);
 	CHECK(cache.EvaluationCount() == states.size());
@@ -764,10 +766,10 @@ TEST_CASE("frame pose cache preserves uncached validation for non-finite state i
 	const float nan = std::numeric_limits<float>::quiet_NaN(), infinity = std::numeric_limits<float>::infinity();
 	SUBCASE("NaN clock") { invalid.animTime = nan; }
 	SUBCASE("infinite clock") { invalid.animTime = infinity; }
-	SUBCASE("NaN active fade clock") { invalid.fadeWeight = .5f; invalid.fadeTime = nan; }
-	SUBCASE("infinite active fade clock") { invalid.fadeWeight = .5f; invalid.fadeTime = infinity; }
-	SUBCASE("infinite fade weight") { invalid.fadeWeight = infinity; invalid.fadeTime = .75f; }
-	SUBCASE("NaN inactive fade weight") { invalid.fadeWeight = nan; invalid.fadeTime = nan; }
+	SUBCASE("NaN active fade clock") { invalid.blends = {{.time = nan, .weight = .5f}}; }
+	SUBCASE("infinite active fade clock") { invalid.blends = {{.time = infinity, .weight = .5f}}; }
+	SUBCASE("infinite fade weight") { invalid.blends = {{.time = .75f, .weight = infinity}}; }
+	SUBCASE("NaN inactive fade weight") { invalid.blends = {{.time = nan, .weight = nan}}; }
 	SUBCASE("NaN manual rotation") { invalid.jointOffsets.push_back({.node = 0, .rotation = glm::quat{1, nan, 0, 0}}); }
 	SUBCASE("infinite manual rotation") { invalid.jointOffsets.push_back({.node = 0, .rotation = glm::quat{1, infinity, 0, 0}}); }
 	SUBCASE("NaN global correction")

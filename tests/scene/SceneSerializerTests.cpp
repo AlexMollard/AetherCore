@@ -335,6 +335,33 @@ TEST_CASE("LOD levels round-trip through reflected capture, TOML and apply")
 	CHECK(level->centerOffset == glm::vec3(1.0f, 2.0f, 3.0f));
 }
 
+TEST_CASE("Root motion and clip events authored on an entity survive a save and load")
+{
+	FakeSlotSink sink(8);
+	FakeTextureSink tsink;
+	TextureRegistry treg(tsink);
+	MaterialRegistry mreg(sink, treg);
+	World source;
+	const auto root = source.Create();
+	source.Emplace<NameComponent>(root, NameComponent{.name = "Walker"});
+	source.Emplace<TransformComponent>(root);
+	source.Emplace<RootMotionComponent>(root).enabled = false;
+	source.Emplace<AnimationEventsComponent>(root).events = {{.clip = "Walk", .time = 0.25f, .name = "left"}, {.clip = "Walk", .time = 0.75f, .name = "right"}};
+	const auto parsed = ParseToml(WriteToml(CaptureScene(source, mreg, treg)));
+	REQUIRE(parsed.has_value());
+	World fresh;
+	const auto created = ApplyScene(*parsed, fresh, ApplySceneDeps{});
+	const auto walker = AppliedOf(*parsed, created, "Walker");
+	REQUIRE(fresh.TryGet<RootMotionComponent>(walker) != nullptr);
+	CHECK_FALSE(fresh.Get<RootMotionComponent>(walker).enabled);
+	const auto* events = fresh.TryGet<AnimationEventsComponent>(walker);
+	REQUIRE(events != nullptr);
+	REQUIRE(events->events.size() == 2);
+	CHECK(events->events[1].clip == "Walk");
+	CHECK(events->events[1].time == 0.75f);
+	CHECK(events->events[1].name == "right");
+}
+
 TEST_CASE("Behavior components round-trip through capture, TOML and apply") {
     FakeSlotSink sink(8);
     FakeTextureSink tsink;

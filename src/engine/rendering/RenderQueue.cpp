@@ -29,14 +29,7 @@ namespace aether
 	{
 		render_queue_anim::SampleKey AnimationSampleKey(const DrawCommand& draw)
 		{
-			render_queue_anim::SampleKey key{.db = draw.animDb, .dbGeneration = draw.animDb->GetGeneration(), .clip = draw.animClipIndex, .time = draw.animTime, .overrides = draw.ragdollOverrides};
-			if (draw.fadeWeight > 0.0f && draw.fadeClipIndex < draw.animDb->GetClipCount())
-			{
-				key.fadeClip = draw.fadeClipIndex;
-				key.fadeTime = draw.fadeTime;
-				key.fadeWeight = draw.fadeWeight;
-			}
-			return key;
+			return {.db = draw.animDb, .dbGeneration = draw.animDb->GetGeneration(), .clip = draw.animClipIndex, .time = draw.animTime, .blends = draw.blends, .overrides = draw.ragdollOverrides};
 		}
 	}
 
@@ -58,6 +51,7 @@ namespace aether
 				sample = samples.Add(draw.state);
 				add(result.nodes, draw.nodeCount);
 				add(result.overrides, draw.state.overrides.size());
+				add(result.blends, render_queue_anim::BlendSlots(draw.state.blends));
 			}
 			const render_queue_anim::SkinKey skin{.sampleJob = sample, .skinIndex = draw.skinIndex};
 			if (skins.Find(skin) == decltype(skins)::kNone)
@@ -80,7 +74,8 @@ namespace aether
 			return static_cast<std::uint32_t>(std::min<std::uint64_t>(cap, std::bit_ceil(static_cast<std::uint64_t>(needed))));
 		};
 		return {grow(current.sampleJobs, demand.sampleJobs, limits.sampleJobs), grow(current.skinJobs, demand.skinJobs, limits.skinJobs),
-		        grow(current.nodes, demand.nodes, limits.nodes), grow(current.joints, demand.joints, limits.joints), grow(current.overrides, demand.overrides, limits.overrides)};
+		        grow(current.nodes, demand.nodes, limits.nodes), grow(current.joints, demand.joints, limits.joints), grow(current.overrides, demand.overrides, limits.overrides),
+		        grow(current.blends, demand.blends, limits.blends)};
 	}
 
 	void RenderQueue::Initialize(const RenderQueueSharedPipelines& pipelines, const RenderQueueConfig& config)
@@ -247,14 +242,14 @@ namespace aether
 	void RenderQueue::EnsureAnimationBuffers(std::uint32_t frameSlot, AnimationScratchCapacity demand)
 	{
 		AE_PROFILE_ZONE();
-		const AnimationScratchCapacity limits{m_maxAnimationDraws, m_maxAnimationDraws, m_maxSampledPoses, m_maxSkinJoints, m_maxRagdollOverrides};
+		const AnimationScratchCapacity limits{m_maxAnimationDraws, m_maxAnimationDraws, m_maxSampledPoses, m_maxSkinJoints, m_maxRagdollOverrides, m_maxAnimationDraws * 16u};
 		const auto capacity = GrowAnimationScratch(m_animationCapacity[frameSlot], demand, limits);
 		if (capacity == m_animationCapacity[frameSlot] || capacity.sampleJobs == 0) { return; }
 
 		constexpr gpu::BufferUsage kSsboFlags = gpu::BufferUsage::Storage | gpu::BufferUsage::ShaderDeviceAddress;
 		constexpr gpu::BufferUsage kAnimationFlags = kSsboFlags | gpu::BufferUsage::TransferDst;
 		std::vector<gpu::BufferHandle> allocations;
-		allocations.reserve(6);
+		allocations.reserve(7);
 		struct Rollback
 		{
 			std::vector<gpu::BufferHandle>& handles;
@@ -290,6 +285,7 @@ namespace aether
 		const auto skinJobs = mapped(capacity.skinJobs, sizeof(AnimationContracts::SkinCopyJob), "RenderQueue.SkinCopyJobs");
 		const auto sampleJobs = mapped(capacity.sampleJobs, sizeof(AnimationContracts::AnimatorSampleJob), "RenderQueue.AnimSampleJobs");
 		const auto overrides = mapped(capacity.overrides, sizeof(AnimationContracts::RagdollOverrideEntry), "RenderQueue.RagdollOverrides");
+		const auto blends = mapped(capacity.blends, sizeof(AnimationContracts::AnimationBlendEntry), "RenderQueue.AnimationBlends");
 		const auto palette = device(capacity.joints, sizeof(glm::mat4), "RenderQueue.SkinPalette");
 		const auto poses = device(capacity.nodes, sizeof(AnimationContracts::SampledNodePose), "RenderQueue.SampledPoses");
 		const auto globals = device(capacity.nodes, sizeof(glm::mat4), "RenderQueue.NodeGlobalTransforms");
@@ -303,6 +299,7 @@ namespace aether
 		publish(m_skinCopyJobs[frameSlot], skinJobs);
 		publish(m_animationSampleJobs[frameSlot], sampleJobs);
 		publish(m_ragdollOverrides[frameSlot], overrides);
+		publish(m_animationBlends[frameSlot], blends);
 		publish(m_skinPalette[frameSlot], palette);
 		publish(m_sampledPoses[frameSlot], poses);
 		publish(m_nodeGlobalTransforms[frameSlot], globals);
@@ -315,9 +312,10 @@ namespace aether
 		        + static_cast<std::uint64_t>(capacity.nodes) * (sizeof(AnimationContracts::SampledNodePose) + sizeof(glm::mat4));
 		const auto mappedBytes = static_cast<std::uint64_t>(capacity.skinJobs) * sizeof(AnimationContracts::SkinCopyJob)
 		        + static_cast<std::uint64_t>(capacity.sampleJobs) * sizeof(AnimationContracts::AnimatorSampleJob)
-		        + static_cast<std::uint64_t>(capacity.overrides) * sizeof(AnimationContracts::RagdollOverrideEntry);
-		AE_INFO(LogCategory::Render, "RenderQueue({}): slot {} animation scratch grown: sampleJobs={}, skinJobs={}, nodes={}, joints={}, overrides={}, deviceBytes={}, mappedBytes={}",
-		        m_debugName, frameSlot, capacity.sampleJobs, capacity.skinJobs, capacity.nodes, capacity.joints, capacity.overrides, deviceBytes, mappedBytes);
+		        + static_cast<std::uint64_t>(capacity.overrides) * sizeof(AnimationContracts::RagdollOverrideEntry)
+		        + static_cast<std::uint64_t>(capacity.blends) * sizeof(AnimationContracts::AnimationBlendEntry);
+		AE_INFO(LogCategory::Render, "RenderQueue({}): slot {} animation scratch grown: sampleJobs={}, skinJobs={}, nodes={}, joints={}, overrides={}, blends={}, deviceBytes={}, mappedBytes={}",
+		        m_debugName, frameSlot, capacity.sampleJobs, capacity.skinJobs, capacity.nodes, capacity.joints, capacity.overrides, capacity.blends, deviceBytes, mappedBytes);
 	}
 
 	// The mirror of EnsureAnimationBuffers. Everything it touches is put back exactly as
@@ -353,6 +351,7 @@ namespace aether
 		DestroyAll(m_nodeGlobalTransforms);
 		DestroyAll(m_skinPalette);
 		DestroyAll(m_ragdollOverrides);
+		DestroyAll(m_animationBlends);
 		DestroyAll(m_morphWeights);
 
 		m_skinCopyJobsMapped = nullptr;
@@ -400,6 +399,7 @@ namespace aether
 		DestroyAll(m_nodeGlobalTransforms);
 		DestroyAll(m_skinPalette);
 		DestroyAll(m_ragdollOverrides);
+		DestroyAll(m_animationBlends);
 		DestroyAll(m_morphWeights);
 
 		m_morphWeightsMapped = nullptr;
@@ -540,6 +540,7 @@ namespace aether
 		std::uint32_t skinJointCursor = 0;
 		std::uint32_t nodePoseCursor = 0;
 		std::uint32_t ragdollOverrideCursor = 0;
+		std::uint32_t blendCursor = 0;
 		std::uint32_t morphWeightCursor = 0;
 		std::uint64_t animationInputHash = 0ull;
 		std::uint32_t animatedDraws = 0;
@@ -729,9 +730,23 @@ namespace aether
 							animJob.timesAddr = drawAnimDb->GetTimesAddr();
 							animJob.valuesAddr = drawAnimDb->GetValuesAddr();
 							animJob.clipCount = drawClipCount;
-							animJob.fadeClipIndex = sampleKey.fadeClip;
-							animJob.fadeTime = sampleKey.fadeTime;
-							animJob.fadeWeight = sampleKey.fadeWeight;
+							if (const auto slots = static_cast<std::uint32_t>(render_queue_anim::BlendSlots(dc.blends)); slots != 0u)
+							{
+								if (blendCursor + slots > m_animationCapacity[frameSlot].blends)
+								{
+									AE_WARN(LogCategory::Animation, "RenderQueue({}): animation blend pool overflow (needed {}, cap {}) - this instance shows its playing clip alone.", m_debugName, blendCursor + slots, m_animationCapacity[frameSlot].blends);
+								}
+								else
+								{
+									animJob.blendsAddr = m_animationBlends[frameSlot].address + static_cast<gpu::DeviceSize>(blendCursor) * sizeof(AnimationContracts::AnimationBlendEntry);
+									animJob.blendCount = static_cast<std::uint32_t>(dc.blends.size());
+									animJob.bindTranslationsAddr = drawAnimDb->GetBindTranslationsAddr();
+									animJob.bindRotationsAddr = drawAnimDb->GetBindRotationsAddr();
+									animJob.bindScalesAddr = drawAnimDb->GetBindScalesAddr();
+									render_queue_anim::WriteBlends(dc.blends, static_cast<AnimationContracts::AnimationBlendEntry*>(m_animationBlends[frameSlot].mapped) + blendCursor, animJob.blendsAddr);
+									blendCursor += slots;
+								}
+							}
 
 							// Ragdoll skin-drive seam: dc.ragdollOverrides is empty for every
 							// ordinary animated draw (see RagdollSkinDrive.hpp for who fills it).
@@ -758,7 +773,7 @@ namespace aether
 
 							sampleIdx = m_sampleKeys.Add(sampleKey);
 							m_pendingSampleJobs.push_back({.job = animJob, .db = drawAnimDb});
-							// The key hash covers db, clip, times, fade and override contents -
+							// The key hash covers db, clip, times, blend and override contents -
 							// a ragdoll's bones move every physics step and a script's joint
 							// offsets change as it blends them, so they must count toward "did
 							// the pose change" or NodeFlatten would be skipped on a moving pose.
@@ -941,6 +956,10 @@ namespace aether
 		if (ragdollOverrideCursor > 0)
 		{
 			gpu::ResourceRegistry::FlushMappedBuffer(m_ragdollOverrides[frameSlot].handle, 0, static_cast<gpu::DeviceSize>(ragdollOverrideCursor) * sizeof(AnimationContracts::RagdollOverrideEntry));
+		}
+		if (blendCursor > 0)
+		{
+			gpu::ResourceRegistry::FlushMappedBuffer(m_animationBlends[frameSlot].handle, 0, static_cast<gpu::DeviceSize>(blendCursor) * sizeof(AnimationContracts::AnimationBlendEntry));
 		}
 
 		cmdList.PipelineMemoryBarrier(gpu::PipelineStage::Host, gpu::AccessFlags::HostWrite, gpu::PipelineStage::AllCommands, gpu::AccessFlags::ShaderStorageRead | gpu::AccessFlags::ShaderStorageWrite);

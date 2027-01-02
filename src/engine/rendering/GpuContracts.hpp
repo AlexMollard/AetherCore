@@ -281,15 +281,19 @@ namespace CullContracts
 			// who fills overridesAddr and when.
 			std::uint32_t overrideCount = 0;
 			gpu::DeviceAddress overridesAddr = 0;
-			// Crossfade: the outgoing clip sampled at its own time and blended over the pose at
-			// fadeWeight. fadeWeight 0 (every draw that is not mid-fade) skips it.
-			std::uint32_t fadeClipIndex = 0;
-			float fadeTime = 0.0f;
-			float fadeWeight = 0.0f;
+			// Crossfades and layers, blended over the playing clip in order. 0 when there are none.
+			gpu::DeviceAddress blendsAddr = 0;
+			std::uint32_t blendCount = 0;
 			std::uint32_t _pad0 = 0;
+			// What a fading clip shows on the nodes it does not animate.
+			gpu::DeviceAddress bindTranslationsAddr = 0;
+			gpu::DeviceAddress bindRotationsAddr = 0;
+			gpu::DeviceAddress bindScalesAddr = 0;
+			std::uint64_t _pad1 = 0;
 		};
 
-		static_assert(sizeof(AnimatorSampleJob) == 80, "AnimatorSampleJob layout changed - update shaders/include/AnimationContracts.slangh.");
+		static_assert(offsetof(AnimatorSampleJob, bindTranslationsAddr) == 80);
+		static_assert(sizeof(AnimatorSampleJob) == 112, "AnimatorSampleJob layout changed - update shaders/include/AnimationContracts.slangh.");
 		static_assert(offsetof(AnimatorSampleJob, animClipIndex) == 0);
 		static_assert(offsetof(AnimatorSampleJob, animTime) == 4);
 		static_assert(offsetof(AnimatorSampleJob, nodePoseOffset) == 8);
@@ -301,11 +305,28 @@ namespace CullContracts
 		static_assert(offsetof(AnimatorSampleJob, clipCount) == 48);
 		static_assert(offsetof(AnimatorSampleJob, overrideCount) == 52);
 		static_assert(offsetof(AnimatorSampleJob, overridesAddr) == 56);
-		static_assert(offsetof(AnimatorSampleJob, fadeClipIndex) == 64);
-		static_assert(offsetof(AnimatorSampleJob, fadeTime) == 68);
-		static_assert(offsetof(AnimatorSampleJob, fadeWeight) == 72);
+		static_assert(offsetof(AnimatorSampleJob, blendsAddr) == 64);
+		static_assert(offsetof(AnimatorSampleJob, blendCount) == 72);
 
-		// One per-node override for a skinned mesh instance, uploaded once a frame. Two kinds:
+		// One clip mixed over the pose (see AnimationBlend). Its node mask, one bit per node, follows
+		// the entries in the same buffer; maskWords 0 covers every node.
+		struct AnimationBlendEntry
+		{
+			std::uint32_t clipIndex = 0;
+			float time = 0.0f;
+			float weight = 0.0f;
+			std::uint32_t maskWords = 0;
+			gpu::DeviceAddress maskAddr = 0;
+			std::uint32_t fade = 0; // 1 = a crossfade's outgoing clip, 0 = a layer
+			std::uint32_t _pad0 = 0;
+		};
+
+		static_assert(sizeof(AnimationBlendEntry) == 32, "AnimationBlendEntry layout changed - update shaders/include/AnimationContracts.slangh.");
+		static_assert(offsetof(AnimationBlendEntry, maskWords) == 12);
+		static_assert(offsetof(AnimationBlendEntry, maskAddr) == 16);
+		static_assert(offsetof(AnimationBlendEntry, fade) == 24);
+
+		// One per-node override for a skinned mesh instance, uploaded once a frame. Three kinds:
 		//  - kNodeOverrideGlobal: a ragdoll's driving bone (see RagdollSkinDrive.hpp). `transform`
 		//    is already in the mesh's own model space (NOT world space): node_flatten.slang writes
 		//    it into globalTransforms verbatim, and every non-driving descendant (fingers, toes,
@@ -313,8 +334,11 @@ namespace CullContracts
 		//  - kNodeOverrideLocalRotation: a script's joint offset (Animation.SetJointOffset).
 		//    `transform` is a pure rotation post-multiplied onto the node's sampled local
 		//    transform, so it turns the joint and everything under it on top of the animation.
+		//  - kNodeOverrideTranslation: root motion. `transform` is a pure translation added to the
+		//    node's sampled one, in its parent's space.
 		inline constexpr std::uint32_t kNodeOverrideGlobal = 0;
 		inline constexpr std::uint32_t kNodeOverrideLocalRotation = 1;
+		inline constexpr std::uint32_t kNodeOverrideTranslation = 2;
 
 		struct RagdollOverrideEntry
 		{

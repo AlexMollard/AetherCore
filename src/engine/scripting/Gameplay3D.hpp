@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include "animation/ClipCatalog.hpp"
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
 #include "scene/World.hpp"
@@ -23,7 +24,7 @@ namespace aether::scripting::gameplay3d
 {
 	// Engine-side behaviour behind the 3D gameplay surface. The C# interop exports
 	// (src/app/scripting/interop/{Physics,Character,Animation,Ragdoll}Exports.cpp) and the
-	// Rust/browser gameplay-service operations 17..30 (ExecuteGameplay3DOperation) both call
+	// Rust/browser gameplay-service operations (ExecuteGameplay3DOperation) both call
 	// these, so a body, character, ragdoll or animator behaves identically from every
 	// language and backend. Game thread only. Network authority is the caller's concern: the
 	// native hosts check it before calling in, the browser has none.
@@ -74,28 +75,7 @@ namespace aether::scripting::gameplay3d
 
 	// ---- Skinned animation ----
 
-	// Where an animator's clip names come from when its SkinnedMeshComponent has no
-	// AnimationDatabase. The native engine always has one (and ignores the catalog). The browser
-	// never does: its clips are cooked glTF owned by the model loader, which implements this.
-	// `animator` is the entity that carries the SkinnedMeshComponent. Clips owned by the
-	// component itself (pendingExternalAnims) are counted after the catalog's.
-	class ClipCatalog
-	{
-	public:
-		virtual ~ClipCatalog() = default;
-		[[nodiscard]] virtual std::uint32_t ClipCount(Entity animator) const = 0;
-		[[nodiscard]] virtual std::string_view ClipName(Entity animator, std::uint32_t index) const = 0;
-		// Longest channel key time of the clip, like AnimationDatabase::GetClipDuration.
-		[[nodiscard]] virtual float ClipDuration(Entity animator, std::uint32_t index) const = 0;
-		[[nodiscard]] virtual std::optional<std::uint32_t> FindNode(Entity, std::string_view) const = 0;
-		[[nodiscard]] virtual std::uint32_t NodeCount(Entity) const { return 0; }
-		[[nodiscard]] virtual Expected<std::vector<glm::mat4>> SampleNodeWorld(Entity, const SkinnedMeshComponent&) const
-		{
-			AE_UNEXPECTED(AetherError::Asset("CPU pose sampling is unavailable for this clip catalog"));
-		}
-		virtual void Remap(Entity animator, assets::GltfAnimation& animation) const = 0;
-		virtual void Compile(World& world, Entity entity) const = 0;
-	};
+	using aether::ClipCatalog;
 
 	struct Animator
 	{
@@ -131,11 +111,45 @@ namespace aether::scripting::gameplay3d
 	AetherGameplayStatus GetAnimTime(World& world, Entity entity, float& out);
 	AetherGameplayStatus GetCurrentClip(World& world, Entity entity, std::uint32_t& out);
 
-	// ---- Gameplay service operations 17..30 ----
+	// ---- Animation layers, root motion and clip events ----
+
+	inline constexpr std::int32_t kMaxAnimationLayers = 16;
+
+	struct LayerOptions
+	{
+		float weight = 1.0f; // 0..1
+		float fadeSeconds = 0.0f;
+		float speed = 1.0f;
+		bool looping = true;
+		std::string_view joint; // this joint and everything under it; empty = the whole body
+	};
+
+	// Plays clip `clip` (an index ResolveClip returned) on a layer 0..15 over the playing clip.
+	// NOT_READY while `joint` is given and the model has not loaded.
+	AetherGameplayStatus PlayLayer(World& world, Entity entity, std::int32_t layer, std::uint32_t clip, const LayerOptions& options, const ClipCatalog* clips = nullptr);
+	AetherGameplayStatus StopLayer(World& world, Entity entity, std::int32_t layer, float fadeSeconds);
+	// NOT_READY when the layer plays nothing.
+	AetherGameplayStatus SetLayerWeight(World& world, Entity entity, std::int32_t layer, float weight, float fadeSeconds);
+	// 0 when the layer plays nothing.
+	AetherGameplayStatus GetLayerWeight(World& world, Entity entity, std::int32_t layer, float& out);
+
+	AetherGameplayStatus SetRootMotion(World& world, Entity entity, bool enabled);
+	// World-space movement over the last animation update; zero while root motion is off.
+	AetherGameplayStatus GetRootMotionDelta(World& world, Entity entity, glm::vec3& out);
+
+	AetherGameplayStatus AddAnimationEvent(World& world, Entity entity, std::string_view clip, float time, std::string_view name);
+	// Removes the entity's events and whatever they queued.
+	AetherGameplayStatus ClearAnimationEvents(World& world, Entity entity);
+	// The oldest event not popped yet, or null. PopAnimationEvent removes it.
+	[[nodiscard]] const AnimationEventRecord* NextAnimationEvent(World& world, Entity entity);
+	void PopAnimationEvent(World& world, Entity entity);
+
+	// ---- Gameplay service operations 17..30, 51..53, 61 and 62 ----
 
 	[[nodiscard]] constexpr bool IsGameplay3DOperation(std::uint32_t operation) noexcept
 	{
-		return operation >= AE_GAMEPLAY_SERVICE_GET_VELOCITY_3D && operation <= AE_GAMEPLAY_SERVICE_GET_CURRENT_CLIP;
+		return (operation >= AE_GAMEPLAY_SERVICE_GET_VELOCITY_3D && operation <= AE_GAMEPLAY_SERVICE_GET_CURRENT_CLIP) || (operation >= AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER && operation <= AE_GAMEPLAY_SERVICE_ROOT_MOTION)
+		       || operation == AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT || operation == AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT;
 	}
 
 	// Operations whose entity argument must be a live entity (the host validates it first).

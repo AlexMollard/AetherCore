@@ -143,8 +143,8 @@ public readonly struct LookAtRef : IComponentRef
 }
 
 /// <summary>
-/// How an animation clip's root motion is applied. Attached by the animation system
-/// rather than by hand, so this wrapper reads and toggles but does not add.
+/// Takes the ground an animation covers out of the pose and reports it through
+/// <see cref="Animation.GetRootMotionDelta"/>.
 /// </summary>
 public readonly struct RootMotionRef : IComponentRef
 {
@@ -154,12 +154,9 @@ public readonly struct RootMotionRef : IComponentRef
 
     private ComponentAccess C => new(Owner, ComponentType);
     public bool Exists => C.Exists;
+    public bool Add() => C.Add();
     public bool Remove() => C.Remove();
 
     public bool Enabled => C.GetBool("enabled");
     public bool SetEnabled(bool value) => C.SetBool("enabled", value);
-    public bool ApplyToTransform => C.GetBool("apply_to_transform");
-    public bool SetApplyToTransform(bool value) => C.SetBool("apply_to_transform", value);
-    public bool ApplyToPhysics => C.GetBool("apply_to_physics");
-    public bool SetApplyToPhysics(bool value) => C.SetBool("apply_to_physics", value);
 }

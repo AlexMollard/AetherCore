@@ -5,14 +5,11 @@ namespace aether
 	class World;
 	class ServiceContainer;
 	class PhysicsSystem;
+	class ClipCatalog;
 	namespace scripting
 	{
 		class GameplayAccess;
 		struct ManagedScriptApi;
-		namespace gameplay3d
-		{
-			class ClipCatalog;
-		}
 	}
 }
 namespace aether::app::scripting { struct SceneContext; }
@@ -26,5 +23,5 @@ namespace aether::app::web
 	[[nodiscard]] aether::app::scripting::SceneContext& ManagedBrowserSceneContext();
 	// The simulation the shared native interop exports (Physics/Character/Ragdoll/Animation) act on.
 	// Null when the loaded scene has no 3D physics; the catalog names the cooked glTF clips.
-	void BindManagedBrowserSimulation(PhysicsSystem* physics, const aether::scripting::gameplay3d::ClipCatalog* clips);
+	void BindManagedBrowserSimulation(PhysicsSystem* physics, const aether::ClipCatalog* clips);
 }

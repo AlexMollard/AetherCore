@@ -26,16 +26,14 @@ TEST_CASE("packed animation CPU pose preserves hierarchy and outgoing partial cl
 	const aether::AnimationPoseSource source{clips, channels, times, values, translations, rotations, scales, parents};
 	aether::SkinnedMeshComponent state;
 	state.animTime = .5f;
-	state.fadeClipIndex = 1;
-	state.fadeTime = .5f;
-	state.fadeWeight = .25f;
+	state.blends = {{.clipIndex = 1, .time = .5f, .weight = .25f}};
 	const auto pose = aether::SampleAnimationNodeWorld(source, state);
 	REQUIRE(pose.has_value());
 	CHECK((*pose)[0][3].x == doctest::Approx(3));
 	CHECK((*pose)[0][3].y == doctest::Approx(3));
 	CHECK((*pose)[1][3].y == doctest::Approx(4));
 	CHECK((*pose)[1][0].x == doctest::Approx(1));
-	state.fadeWeight = 1;
+	state.blends[0].weight = 1;
 	const auto layered = aether::SampleAnimationNodeWorld(source, state);
 	REQUIRE(layered.has_value());
 	CHECK((*layered)[1][3].y == doctest::Approx(7));
@@ -44,6 +42,56 @@ TEST_CASE("packed animation CPU pose preserves hierarchy and outgoing partial cl
 	REQUIRE(rotated.has_value());
 	CHECK((*rotated)[1][3].x == doctest::Approx(2));
 	CHECK((*rotated)[1][3].y == doctest::Approx(6));
+}
+
+TEST_CASE("a fading clip returns joints it does not animate to bind, a layer leaves them alone")
+{
+	using aether::AnimationDatabase;
+	using namespace aether::assets;
+	// Clip 0 moves node 0, clip 1 turns and scales node 1.
+	GltfAsset asset;
+	asset.nodes.resize(2);
+	asset.nodes[0].translation = {1, 0, 0};
+	asset.nodes[1].parentIndex = 0;
+	asset.animations = {
+		{.channels = {{.nodeIndex = 0, .path = GltfAnimationPath::Translation, .times = {0}, .values = {{9, 0, 0, 0}}}}},
+		{.channels = {{.nodeIndex = 1, .path = GltfAnimationPath::Rotation, .times = {0}, .values = {{0, 0, 1, 0}}},
+		        {.nodeIndex = 1, .path = GltfAnimationPath::Scale, .times = {0}, .values = {{3, 3, 3, 0}}}}}};
+	const std::vector<AnimationDatabase::GpuClip> clips{{.channelOffset = 0, .channelCount = 1, .duration = 1}, {.channelOffset = 1, .channelCount = 2, .duration = 1}};
+	const std::vector<AnimationDatabase::GpuChannel> channels{
+		{.nodeIndex = 0, .animPath = 0, .timesCount = 1, .valuesCount = 1},
+		{.nodeIndex = 1, .animPath = 1, .timesCount = 1, .valuesOffset = 16, .valuesCount = 1},
+		{.nodeIndex = 1, .animPath = 2, .timesCount = 1, .valuesOffset = 32, .valuesCount = 1}};
+	const std::vector<float> times{0};
+	const std::vector<glm::vec4> values{{9, 0, 0, 0}, {0, 0, 1, 0}, {3, 3, 3, 0}};
+	const std::vector<glm::vec4> translations{{1, 0, 0, 0}, {0, 0, 0, 0}}, rotations(2, {0, 0, 0, 1}), scales(2, {1, 1, 1, 0});
+	const std::vector<std::int32_t> parents{-1, 0};
+	const aether::AnimationPoseSource source{clips, channels, times, values, translations, rotations, scales, parents};
+	for (const std::int32_t layer: {aether::AnimationBlend::kBaseFade, 0})
+	{
+		for (const float weight: {.25f, 1.0f})
+		{
+			CAPTURE(layer);
+			CAPTURE(weight);
+			aether::SkinnedMeshComponent state;
+			state.blends = {{.clipIndex = 1, .weight = weight, .layer = layer}};
+			const auto native = aether::SampleAnimationNodeWorld(source, state);
+			const auto portable = EvaluateAnimationStatePose(asset, state);
+			REQUIRE(native.has_value());
+			REQUIRE(portable.has_value());
+			CHECK((*native)[0][3].x == doctest::Approx(layer == 0 ? 9.0f : glm::mix(9.0f, 1.0f, weight)));
+			for (std::size_t node = 0; node < 2; ++node)
+			{
+				for (int column = 0; column < 4; ++column)
+				{
+					for (int row = 0; row < 4; ++row)
+					{
+						CHECK((*native)[node][column][row] == doctest::Approx(portable->nodeWorld[node][column][row]).epsilon(.00001f));
+					}
+				}
+			}
+		}
+	}
 }
 
 TEST_CASE("packed animation CPU pose rejects malformed spans and cyclic hierarchy")
@@ -144,15 +192,20 @@ TEST_CASE("Web animator state pose matches native clocks at loop boundaries and 
 			{
 				aether::SkinnedMeshComponent state;
 				state.animTime = time;
-				state.fadeClipIndex = 1;
-				state.fadeTime = fadeTime;
-				state.fadeWeight = weight;
 				state.looping = true;
-				state.fadeLooping = true;
+				// A second blend over the first, one that leaves this node out, one past the last clip.
+				state.blends = {{.clipIndex = 1, .time = fadeTime, .weight = weight},
+				        {.clipIndex = 0, .time = .25f, .weight = .5f, .layer = 0, .mask = std::make_shared<const aether::NodeMask>(1, 1u)},
+				        {.clipIndex = 1, .time = .5f, .layer = 1, .mask =std::make_shared<const aether::NodeMask>(1, 2u)},
+				        {.clipIndex = 9, .time = .5f}};
+				state.rootOffset = {.node = 0, .translation = {0, 0, 3}};
 				const auto native = aether::SampleAnimationNodeWorld(source, state);
 				const auto portable = EvaluateAnimationStatePose(asset, state);
 				REQUIRE(native.has_value());
 				REQUIRE(portable.has_value());
+				CHECK((*native)[0][3].z == doctest::Approx(3));
+				const float below = glm::mix(glm::clamp(time, 0.0f, 1.0f) * 10, 0.0f, weight);
+				CHECK((*native)[0][3].x == doctest::Approx(glm::mix(below, 2.5f, .5f)));
 				for (int column = 0; column < 4; ++column)
 				{
 					for (int row = 0; row < 4; ++row)

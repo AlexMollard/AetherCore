@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <unordered_map>
 
@@ -81,9 +82,7 @@ namespace aether
 			std::uint32_t skinJointCount = 0;
 			std::uint32_t animClipIndex = 0;
 			float animTime = 0.f;
-			std::uint32_t fadeClipIndex = 0;
-			float fadeTime = 0.f;
-			float fadeWeight = 0.f;
+			std::vector<AnimationBlend> blends;
 			const AnimationDatabase* animDb = nullptr;
 			std::uint32_t morphDeltaOffset = 0;
 			std::uint32_t morphTargetCount = 0;
@@ -101,9 +100,7 @@ namespace aether
 					skinJointCount = smc->jointCount;
 					animClipIndex = smc->clipIndex;
 					animTime = smc->animTime;
-					fadeClipIndex = smc->fadeClipIndex;
-					fadeTime = smc->fadeTime;
-					fadeWeight = smc->fadeWeight;
+					std::ranges::copy_if(smc->blends, std::back_inserter(blends), [&](const AnimationBlend& blend) { return blend.Contributes(smc->animDb->GetClipCount()); });
 					animDb = smc->animDb;
 					jointOffsets = smc->jointOffsets;
 					springOffsets = smc->springOffsets;
@@ -120,8 +117,7 @@ namespace aether
 					morphWeights = morph->weights;
 					if (skinned && morph->animDb)
 					{
-						const auto sampled = morph->animDb->SampleMorphWeights(morph->nodeIndex, morph->weights, skinned->clipIndex, skinned->animTime,
-						        skinned->fadeClipIndex, skinned->fadeTime, skinned->fadeWeight);
+						const auto sampled = morph->animDb->SampleMorphWeights(morph->nodeIndex, morph->weights, skinned->clipIndex, skinned->animTime, skinned->blends);
 						if (sampled)
 						{
 							animatedMorphWeights = *sampled;
@@ -153,6 +149,10 @@ namespace aether
 				if (!springOffsets.empty())
 				{
 					AppendJointRotationOverrides(springOffsets, ragdollOverrides);
+				}
+				if (skinned && skinned->rootOffset.node != UINT32_MAX)
+				{
+					ragdollOverrides.push_back({.nodeIndex = skinned->rootOffset.node, .kind = AnimationContracts::kNodeOverrideTranslation, .transform = glm::translate(glm::mat4{1.0f}, skinned->rootOffset.translation)});
 				}
 				if (!world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
 				{
@@ -199,9 +199,7 @@ namespace aether
 			        .skinJointCount = skinJointCount,
 			        .animClipIndex = animClipIndex,
 			        .animTime = animTime,
-			        .fadeClipIndex = fadeClipIndex,
-			        .fadeTime = fadeTime,
-			        .fadeWeight = fadeWeight,
+			        .blends = std::move(blends),
 			        .worldBoundingSphere = worldSphere,
 			        .ragdollOverrides = std::move(ragdollOverrides),
 			        .animDb = animDb,

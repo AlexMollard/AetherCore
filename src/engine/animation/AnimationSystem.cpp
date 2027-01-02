@@ -2,10 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
-#if !defined(AETHERCORE_WEB_RUNTIME)
-#	include "animation/AnimationDatabase.hpp"
-#endif
+#include "animation/ClipCatalog.hpp"
+#include "animation/RootMotion.hpp"
 #include "scene/Components.hpp"
 #include "scene/Hierarchy.hpp"
 #include "scene/World.hpp"
@@ -15,14 +16,109 @@ namespace aether
 {
 	namespace
 	{
+		// Clips one layer (or the base) can have fading out at once; the faintest goes first.
+		constexpr std::ptrdiff_t kMaxFadingClips = 8;
+
 		float Advance(float time, float dt, float speed, bool looping, float duration)
 		{
 			time += dt * speed;
-			if (looping && duration > 0.f && time > duration)
+			if (looping && duration > 0.f && (time > duration || time < 0.f))
 			{
 				time = std::fmod(time, duration);
+				time += time < 0.f ? duration : 0.f;
 			}
 			return time;
+		}
+
+		void Stop(AnimationBlend& blend, float seconds)
+		{
+			blend.stopping = true;
+			blend.targetWeight = 0.f;
+			// Never slower than a fade it is already in.
+			blend.rate = std::max(blend.rate, blend.weight / seconds);
+		}
+
+		void DropExcessFades(std::vector<AnimationBlend>& blends, std::int32_t layer)
+		{
+			const auto fading = [layer](const AnimationBlend& blend) { return blend.layer == layer && blend.stopping; };
+			while (std::ranges::count_if(blends, fading) > kMaxFadingClips)
+			{
+				blends.erase(std::ranges::min_element(blends, {}, [&](const AnimationBlend& blend) { return fading(blend) ? blend.weight : HUGE_VALF; }));
+			}
+		}
+
+		AnimationBlend* FindLayer(SkinnedMeshComponent& smc, std::int32_t layer)
+		{
+			return const_cast<AnimationBlend*>(FindAnimationLayer(smc, layer));
+		}
+
+		struct Animator
+		{
+			Entity entity{};
+			SkinnedMeshComponent* smc = nullptr;
+		};
+
+		// The animators an owner's RootMotion and AnimationEvents components speak for: its own
+		// and its spawned meshes'. They play in step, so the first one is measured.
+		std::vector<Animator> AnimatorsOf(World& world, Entity owner)
+		{
+			std::vector<Animator> animators;
+			const auto add = [&](Entity entity)
+			{
+				if (auto* smc = world.TryGet<SkinnedMeshComponent>(entity); smc != nullptr && !ecs::HasDisabledAncestor(world, entity))
+				{
+					animators.push_back({entity, smc});
+				}
+			};
+			add(owner);
+			if (const auto* hierarchy = world.TryGet<HierarchyComponent>(owner))
+			{
+				for (const Entity child: hierarchy->children)
+				{
+					add(child);
+				}
+			}
+			return animators;
+		}
+
+		// Queues the events `clip` passes in the next dt seconds.
+		void FireEvents(AnimationEventsComponent& component, const ClipSource& source, const AnimationBlend& clip, float dt)
+		{
+			const float duration = source.Duration(clip.clipIndex);
+			const float from = clip.time;
+			const float to = clip.time + dt * clip.speed;
+			if (from == to)
+			{
+				return;
+			}
+			const std::string_view name = source.ClipName(clip.clipIndex);
+			for (const AnimationEvent& event: component.events)
+			{
+				if (event.clip != name)
+				{
+					continue;
+				}
+				// Forwards covers [from, to) and backwards (to, from], so no moment counts twice.
+				const auto passed = [&](float moment) { return to > from ? moment >= from && moment < to : moment <= from && moment > to; };
+				const bool looping = clip.looping && duration > 0.f;
+				const float lap = to > from ? 1.f : -1.f;
+				for (std::size_t i = 0; i < AnimationEventsComponent::kMaxQueued; ++i)
+				{
+					const float moment = event.time + lap * static_cast<float>(i) * duration;
+					if (passed(moment))
+					{
+						component.fired.push_back({.name = event.name, .clipIndex = clip.clipIndex, .time = event.time});
+					}
+					if (!looping || (to > from ? moment >= to : moment <= to))
+					{
+						break;
+					}
+				}
+			}
+			while (component.fired.size() > AnimationEventsComponent::kMaxQueued)
+			{
+				component.fired.pop_front();
+			}
 		}
 	} // namespace
 
@@ -30,69 +126,192 @@ namespace aether
 	{
 		if (seconds > 0.f)
 		{
-			// Mid-fade, keep whichever clip shows more as the one fading out.
-			if (smc.fadeWeight <= 0.5f)
+			for (AnimationBlend& blend: smc.blends)
 			{
-				smc.fadeClipIndex = smc.clipIndex;
-				smc.fadeTime = smc.animTime;
-				smc.fadeLooping = smc.looping;
+				if (blend.layer == AnimationBlend::kBaseFade)
+				{
+					Stop(blend, seconds);
+				}
 			}
-			smc.fadeWeight = 1.f;
-			smc.fadeRate = 1.f / seconds;
+			// Under the older fades: they were showing over it, and still are.
+			smc.blends.insert(smc.blends.begin(), AnimationBlend{.clipIndex = smc.clipIndex, .time = smc.animTime, .rate = 1.f / seconds, .looping = smc.looping, .stopping = true});
+			DropExcessFades(smc.blends, AnimationBlend::kBaseFade);
 		}
 		else
 		{
-			smc.fadeWeight = 0.f;
+			std::erase_if(smc.blends, [](const AnimationBlend& blend) { return blend.layer == AnimationBlend::kBaseFade; });
 		}
 		smc.clipIndex = clip;
 		smc.animTime = 0.f;
 	}
 
-	void AdvanceAnimation(SkinnedMeshComponent& smc, float dt, float clipDuration, float fadeClipDuration)
+	const AnimationBlend* FindAnimationLayer(const SkinnedMeshComponent& smc, std::int32_t layer)
 	{
-		smc.animTime = Advance(smc.animTime, dt, smc.playbackSpeed, smc.looping, clipDuration);
-		if (smc.fadeWeight > 0.f)
+		const auto found = std::ranges::find_if(smc.blends, [layer](const AnimationBlend& blend) { return blend.layer == layer && !blend.stopping; });
+		return found != smc.blends.end() ? &*found : nullptr;
+	}
+
+	void PlayAnimationLayer(SkinnedMeshComponent& smc, AnimationBlend entry, float seconds)
+	{
+		const AnimationBlend* playing = FindAnimationLayer(smc, entry.layer);
+		// Hidden under a clip that covers the same body at full weight, it can start at its own.
+		const bool hidden = playing != nullptr && playing->weight >= 1.f && SameMask(*playing, entry);
+		entry.targetWeight = entry.weight;
+		entry.fadeOutSeconds = std::max(seconds, 0.f);
+		entry.stopping = false;
+		if (seconds > 0.f && !hidden)
 		{
-			smc.fadeTime = Advance(smc.fadeTime, dt, smc.playbackSpeed, smc.fadeLooping, fadeClipDuration);
-			smc.fadeWeight = std::max(0.f, smc.fadeWeight - smc.fadeRate * dt);
+			entry.rate = entry.weight / seconds;
+			entry.weight = 0.f;
 		}
+		StopAnimationLayer(smc, entry.layer, seconds);
+		const std::int32_t layer = entry.layer;
+		smc.blends.insert(std::ranges::find_if(smc.blends, [layer](const AnimationBlend& blend) { return blend.layer >= layer; }), std::move(entry));
+		DropExcessFades(smc.blends, layer);
+	}
+
+	void StopAnimationLayer(SkinnedMeshComponent& smc, std::int32_t layer, float seconds)
+	{
+		if (!(seconds > 0.f))
+		{
+			std::erase_if(smc.blends, [layer](const AnimationBlend& blend) { return blend.layer == layer; });
+			return;
+		}
+		for (AnimationBlend& blend: smc.blends)
+		{
+			if (blend.layer == layer && !blend.stopping)
+			{
+				blend.rate = 0.f; // a fade-in's own rate does not apply to the way out
+				Stop(blend, seconds);
+			}
+		}
+	}
+
+	bool SetAnimationLayerWeight(SkinnedMeshComponent& smc, std::int32_t layer, float weight, float seconds)
+	{
+		AnimationBlend* blend = FindLayer(smc, layer);
+		if (blend == nullptr)
+		{
+			return false;
+		}
+		blend->targetWeight = weight;
+		if (seconds > 0.f)
+		{
+			blend->rate = std::abs(weight - blend->weight) / seconds;
+		}
+		else
+		{
+			blend->weight = weight;
+		}
+		return true;
+	}
+
+	void AdvanceAnimation(SkinnedMeshComponent& smc, float dt, const std::function<float(std::uint32_t)>& duration)
+	{
+		smc.animTime = Advance(smc.animTime, dt, smc.playbackSpeed, smc.looping, duration(smc.clipIndex));
+		for (AnimationBlend& blend: smc.blends)
+		{
+			const bool layer = blend.layer != AnimationBlend::kBaseFade;
+			const float speed = layer ? blend.speed : smc.playbackSpeed;
+			const float length = duration(blend.clipIndex);
+			blend.time = Advance(blend.time, dt, speed, blend.looping, length);
+			// A clip that plays once leaves so that it is gone as it ends.
+			if (layer && !blend.looping && !blend.stopping && speed != 0.f && length > 0.f)
+			{
+				const float left = (speed > 0.f ? length - blend.time : blend.time) / std::abs(speed);
+				if (left <= blend.fadeOutSeconds)
+				{
+					if (blend.fadeOutSeconds > 0.f && left > 0.f)
+					{
+						blend.rate = 0.f;
+						Stop(blend, left);
+					}
+					else
+					{
+						blend.stopping = true;
+						blend.weight = blend.targetWeight = 0.f;
+					}
+				}
+			}
+			const float step = blend.rate * dt;
+			blend.weight = blend.weight < blend.targetWeight ? std::min(blend.targetWeight, blend.weight + step) : std::max(blend.targetWeight, blend.weight - step);
+		}
+		std::erase_if(smc.blends, [](const AnimationBlend& blend) { return blend.stopping && blend.weight <= 0.f; });
 	}
 
 	void AnimationSystem::Update(World& world, float dt)
 	{
 		AE_PROFILE_ZONE();
 
+		// Both read the clocks as they are before this update moves them.
+		for (const auto entity: world.View<AnimationEventsComponent>())
+		{
+			auto& component = world.Get<AnimationEventsComponent>(World::FromEntt(entity));
+			if (component.events.empty())
+			{
+				continue;
+			}
+			const auto animators = AnimatorsOf(world, World::FromEntt(entity));
+			if (animators.empty())
+			{
+				continue;
+			}
+			const SkinnedMeshComponent& smc = *animators.front().smc;
+			const ClipSource source(smc, animators.front().entity, m_catalog);
+			FireEvents(component, source, {.clipIndex = smc.clipIndex, .time = smc.animTime, .speed = smc.playbackSpeed, .looping = smc.looping}, dt);
+			for (const AnimationBlend& blend: smc.blends)
+			{
+				if (!blend.stopping && (blend.weight > 0.f || blend.targetWeight > 0.f))
+				{
+					FireEvents(component, source, blend, dt);
+				}
+			}
+		}
+		for (const auto entity: world.View<RootMotionComponent>())
+		{
+			auto& component = world.Get<RootMotionComponent>(World::FromEntt(entity));
+			component.worldDelta = glm::vec3{0.f};
+			const auto animators = component.enabled ? AnimatorsOf(world, World::FromEntt(entity)) : std::vector<Animator>{};
+			if (!animators.empty())
+			{
+				const auto& [animator, smc] = animators.front();
+				const auto* transform = world.TryGet<TransformComponent>(animator);
+				component.worldDelta = glm::mat3(transform != nullptr ? transform->localToWorld : glm::mat4{1.f}) * RootMotionDelta(ClipSource(*smc, animator, m_catalog), *smc, dt);
+			}
+		}
+
 		auto view = world.View<SkinnedMeshComponent>();
 		for (auto entity: view)
 		{
 			auto& smc = view.get<SkinnedMeshComponent>(entity);
+			smc.rootOffset = {};
 			if (ecs::HasDisabledAncestor(world, World::FromEntt(entity)))
 			{
 				continue;
 			}
+			const ClipSource source(smc, World::FromEntt(entity), m_catalog);
+			if (source.HasClips())
+			{
+				AdvanceAnimation(smc, dt, [&source](std::uint32_t clip) { return source.Duration(clip); });
+			}
+		}
 
-			float clipDuration = 0.f;
-			float fadeDuration = 0.f;
-			bool resolved = false;
-#if !defined(AETHERCORE_WEB_RUNTIME)
-			if (smc.animDb && smc.animDb->IsValid())
-			{
-				const std::uint32_t clipCount = smc.animDb->GetClipCount();
-				clipDuration = smc.animDb->GetClipDuration(smc.clipIndex);
-				fadeDuration = smc.fadeClipIndex < clipCount ? smc.animDb->GetClipDuration(smc.fadeClipIndex) : 0.f;
-				resolved = true;
-			}
-#endif
-			if (!resolved && m_durationSource)
-			{
-				resolved = m_durationSource(world, World::FromEntt(entity), smc, clipDuration, fadeDuration);
-			}
-			if (!resolved)
+		for (const auto entity: world.View<RootMotionComponent>())
+		{
+			if (!world.Get<RootMotionComponent>(World::FromEntt(entity)).enabled)
 			{
 				continue;
 			}
-
-			AdvanceAnimation(smc, dt, clipDuration, fadeDuration);
+			const auto animators = AnimatorsOf(world, World::FromEntt(entity));
+			if (animators.empty())
+			{
+				continue;
+			}
+			const auto offset = RootMotionOffset(ClipSource(*animators.front().smc, animators.front().entity, m_catalog), *animators.front().smc);
+			for (const Animator& animator: animators)
+			{
+				animator.smc->rootOffset = offset;
+			}
 		}
 	}
 } // namespace aether

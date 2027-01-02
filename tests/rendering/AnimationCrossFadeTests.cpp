@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 
 #include "animation/AnimationSystem.hpp"
+#include "animation/ClipCatalog.hpp"
+#include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
 
@@ -11,6 +13,11 @@ using namespace aether;
 namespace
 {
 	constexpr float kClipLength = 2.0f;
+
+	float SameLength(std::uint32_t)
+	{
+		return kClipLength;
+	}
 
 	SkinnedMeshComponent Playing(std::uint32_t clip, float time)
 	{
@@ -27,16 +34,18 @@ TEST_CASE("A crossfade starts the new clip at zero while the old one keeps its o
 	CrossFadeTo(smc, 5, 0.2f);
 	CHECK(smc.clipIndex == 5);
 	CHECK(smc.animTime == doctest::Approx(0.0f));
-	CHECK(smc.fadeClipIndex == 3);
-	CHECK(smc.fadeWeight == doctest::Approx(1.0f));
+	REQUIRE(smc.blends.size() == 1);
+	CHECK(smc.blends[0].clipIndex == 3);
+	CHECK(smc.blends[0].weight == doctest::Approx(1.0f));
 
-	AdvanceAnimation(smc, 0.1f, kClipLength, kClipLength);
+	AdvanceAnimation(smc, 0.1f, SameLength);
 	CHECK(smc.animTime == doctest::Approx(0.1f));
-	CHECK(smc.fadeTime == doctest::Approx(0.8f));
-	CHECK(smc.fadeWeight == doctest::Approx(0.5f));
+	REQUIRE(smc.blends.size() == 1);
+	CHECK(smc.blends[0].time == doctest::Approx(0.8f));
+	CHECK(smc.blends[0].weight == doctest::Approx(0.5f));
 
-	AdvanceAnimation(smc, 0.15f, kClipLength, kClipLength);
-	CHECK(smc.fadeWeight == 0.0f);
+	AdvanceAnimation(smc, 0.15f, SameLength);
+	CHECK(smc.blends.empty());
 	CHECK(smc.clipIndex == 5);
 	CHECK(smc.animTime == doctest::Approx(0.25f));
 }
@@ -48,23 +57,21 @@ TEST_CASE("A zero-length crossfade switches outright and cancels a fade in progr
 	CrossFadeTo(smc, 0, 0.0f);
 	CHECK(smc.clipIndex == 0);
 	CHECK(smc.animTime == 0.0f);
-	CHECK(smc.fadeWeight == 0.0f);
+	CHECK(smc.blends.empty());
 }
 
-TEST_CASE("Retargeting mid-fade fades out whichever clip shows more")
+TEST_CASE("Retargeting mid-fade keeps every clip that still shows, at the weight it has")
 {
 	SkinnedMeshComponent smc = Playing(1, 0.4f);
 	CrossFadeTo(smc, 2, 1.0f);
-	AdvanceAnimation(smc, 0.2f, kClipLength, kClipLength); // clip 1 still at 0.8
+	AdvanceAnimation(smc, 0.2f, SameLength);
 	CrossFadeTo(smc, 3, 1.0f);
-	CHECK(smc.fadeClipIndex == 1);
-	CHECK(smc.fadeTime == doctest::Approx(0.6f));
-
-	AdvanceAnimation(smc, 0.7f, kClipLength, kClipLength); // clip 3 now dominant
-	CrossFadeTo(smc, 4, 1.0f);
-	CHECK(smc.fadeClipIndex == 3);
-	CHECK(smc.fadeTime == doctest::Approx(0.7f));
-	CHECK(smc.fadeWeight == doctest::Approx(1.0f));
+	REQUIRE(smc.blends.size() == 2);
+	CHECK(smc.blends[0].clipIndex == 2);
+	CHECK(smc.blends[0].weight == doctest::Approx(1.0f));
+	CHECK(smc.blends[1].clipIndex == 1);
+	CHECK(smc.blends[1].time == doctest::Approx(0.6f));
+	CHECK(smc.blends[1].weight == doctest::Approx(0.8f));
 }
 
 TEST_CASE("Each clip in a crossfade wraps on its own length and looping flag")
@@ -73,8 +80,9 @@ TEST_CASE("Each clip in a crossfade wraps on its own length and looping flag")
 	smc.looping = true;
 	CrossFadeTo(smc, 2, 1.0f);
 	smc.looping = false;
-	AdvanceAnimation(smc, 0.3f, 0.25f, kClipLength);
-	CHECK(smc.fadeTime == doctest::Approx(0.2f)); // old clip looped past its 2 s end
+	AdvanceAnimation(smc, 0.3f, [](std::uint32_t clip) { return clip == 2 ? 0.25f : kClipLength; });
+	REQUIRE(smc.blends.size() == 1);
+	CHECK(smc.blends[0].time == doctest::Approx(0.2f)); // old clip looped past its 2 s end
 	CHECK(smc.animTime == doctest::Approx(0.3f)); // new clip holds past its 0.25 s end
 }
 
@@ -111,11 +119,16 @@ TEST_CASE("Gameplay-selected skeletal clocks advance in the current frame at var
 	float realDelta = 0;
 	world.RegisterSystem(std::make_unique<AnimationAuthor>(entity, realDelta));
 	auto animation = std::make_unique<AnimationSystem>();
-	animation->SetClipDurationSource([](World&, Entity, const SkinnedMeshComponent&, float& clip, float& fade)
+	struct Catalog final : ClipCatalog
 	{
-		clip = fade = 100.f;
-		return true;
-	});
+		std::uint32_t ClipCount(Entity) const override { return 2; }
+		std::string_view ClipName(Entity, std::uint32_t) const override { return {}; }
+		float ClipDuration(Entity, std::uint32_t) const override { return 100.f; }
+		std::optional<std::uint32_t> FindNode(Entity, std::string_view) const override { return {}; }
+		void Remap(Entity, assets::GltfAnimation&) const override {}
+		void Compile(World&, Entity) const override {}
+	} catalog;
+	animation->SetClipCatalog(&catalog);
 	world.RegisterSystem(std::move(animation));
 	float elapsed = 0;
 	for (int frame = 0; frame < 40; ++frame)
@@ -125,6 +138,6 @@ TEST_CASE("Gameplay-selected skeletal clocks advance in the current frame at var
 		elapsed += realDelta;
 		const auto& skin = world.Get<SkinnedMeshComponent>(entity);
 		CHECK(skin.animTime == doctest::Approx(elapsed).epsilon(.0001));
-		CHECK(skin.fadeWeight == 0.f);
+		CHECK(skin.blends.empty());
 	}
 }
