@@ -257,7 +257,7 @@ namespace aether::editor
 			{
 				return Failed("Could not create the package data folder: " + dirResult.error().message, "Check write permissions on the Builds folder.");
 			}
-			const assetpipeline::PackResult packResult = assetpipeline::PackProject(plan.projectRoot, outputPak, {.importMaterials = true, .projectLayout = true, .shaderSpirvDir = shaderSpirvDir});
+			const assetpipeline::PackResult packResult = assetpipeline::PackProject(plan.projectRoot, outputPak, {.compressionLevel = assetpipeline::kPublishCompressionLevel, .importMaterials = true, .projectLayout = true, .shaderSpirvDir = shaderSpirvDir});
 			if (!packResult.ok)
 			{
 				return Failed("Could not pack the project: " + packResult.message, "Check the project's assets for the file named above.");

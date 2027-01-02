@@ -6,6 +6,9 @@
 
 namespace aether::assetpipeline
 {
+	// For games handed to players: smaller, and as quick to load. Only packing takes longer.
+	inline constexpr int kPublishCompressionLevel = 19;
+
 	struct PackOptions
 	{
 		int compressionLevel = 3;

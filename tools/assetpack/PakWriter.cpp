@@ -1,5 +1,6 @@
 #include "PakWriter.hpp"
 
+#include "AssetPipeline.hpp"
 #include "AssetProcessor.hpp"
 #include "BakeOutputs.hpp"
 #include "CookCache.hpp"
@@ -227,18 +228,27 @@ namespace aether::assetpipeline
 			std::cout << "AssetPacker: reading " << m_files.size() << " file(s) (compression disabled)...\n";
 		}
 
+		// Cooking stays at the level the editor cooks images at, so both share one cache. Stronger levels
+		// compress the cooked data again below.
 		std::optional<CookCache> cache;
+		std::optional<CookCache> strongCache;
+		int cookLevel = m_compressionLevel;
 		if (!m_cacheRoot.empty())
 		{
-			cache.emplace(m_cacheRoot, m_target, m_compressionLevel);
+			cookLevel = std::min(m_compressionLevel, PackOptions{}.compressionLevel);
+			cache.emplace(m_cacheRoot, m_target, cookLevel);
+			if (cookLevel != m_compressionLevel)
+			{
+				strongCache.emplace(m_cacheRoot, m_target, m_compressionLevel);
+			}
 		}
 		std::atomic<std::size_t> reused{0};
 		const bool webTarget = m_target == "webgpu-2d-v1" || m_target == "webgpu-3d-v1";
-		const auto cook = [this, webTarget, &cache, &reused](const FileRecord& file)
+		const auto cook = [cookLevel, webTarget, &cache, &reused](const FileRecord& file)
 		{
 			if (!cache || !CookCache::Covers(file.diskPath))
 			{
-				return ProcessFile(file.virtualPath, file.diskPath, file.sourceDir, m_compressionLevel, webTarget);
+				return ProcessFile(file.virtualPath, file.diskPath, file.sourceDir, cookLevel, webTarget);
 			}
 			PakFileResult result{.virtualPath = file.virtualPath};
 			std::vector<std::byte> source;
@@ -253,7 +263,7 @@ namespace aether::assetpipeline
 				++reused;
 				return result;
 			}
-			result = ProcessBytes(std::move(source), file.virtualPath, file.diskPath, file.sourceDir, m_compressionLevel, webTarget);
+			result = ProcessBytes(std::move(source), file.virtualPath, file.diskPath, file.sourceDir, cookLevel, webTarget);
 			if (result.ok)
 			{
 				cache->Store(key, result);
@@ -437,6 +447,44 @@ namespace aether::assetpipeline
 				item.virtualPath.clear();
 			}
 			std::erase_if(items, [](const PackItem& item) { return item.virtualPath.empty(); });
+		}
+
+		if (strongCache)
+		{
+			const auto recompress = [this, &strongCache](PackItem& item)
+			{
+				const std::string key = strongCache->Key(item.virtualPath, item.data);
+				PakFileResult result;
+				if (!strongCache->Load(key, result))
+				{
+					std::vector<std::byte> data(static_cast<std::size_t>(item.rawSize));
+					if (ZSTD_isError(ZSTD_decompress(data.data(), data.size(), item.data.data(), item.data.size())) != 0u)
+					{
+						return;
+					}
+					const ZstdCCtxPtr cctx(ZSTD_createCCtx());
+					if (!CompressForPak(cctx.get(), data, m_compressionLevel) || data.size() > item.data.size())
+					{
+						data = std::move(item.data);
+					}
+					result = {.virtualPath = item.virtualPath, .data = std::move(data), .flags = item.flags, .rawSize = item.rawSize, .contentHash = item.contentHash, .ok = true};
+					strongCache->Store(key, result);
+				}
+				item.data = std::move(result.data);
+			};
+			std::vector<std::future<void>> recompressed;
+			ThreadPool workers; // after items, so it finishes first if a task throws
+			for (PackItem& item: items)
+			{
+				if ((item.flags & PAK_FLAG_ZSTD) != 0u)
+				{
+					recompressed.push_back(workers.submit([&recompress, &item] { recompress(item); }));
+				}
+			}
+			for (auto& task: recompressed)
+			{
+				task.get();
+			}
 		}
 
 		std::vector<UnusedAsset> unusedAssets;
@@ -628,6 +676,10 @@ namespace aether::assetpipeline
 		if (cache)
 		{
 			cache->RemoveUnused();
+		}
+		if (strongCache)
+		{
+			strongCache->RemoveUnused();
 		}
 		SaveManifest(manifestPath, m_files, m_target, m_compressionLevel);
 		SaveLog(logPath, m_sourceDir, outPath, m_compressionLevel, logEntries, totalRawBytes, pakBytes, elapsedSecs, DescribeUnusedAssets(unusedAssets, unusedAssets.size()));

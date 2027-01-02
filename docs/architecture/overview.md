@@ -77,6 +77,8 @@ AetherCore keeps engine and project payloads separate:
 
 Cooked images are kept in the project's `.aether/cook-cache/`, so a repack only cooks the images that changed. The folder ignores itself in git and is safe to delete. Raise `PAK_PIPELINE_VERSION` when a change to the cooker alters its output, or old results are reused.
 
+Publishing compresses at zstd level 19, which makes the package smaller without slowing loading. It starts from the same cooked images as every other pack and keeps the compressed results in the same cache, so only the first publish and changed files take longer.
+
 The editor loads a project's images from the same cache, so they look and cost the same as in the published game. An image that is not there yet shows uncompressed, is cooked in the background and is then swapped in place. An editor panel that is showing it holds the swap back until the panel lets go.
 
 Each image cooks to a colour version and a data version (normal, metallic-roughness and occlusion maps). A desktop pak ships only the version its materials and scenes read. It ships both when the image is read both ways, when no packed file names it (a script may build the path), or when a file cannot be parsed.

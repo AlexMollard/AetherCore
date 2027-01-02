@@ -11,8 +11,9 @@
 
 namespace aether::assetpipeline
 {
-	// Cooked images kept between packs, so a repack only cooks what changed. Each entry is named after
-	// everything that decides its bytes. A damaged or missing entry is simply cooked again.
+	// Work kept between packs, so a repack only redoes what changed: cooked images, and any file compressed
+	// again at a stronger level. Each entry is named after everything that decides its bytes. A damaged or
+	// missing entry is simply made again.
 	class CookCache
 	{
 	public:

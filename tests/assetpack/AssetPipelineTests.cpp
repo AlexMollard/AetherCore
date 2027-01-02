@@ -337,6 +337,81 @@ TEST_CASE("A repack reuses cooked images, and only while nothing about them chan
 	std::filesystem::remove_all(project);
 }
 
+TEST_CASE("A stronger pack is smaller, reads the same and keeps the cooked images")
+{
+	const auto project = MakeTempDir("strong_pack");
+	WriteFile(project / "ProjectSettings.toml", "[project]\nversion = 1\nname = \"Test\"\n");
+	std::string pixels(128 * 128 * 3, '\0');
+	std::string table;
+	std::uint32_t value = 1;
+	const auto next = [&value](std::uint32_t limit)
+	{
+		value = value * 1664525u + 1013904223u;
+		return (value >> 16) % limit;
+	};
+	for (char& pixel: pixels)
+	{
+		pixel = static_cast<char>(next(40));
+	}
+	while (table.size() < 200000)
+	{
+		table += std::to_string(next(3000)) + ",";
+	}
+	const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<char>(128), 0, static_cast<char>(128), 0, 24, 0};
+	WriteFile(project / "assets/a.tga", std::string(header, sizeof(header)) + pixels);
+	WriteFile(project / "assets/table.csv", table);
+
+	const auto pack = [&](const std::string& name, int level)
+	{
+		const auto pak = project / "Builds" / name;
+		const auto result = assetpipeline::PackProject(project, pak, {.compressionLevel = level, .projectLayout = true});
+		REQUIRE_MESSAGE(result.ok, result.message);
+		return pak;
+	};
+	const auto entries = [&](const char* folder)
+	{
+		std::vector<std::pair<std::filesystem::path, std::filesystem::file_time_type>> files;
+		for (const auto& entry: std::filesystem::directory_iterator(project / ".aether/cook-cache" / folder))
+		{
+			files.emplace_back(entry.path(), entry.last_write_time());
+		}
+		std::ranges::sort(files);
+		return files;
+	};
+
+	const auto light = pack("light.pak", 3);
+	const auto cooked = entries("desktop-3");
+	REQUIRE(cooked.size() == 1);
+	const auto strong = pack("strong.pak", assetpipeline::kPublishCompressionLevel);
+	CHECK(entries("desktop-3") == cooked);
+	CHECK(std::filesystem::file_size(strong) < std::filesystem::file_size(light));
+
+	const io::PakBackend lightFiles(light);
+	const io::PakBackend strongFiles(strong);
+	for (const char* path: {"assets/a.texture", "assets/table.csv"})
+	{
+		const auto expected = lightFiles.Read(path);
+		const auto actual = strongFiles.Read(path);
+		REQUIRE(expected.has_value());
+		REQUIRE(actual.has_value());
+		CHECK(*actual == *expected);
+	}
+
+	const auto compressed = entries("desktop-19");
+	CHECK_FALSE(compressed.empty());
+	pack("again.pak", assetpipeline::kPublishCompressionLevel);
+	CHECK(entries("desktop-19") == compressed);
+
+	// A changed file replaces its entry.
+	WriteFile(project / "assets/table.csv", table + "1");
+	const io::PakBackend changed(pack("changed.pak", assetpipeline::kPublishCompressionLevel));
+	const auto bytes = changed.Read("assets/table.csv");
+	REQUIRE(bytes.has_value());
+	CHECK(bytes->size() == table.size() + 1);
+	CHECK(entries("desktop-19").size() == compressed.size());
+	CHECK(entries("desktop-19") != compressed);
+}
+
 TEST_CASE("Repeated data is stored once and still reads back from every path")
 {
 	const auto src = MakeTempDir("shared_data");
