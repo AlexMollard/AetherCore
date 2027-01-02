@@ -285,3 +285,56 @@ TEST_CASE("Nearby lit leaves are not rigid contacts but leaves lying on rigid ge
 		CHECK(weight == 0);
 	}
 }
+
+TEST_CASE("Detached lit leaves pivot at the corner nearest to any of many rigid triangles")
+{
+	// Rigid triangles too small to matter, so the nearest corner can be worked out from points.
+	std::uint32_t state = 1;
+	const auto random = [&state](float range)
+	{
+		state = state * 1664525u + 1013904223u;
+		return static_cast<float>(state >> 8) / static_cast<float>(1u << 24) * range;
+	};
+	constexpr std::uint32_t kLeaves = 60;
+	constexpr std::uint32_t kRigid = 500;
+	std::vector<float> positions;
+	const auto triangle = [&](float size)
+	{
+		const std::array<float, 3> centre{random(40), random(40), random(40)};
+		for (int corner = 0; corner < 3; ++corner)
+		{
+			for (const float axis: centre)
+			{
+				positions.push_back(axis + random(size));
+			}
+		}
+	};
+	for (std::uint32_t i = 0; i < kLeaves + kRigid; ++i)
+	{
+		triangle(i < kLeaves ? 1.0f : 0.0001f);
+	}
+	std::vector<std::uint32_t> indices(positions.size() / 3);
+	for (std::uint32_t i = 0; i < indices.size(); ++i)
+	{
+		indices[i] = i;
+	}
+	using assetpipeline::MeshProcessor::SwaySubMesh;
+	const auto weights = assetpipeline::MeshProcessor::ComputeFoliageSway(positions, indices, std::vector<SwaySubMesh>{{0, kLeaves * 3, true, true}, {kLeaves * 3, kRigid * 3, false}});
+	for (std::uint32_t leaf = 0; leaf < kLeaves; ++leaf)
+	{
+		std::array<float, 3> nearest{1e9f, 1e9f, 1e9f};
+		for (std::uint32_t corner = 0; corner < 3; ++corner)
+		{
+			for (std::uint32_t v = kLeaves * 3; v < indices.size(); ++v)
+			{
+				const float* const a = &positions[(leaf * 3 + corner) * 3];
+				const float* const b = &positions[v * 3];
+				nearest[corner] = std::min(nearest[corner], std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+			}
+		}
+		const auto closest = static_cast<std::uint32_t>(std::min_element(nearest.begin(), nearest.end()) - nearest.begin());
+		CAPTURE(leaf);
+		CHECK(weights[leaf * 3 + closest] == 0.0f);
+		CHECK(weights[leaf * 3 + (closest + 1) % 3] > 0.0f);
+	}
+}

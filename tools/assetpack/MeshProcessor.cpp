@@ -2776,6 +2776,102 @@ namespace aether::assetpipeline
 				return glm::dot(p - q, p - q);
 			}
 
+			// Finds the closest of many triangles without measuring them all: a box tree, halved at the median.
+			class TriangleTree
+			{
+			public:
+				TriangleTree(std::span<const float> positions, std::span<const std::uint32_t> indices, std::vector<std::uint32_t> triangles)
+				      : m_positions(positions), m_indices(indices), m_triangles(std::move(triangles))
+				{
+					if (!m_triangles.empty())
+					{
+						Build(0, static_cast<std::uint32_t>(m_triangles.size()));
+					}
+				}
+
+				// Lowers best to the squared distance of the closest triangle and returns true if one is closer than it.
+				bool Closer(const glm::vec3& p, float& best, std::uint32_t node = 0) const
+				{
+					if (node >= m_nodes.size() || BoxDistSq(p, m_nodes[node]) > best)
+					{
+						return false;
+					}
+					const Node& n = m_nodes[node];
+					bool closer = false;
+					if (n.right != 0)
+					{
+						const bool rightFirst = BoxDistSq(p, m_nodes[n.right]) < BoxDistSq(p, m_nodes[node + 1]);
+						closer = Closer(p, best, rightFirst ? n.right : node + 1);
+						return Closer(p, best, rightFirst ? node + 1 : n.right) || closer;
+					}
+					for (std::uint32_t i = n.begin; i < n.end; ++i)
+					{
+						const float distance = PointTriangleDistSq(p, Corner(m_triangles[i], 0), Corner(m_triangles[i], 1), Corner(m_triangles[i], 2));
+						if (distance < best)
+						{
+							best = distance;
+							closer = true;
+						}
+					}
+					return closer;
+				}
+
+			private:
+				struct Node
+				{
+					glm::vec3 lo{std::numeric_limits<float>::max()};
+					glm::vec3 hi{std::numeric_limits<float>::lowest()};
+					std::uint32_t begin = 0;
+					std::uint32_t end = 0;
+					std::uint32_t right = 0; // 0: a leaf. The left child is the next node.
+				};
+
+				[[nodiscard]] glm::vec3 Corner(std::uint32_t triangle, std::uint32_t corner) const
+				{
+					const float* const p = &m_positions[static_cast<std::size_t>(m_indices[static_cast<std::size_t>(triangle) * 3 + corner]) * 3];
+					return {p[0], p[1], p[2]};
+				}
+
+				// Slightly low, so rounding never hides a triangle that measures closer than its box.
+				static float BoxDistSq(const glm::vec3& p, const Node& n)
+				{
+					const glm::vec3 d = glm::max(glm::max(n.lo - p, p - n.hi), glm::vec3(0.0f));
+					return glm::dot(d, d) * 0.999f;
+				}
+
+				std::uint32_t Build(std::uint32_t begin, std::uint32_t end)
+				{
+					constexpr std::uint32_t kLeafTriangles = 8;
+					const auto index = static_cast<std::uint32_t>(m_nodes.size());
+					Node node{.begin = begin, .end = end};
+					for (std::uint32_t i = begin; i < end; ++i)
+					{
+						for (std::uint32_t corner = 0; corner < 3; ++corner)
+						{
+							node.lo = glm::min(node.lo, Corner(m_triangles[i], corner));
+							node.hi = glm::max(node.hi, Corner(m_triangles[i], corner));
+						}
+					}
+					m_nodes.push_back(node);
+					if (end - begin > kLeafTriangles)
+					{
+						const glm::vec3 size = node.hi - node.lo;
+						const int axis = size.x >= size.y && size.x >= size.z ? 0 : (size.y >= size.z ? 1 : 2);
+						const std::uint32_t middle = begin + (end - begin) / 2;
+						const auto centre = [&](std::uint32_t t) { return Corner(t, 0)[axis] + Corner(t, 1)[axis] + Corner(t, 2)[axis]; };
+						std::ranges::nth_element(m_triangles.begin() + begin, m_triangles.begin() + middle, m_triangles.begin() + end, {}, centre);
+						Build(begin, middle);
+						m_nodes[index].right = Build(middle, end);
+					}
+					return index;
+				}
+
+				std::span<const float> m_positions;
+				std::span<const std::uint32_t> m_indices;
+				std::vector<std::uint32_t> m_triangles;
+				std::vector<Node> m_nodes;
+			};
+
 			// A grid cell key: 21 bits per axis (±1 M cells), plenty for a level.
 			std::uint64_t CellKey(const glm::ivec3& c)
 			{
@@ -2892,6 +2988,7 @@ namespace aether::assetpipeline
 					islands[Find(v)].push_back(v);
 				}
 			}
+			std::optional<TriangleTree> rigid; // built for the first detached leaf
 			for (const auto& [root, verts]: islands)
 			{
 				const bool spatial = spatialFoliage[verts[0]];
@@ -2935,20 +3032,23 @@ namespace aether::assetpipeline
 						// Without rigid geometry, use its long-axis base, including flat leaves.
 						float nearest = std::numeric_limits<float>::max();
 						std::uint32_t attachment = verts[0];
+						if (!rigid)
+						{
+							std::vector<std::uint32_t> triangles;
+							for (std::uint32_t t = 0; t < triOwner.size(); ++t)
+							{
+								if (triOwner[t] >= vertexCount)
+								{
+									triangles.push_back(t);
+								}
+							}
+							rigid.emplace(positions, indices, std::move(triangles));
+						}
 						for (const std::uint32_t v: verts)
 						{
-							for (std::size_t t = 0; t < triOwner.size(); ++t)
+							if (rigid->Closer(P(v), nearest))
 							{
-								if (triOwner[t] < vertexCount)
-								{
-									continue;
-								}
-								const float distance = PointTriangleDistSq(P(v), P(indices[t * 3]), P(indices[t * 3 + 1]), P(indices[t * 3 + 2]));
-								if (distance < nearest)
-								{
-									nearest = distance;
-									attachment = v;
-								}
+								attachment = v;
 							}
 						}
 						if (nearest < std::numeric_limits<float>::max())
