@@ -108,6 +108,10 @@ namespace aether::editor
 			error = write.error;
 			return false;
 		}
+		for (const std::string& warning: write.warnings)
+		{
+			AE_WARN(LogCategory::App, "Importing '{}': {}", vfsModelPath, warning);
+		}
 		const std::string stem = diskPath.stem().generic_string();
 
 		AE_INFO(LogCategory::App, "Imported model '{}' ({} material(s), {} clip(s)) -> {}.mesh", vfsModelPath, result.materialFiles.size(), result.animFiles.size(), stem);

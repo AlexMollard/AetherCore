@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@
 #include <BinaryFormats.hpp>
 
 #include "AssetProcessor.hpp"
+#include "BakeAll.hpp"
 #include "BakeOutputs.hpp"
 #include "MeshProcessor.hpp"
 #include "assets/GltfAsset.hpp"
@@ -398,6 +400,74 @@ TEST_CASE("A large glTF surface is baked in chunks, unless morphs move it")
 	const auto face = assets::GltfAsset::LoadFromMemory(morphed.meshData, "face.mesh");
 	REQUIRE(face.has_value());
 	CHECK(face->primitives[0].chunks.empty());
+}
+
+TEST_CASE("Baking keeps an edited image and replaces one nobody touched")
+{
+	const fs::path root = fs::temp_directory_path() / "aegltf_images";
+	fs::remove_all(root);
+	fs::create_directories(root / "assets/models");
+	const fs::path image = root / "assets/models/textures/hero_embedded_0.png";
+	const auto put = [](const fs::path& path, std::span<const std::byte> bytes)
+	{ std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); };
+	const auto read = [&]
+	{
+		std::ifstream in(image, std::ios::binary);
+		return std::string{std::istreambuf_iterator<char>(in), {}};
+	};
+	const auto saveModel = [&](const std::string& base64)
+	{
+		Model model;
+		model.document["images"] = {{{"uri", "data:image/png;base64," + base64}}};
+		put(root / "assets/models/hero.glb", model.Glb());
+	};
+	const auto bake = [&]
+	{
+		auto result = assetpipeline::BakeAllModels(root);
+		CHECK(result.failed == 0);
+		return result;
+	};
+
+	saveModel("b25l"); // "one"
+	CHECK(bake().baked == 1);
+	CHECK(read() == "one");
+
+	saveModel("dHdv"); // "two"
+	CHECK(bake().warnings.empty());
+	CHECK(read() == "two");
+
+	// Publishing bakes first: an edit alone is no reason to bake again.
+	put(image, std::as_bytes(std::span("mine", 4)));
+	CHECK(bake().upToDate == 1);
+	CHECK(read() == "mine");
+
+	// The mesh has to be baked again, and the model's image is still the one that was edited.
+	fs::remove(root / "assets/models/hero.mesh");
+	auto result = bake();
+	CHECK(result.baked == 1);
+	CHECK(result.warnings.empty());
+	CHECK(read() == "mine");
+
+	// The artist changed the image in the model too, twice.
+	for (const char* next: {"b25l", "c2l4"})
+	{
+		saveModel(next);
+		result = bake();
+		REQUIRE(result.warnings.size() == 1);
+		CHECK(result.warnings[0].find("hero_embedded_0.png") != std::string::npos);
+		CHECK(read() == "mine");
+	}
+
+	// A fresh checkout has the image but no record of who wrote it.
+	fs::remove_all(root / ".aether");
+	CHECK(bake().warnings.size() == 1);
+	CHECK(read() == "mine");
+
+	fs::remove(image);
+	CHECK(bake().baked == 1);
+	CHECK(read() == "six");
+	CHECK(bake().upToDate == 1);
+	fs::remove_all(root);
 }
 
 TEST_CASE("Same-named models cannot overwrite each other's clips")

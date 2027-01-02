@@ -72,6 +72,10 @@ namespace aether::assetpipeline
 				++result.failed;
 				continue;
 			}
+			for (const std::string& warning: write.warnings)
+			{
+				result.warnings.push_back(relStr + ": " + warning);
+			}
 			result.bakedModels.push_back(relStr);
 			++result.baked;
 		}

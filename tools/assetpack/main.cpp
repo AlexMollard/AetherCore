@@ -590,6 +590,10 @@ static int RunBakeAllCommand(int argc, char* argv[])
 	{
 		std::cerr << "AssetPacker bake-all: skipped " << skip << "\n";
 	}
+	for (const std::string& warning: result.warnings)
+	{
+		std::cerr << "AssetPacker bake-all: warning: " << warning << "\n";
+	}
 	for (const std::string& failure: result.failures)
 	{
 		std::cerr << "AssetPacker bake-all: failed " << failure << "\n";

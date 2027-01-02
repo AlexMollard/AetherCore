@@ -187,9 +187,10 @@ namespace aether::editor
 		// with the `AssetPacker bake-all` CLI subcommand: one directory walk with no
 		// reference-format blind spot, one real mtime freshness check (including a glTF's
 		// EXTERNAL buffer/image dependencies, not just the model file itself).
-		StepResult BakeReferencedModels(const PublishPlan& plan, PublishContext&, const PublishToolchain&)
+		StepResult BakeReferencedModels(const PublishPlan& plan, PublishContext& context, const PublishToolchain&)
 		{
 			const assetpipeline::BakeAllResult result = assetpipeline::BakeAllModels(plan.projectRoot);
+			context.warnings.insert(context.warnings.end(), result.warnings.begin(), result.warnings.end());
 			for (const std::string& skip: result.skippedModels)
 			{
 				AE_WARN(LogCategory::App, "Publish: skipped {}", skip);

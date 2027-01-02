@@ -25,6 +25,7 @@ namespace aether::assetpipeline
 		std::vector<std::string> bakedModels;   // project-relative paths of everything actually (re)baked
 		std::vector<std::string> skippedModels; // "<project-relative path>: <reason>"
 		std::vector<std::string> failures;      // "<project-relative path>: <reason>"
+		std::vector<std::string> warnings;      // "<project-relative path>: <what to know>"
 	};
 
 	[[nodiscard]] BakeAllResult BakeAllModels(const std::filesystem::path& projectRoot);

@@ -218,6 +218,19 @@ namespace aether::assetpipeline
 			return false;
 		}
 
+		// An image taken out of the model. People paint over these, so their receipts always hold the
+		// model's own bytes: a file that differs from them was edited.
+		bool IsModelImage(const fs::path& path)
+		{
+			const std::string extension = LowerExtension(path);
+			return extension == ".png" || extension == ".jpg";
+		}
+
+		bool Wrote(const Receipt& receipt, const Fingerprint& file, const fs::path& root)
+		{
+			return std::ranges::any_of(receipt.outputs, [&](const Fingerprint& output) { return output.hash == file.hash && output.size == file.size && SameOutputPath(output.path, file.path, root); });
+		}
+
 		bool IsOutdatedMaterial(const fs::path& path)
 		{
 			MaterialHeaderDisk header;
@@ -343,6 +356,15 @@ namespace aether::assetpipeline
 		mesh.replace_extension(".mesh");
 		for (const auto& output : receipt.outputs)
 		{
+			if (IsModelImage(Utf8Path(output.path)))
+			{
+				std::error_code ec;
+				if (!fs::is_regular_file(projectRoot / Utf8Path(output.path), ec))
+				{
+					return false;
+				}
+				continue;
+			}
 			Fingerprint current{.path = output.path, .owned = output.owned};
 			if (!ReadFingerprint(projectRoot, current, true) || current != output)
 			{
@@ -412,7 +434,7 @@ namespace aether::assetpipeline
 		}
 
 		// Complete preflight precedes ALL mutations.
-		for (const auto& [path, bytes] : outputs)
+		for (auto& [path, bytes] : outputs)
 		{
 			Fingerprint output{.path = RelativePath(path, projectRoot), .exists = true, .size = bytes->size(), .hash = XXH3_64bits(bytes->data(), bytes->size())};
 			if (!IsOutputPath(output.path))
@@ -442,6 +464,25 @@ namespace aether::assetpipeline
 				{
 					result.error = "generated material collision at '" + output.path + "': existing bytes are shared, edited, or have no proven exclusive owner; use unique glTF material names or an authored material override";
 					return result;
+				}
+			}
+			else if (IsModelImage(path))
+			{
+				Fingerprint existing{.path = output.path};
+				if (!ReadFingerprint(projectRoot, existing, false))
+				{
+					result.error = "cannot inspect existing image '" + output.path + "'";
+					return result;
+				}
+				const bool same = existing.hash == output.hash && existing.size == output.size;
+				output.owned = !existing.exists || same || Wrote(previous, existing, projectRoot) || Wrote(pending, existing, projectRoot);
+				if (!output.owned)
+				{
+					bytes = nullptr;
+					if (!Wrote(previous, output, projectRoot))
+					{
+						result.warnings.push_back("kept '" + output.path + "', which differs from the image in the model; delete it and bake again to use the model's");
+					}
 				}
 			}
 			receipt.outputs.push_back(std::move(output));
@@ -498,7 +539,7 @@ namespace aether::assetpipeline
 		}
 		for (const auto& [path, bytes] : outputs)
 		{
-			if (!WriteBytes(path, *bytes, projectRoot, result.error))
+			if (bytes != nullptr && !WriteBytes(path, *bytes, projectRoot, result.error))
 			{
 				return result;
 			}
