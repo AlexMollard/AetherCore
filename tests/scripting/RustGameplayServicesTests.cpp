@@ -17,6 +17,7 @@
 #include <iterator>
 
 #include "animation/AnimationGraph.hpp"
+#include "animation/Timeline.hpp"
 #include "assets/GltfAsset.hpp"
 #include "io/FileSystem.hpp"
 #include "physics/PhysicsComponents.hpp"
@@ -926,7 +927,8 @@ TEST_CASE("Rust animation graph parameters and state run through one operation")
 	REQUIRE(h.Call(kOperation, actor, {7.0f, 0.0f, 0.0f, 0.0f}, 1, "jump") == AE_GAMEPLAY_OK);
 	CHECK(h.value.vector[0] == 1.0f);
 	CHECK(h.Call(kOperation, actor, {1.0f, 0.0f, 0.0f, 0.0f}, 1, "nope") == AE_GAMEPLAY_INVALID_ARGUMENT);
-	CHECK(h.Call(kOperation, actor, {}, 3, "speed") == AE_GAMEPLAY_INVALID_ARGUMENT);
+	CHECK(h.Call(kOperation, actor, {}, 8, "speed") == AE_GAMEPLAY_INVALID_ARGUMENT);
+	CHECK(h.Call(kOperation, actor, {}, 3) == AE_GAMEPLAY_UNSUPPORTED); // no timeline
 
 	REQUIRE(h.Call(kOperation, actor, {}, 2) == AE_GAMEPLAY_OK);
 	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_STRING);
@@ -934,6 +936,28 @@ TEST_CASE("Rust animation graph parameters and state run through one operation")
 	h.world.Get<AnimationGraphComponent>(actor).state = 1;
 	REQUIRE(h.Call(kOperation, actor, {}, 2) == AE_GAMEPLAY_OK);
 	CHECK(std::string_view(h.bytes) == "Walking");
+}
+
+TEST_CASE("Rust timeline calls start, stop, seek and read the entity's timeline")
+{
+	Physics3DHarness h(false);
+	constexpr auto kOperation = AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH;
+	const Entity door = h.world.Create();
+	auto& timeline = h.world.Emplace<TimelineComponent>(door);
+	timeline.path = "services.timeline.toml";
+	PublishTimeline(h.world, "services.timeline.toml", Timeline{.seconds = 2.0f});
+
+	REQUIRE(h.Call(kOperation, door, {}, 3) == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_VECTOR3);
+	CHECK(h.value.vector[2] == 1.0f);
+	REQUIRE(h.Call(kOperation, door, {1.5f, 0.0f, 0.0f, 0.0f}, 5) == AE_GAMEPLAY_OK);
+	REQUIRE(h.Call(kOperation, door, {-2.0f, 0.0f, 0.0f, 0.0f}, 6) == AE_GAMEPLAY_OK);
+	REQUIRE(h.Call(kOperation, door, {}, 4) == AE_GAMEPLAY_OK);
+	REQUIRE(h.Call(kOperation, door, {}, 7) == AE_GAMEPLAY_OK);
+	CHECK(h.value.vector[0] == 1.5f);
+	CHECK(h.value.vector[1] == -2.0f);
+	CHECK(h.value.vector[2] == 0.0f);
+	CHECK_FALSE(timeline.playing);
 }
 
 TEST_CASE("Rust 3D clip catalog supplies clip names where the component has no animation database")

@@ -388,6 +388,31 @@ namespace aether::app::scene
 				}
 			}
 		}
+
+		class SceneValuesOnly
+		{
+		public:
+			explicit SceneValuesOnly(World& world)
+			    : m_shown(world.GetRegistry().ctx().find<ShownOverScene>())
+			{
+				if (m_shown != nullptr && m_shown->captures++ == 0)
+				{
+					m_shown->swap(true);
+				}
+			}
+			~SceneValuesOnly()
+			{
+				if (m_shown != nullptr && --m_shown->captures == 0)
+				{
+					m_shown->swap(false);
+				}
+			}
+			SceneValuesOnly(const SceneValuesOnly&) = delete;
+			SceneValuesOnly& operator=(const SceneValuesOnly&) = delete;
+
+		private:
+			ShownOverScene* m_shown;
+		};
 	} // namespace
 
 	void CanonicalizeAnimatedSpriteFrame(EntityRecord& record)
@@ -405,6 +430,7 @@ namespace aether::app::scene
 
 	SceneDescription CaptureScene(World& world, const MaterialRegistry& materials, const TextureRegistry& textures, const Renderer* renderer)
 	{
+		const SceneValuesOnly sceneValues(world);
 		SceneDescription scene;
 		scene.kind = world.GetSceneKind();
 		scene.features = world.GetSceneFeatures();
@@ -556,6 +582,7 @@ namespace aether::app::scene
 
 	SceneDescription CaptureSubtrees(World& world, const std::vector<Entity>& roots, const MaterialRegistry& materials, const TextureRegistry& textures)
 	{
+		const SceneValuesOnly sceneValues(world);
 		SceneDescription desc;
 		std::vector<Entity> order;
 		for (const Entity root: roots)
@@ -581,6 +608,7 @@ namespace aether::app::scene
 
 	PrefabInstanceRecord CapturePrefabInstance(World& world, Entity root, const MaterialRegistry& materials, const TextureRegistry& textures)
 	{
+		const SceneValuesOnly sceneValues(world);
 		PrefabInstanceRecord rec;
 		const auto* inst = world.TryGet<PrefabInstanceComponent>(root);
 		if (inst == nullptr)

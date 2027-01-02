@@ -37,6 +37,7 @@ namespace aether::editor
 {
 	class ViewportPanel;
 	class HierarchyPanel;
+	class TimelinePanel;
 	struct WorkflowLayoutDef;
 
 	class DebugLayer final : public app::AppLayer
@@ -262,5 +263,6 @@ namespace aether::editor
 		// written once on shutdown rather than from the per-frame settings path.
 		ViewportPanel* m_viewportPanel = nullptr;
 		HierarchyPanel* m_hierarchyPanel = nullptr;
+		TimelinePanel* m_timelinePanel = nullptr;
 	};
 } // namespace aether::editor

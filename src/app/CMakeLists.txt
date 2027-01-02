@@ -4,7 +4,9 @@ if(AETHERCORE_WEB_RUNTIME)
         scene/SceneSerializerIdentity.cpp
         scene/SceneDocumentExpansion.cpp
         scene/SceneStreamingDependencies.cpp
+        scene/TimelineTargets.cpp
         scene/WorldStreaming.cpp
+        systems/TimelineSystem.cpp
         web/WebScene.cpp
         web/WebModels.cpp
         web/WebSceneUi.cpp

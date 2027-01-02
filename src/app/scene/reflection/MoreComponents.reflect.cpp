@@ -1,6 +1,7 @@
 #include "scene/reflection/Reflection.hpp"
 
 #include "Icons.hpp"
+#include "animation/Timeline.hpp"
 #include "net/NetComponents.hpp"
 #include "particles/ParticleComponents.hpp"
 #include "scene/BehaviorComponents.hpp"
@@ -348,6 +349,25 @@ AE_COMPONENT_END()
 
 AE_COMPONENT(AnimationGraphComponent, "Animation Graph", "Animation", ICON_FA_DIAGRAM_PROJECT)
 AE_FIELD_NT("graph", graphPath, String, "The .animgraph.toml file with the character's states. Goes on the animated entity or the parent of its meshes, and runs during play.")
+AE_GENERIC_SERIALIZE()
+AE_COMPONENT_END()
+
+AE_COMPONENT(TimelineComponent, "Timeline", "Animation", ICON_FA_TIMELINE)
+AE_FIELD_NT("timeline", path, String, "The .timeline.toml file with the keyframes, made in the Timeline window. They set fields of this entity and its children during play.")
+AE_FIELD_NT("play_on_start", playOnStart, Bool, "Starts by itself. Off, it waits for a script.")
+AE_FIELD_NT("loop", loop, Bool, "Starts over at the end instead of stopping there.")
+AE_FIELD_NT("speed", speed, Float, "1 plays as made, 2 twice as fast, below 0 backwards.")
+b.CustomField(
+        "playing", reflect::FieldType::Bool, [](const void* c) { return reflect::MakeValue(static_cast<const TimelineComponent*>(c)->playing); },
+        [](void* c, const reflect::FieldValue& v)
+        {
+	        auto& timeline = *static_cast<TimelineComponent*>(c);
+	        v.boolean ? PlayTimeline(timeline) : StopTimeline(timeline);
+        },
+        {.serialize = false, .tooltip = "Set it to start or stop. Starting at the end starts over."});
+b.CustomField(
+        "time", reflect::FieldType::Float, [](const void* c) { return reflect::MakeValue(static_cast<const TimelineComponent*>(c)->time); },
+        [](void* c, const reflect::FieldValue& v) { SeekTimeline(*static_cast<TimelineComponent*>(c), static_cast<float>(v.num)); }, {.serialize = false, .tooltip = "Seconds from the start. Setting it shows that moment, playing or not."});
 AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 

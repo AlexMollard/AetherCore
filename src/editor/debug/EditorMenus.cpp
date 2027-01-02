@@ -55,12 +55,12 @@ namespace aether::editor
 		struct WindowGroup
 		{
 			const char* label;
-			std::array<std::string_view, 5> windows;
+			std::array<std::string_view, 6> windows;
 		};
 		constexpr std::array kWindowGroups{
 		        WindowGroup{"Scene", {"Scene", "Inspector", "Viewport", "UI Canvas"}},
 		        WindowGroup{"Files", {"File Explorer", "Project", "Kenney Browser", "Build"}},
-		        WindowGroup{"Look", {"Material", "Textures", "Particles", "Post Processing", "Animation Graph"}},
+		        WindowGroup{"Look", {"Material", "Textures", "Particles", "Post Processing", "Animation Graph", "Timeline"}},
 		        WindowGroup{"2D", {"Sprite Slicer", "Sprite Animation", "Tile Palette", "Pixel Art"}},
 		        WindowGroup{"Diagnose", {"Console", "Performance", "Render Graph", "Dev Tools"}},
 		        WindowGroup{"Editor", {"Settings", "Theme", "Control Server"}},

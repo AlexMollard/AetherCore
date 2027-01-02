@@ -355,6 +355,14 @@ namespace aether::app::scene
 	// SceneNodeComponent so scene parenting can reference nodes by id instead of array position.
 	std::uint64_t GenerateSceneNodeId();
 
+	// In the registry's context while the editor shows values that are not the scene's own, such as
+	// a timeline's. Every capture calls `swap` with true before it reads the world and false after.
+	struct ShownOverScene
+	{
+		std::function<void(bool capturing)> swap;
+		int captures = 0; // one inside another
+	};
+
 	SceneDescription CaptureScene(World& world, const MaterialRegistry& materials, const TextureRegistry& textures, const Renderer* renderer = nullptr);
 
 	SceneDescription CapturePrefab(World& world, Entity root, const MaterialRegistry& materials, const TextureRegistry& textures);

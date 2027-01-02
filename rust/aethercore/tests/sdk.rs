@@ -921,6 +921,34 @@ fn animation_graph_calls_use_their_operation_and_arguments() {
 }
 
 #[test]
+fn timeline_calls_use_their_kinds_and_read_back_the_state() {
+    let engine = engine();
+    let services = services_with(1 << 63);
+    let mut ctx = unsafe { Context::from_raw(&engine, Some(&services), Entity::NONE) };
+    let e = scene_entity();
+    REPLY_VALUE.with(|v| {
+        *v.borrow_mut() = Some(reply_value(4, [1.5, -1., 1., 0.], 0, Entity::NONE.raw()))
+    });
+    ctx.play_timeline(e).unwrap();
+    ctx.stop_timeline(e).unwrap();
+    ctx.set_timeline_time(e, 1.5).unwrap();
+    ctx.set_timeline_speed(e, -1.).unwrap();
+    let state = ctx.timeline(e).unwrap();
+    assert_eq!((state.time, state.speed, state.playing), (1.5, -1., true));
+    CALLS.with(|calls| {
+        let shape: Vec<(u32, f32, i64)> = calls
+            .borrow()
+            .iter()
+            .map(|c| (c.op, c.vector[0], c.integer))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![(63, 0., 3), (63, 0., 4), (63, 1.5, 5), (63, -1., 6), (63, 0., 7)]
+        );
+    });
+}
+
+#[test]
 fn physics_events_report_kind_and_dimension() {
     let event = |code, flags| Event {
         kind: abi::AE_GAMEPLAY_EVENT_PHYSICS,

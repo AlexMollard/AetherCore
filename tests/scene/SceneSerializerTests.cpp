@@ -347,6 +347,7 @@ TEST_CASE("Root motion and clip events authored on an entity survive a save and 
 	source.Emplace<TransformComponent>(root);
 	source.Emplace<RootMotionComponent>(root).enabled = false;
 	source.Emplace<AnimationGraphComponent>(root).graphPath = "project://assets/walker.animgraph.toml";
+	source.Emplace<TimelineComponent>(root) = {.path = "project://assets/walker.timeline.toml", .playOnStart = false, .loop = true, .speed = -0.5f, .time = 3.0f, .playing = true};
 	source.Emplace<AnimationEventsComponent>(root).events = {{.clip = "Walk", .time = 0.25f, .name = "left"}, {.clip = "Walk", .time = 0.75f, .name = "right"}};
 	const auto parsed = ParseToml(WriteToml(CaptureScene(source, mreg, treg)));
 	REQUIRE(parsed.has_value());
@@ -357,6 +358,14 @@ TEST_CASE("Root motion and clip events authored on an entity survive a save and 
 	CHECK_FALSE(fresh.Get<RootMotionComponent>(walker).enabled);
 	REQUIRE(fresh.TryGet<AnimationGraphComponent>(walker) != nullptr);
 	CHECK(fresh.Get<AnimationGraphComponent>(walker).graphPath == "project://assets/walker.animgraph.toml");
+	const auto* timeline = fresh.TryGet<TimelineComponent>(walker);
+	REQUIRE(timeline != nullptr);
+	CHECK(timeline->path == "project://assets/walker.timeline.toml");
+	CHECK_FALSE(timeline->playOnStart);
+	CHECK(timeline->loop);
+	CHECK(timeline->speed == -0.5f);
+	CHECK(timeline->time == 0.0f); // where it happened to be is not part of the scene
+	CHECK_FALSE(timeline->playing);
 	const auto* events = fresh.TryGet<AnimationEventsComponent>(walker);
 	REQUIRE(events != nullptr);
 	REQUIRE(events->events.size() == 2);

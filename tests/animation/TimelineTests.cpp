@@ -1,0 +1,349 @@
+#include <doctest/doctest.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "animation/Timeline.hpp"
+#include "../material/FakeSlotSink.hpp"
+#include "../material/FakeTextureSink.hpp"
+#include "editor/TimelineEditing.hpp"
+#include "editor/UndoStack.hpp"
+#include "material/MaterialRegistry.hpp"
+#include "material/TextureRegistry.hpp"
+#include "scene/Components.hpp"
+#include "scene/LightComponents.hpp"
+#include "scene/SceneSerializer.hpp"
+#include "scene/TimelineTargets.hpp"
+#include "scene/TransformEdit.hpp"
+#include "scene/TransformUtils.hpp"
+#include "scene/World.hpp"
+#include "systems/TimelineSystem.hpp"
+
+using namespace aether;
+
+namespace
+{
+	constexpr const char* kPath = "tests/door.timeline.toml";
+
+	Timeline::Key Key(float time, glm::vec4 value, glm::vec4 curve = Timeline::kLinear, bool hold = false)
+	{
+		return {.time = time, .value = value, .curve = curve, .hold = hold};
+	}
+
+	// A frame whose door swings open and whose lamp comes on, with two sounds.
+	Timeline Door()
+	{
+		Timeline timeline{.seconds = 2.0f};
+		timeline.tracks = {
+			{.child = "Door", .component = "Transform", .field = "euler", .channels = 3, .keys = {Key(0.0f, {}), Key(2.0f, {0.0f, 90.0f, 0.0f, 0.0f})}},
+			{.child = "Door/Lamp", .component = "Point Light", .field = "intensity", .keys = {Key(0.5f, glm::vec4(0.0f), {0.2f, 0.1f, 0.7f, 1.3f}), Key(1.0f, {5.0f, 0.0f, 0.0f, 0.0f}, Timeline::kSmooth, true)}},
+		};
+		timeline.events = {{.time = 0.0f, .name = "creak"}, {.time = 2.0f, .name = "thud"}};
+		return timeline;
+	}
+
+	struct Scene
+	{
+		World world;
+		app::TimelineSystem system;
+		Entity frame = Add("Frame", {}, {10.0f, 0.0f, 0.0f});
+		Entity door = Add("Door", frame, {12.0f, 0.0f, 0.0f});
+		Entity lamp = Add("Lamp", door, {13.0f, 0.0f, 0.0f});
+
+		explicit Scene(const Timeline& timeline = Door())
+		{
+			world.Emplace<PointLightComponent>(lamp).intensity = 1.0f;
+			world.Emplace<TimelineComponent>(frame).path = kPath;
+			PublishTimeline(world, kPath, timeline);
+		}
+
+		Entity Add(const char* name, Entity parent, glm::vec3 position)
+		{
+			const Entity entity = world.Create();
+			world.Emplace<NameComponent>(entity, NameComponent{.name = name});
+			world.Emplace<TransformComponent>(entity).localToWorld = glm::translate(glm::mat4(1.0f), position);
+			world.Emplace<HierarchyComponent>(entity).parent = parent;
+			if (parent.IsValid())
+			{
+				world.Get<HierarchyComponent>(parent).children.push_back(entity);
+			}
+			return entity;
+		}
+
+		TimelineComponent& Player()
+		{
+			return world.Get<TimelineComponent>(frame);
+		}
+
+		std::string Fired()
+		{
+			std::string names;
+			if (auto* events = world.TryGet<AnimationEventsComponent>(frame))
+			{
+				for (const auto& event: events->fired)
+				{
+					names += event.name + ";";
+				}
+				events->fired.clear();
+			}
+			return names;
+		}
+
+		glm::vec3 Position(Entity entity)
+		{
+			return glm::vec3(world.Get<TransformComponent>(entity).localToWorld[3]);
+		}
+	};
+
+	void CheckNear(glm::vec3 value, glm::vec3 expected)
+	{
+		CAPTURE(value.x);
+		CAPTURE(value.y);
+		CAPTURE(value.z);
+		CHECK(glm::length(value - expected) < 1e-3f);
+	}
+} // namespace
+
+TEST_CASE("A timeline reads back what it wrote, and a broken one says what is wrong")
+{
+	const Timeline door = Door();
+	const auto parsed = Timeline::Parse(door.ToToml());
+	REQUIRE(parsed.has_value());
+	CHECK(*parsed == door);
+
+	const auto refused = [](const std::string& body) { return !Timeline::Parse("[timeline]\nversion = 1\nseconds = 1.0\n" + body).has_value(); };
+	CHECK_FALSE(refused(""));
+	CHECK_FALSE(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0.5,value=1},{time=0,value=2}]\n")); // sorted
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[]\n"));
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=2,value=1}]\n"));
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value='on'}]\n"));
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1},{time=1,value=[1,2]}]\n"));
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1,ease='wobbly'}]\n"));
+	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1,ease=[2,0,1,1]}]\n"));
+	CHECK(refused("[[event]]\ntime=0.5\n"));
+	CHECK_FALSE(Timeline::Parse("[timeline]\nversion=1\nseconds=0\n").has_value());
+	CHECK_FALSE(Timeline::Parse("[timeline]\nversion=2\nseconds=1\n").has_value());
+}
+
+TEST_CASE("Timeline curves start and end on their keys, and hold or step where asked")
+{
+	for (const glm::vec4& curve: {Timeline::kLinear, Timeline::kSmooth, Timeline::kEaseIn, Timeline::kEaseOut, Timeline::kOvershoot, glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)})
+	{
+		CHECK(EvaluateCurve(curve, 0.0f) == doctest::Approx(0.0f).epsilon(0.001));
+		CHECK(EvaluateCurve(curve, 1.0f) == doctest::Approx(1.0f).epsilon(0.001));
+	}
+	CHECK(EvaluateCurve(Timeline::kSmooth, 0.5f) == doctest::Approx(0.5f).epsilon(0.001));
+	CHECK(EvaluateCurve(Timeline::kEaseIn, 0.5f) == doctest::Approx(0.3154f).epsilon(0.002)); // as browsers have it
+	CHECK(EvaluateCurve(Timeline::kOvershoot, 0.7f) > 1.0f);
+
+	Timeline::Track track{.keys = {Key(1.0f, glm::vec4(0.0f)), Key(2.0f, glm::vec4(10.0f), Timeline::kLinear, true), Key(3.0f, glm::vec4(20.0f))}};
+	CHECK(track.Sample(0.0f).x == 0.0f);
+	CHECK(track.Sample(1.5f).x == doctest::Approx(5.0f));
+	CHECK(track.Sample(1.5f, true).x == 0.0f);
+	CHECK(track.Sample(2.9f).x == 10.0f);
+	CHECK(track.Sample(9.0f).x == 20.0f);
+
+	CHECK(track.SetKey(2.0f, glm::vec4(11.0f)) == 1);
+	CHECK(track.SetKey(2.5f, glm::vec4(12.0f)) == 2);
+	CHECK(track.keys.size() == 4);
+	CHECK(track.keys[2].hold); // like the one before it
+}
+
+TEST_CASE("A timeline moves children relative to their parent and sets other components' fields")
+{
+	Scene scene;
+	scene.system.Update(scene.world, 0.5f);
+	CHECK(scene.world.Get<PointLightComponent>(scene.lamp).intensity == 0.0f);
+	// The frame moves on while the door swings; the lamp hangs on the door.
+	ecs::SetWorldTransform(scene.world, scene.frame, glm::translate(glm::mat4(1.0f), {0.0f, 0.0f, 5.0f}));
+	scene.system.Update(scene.world, 1.5f);
+	CheckNear(scene.Position(scene.door), {2.0f, 0.0f, 5.0f});
+	CheckNear(scene.Position(scene.lamp), {2.0f, 0.0f, 4.0f});
+	CHECK(scene.world.Get<PointLightComponent>(scene.lamp).intensity == 5.0f);
+	CHECK_FALSE(scene.Player().playing);
+
+	// Done, so scripts can do as they like with it.
+	ecs::SetWorldTransform(scene.world, scene.door, glm::mat4(1.0f));
+	scene.system.Update(scene.world, 1.0f);
+	CheckNear(scene.Position(scene.door), {});
+}
+
+TEST_CASE("Timeline events are queued once each as they pass, whichever way it plays")
+{
+	Scene scene;
+	scene.system.Update(scene.world, 0.5f);
+	CHECK(scene.Fired() == "creak;");
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Fired() == "");
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Fired() == "thud;");
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Fired() == "");
+
+	PlayTimeline(scene.Player()); // starts over
+	scene.Player().loop = true;
+	scene.system.Update(scene.world, 1.5f);
+	CHECK(scene.Fired() == "creak;");
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Fired() == "thud;creak;");
+	CHECK(scene.Player().time == doctest::Approx(0.5f));
+
+	scene.Player().speed = -1.0f;
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Fired() == "creak;thud;");
+	CHECK(scene.Player().time == doctest::Approx(1.5f));
+	scene.Player().loop = false;
+	scene.system.Update(scene.world, 5.0f);
+	CHECK(scene.Player().time == 0.0f);
+	CHECK_FALSE(scene.Player().playing);
+}
+
+TEST_CASE("A timeline waits for a script, shows the moment it is set to, and skips what is gone")
+{
+	Scene scene;
+	scene.Player().playOnStart = false;
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.Player().time == 0.0f);
+	CHECK(scene.world.Get<PointLightComponent>(scene.lamp).intensity == 1.0f);
+
+	const auto* type = reflect::FindComponentType("Timeline");
+	REQUIRE(type != nullptr);
+	type->FindField("time")->set(&scene.Player(), reflect::MakeValue(1.5f));
+	scene.system.Update(scene.world, 1.0f);
+	CHECK(scene.world.Get<PointLightComponent>(scene.lamp).intensity == 5.0f);
+	CHECK(scene.Player().time == 1.5f);
+
+	type->FindField("playing")->set(&scene.Player(), reflect::MakeValue(true));
+	scene.world.Remove<PointLightComponent>(scene.lamp);
+	scene.system.Update(scene.world, 0.1f);
+	CHECK(scene.Player().time == doctest::Approx(1.6f));
+	scene.world.Get<HierarchyComponent>(scene.door).children.clear();
+	scene.world.Destroy(scene.lamp);
+	scene.system.Update(scene.world, 0.1f);
+	scene.world.Emplace<DisabledComponent>(scene.frame);
+	scene.system.Update(scene.world, 0.1f);
+	CHECK(scene.Player().time == doctest::Approx(1.7f));
+}
+
+TEST_CASE("A timeline keeps rotation and position exact through a scale of nothing and a long run")
+{
+	Timeline pop{.seconds = 1.0f};
+	pop.tracks = {{.child = "Door", .component = "Transform", .field = "scale", .channels = 3, .keys = {Key(0.0f, glm::vec4(0.0f)), Key(1.0f, glm::vec4(1.0f))}}};
+	Scene scene(pop);
+	scene.Player().loop = true;
+	const glm::mat4 authored = ComposeTransform({12.0f, 1.0f, 2.0f}, {20.0f, 130.0f, -40.0f}, {1.0f, 1.0f, 1.0f});
+	ecs::SetWorldTransform(scene.world, scene.door, authored);
+	const glm::vec3 lamp = scene.Position(scene.lamp);
+	for (int step = 0; step < 20000; ++step)
+	{
+		ecs::SetWorldTransform(scene.world, scene.frame, glm::translate(glm::mat4(1.0f), {10.0f + static_cast<float>(step % 7), 0.0f, 0.0f}));
+		scene.system.Update(scene.world, 0.25f);
+	}
+	ecs::SetWorldTransform(scene.world, scene.frame, glm::translate(glm::mat4(1.0f), {10.0f, 0.0f, 0.0f}));
+	SeekTimeline(scene.Player(), 1.0f);
+	StopTimeline(scene.Player());
+	scene.system.Update(scene.world, 0.0f);
+	const glm::mat4& door = scene.world.Get<TransformComponent>(scene.door).localToWorld;
+	for (int column = 0; column < 4; ++column)
+	{
+		CheckNear(glm::vec3(door[column]), glm::vec3(authored[column]));
+	}
+	CheckNear(scene.Position(scene.lamp), lamp);
+}
+
+TEST_CASE("Tracks name children by path, and only when that finds the same one again")
+{
+	Scene scene;
+	using app::scene::TimelineChildPath;
+	CHECK(TimelineChildPath(scene.world, scene.frame, scene.frame) == "");
+	CHECK(TimelineChildPath(scene.world, scene.frame, scene.lamp) == "Door/Lamp");
+	CHECK_FALSE(TimelineChildPath(scene.world, scene.door, scene.frame).has_value());
+	const Entity twin = scene.Add("Lamp", scene.door, {});
+	CHECK_FALSE(TimelineChildPath(scene.world, scene.frame, twin).has_value());
+}
+
+TEST_CASE("A timeline shown in the editor leaves no trace in the scene, its captures or its history")
+{
+	Scene scene;
+	World& world = scene.world;
+	const glm::mat4 authored = ComposeTransform({12.0f, 1.0f, 2.0f}, {20.0f, 130.0f, -40.0f}, {1.0f, 2.0f, 1.0f});
+	ecs::SetWorldTransform(world, scene.door, authored);
+	const glm::mat4 lampAuthored = world.Get<TransformComponent>(scene.lamp).localToWorld;
+	const Timeline door = Door();
+	FakeSlotSink slots(8);
+	FakeTextureSink textureSlots;
+	TextureRegistry textures(textureSlots);
+	MaterialRegistry materials(slots, textures);
+
+	editor::TimelinePreview preview;
+	editor::UndoStack undo;
+	for (int frame = 0; frame < 200; ++frame)
+	{
+		preview.Show(world, scene.frame, door, static_cast<float>(frame % 20) * 0.1f);
+		preview.Restore(world);
+	}
+	preview.Show(world, scene.frame, door, 2.0f);
+	CHECK(world.Get<PointLightComponent>(scene.lamp).intensity == 5.0f);
+	CHECK(world.Get<TransformComponent>(scene.door).localToWorld != authored);
+	CHECK(preview.Changes(world).empty());
+
+	const glm::mat4 shown = world.Get<TransformComponent>(scene.door).localToWorld;
+	const auto capture = app::scene::CaptureSubtrees(world, {scene.frame}, materials, textures);
+	REQUIRE(capture.entities.size() == 3);
+	CheckNear(capture.entities[1].position, {12.0f, 1.0f, 2.0f});
+	CHECK(world.Get<TransformComponent>(scene.door).localToWorld == shown);
+
+	undo.SetKeyedFields([&](const std::uint32_t id, const std::string_view component, const std::string_view field) { return preview.Covers(id, component, field); });
+	undo.Record(std::make_unique<editor::TransformCommand>(std::vector<editor::TransformCommand::Item>{{scene.door.id, shown, authored}}));
+	undo.Record(std::make_unique<editor::SetComponentCommand>(scene.lamp.id, "Point Light", nlohmann::json{{"intensity", 1.0f}}, nlohmann::json{{"intensity", 2.0f}}, true));
+	undo.RecordFieldEdit(scene.lamp.id, "Point Light", "intensity", 1.0f, 2.0f, true);
+	undo.FlushFieldEdit();
+	CHECK(undo.UndoDepth() == 0);
+	undo.Record(std::make_unique<editor::SetComponentCommand>(scene.frame.id, "Timeline", nlohmann::json{{"loop", false}}, nlohmann::json{{"loop", true}}, true));
+	CHECK(undo.UndoDepth() == 1);
+
+	preview.Restore(world);
+	CHECK(world.Get<TransformComponent>(scene.door).localToWorld == authored);
+	CHECK(world.Get<TransformComponent>(scene.lamp).localToWorld == lampAuthored);
+	CHECK(world.Get<PointLightComponent>(scene.lamp).intensity == 1.0f);
+}
+
+TEST_CASE("Edits made while a timeline is shown become keys, turning the way they were turned")
+{
+	Scene scene;
+	World& world = scene.world;
+	Timeline door = Door();
+	editor::TimelinePreview preview;
+	preview.Show(world, scene.frame, door, 1.5f);
+	ecs::SetLocalTransform(world, scene.door, ComposeTransform({2.0f, 0.0f, 0.0f}, {0.0f, 200.0f, 0.0f}, {1.0f, 1.0f, 1.0f}));
+	world.Get<PointLightComponent>(scene.lamp).radius = 42.0f;
+	const float radius = PointLightComponent{}.radius;
+
+	const auto changes = preview.Changes(world);
+	REQUIRE(changes.size() == 2);
+	for (const auto& change: changes)
+	{
+		CHECK(editor::RecordKey(door, world, scene.frame, 1.5f, change));
+	}
+	REQUIRE(door.tracks.size() == 3);
+	REQUIRE(door.tracks[0].keys.size() == 3);
+	CheckNear(glm::vec3(door.tracks[0].keys[1].value), {0.0f, 200.0f, 0.0f});
+	CHECK(door.tracks[2].child == "Door/Lamp");
+	CHECK(door.tracks[2].field == "radius");
+	REQUIRE(door.tracks[2].keys.size() == 2);
+	CHECK(door.tracks[2].keys[0].value.x == radius);
+	CHECK(door.tracks[2].keys[1].value.x == 42.0f);
+
+	// The next moment shows what was recorded, and the scene keeps what it had.
+	preview.Show(world, scene.frame, door, 1.5f);
+	CHECK(preview.Changes(world).empty());
+	CHECK(world.Get<PointLightComponent>(scene.lamp).radius == 42.0f);
+	preview.Restore(world);
+	CHECK(world.Get<PointLightComponent>(scene.lamp).radius == radius);
+
+	CheckNear(editor::NearestEuler({180.0f, 10.0f, 180.0f}, {0.0f, 160.0f, 0.0f}), {0.0f, 190.0f, 0.0f});
+	CheckNear(editor::NearestEuler({10.0f, -170.0f, 0.0f}, {0.0f, 900.0f, 0.0f}), {10.0f, 910.0f, 0.0f});
+}

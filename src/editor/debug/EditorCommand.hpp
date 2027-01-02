@@ -31,6 +31,8 @@ namespace aether
 
 namespace aether::editor
 {
+	using FieldFilter = std::function<bool(std::uint32_t entityId, std::string_view component, std::string_view field)>;
+
 	// A single reversible editor operation. Commands own the minimal data needed
 	// to move the scene between its before/after states; Undo/Redo apply that data
 	// in place, never tearing the scene down and rebuilding it.
@@ -66,6 +68,12 @@ namespace aether::editor
 		{
 			return {};
 		}
+
+		// Takes the fields that `keyed` names out of the command. True if nothing is left of it.
+		[[nodiscard]] virtual bool LeaveOut(const FieldFilter& /*keyed*/)
+		{
+			return false;
+		}
 	};
 
 	// Typed transform edit (gizmo drag, inspector transform, control set_transform).
@@ -89,6 +97,12 @@ namespace aether::editor
 		[[nodiscard]] std::string_view Label() const override
 		{
 			return "Transform";
+		}
+
+		[[nodiscard]] bool LeaveOut(const FieldFilter& keyed) override
+		{
+			std::erase_if(m_items, [&](const Item& item) { return keyed(item.id, "Transform", {}); });
+			return m_items.empty();
 		}
 
 		[[nodiscard]] bool Empty() const
@@ -190,6 +204,12 @@ namespace aether::editor
 		[[nodiscard]] std::string_view Label() const override
 		{
 			return "Move UI element";
+		}
+
+		[[nodiscard]] bool LeaveOut(const FieldFilter& keyed) override
+		{
+			std::erase_if(m_items, [&](const Item& item) { return keyed(item.id, "UI Rect", "offset_min"); });
+			return m_items.empty();
 		}
 
 	private:
@@ -531,6 +551,12 @@ namespace aether::editor
 
 		[[nodiscard]] Entity Remap(Entity entity) const override;
 
+		[[nodiscard]] bool LeaveOut(const FieldFilter& keyed) override
+		{
+			std::erase_if(m_commands, [&](const auto& command) { return command->LeaveOut(keyed); });
+			return m_commands.empty();
+		}
+
 	private:
 		std::vector<std::unique_ptr<IEditorCommand>> m_commands;
 		std::string m_label;
@@ -553,6 +579,8 @@ namespace aether::editor
 		{
 			return {m_entityId, m_componentName};
 		}
+
+		[[nodiscard]] bool LeaveOut(const FieldFilter& keyed) override;
 
 	private:
 		std::uint32_t m_entityId;

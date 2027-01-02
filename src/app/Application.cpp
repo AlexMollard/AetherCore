@@ -56,6 +56,7 @@
 #	include "scripting/RustScriptingSubsystem.hpp"
 #	include "systems/DayNightSystem.hpp"
 #	include "systems/ScriptComponentSystem.hpp"
+#	include "systems/TimelineSystem.hpp"
 #	include "PlaySession.hpp"
 #endif
 
@@ -346,6 +347,7 @@ namespace aether::app
 				services.Register<aether::LightSystem>(*lightPtr);
 
 				attachContext.Get<World>().RegisterSystem(std::make_unique<BehaviorSystem>(attachContext.Get<AssetManager>()));
+				attachContext.Get<World>().RegisterSystem(std::make_unique<TimelineSystem>());
 
 				auto scriptSystem = std::make_unique<ScriptComponentSystem>(services);
 				auto* scriptPtr = scriptSystem.get();

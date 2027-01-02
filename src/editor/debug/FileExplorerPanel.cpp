@@ -31,6 +31,7 @@
 #include <imgui.h>
 
 #include "animation/AnimationGraph.hpp"
+#include "animation/Timeline.hpp"
 #include "assets/AssetManager.hpp"
 #include "assets/AssetCatalog.hpp"
 #include "assets/AssetDatabase.hpp"
@@ -183,7 +184,7 @@ namespace aether::editor
 
 		const char* EntryIcon(const auto& entry)
 		{
-			return IsClip(entry.name) ? ICON_FA_FILM : entry.name.ends_with(".animgraph.toml") ? ICON_FA_DIAGRAM_PROJECT : KindIcon(entry.kind, entry.kind == dragdrop::FileKind::Script);
+			return IsClip(entry.name) ? ICON_FA_FILM : entry.name.ends_with(".animgraph.toml") ? ICON_FA_DIAGRAM_PROJECT : entry.name.ends_with(".timeline.toml") ? ICON_FA_TIMELINE : KindIcon(entry.kind, entry.kind == dragdrop::FileKind::Script);
 		}
 
 		ImVec4 EntryTint(const auto& entry)
@@ -3104,6 +3105,10 @@ namespace aether::editor
 		{
 			CreateAsset(NewAssetKind::AnimationGraph, dir);
 		}
+		if (viewportui::MenuRow(ICON_FA_TIMELINE, "Timeline"))
+		{
+			CreateAsset(NewAssetKind::Timeline, dir);
+		}
 		if (viewportui::MenuRow(ICON_FA_FOLDER, "Folder"))
 		{
 			CreateAsset(NewAssetKind::Folder, dir);
@@ -3170,6 +3175,17 @@ namespace aether::editor
 				if (!io::file_util::WriteText(path, AnimationGraph{}.ToToml()))
 				{
 					m_opError = "Could not create the animation graph.";
+					return false;
+				}
+				created = path;
+				break;
+			}
+			case NewAssetKind::Timeline:
+			{
+				const std::filesystem::path path = uniquePath("NewTimeline", ".timeline.toml");
+				if (!io::file_util::WriteText(path, Timeline{}.ToToml()))
+				{
+					m_opError = "Could not create the timeline.";
 					return false;
 				}
 				created = path;

@@ -814,6 +814,18 @@ void AddEffectCommand::Redo(World& world, ServiceContainer& services)
 		ApplyComponentFields(world, entity, m_componentName, m_after, m_isReflected, services);
 	}
 
+	bool SetComponentCommand::LeaveOut(const FieldFilter& keyed)
+	{
+		for (nlohmann::json* values: {&m_before, &m_after})
+		{
+			for (auto it = values->begin(); it != values->end();)
+			{
+				it = keyed(m_entityId, m_componentName, it.key()) ? values->erase(it) : std::next(it);
+			}
+		}
+		return m_before.empty() && m_after.empty();
+	}
+
 	// ── AddScriptCommand ────────────────────────────────────────────────
 
 	AddScriptCommand::AddScriptCommand(std::uint32_t entityId, std::string scriptType, ScriptEntry entry)

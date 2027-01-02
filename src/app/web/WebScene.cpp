@@ -27,6 +27,7 @@
 #include <functional>
 #include "scene/SceneSerializerDetail.hpp"
 #include "scene/TransformUtils.hpp"
+#include "systems/TimelineSystem.hpp"
 #include "ui/UiImageSystem.hpp"
 #include "ui/UiComponents.hpp"
 #include "ui/UiLayoutSystem.hpp"
@@ -266,7 +267,7 @@ namespace aether::app::web
 		UiImageSystem::ConnectLifecycle(world, m_model_textures);
 		m_sprite_system.Initialize(m_textures, m_sprites);
 		m_tile_system.Initialize(m_textures, m_sprites, m_tiles);
-		// Match native: SpriteAnimation, Physics, Physics2D, scripts, Animation, Particles.
+		// Match native: SpriteAnimation, Physics, Physics2D, Timeline, scripts, Animation, Particles.
 		// Collision/sprite events are available to this tick's scripts. Script-selected skeletal
 		// clips and playback rates then advance in the same tick, before render extraction.
 		auto animation = std::make_unique<AnimationSystem>();
@@ -279,6 +280,7 @@ namespace aether::app::web
 		auto physics = std::make_unique<Physics2DSystem>();
 		physics->SetTileAssets(&m_tiles);
 		world.RegisterSystem(std::move(physics));
+		world.RegisterSystem(std::make_unique<TimelineSystem>());
 		auto script = std::make_unique<WebScriptSystem>();
 		m_script_system = script.get();
 		world.RegisterSystem(std::move(script));
@@ -300,6 +302,7 @@ namespace aether::app::web
 		world.UnregisterSystem("ParticleSystem");
 		world.UnregisterSystem("AnimationSystem");
 		world.UnregisterSystem("WebScriptSystem");
+		world.UnregisterSystem("TimelineSystem");
 		world.UnregisterSystem("Physics2DSystem");
 		world.UnregisterSystem("PhysicsSystem");
 		world.UnregisterSystem("SpriteAnimationSystem");
@@ -327,7 +330,7 @@ namespace aether::app::web
 			{
 				if (generic.type != "Rigid Body 2D" && generic.type != "Collider 2D" && generic.type != "Tile Map" && generic.type != "Character Controller"
 				        && generic.type != "Particle Emitter" && generic.type != "Audio Source"
-				        && generic.type != "Animation Graph" && generic.type != "Root Motion" && generic.type != "Animation Events"
+				        && generic.type != "Animation Graph" && generic.type != "Timeline" && generic.type != "Root Motion" && generic.type != "Animation Events"
 				        && generic.type != "Darkness Volume" && generic.type != "Grass" && generic.type != "Grass Bender" && generic.type != "LOD Level"
 				        && generic.type != "Network Identity" && generic.type != "Network Transform" && generic.type != "Net Player"
 				        && generic.type != "Point Light" && generic.type != "Spot Light" && generic.type != "Sky" && generic.type != "Light 2D Settings"

@@ -59,4 +59,52 @@ namespace aether::ecs
 		tc->localToWorld = localToWorld;
 		detail::MoveChildren(world, entity, oldWorld, localToWorld);
 	}
+
+	// The transform that `entity` moves along with: its nearest ancestor's that has one, or none.
+	inline const glm::mat4* ParentWorldTransform(const World& world, Entity entity)
+	{
+		const auto* h = world.TryGet<HierarchyComponent>(entity);
+		while (h != nullptr && h->parent.IsValid())
+		{
+			if (const auto* tc = world.TryGet<TransformComponent>(h->parent))
+			{
+				return &tc->localToWorld;
+			}
+			h = world.TryGet<HierarchyComponent>(h->parent);
+		}
+		return nullptr;
+	}
+
+	// Relative to the parent; the entity must have a transform. Reading back what
+	// SetLocalTransform wrote is exact, however often the parent has moved since.
+	inline glm::mat4 GetLocalTransform(const World& world, Entity entity)
+	{
+		const glm::mat4& own = world.Get<TransformComponent>(entity).localToWorld;
+		const glm::mat4* parent = ParentWorldTransform(world, entity);
+		if (parent == nullptr)
+		{
+			return own;
+		}
+		const auto& h = world.Get<HierarchyComponent>(entity);
+		const bool cached = h.cachedParentWorld == *parent && h.cachedWorld == own;
+		// A parent scaled to nothing cannot be undone, so its last known answer has to do.
+		return cached || glm::determinant(*parent) == 0.0f ? h.cachedLocal : glm::inverse(*parent) * own;
+	}
+
+	inline void SetLocalTransform(World& world, Entity entity, const glm::mat4& local)
+	{
+		const glm::mat4* parent = ParentWorldTransform(world, entity);
+		if (parent == nullptr)
+		{
+			SetWorldTransform(world, entity, local);
+			return;
+		}
+		const glm::mat4 parentWorld = *parent;
+		const glm::mat4 own = parentWorld * local;
+		SetWorldTransform(world, entity, own);
+		auto& h = world.Get<HierarchyComponent>(entity);
+		h.cachedLocal = local;
+		h.cachedParentWorld = parentWorld;
+		h.cachedWorld = own;
+	}
 } // namespace aether::ecs

@@ -24,6 +24,7 @@
 namespace aether
 {
 	struct AnimationGraph;
+	struct Timeline;
 	class AnimationDatabase;
 	class GraphicsPipeline;
 	class Mesh;
@@ -398,6 +399,24 @@ namespace aether
 		float stateTime = 0.0f; // of the clip, without wrapping
 		std::uint32_t clip = UINT32_MAX;
 		bool clipsChecked = false;
+	};
+
+	// Plays keyframes onto this entity's fields and those of its children (animation/Timeline.hpp).
+	// The first four are saved.
+	struct TimelineComponent
+	{
+		std::string path;
+		bool playOnStart = true;
+		bool loop = false;
+		float speed = 1.0f; // below 0 plays backwards
+
+		std::shared_ptr<const Timeline> timeline;
+		std::string loadedPath;
+		float time = 0.0f;
+		bool playing = false;
+		bool started = false; // or stopped: playOnStart has had its chance
+		bool fresh = false;   // events at the very start are still to come
+		bool seeked = false;  // `time` was set and has to show, playing or not
 	};
 
 	struct HiddenTag

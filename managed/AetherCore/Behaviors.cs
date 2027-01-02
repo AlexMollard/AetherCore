@@ -180,3 +180,44 @@ public readonly struct AnimationGraphRef : IComponentRef
     public string Path => C.GetString("graph");
     public bool SetPath(string value) => C.SetString("graph", value);
 }
+
+/// <summary>
+/// Plays keyframes made in the Timeline window onto the entity and its children: a door, a lamp, a
+/// camera move. Its events arrive through <see cref="Animation.TryPopEvent"/>.
+/// </summary>
+public readonly struct TimelineRef : IComponentRef
+{
+    public static string ComponentType => "Timeline";
+    public Entity Owner { get; }
+    public TimelineRef(Entity owner) => Owner = owner;
+
+    private ComponentAccess C => new(Owner, ComponentType);
+    public bool Exists => C.Exists;
+    public bool Add() => C.Add();
+    public bool Remove() => C.Remove();
+
+    /// <summary>Go on from <see cref="Time"/>, or from the start when it had reached the end.</summary>
+    public bool Play() => C.SetBool("playing", true);
+
+    /// <summary>Stop where it is.</summary>
+    public bool Stop() => C.SetBool("playing", false);
+
+    public bool IsPlaying => C.GetBool("playing");
+
+    /// <summary>Seconds from the start.</summary>
+    public float Time => C.GetFloat("time");
+
+    /// <summary>Show this moment, playing or not. Events in between are skipped.</summary>
+    public bool SetTime(float seconds) => C.SetFloat("time", seconds);
+
+    /// <summary>1 as made, 2 twice as fast, below 0 backwards: -1 and <see cref="Play"/> close a door again.</summary>
+    public float Speed => C.GetFloat("speed", 1f);
+    public bool SetSpeed(float value) => C.SetFloat("speed", value);
+
+    public bool Loop => C.GetBool("loop");
+    public bool SetLoop(bool value) => C.SetBool("loop", value);
+
+    /// <summary>Asset path of the .timeline.toml file.</summary>
+    public string Path => C.GetString("timeline");
+    public bool SetPath(string value) => C.SetString("timeline", value);
+}

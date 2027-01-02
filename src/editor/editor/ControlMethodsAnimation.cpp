@@ -1,5 +1,5 @@
-// Character animation control methods: a model's clips, animation graph files, and driving a
-// running graph.
+// Animation control methods: a model's clips, animation graph files, driving a running graph, and
+// timelines.
 #include "editor/ControlMethods.hpp"
 #include "editor/ControlSchema.hpp"
 
@@ -11,9 +11,12 @@
 
 #include "animation/AnimationGraph.hpp"
 #include "animation/ClipCatalog.hpp"
+#include "animation/Timeline.hpp"
+#include "editor/TimelineEditing.hpp"
 #include "io/FileSystem.hpp"
 #include "scene/Components.hpp"
 #include "scene/SceneSubsystem.hpp"
+#include "scene/TimelineTargets.hpp"
 #include "scene/World.hpp"
 #include "scripting/Gameplay3D.hpp"
 #include "utils/ServiceContainer.hpp"
@@ -29,6 +32,20 @@ namespace aether::editor
 			auto* scenes = ctx.services.TryGet<SceneSubsystem>();
 			entity = Entity{params.value("id", std::uint32_t{0})};
 			return scenes != nullptr && scenes->GetWorld().GetRegistry().valid(World::ToEntt(entity)) ? &scenes->GetWorld() : nullptr;
+		}
+
+		// The tracks that find nothing to animate on `root` and its children.
+		json MissingTracks(const World& world, Entity root, const Timeline& timeline)
+		{
+			json missing = json::array();
+			for (const Timeline::Track& track: timeline.tracks)
+			{
+				if (app::scene::FindTimelineTarget(world, root, track).component == nullptr)
+				{
+					missing.push_back(json{{"child", track.child}, {"component", track.component}, {"field", track.field}});
+				}
+			}
+			return missing;
 		}
 
 		// The graph's state and parameter values on one character; empty until it has run.
@@ -146,6 +163,75 @@ namespace aether::editor
 				        return json{{"error", "the graph has no parameter '" + name + "'"}};
 			        }
 			        return LiveGraph(*component);
+		        }});
+
+		methods.push_back({"animation.timeline",
+		        "get_timeline",
+		        "The timeline of an entity with a Timeline component: its path and text, where it is (time, playing), and the tracks that find nothing to animate. Start, stop or move it in a running game with set_component on the Timeline component's playing, time and speed.",
+		        false,
+		        Obj({{"id", IntProp()}}, {"id"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        Entity entity;
+			        World* world = FindEntity(p, ctx, entity);
+			        auto* component = world != nullptr ? world->TryGet<TimelineComponent>(entity) : nullptr;
+			        if (component == nullptr)
+			        {
+				        return json{{"error", "no such entity with a Timeline component"}};
+			        }
+			        const Timeline* timeline = ResolveTimeline(*component);
+			        if (timeline == nullptr)
+			        {
+				        return json{{"error", "the Timeline component has no file, or one that cannot be read: '" + component->path + "'"}};
+			        }
+			        return json{{"path", component->path}, {"toml", timeline->ToToml()}, {"time", component->time}, {"playing", component->playing}, {"missing", MissingTracks(*world, entity, *timeline)}};
+		        }});
+
+		methods.push_back({"animation.timeline_set",
+		        "set_timeline",
+		        "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, for doors, lamps, pickups and camera moves. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; "
+		        "[[track]] child ('Hinge/Door' by entity names, omit for the entity itself), component and field (names from list_component_types; a Transform's position, euler and scale are relative to the parent), keys = [{ time = 0, value = [0, 90, 0], ease = 'smooth' }] with value a number, or 1 and 0 for a switch, and ease how it moves on to the next key: 'linear', 'smooth', "
+		        "'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
+		        true,
+		        Obj({{"path", json{{"type", "string"}, {"description", "such as project://animations/door.timeline.toml"}}}, {"toml", StrProp()}, {"id", IntProp()}}, {"path", "toml"}),
+		        [](const json& p, MethodContext& ctx) -> json
+		        {
+			        const std::string path = p.value("path", std::string{});
+			        const std::string file = io::FileSystem::ResolveAssetPath(path);
+			        if (!file.ends_with(".timeline.toml"))
+			        {
+				        return json{{"error", "path must end in .timeline.toml"}};
+			        }
+			        Entity entity;
+			        World* world = nullptr;
+			        if (p.contains("id"))
+			        {
+				        world = FindEntity(p, ctx, entity);
+				        if (world == nullptr)
+				        {
+					        return json{{"error", "entity not found"}};
+				        }
+			        }
+			        const auto timeline = Timeline::Parse(p.value("toml", std::string{}));
+			        if (!timeline)
+			        {
+				        return json{{"error", timeline.error().ToString()}};
+			        }
+			        if (const auto written = io::FileSystem::WriteFileText(file, timeline->ToToml()); !written)
+			        {
+				        return json{{"error", written.error().ToString()}};
+			        }
+			        json result{{"path", path}, {"seconds", timeline->seconds}, {"tracks", timeline->tracks.size()}, {"events", timeline->events.size()}};
+			        if (world != nullptr)
+			        {
+				        AssignTimeline(ctx.services, *world, entity, path);
+				        result["missing"] = MissingTracks(*world, entity, *timeline);
+			        }
+			        if (auto* scenes = ctx.services.TryGet<SceneSubsystem>())
+			        {
+				        PublishTimeline(scenes->GetWorld(), path, *timeline);
+			        }
+			        return result;
 		        }});
 	}
 } // namespace aether::editor

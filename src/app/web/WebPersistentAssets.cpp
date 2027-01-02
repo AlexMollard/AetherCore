@@ -12,7 +12,7 @@ namespace aether::app::web
 		bool AssetField(std::string_view type, std::string_view name)
 		{
 			return (type == "Tile Map" && name == "tilemap") || (type == "Particle Emitter" && name == "texture") || (type == "Audio Source" && name == "clipPath") || (type == "UI Text" && name == "font")
-			       || (type == "Animation Graph" && name == "graph") || (type == "Grass" &&(name == "surface_mesh" || name == "exclusion_mesh"));
+			       || (type == "Animation Graph" && name == "graph") || (type == "Timeline" && name == "timeline") || (type == "Grass" && (name == "surface_mesh" || name == "exclusion_mesh"));
 		}
 	} // namespace
 

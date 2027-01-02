@@ -8,6 +8,7 @@
 #include <stb_image.h>
 
 #include "animation/AnimationGraph.hpp"
+#include "animation/Timeline.hpp"
 #include "assets/SpriteAtlasAsset.hpp"
 #include "assets/TileMapAsset.hpp"
 #include "assets/TileSetAsset.hpp"
@@ -198,7 +199,7 @@ namespace aether::assets
 		{
 			path = path.substr(0, path.find_last_of('.')) + ".fontcurves";
 		}
-		if (path.ends_with(".animgraph.toml") || path.ends_with(".spriteatlas.toml") ||path.ends_with(".spriteanim.toml") || path.ends_with(".tileset.toml") || path.ends_with(".tilemap") || path.ends_with(".tiles") || path.ends_with(".fontcurves") || path.ends_with(".wav")
+		if (path.ends_with(".animgraph.toml") || path.ends_with(".timeline.toml") || path.ends_with(".spriteatlas.toml") || path.ends_with(".spriteanim.toml") || path.ends_with(".tileset.toml") || path.ends_with(".tilemap") || path.ends_with(".tiles") || path.ends_with(".fontcurves") || path.ends_with(".wav")
 		        || path.ends_with(".ogg") || path.ends_with(".mp3") || path.ends_with(".flac"))
 		{
 			AE_TRY(data, Read(path, reserve));
@@ -209,6 +210,10 @@ namespace aether::assets
 			if (path.ends_with(".animgraph.toml"))
 			{
 				AE_TRY(graph, AnimationGraph::Parse(content));
+			}
+			else if (path.ends_with(".timeline.toml"))
+			{
+				AE_TRY(timeline, Timeline::Parse(content));
 			}
 			else if (path.ends_with(".spriteatlas.toml"))
 			{

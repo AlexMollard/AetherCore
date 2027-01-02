@@ -16,6 +16,7 @@ set(AETHER_WEB_ENGINE_SOURCES
     animation/AnimationSystem.cpp
     animation/ClipCatalog.cpp
     animation/RootMotion.cpp
+    animation/Timeline.cpp
     scripting/Gameplay3D.cpp
     physics2d/TileMapCollision.cpp
     assets/AssetCatalog.cpp

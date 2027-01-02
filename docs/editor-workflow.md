@@ -25,7 +25,7 @@ Each project is rooted by `ProjectSettings.toml` and owns its assets, scenes, pr
 | Pixel Art / Animation | A large pixel canvas over the animation timeline |
 | UI / HUD | A large UI canvas |
 | Materials / Shading | The material graph in the centre, textures beside it |
-| Animation / Characters | A character's animation graph underneath, inspector beside it |
+| Animation / Characters | Timelines and a character's animation graph underneath, inspector beside it |
 | Effects / Particles | Particle editor, inspector and post-processing |
 | Rendering / Look-dev | Post-processing, render graph, textures |
 | Assets / Import | Wide file explorer and model library, inspector, texture preview |
@@ -45,6 +45,20 @@ The built-in list is one table in [`WorkflowLayouts.hpp`](../src/editor/debug/Wo
 While the game runs, the window shows the current state and the live parameter values. Saving updates every running character that uses the graph.
 
 The graph picks the character's base clip, so a script should not also set it. Animation layers still play on top.
+
+## Timelines
+
+A timeline moves, lights or changes an entity and its children with keyframes: a door, a lamp, a camera move. Almost any number, colour, switch or choice in the Inspector can have keys.
+
+1. Select the entity, open the **Timeline** window and choose **Animate**. This makes a `.timeline.toml` file and gives the entity a **Timeline** component.
+2. Press **Record**, drag the playhead along the ruler, and change something in the viewport or the Inspector. Each change becomes a key at the playhead. The scene keeps its own values, also when it is saved while recording. A field can also be added by hand with **Animate** above the names.
+3. Pick a key to set its exact value and how it moves on to the next one. Drag keys to move them, and add events for scripts to react to.
+
+Tracks find children by name, so one file works for every copy of a door, and siblings that are animated need names of their own.
+
+With **Play on start** off, a script starts it: `Self.Timeline.Play()` in C#, `ctx.play_timeline(entity)` in Rust. A speed of -1 plays it backwards, to close the door again. Events arrive with the clip events: `Animation.TryPopEvent` in C#, `pop_animation_event` in Rust.
+
+While the game runs, the window follows the entity, and the ruler moves it. Saving updates everything that uses the file.
 
 ## 2D workflow
 

@@ -53,6 +53,21 @@ namespace aether
 		eulerDeg = {glm::degrees(rotXRad), glm::degrees(rotYRad), glm::degrees(rotZRad)};
 	}
 
+	// The same for a transform that may be mirrored, which shows as a negative scale.x.
+	inline void DecomposeMirroredTRS(glm::mat4 m, glm::vec3& pos, glm::vec3& eulerDeg, glm::vec3& scale)
+	{
+		const bool mirrored = glm::dot(glm::cross(glm::vec3(m[0]), glm::vec3(m[1])), glm::vec3(m[2])) < 0.0f;
+		if (mirrored)
+		{
+			m[0] = -m[0];
+		}
+		DecomposeTRS(m, pos, eulerDeg, scale);
+		if (mirrored)
+		{
+			scale.x = -scale.x;
+		}
+	}
+
 	struct TransformDelta
 	{
 		glm::vec3 position{0.0f};

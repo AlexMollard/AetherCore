@@ -244,6 +244,13 @@ pub struct AnimationEvent {
     pub clip: u32,
     pub time: f32,
 }
+/// Where an entity's timeline is, in seconds from its start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineState {
+    pub time: f32,
+    pub speed: f32,
+    pub playing: bool,
+}
 /// Which contact an [`Event`] of kind `AE_GAMEPLAY_EVENT_PHYSICS` reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhysicsEventKind {
@@ -902,6 +909,34 @@ impl<'a> Context<'a> {
     pub fn animation_state(&mut self, e: Entity) -> Result<String> {
         let (_, bytes) = self.invoke(63, e, [0.; 4], 2, "", &[], 256)?;
         String::from_utf8(bytes).map_err(|_| Error(1, "invalid UTF-8".into()))
+    }
+    fn timeline_call(&mut self, e: Entity, kind: i64, value: f32) -> Result<TimelineState> {
+        let (out, _) = self.invoke(63, e, [value, 0., 0., 0.], kind, "", &[], 0)?;
+        Ok(TimelineState {
+            time: out.vector[0],
+            speed: out.vector[1],
+            playing: out.vector[2] != 0.,
+        })
+    }
+    /// Plays the entity's `Timeline` component: on from where it is, or from the start when it had
+    /// reached the end. Its events arrive through [`Context::pop_animation_event`].
+    pub fn play_timeline(&mut self, e: Entity) -> Result<TimelineState> {
+        self.timeline_call(e, 3, 0.)
+    }
+    /// Stops the timeline where it is.
+    pub fn stop_timeline(&mut self, e: Entity) -> Result<TimelineState> {
+        self.timeline_call(e, 4, 0.)
+    }
+    /// Shows the moment `seconds` from the start, playing or not. Events in between are skipped.
+    pub fn set_timeline_time(&mut self, e: Entity, seconds: f32) -> Result<TimelineState> {
+        self.timeline_call(e, 5, seconds)
+    }
+    /// 1 plays as made, 2 twice as fast, below 0 backwards.
+    pub fn set_timeline_speed(&mut self, e: Entity, speed: f32) -> Result<TimelineState> {
+        self.timeline_call(e, 6, speed)
+    }
+    pub fn timeline(&mut self, e: Entity) -> Result<TimelineState> {
+        self.timeline_call(e, 7, 0.)
     }
     fn net_bool(&mut self, op: u32, entity: Entity, vector: [f32; 4], integer: i64, text: &str) -> Result<bool> {
         let (out, _) = self.invoke(op, entity, vector, integer, text, &[], 0)?;

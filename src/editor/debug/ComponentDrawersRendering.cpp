@@ -180,6 +180,42 @@ namespace aether::editor
 		}
 	}
 
+	void DrawTimeline(app::LayerContext& context, World& world, Entity entity)
+	{
+		auto* component = world.TryGet<TimelineComponent>(entity);
+		if (component == nullptr)
+		{
+			return;
+		}
+		bool removed = false;
+		const bool open = RemovableSection(ICON_FA_TIMELINE "  Timeline", ICON_FA_XMARK "##removeTimeline", removed, ImGuiTreeNodeFlags_DefaultOpen, MenuFor(context, world, entity, "Timeline"));
+		if (removed)
+		{
+			RecordComponentRemoval(context, world, entity, "Timeline");
+			world.Remove<TimelineComponent>(entity);
+			return;
+		}
+		if (!open)
+		{
+			return;
+		}
+		if (const auto change = spriteui::DrawAssetSlot(context, "timeline", ICON_FA_TIMELINE, "Timeline", component->path, spriteui::AssetRole::Timeline, "Choose or drop a timeline", true); change.changed)
+		{
+			component->path = change.path;
+		}
+		PropCheckbox("Play on start", &component->playOnStart, "Off waits for a script to play it");
+		PropCheckbox("Loop", &component->loop, "Start over at the end");
+		PropFloat("Speed", &component->speed, 0.01f, 0.0f, 0.0f, "%.2f", "Below 0 plays it backwards");
+		if (chrome::OutlineButton(ICON_FA_PEN "  Open in Timeline"))
+		{
+			if (const auto* windows = context.TryGet<EditorWindowActions>())
+			{
+				windows->setVisible("Timeline", true);
+				windows->focusWindow("Timeline");
+			}
+		}
+	}
+
 	namespace
 	{
 		AssetId AssetPickerButton(const char* popupId, AssetDatabase* db, AssetType type, AssetId current, const char* emptyLabel, const char* explicitLabel = nullptr);

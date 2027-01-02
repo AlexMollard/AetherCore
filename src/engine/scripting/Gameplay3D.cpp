@@ -10,6 +10,7 @@
 #endif
 #include "animation/AnimationGraph.hpp"
 #include "animation/AnimationSystem.hpp"
+#include "animation/Timeline.hpp"
 #include "assets/GltfAsset.hpp"
 #include "physics/PhysicsComponents.hpp"
 #include "physics/PhysicsSystem.hpp"
@@ -857,6 +858,36 @@ namespace aether::scripting::gameplay3d
 			}
 			case AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH:
 			{
+				if (request.integer >= 3 && request.integer <= 7)
+				{
+					auto* timeline = world.TryGet<TimelineComponent>(entity);
+					if (timeline == nullptr)
+					{
+						return fail(AE_GAMEPLAY_UNSUPPORTED);
+					}
+					switch (request.integer)
+					{
+						case 3:
+							PlayTimeline(*timeline);
+							break;
+						case 4:
+							StopTimeline(*timeline);
+							break;
+						case 5:
+							SeekTimeline(*timeline, vector.x);
+							break;
+						case 6:
+							timeline->speed = vector.x;
+							break;
+						default:
+							break;
+					}
+					value.type = AE_GAMEPLAY_PROPERTY_VECTOR3;
+					value.vector[0] = timeline->time;
+					value.vector[1] = timeline->speed;
+					value.vector[2] = timeline->playing ? 1.0f : 0.0f;
+					return result;
+				}
 				if (request.integer == 2)
 				{
 					std::string_view name;

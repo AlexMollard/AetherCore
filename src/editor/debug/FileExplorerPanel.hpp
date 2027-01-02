@@ -75,6 +75,7 @@ namespace aether::editor
 			Script,
 			Material,
 			AnimationGraph,
+			Timeline,
 			Folder
 		};
 

@@ -56,6 +56,13 @@ namespace aether::editor
 			return m_recording;
 		}
 
+		// While set, edits of these fields are left out of the history: the Timeline window makes
+		// keys of them, and the scene itself does not change.
+		void SetKeyedFields(FieldFilter keyed)
+		{
+			m_keyedFields = std::move(keyed);
+		}
+
 		// Scoped BeginGroup/EndGroup, so an early return cannot leave the stack collecting.
 		class ScopedGroup
 		{
@@ -216,6 +223,7 @@ namespace aether::editor
 		};
 
 		bool m_recording = true;
+		FieldFilter m_keyedFields;
 		std::vector<PendingScriptEdit> m_pendingScripts;
 		std::vector<PendingFieldEdit> m_pendingFields;
 		// (entity, component) pairs a recorded command already accounts for this frame, so

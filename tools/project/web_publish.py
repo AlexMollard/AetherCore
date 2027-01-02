@@ -269,12 +269,12 @@ def preflight(project, startup_override=None):
     if catalog_path.is_file():
         files.add(catalog_path.resolve())
     allowed_entity_tables = {'sprite', 'sprite_animator', 'rigid_body_2d', 'collider_2d', 'joint_2d', 'camera', 'scripts',
-        'ui_canvas', 'ui_rect', 'ui_text', 'ui_image', 'ui_selectable', 'ui_button', 'ui_slider', 'ui_toggle', 'ui_progress_bar', 'tile_map', 'audio_source'}
+        'ui_canvas', 'ui_rect', 'ui_text', 'ui_image', 'ui_selectable', 'ui_button', 'ui_slider', 'ui_toggle', 'ui_progress_bar', 'tile_map', 'audio_source', 'timeline'}
     if is_3d:
         # SceneSerializerToml::ComponentTomlKey lowercases display names and replaces
         # spaces with underscores; Particle Emitter has its explicit legacy key.
         reflected = ('Rigid Body 2D', 'Collider 2D', 'Tile Map', 'Character Controller',
-            'Animation Graph', 'Root Motion', 'Animation Events',
+            'Animation Graph', 'Root Motion', 'Animation Events', 'Timeline',
             'Darkness Volume', 'Grass', 'Grass Bender', 'LOD Level', 'Point Light', 'Spot Light', 'Sky', 'Light 2D Settings',
             'UI Canvas', 'UI Rect', 'UI Text', 'UI Image', 'UI Selectable', 'UI Slider',
             'UI Toggle', 'UI Button', 'UI Progress Bar')

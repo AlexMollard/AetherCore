@@ -28,6 +28,7 @@ using namespace std::string_view_literals;
 
 #include "debug/EditorShortcuts.hpp"
 #include "debug/AnimationGraphPanel.hpp"
+#include "debug/TimelinePanel.hpp"
 #include "debug/ConsolePanel.hpp"
 #include "debug/OpenInEditor.hpp"
 #include "debug/NotificationCards.hpp"
@@ -347,6 +348,9 @@ namespace aether::editor
 		m_panels.push_back(std::make_unique<InspectorPanel>());
 		m_panels.push_back(std::make_unique<MaterialGraphPanel>());
 		m_panels.push_back(std::make_unique<AnimationGraphPanel>());
+		auto timelinePanel = std::make_unique<TimelinePanel>();
+		m_timelinePanel = timelinePanel.get();
+		m_panels.push_back(std::move(timelinePanel));
 		m_panels.push_back(std::make_unique<UiCanvasPanel>());
 		m_panels.push_back(std::make_unique<PerformancePanel>());
 		{
@@ -564,6 +568,10 @@ namespace aether::editor
 		{
 			m_viewportPanel->PersistCamera(m_debugConfig, context);
 		}
+		if (m_timelinePanel != nullptr)
+		{
+			m_timelinePanel->HideMoment(context);
+		}
 		PersistSettings(context);
 		for (auto& panel: m_panels)
 		{
@@ -575,6 +583,7 @@ namespace aether::editor
 		m_flavorPanels.clear();
 		m_layerContext = nullptr;
 		m_hierarchyPanel = nullptr;
+		m_timelinePanel = nullptr;
 		context.services.Unregister<app::EditorProjectContext>();
 		context.services.Unregister<app::scene::ModelBakeHook>();
 		context.services.Unregister<EditorProjectActions>();
@@ -734,6 +743,10 @@ namespace aether::editor
 	void DebugLayer::OnUpdate(app::LayerContext& context)
 	{
 		AE_PROFILE_ZONE();
+		if (m_timelinePanel != nullptr)
+		{
+			m_timelinePanel->HideMoment(context);
+		}
 		DrainSceneWrites(context);
 		const Input& input = context.Get<Input>();
 
@@ -801,6 +814,11 @@ namespace aether::editor
 				auto& verts = engine->GetPendingDebugVertices();
 				World& world = context.Get<World>();
 				const Entity primary = m_selection.Primary();
+				// Around the selection where the viewport will show it.
+				if (m_timelinePanel != nullptr)
+				{
+					m_timelinePanel->ShowMoment(context);
+				}
 				for (const Entity e: m_selection.All())
 				{
 					if (world.Has<SpriteRendererComponent>(e))
@@ -822,6 +840,10 @@ namespace aether::editor
 					const float alpha = (e == primary) ? 1.0f : 0.45f;
 					const glm::vec4 gold{1.0f * brightness, 0.72f * brightness, 0.2f * brightness, alpha};
 					AppendObbEdges(verts, tc->localToWorld, mn, mx, gold);
+				}
+				if (m_timelinePanel != nullptr)
+				{
+					m_timelinePanel->HideMoment(context);
 				}
 			}
 		}
@@ -1633,6 +1655,10 @@ namespace aether::editor
 						auto* animation = dynamic_cast<AnimationGraphPanel*>(FindPanelByName("Animation Graph"));
 						handled = animation != nullptr && (redoCombo ? animation->RedoIfFocused() : animation->UndoIfFocused());
 					}
+					if (!handled && m_timelinePanel != nullptr)
+					{
+						handled = redoCombo ? m_timelinePanel->RedoIfFocused() : m_timelinePanel->UndoIfFocused();
+					}
 					if (!handled)
 					{
 						ApplyHistoryStep(context, redoCombo);
@@ -1690,7 +1716,7 @@ namespace aether::editor
 					auto* material = dynamic_cast<MaterialGraphPanel*>(FindPanelByName("Material"));
 					auto* pixels = dynamic_cast<PixelArtPanel*>(FindPanelByName("Pixel Art"));
 					auto* animation = dynamic_cast<AnimationGraphPanel*>(FindPanelByName("Animation Graph"));
-					const bool savedDocument = (material != nullptr && material->SaveIfFocusedAndDirty(context)) || (pixels != nullptr && pixels->SaveIfFocusedAndDirty(context)) || (animation != nullptr && animation->SaveIfFocusedAndDirty(context));
+					const bool savedDocument = (material != nullptr && material->SaveIfFocusedAndDirty(context)) || (pixels != nullptr && pixels->SaveIfFocusedAndDirty(context)) || (animation != nullptr && animation->SaveIfFocusedAndDirty(context)) || (m_timelinePanel != nullptr && m_timelinePanel->SaveIfFocusedAndDirty(context));
 					if (!savedDocument)
 					{
 						SaveCurrentScene(context);
@@ -1834,6 +1860,10 @@ namespace aether::editor
 		// Paused is for looking around, and a paused game has no use for the input.
 		const auto* panelPlayState = context.TryGet<app::PlayState>();
 		const bool blockOtherPanels = panelPlayState != nullptr && panelPlayState->IsPlaying() && !panelPlayState->IsPaused() && context.Get<Input>().GameOwnsInput();
+		if (m_timelinePanel != nullptr)
+		{
+			m_timelinePanel->BeforePanels(context);
+		}
 		for (std::size_t panelIndex = 0; panelIndex < m_panels.size(); ++panelIndex)
 		{
 			const auto& panel = m_panels[panelIndex];
@@ -1851,6 +1881,10 @@ namespace aether::editor
 				panel->OnImGui(context);
 				ImGui::EndDisabled();
 			}
+		}
+		if (m_timelinePanel != nullptr)
+		{
+			m_timelinePanel->AfterPanels(context);
 		}
 
 		// Docking does not decide which tab is SELECTED, so select each slot's first tab here. This

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdlib>
 #include <format>
 #include <sstream>
 #include <unordered_map>
@@ -19,6 +18,8 @@
 
 namespace aether
 {
+	using namespace toml_fields;
+
 	namespace
 	{
 		constexpr std::array<std::string_view, 3> kTypeNames{"number", "flag", "trigger"};
@@ -36,40 +37,6 @@ namespace aether
 		{
 			const auto found = std::ranges::find(names, name);
 			return found != names.end() ? static_cast<std::int32_t>(found - names.begin()) : AnimationGraph::kNone;
-		}
-
-		[[nodiscard]] std::string_view Text(const toml::table& table, std::string_view key)
-		{
-			return table[key].value_or(std::string_view{});
-		}
-
-		// A missing or unusable number becomes the fallback.
-		[[nodiscard]] float Number(const toml::table& table, std::string_view key, float fallback)
-		{
-			const auto value = static_cast<float>(table[key].value_or(static_cast<double>(fallback)));
-			return std::isfinite(value) ? value : fallback;
-		}
-
-		// Written as 0.2, not as 0.20000000298.
-		[[nodiscard]] double Short(float value)
-		{
-			return std::strtod(std::format("{}", value).c_str(), nullptr);
-		}
-
-		[[nodiscard]] std::vector<const toml::table*> Tables(const toml::table& table, std::string_view key)
-		{
-			std::vector<const toml::table*> out;
-			if (const auto* array = table[key].as_array())
-			{
-				for (const auto& item: *array)
-				{
-					if (const auto* entry = item.as_table())
-					{
-						out.push_back(entry);
-					}
-				}
-			}
-			return out;
 		}
 
 		// Shared by every component using a file, and gone with the last of them.

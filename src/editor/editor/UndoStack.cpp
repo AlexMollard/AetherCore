@@ -35,6 +35,10 @@ namespace aether::editor
 			{
 				m_claimedEdits.emplace_back(target.entityId, std::string(target.component));
 			}
+			if (m_keyedFields && command->LeaveOut(m_keyedFields))
+			{
+				return;
+			}
 		}
 		if (m_groupDepth > 0)
 		{
@@ -56,7 +60,7 @@ namespace aether::editor
 
 	void UndoStack::RecordFieldEdit(std::uint32_t entityId, const std::string& componentName, const std::string& field, const nlohmann::json& before, const nlohmann::json& after, bool isReflected)
 	{
-		if (!m_recording)
+		if (!m_recording || (m_keyedFields && m_keyedFields(entityId, componentName, field)))
 		{
 			return;
 		}

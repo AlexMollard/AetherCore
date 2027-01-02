@@ -31,6 +31,7 @@ namespace aether::editor::spriteui
 		Atlas,
 		Animation,
 		AnimationGraph,
+		Timeline,
 		AsepriteJson,
 	};
 
@@ -66,6 +67,8 @@ namespace aether::editor::spriteui
 				return EndsWith(path, ".spriteanim.toml");
 			case AssetRole::AnimationGraph:
 				return EndsWith(path, ".animgraph.toml");
+			case AssetRole::Timeline:
+				return EndsWith(path, ".timeline.toml");
 			case AssetRole::AsepriteJson:
 				return EndsWith(path, ".json");
 		}

@@ -58,6 +58,7 @@ add_executable(EngineTests
     "${CMAKE_SOURCE_DIR}/src/editor/debug/EditorCommand.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentCatalog.cpp"
     "${CMAKE_SOURCE_DIR}/src/editor/editor/ComponentFields.cpp"
+    "${CMAKE_SOURCE_DIR}/src/editor/editor/TimelineEditing.cpp"
 )
 target_link_libraries(EngineTests PRIVATE Engine AssetPipeline RuntimeFramework doctest::doctest imgui nlohmann_json::nlohmann_json)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
