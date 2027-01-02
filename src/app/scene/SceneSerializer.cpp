@@ -676,6 +676,7 @@ namespace aether::app::scene
 			retarget(component.atlasPath);
 		}
 		for (auto&& [entity, component]: registry.view<SpriteAnimatorComponent>().each()) retarget(component.animationPath);
+		for (auto&& [entity, component]: registry.view<AnimationGraphComponent>().each()) retarget(component.graphPath);
 		for (auto&& [entity, component]: registry.view<TileMapComponent>().each()) retarget(component.tilemapPath);
 		for (auto&& [entity, component]: registry.view<ParticleEmitterComponent>().each()) retarget(component.texturePath);
 		for (auto&& [entity, component]: registry.view<AudioSourceComponent>().each()) retarget(component.clipPath);

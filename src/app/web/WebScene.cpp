@@ -327,6 +327,7 @@ namespace aether::app::web
 			{
 				if (generic.type != "Rigid Body 2D" && generic.type != "Collider 2D" && generic.type != "Tile Map" && generic.type != "Character Controller"
 				        && generic.type != "Particle Emitter" && generic.type != "Audio Source"
+				        && generic.type != "Animation Graph" && generic.type != "Root Motion" && generic.type != "Animation Events"
 				        && generic.type != "Darkness Volume" && generic.type != "Grass" && generic.type != "Grass Bender" && generic.type != "LOD Level"
 				        && generic.type != "Network Identity" && generic.type != "Network Transform" && generic.type != "Net Player"
 				        && generic.type != "Point Light" && generic.type != "Spot Light" && generic.type != "Sky" && generic.type != "Light 2D Settings"

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 
 namespace aether
 {
+	struct AnimationGraph;
 	class AnimationDatabase;
 	class GraphicsPipeline;
 	class Mesh;
@@ -381,6 +383,21 @@ namespace aether
 		static constexpr std::size_t kMaxQueued = 256;
 		std::vector<AnimationEvent> events;
 		std::deque<AnimationEventRecord> fired;
+	};
+
+	// Same placement as RootMotionComponent. AnimationSystem runs the graph, which decides the clip
+	// and speed; layers still play over it. Only graphPath is saved.
+	struct AnimationGraphComponent
+	{
+		std::string graphPath;
+
+		std::shared_ptr<const AnimationGraph> graph;
+		std::string loadedPath;
+		std::vector<float> parameters; // one per graph parameter
+		std::int32_t state = -1; // before it starts
+		float stateTime = 0.0f; // of the clip, without wrapping
+		std::uint32_t clip = UINT32_MAX;
+		bool clipsChecked = false;
 	};
 
 	struct HiddenTag

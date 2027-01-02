@@ -28,6 +28,7 @@ namespace aether::editor
 		        Entry{"Textures", ICON_FA_IMAGE},
 		        Entry{"Particles", ICON_FA_WAND_MAGIC_SPARKLES},
 		        Entry{"Post Processing", ICON_FA_SUN},
+		        Entry{"Animation Graph", ICON_FA_DIAGRAM_PROJECT},
 		        Entry{"Sprite Slicer", ICON_FA_OBJECT_GROUP},
 		        Entry{"Sprite Animation", ICON_FA_FILM},
 		        Entry{"Tile Palette", ICON_FA_LAYER_GROUP},

@@ -160,3 +160,23 @@ public readonly struct RootMotionRef : IComponentRef
     public bool Enabled => C.GetBool("enabled");
     public bool SetEnabled(bool value) => C.SetBool("enabled", value);
 }
+
+/// <summary>
+/// Plays an animation graph on the entity. Drive it with <see cref="Animation.SetParameter(Entity, string, float)"/>
+/// and <see cref="Animation.SetTrigger"/>.
+/// </summary>
+public readonly struct AnimationGraphRef : IComponentRef
+{
+    public static string ComponentType => "Animation Graph";
+    public Entity Owner { get; }
+    public AnimationGraphRef(Entity owner) => Owner = owner;
+
+    private ComponentAccess C => new(Owner, ComponentType);
+    public bool Exists => C.Exists;
+    public bool Add() => C.Add();
+    public bool Remove() => C.Remove();
+
+    /// <summary>Asset path of the .animgraph.toml file. Another file starts over in its entry state.</summary>
+    public string Path => C.GetString("graph");
+    public bool SetPath(string value) => C.SetString("graph", value);
+}

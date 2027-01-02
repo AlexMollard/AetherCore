@@ -888,6 +888,39 @@ fn animation_layer_root_motion_and_event_calls_use_their_operations_and_argument
 }
 
 #[test]
+fn animation_graph_calls_use_their_operation_and_arguments() {
+    let engine = engine();
+    let services = services_with(1 << 63);
+    let mut ctx = unsafe { Context::from_raw(&engine, Some(&services), Entity::NONE) };
+    let e = scene_entity();
+    REPLY_VALUE.with(|v| {
+        *v.borrow_mut() = Some(reply_value(1, [2.5, 0., 0., 0.], 0, Entity::NONE.raw()))
+    });
+    ctx.set_animation_parameter(e, "speed", 2.5).unwrap();
+    assert_eq!(ctx.animation_parameter(e, "speed").unwrap(), 2.5);
+    ctx.trigger_animation(e, "jump").unwrap();
+    REPLY_VALUE.with(|v| *v.borrow_mut() = Some(reply_value(5, [0.; 4], 0, Entity::NONE.raw())));
+    REPLY_BYTES.with(|b| *b.borrow_mut() = b"Walking".to_vec());
+    assert_eq!(ctx.animation_state(e).unwrap(), "Walking");
+    CALLS.with(|calls| {
+        let calls = calls.borrow();
+        let shape: Vec<(u32, [f32; 4], i64, &str)> = calls
+            .iter()
+            .map(|c| (c.op, c.vector, c.integer, c.text.as_str()))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (63, [2.5, 0., 0., 0.], 1, "speed"),
+                (63, [0.; 4], 0, "speed"),
+                (63, [1., 0., 0., 0.], 1, "jump"),
+                (63, [0.; 4], 2, ""),
+            ]
+        );
+    });
+}
+
+#[test]
 fn physics_events_report_kind_and_dimension() {
     let event = |code, flags| Event {
         kind: abi::AE_GAMEPLAY_EVENT_PHYSICS,

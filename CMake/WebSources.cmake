@@ -12,6 +12,7 @@ set(AETHER_WEB_ENGINE_SOURCES
     physics/PhysicsDebugShared.cpp
     physics/RagdollBuilder.cpp
     physics/ColliderMeshSource.cpp
+    animation/AnimationGraph.cpp
     animation/AnimationSystem.cpp
     animation/ClipCatalog.cpp
     animation/RootMotion.cpp

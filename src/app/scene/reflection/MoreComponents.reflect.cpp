@@ -346,6 +346,11 @@ AE_FIELD_NT("enabled", enabled, Bool, "Plays walking and running clips in place 
 AE_GENERIC_SERIALIZE()
 AE_COMPONENT_END()
 
+AE_COMPONENT(AnimationGraphComponent, "Animation Graph", "Animation", ICON_FA_DIAGRAM_PROJECT)
+AE_FIELD_NT("graph", graphPath, String, "The .animgraph.toml file with the character's states. Goes on the animated entity or the parent of its meshes, and runs during play.")
+AE_GENERIC_SERIALIZE()
+AE_COMPONENT_END()
+
 AE_COMPONENT(AnimationEventsComponent, "Animation Events", "Behaviors", ICON_FA_BELL)
 b.CustomListField(
         "events",

@@ -20,6 +20,7 @@
 #include "assets/SpriteAtlasAsset.hpp"
 #include "assets/AssetTypes.hpp"
 #include "debug/EditorChrome.hpp"
+#include "debug/EditorWindowActions.hpp"
 #include "EditorDragDrop.hpp"
 #include "editor/ComponentCatalog.hpp"
 #include "editor/EditorProjectContext.hpp"
@@ -144,6 +145,41 @@ namespace aether::editor
 			ImGui::TextDisabled("Drives all %zu skinned parts of this model", group.size());
 		}
 	}
+
+	void DrawAnimationGraph(app::LayerContext& context, World& world, Entity entity)
+	{
+		auto* component = world.TryGet<AnimationGraphComponent>(entity);
+		if (component == nullptr)
+		{
+			return;
+		}
+		bool removed = false;
+		const bool open = RemovableSection(ICON_FA_DIAGRAM_PROJECT "  Animation Graph", ICON_FA_XMARK "##removeAnimationGraph", removed, ImGuiTreeNodeFlags_DefaultOpen, MenuFor(context, world, entity, "Animation Graph"));
+		if (removed)
+		{
+			RecordComponentRemoval(context, world, entity, "Animation Graph");
+			world.Remove<AnimationGraphComponent>(entity);
+			return;
+		}
+		if (!open)
+		{
+			return;
+		}
+		if (const auto change = spriteui::DrawAssetSlot(context, "animationGraph", ICON_FA_DIAGRAM_PROJECT, "Graph", component->graphPath, spriteui::AssetRole::AnimationGraph, "Choose or drop an animation graph", true); change.changed)
+		{
+			component->graphPath = change.path;
+		}
+		if (chrome::OutlineButton(ICON_FA_PEN "  Open in Animation Graph"))
+		{
+			// The window follows the selected character.
+			if (const auto* windows = context.TryGet<EditorWindowActions>())
+			{
+				windows->setVisible("Animation Graph", true);
+				windows->focusWindow("Animation Graph");
+			}
+		}
+	}
+
 	namespace
 	{
 		AssetId AssetPickerButton(const char* popupId, AssetDatabase* db, AssetType type, AssetId current, const char* emptyLabel, const char* explicitLabel = nullptr);

@@ -3613,6 +3613,7 @@ namespace aether::editor
 		        }});
 
 		Append2DAuthoringMethods(methods);
+		AppendAnimationMethods(methods);
 		AppendPixelArtMethods(methods);
 		AppendUiAutomationMethods(methods);
 		AppendTwinsanityMethods(methods);

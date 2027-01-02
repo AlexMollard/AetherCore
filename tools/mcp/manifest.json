@@ -2992,6 +2992,78 @@
         "type": "object"
       },
       "tool": "set_tile_collision"
+    },
+    {
+      "description": "What a 3D character can play and is playing: its clips (name and seconds) and, when it has an Animation Graph component, the graph's path and text, plus its state and parameter values once it has run. Clip names feed set_animation_graph.",
+      "mutates": false,
+      "name": "animation.info",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "tool": "get_animation"
+    },
+    {
+      "description": "Write an animation graph file (.animgraph.toml), replacing it whole, and update every character and the Animation Graph window that use it, also in a running game. Nothing is written when it is not valid. The text: [graph] version = 1, entry = 'Idle'; [[parameter]] name, type ('number', 'flag' or 'trigger'), value; [[state]] name, clip, speed, loop, x, y (canvas position), speed_parameter; [[transition]] from (omit for any state), to, fade (seconds), exit_time (1 waits for the clip's end, omit for no wait), conditions = [{ parameter = 'speed', test = '>', value = 0.1 }] with test '>' or '<' for numbers and 'on' or 'off' for the rest. States without x and y are laid out for you. Give a character the file with its Animation Graph component's 'graph' field.",
+      "mutates": true,
+      "name": "animation.graph_set",
+      "paramsSchema": {
+        "properties": {
+          "path": {
+            "description": "such as project://animations/hero.animgraph.toml",
+            "type": "string"
+          },
+          "toml": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "toml"
+        ],
+        "type": "object"
+      },
+      "tool": "set_animation_graph"
+    },
+    {
+      "description": "Set a parameter of a character's animation graph while the game runs, as a script would: a number, or 1 and 0 for a flag. 1 fires a trigger. Answers with the state and values as they are before the next frame; get_animation or a script shows what it led to. A script that sets the same parameter every frame wins.",
+      "mutates": true,
+      "name": "animation.set_parameter",
+      "paramsSchema": {
+        "properties": {
+          "id": {
+            "description": "entity id or name",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "tool": "set_animation_parameter"
     }
   ]
 }

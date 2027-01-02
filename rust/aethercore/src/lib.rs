@@ -624,8 +624,8 @@ impl<'a> Context<'a> {
                     required: &mut required,
                 })
             };
-            // Safe to ask again: diagnostics only reads, and a short buffer leaves the event queued.
-            if (op != 60 && op != 62) || code != AE_GAMEPLAY_BUFFER_TOO_SMALL || required as usize <= bytes.len() { break; }
+            // Safe to ask again: 60 and 63 only read, and a short buffer leaves the event queued.
+            if !matches!(op, 60 | 62 | 63) || code != AE_GAMEPLAY_BUFFER_TOO_SMALL || required as usize <= bytes.len() { break; }
             bytes.resize(required as usize, 0);
         }
         status(code)?;
@@ -882,6 +882,26 @@ impl<'a> Context<'a> {
                 .map_err(|_| Error(1, "clip index out of range".into()))?,
             time: out.vector[0],
         }))
+    }
+    /// Sets a parameter of the entity's animation graph, which picks the clips from then on.
+    /// Numbers are `f32`; pass `1.` or `0.` to turn a flag on or off.
+    pub fn set_animation_parameter(&mut self, e: Entity, name: &str, value: f32) -> Result {
+        self.invoke(63, e, [value, 0., 0., 0.], 1, name, &[], 0)?;
+        Ok(())
+    }
+    /// Turns a trigger of the animation graph on. The transition it starts turns it off again.
+    pub fn trigger_animation(&mut self, e: Entity, name: &str) -> Result {
+        self.set_animation_parameter(e, name, 1.)
+    }
+    /// A parameter of the animation graph. A flag or trigger reads as 1 when it is on.
+    pub fn animation_parameter(&mut self, e: Entity, name: &str) -> Result<f32> {
+        let (out, _) = self.invoke(63, e, [0.; 4], 0, name, &[], 0)?;
+        Ok(out.vector[0])
+    }
+    /// The name of the animation graph's current state.
+    pub fn animation_state(&mut self, e: Entity) -> Result<String> {
+        let (_, bytes) = self.invoke(63, e, [0.; 4], 2, "", &[], 256)?;
+        String::from_utf8(bytes).map_err(|_| Error(1, "invalid UTF-8".into()))
     }
     fn net_bool(&mut self, op: u32, entity: Entity, vector: [f32; 4], integer: i64, text: &str) -> Result<bool> {
         let (out, _) = self.invoke(op, entity, vector, integer, text, &[], 0)?;

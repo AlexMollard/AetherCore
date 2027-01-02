@@ -57,6 +57,7 @@ namespace aether::editor
 
 	void DrawTransform(app::LayerContext& context, World& world, Entity entity);
 	void DrawSkinnedMesh(World& world, Entity entity);
+	void DrawAnimationGraph(app::LayerContext& context, World& world, Entity entity);
 	void DrawMaterial(app::LayerContext& context, World& world, Entity entity);
 	void DrawEffectParams(app::LayerContext& context, World& world, Entity entity);
 	void DrawUiCanvas(app::LayerContext& context, World& world, Entity entity);

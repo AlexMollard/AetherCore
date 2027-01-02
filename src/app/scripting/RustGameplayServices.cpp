@@ -78,7 +78,7 @@ namespace aether::app::scripting
 	AetherGameplayServicesApi RustGameplayServices::EngineApi() const noexcept
 	{
 		uint64_t capabilities = 0;
-		for (uint32_t operation = 1; operation <= AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT; ++operation)
+		for (uint32_t operation = 1; operation <= AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH; ++operation)
 		{
 			capabilities |= AE_GAMEPLAY_SERVICE_CAP(operation);
 		}

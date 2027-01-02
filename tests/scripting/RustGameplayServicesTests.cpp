@@ -16,6 +16,7 @@
 #include <tuple>
 #include <iterator>
 
+#include "animation/AnimationGraph.hpp"
 #include "assets/GltfAsset.hpp"
 #include "io/FileSystem.hpp"
 #include "physics/PhysicsComponents.hpp"
@@ -902,6 +903,37 @@ TEST_CASE("Rust animation layers, root motion and clip events run through their 
 	CHECK(events.fired.empty());
 	REQUIRE(h.Call(AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT, actor) == AE_GAMEPLAY_OK);
 	CHECK(events.events.empty());
+}
+
+TEST_CASE("Rust animation graph parameters and state run through one operation")
+{
+	Physics3DHarness h(false);
+	constexpr auto kOperation = AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH;
+	CHECK((h.api.capabilities & AE_GAMEPLAY_SERVICE_CAP(kOperation)) != 0);
+	const Entity actor = h.world.Create();
+	CHECK(h.Call(kOperation, actor, {}, 0, "speed") == AE_GAMEPLAY_UNSUPPORTED);
+	h.world.Emplace<AnimationGraphComponent>(actor).graphPath = "services.animgraph.toml";
+	AnimationGraph graph;
+	graph.parameters = {{.name = "speed", .value = 1.5f}, {.name = "jump", .type = AnimationGraph::ParameterType::Trigger}};
+	graph.states = {{.name = "Standing"}, {.name = "Walking"}};
+	PublishAnimationGraph(h.world, "services.animgraph.toml", graph);
+
+	REQUIRE(h.Call(kOperation, actor, {}, 0, "speed") == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_FLOAT);
+	CHECK(h.value.vector[0] == 1.5f);
+	REQUIRE(h.Call(kOperation, actor, {2.5f, 0.0f, 0.0f, 0.0f}, 1, "speed") == AE_GAMEPLAY_OK);
+	CHECK(h.value.vector[0] == 2.5f);
+	REQUIRE(h.Call(kOperation, actor, {7.0f, 0.0f, 0.0f, 0.0f}, 1, "jump") == AE_GAMEPLAY_OK);
+	CHECK(h.value.vector[0] == 1.0f);
+	CHECK(h.Call(kOperation, actor, {1.0f, 0.0f, 0.0f, 0.0f}, 1, "nope") == AE_GAMEPLAY_INVALID_ARGUMENT);
+	CHECK(h.Call(kOperation, actor, {}, 3, "speed") == AE_GAMEPLAY_INVALID_ARGUMENT);
+
+	REQUIRE(h.Call(kOperation, actor, {}, 2) == AE_GAMEPLAY_OK);
+	CHECK(h.value.type == AE_GAMEPLAY_PROPERTY_STRING);
+	CHECK(std::string_view(h.bytes) == "Standing");
+	h.world.Get<AnimationGraphComponent>(actor).state = 1;
+	REQUIRE(h.Call(kOperation, actor, {}, 2) == AE_GAMEPLAY_OK);
+	CHECK(std::string_view(h.bytes) == "Walking");
 }
 
 TEST_CASE("Rust 3D clip catalog supplies clip names where the component has no animation database")

@@ -346,6 +346,7 @@ TEST_CASE("Root motion and clip events authored on an entity survive a save and 
 	source.Emplace<NameComponent>(root, NameComponent{.name = "Walker"});
 	source.Emplace<TransformComponent>(root);
 	source.Emplace<RootMotionComponent>(root).enabled = false;
+	source.Emplace<AnimationGraphComponent>(root).graphPath = "project://assets/walker.animgraph.toml";
 	source.Emplace<AnimationEventsComponent>(root).events = {{.clip = "Walk", .time = 0.25f, .name = "left"}, {.clip = "Walk", .time = 0.75f, .name = "right"}};
 	const auto parsed = ParseToml(WriteToml(CaptureScene(source, mreg, treg)));
 	REQUIRE(parsed.has_value());
@@ -354,6 +355,8 @@ TEST_CASE("Root motion and clip events authored on an entity survive a save and 
 	const auto walker = AppliedOf(*parsed, created, "Walker");
 	REQUIRE(fresh.TryGet<RootMotionComponent>(walker) != nullptr);
 	CHECK_FALSE(fresh.Get<RootMotionComponent>(walker).enabled);
+	REQUIRE(fresh.TryGet<AnimationGraphComponent>(walker) != nullptr);
+	CHECK(fresh.Get<AnimationGraphComponent>(walker).graphPath == "project://assets/walker.animgraph.toml");
 	const auto* events = fresh.TryGet<AnimationEventsComponent>(walker);
 	REQUIRE(events != nullptr);
 	REQUIRE(events->events.size() == 2);

@@ -25,6 +25,7 @@ Each project is rooted by `ProjectSettings.toml` and owns its assets, scenes, pr
 | Pixel Art / Animation | A large pixel canvas over the animation timeline |
 | UI / HUD | A large UI canvas |
 | Materials / Shading | The material graph in the centre, textures beside it |
+| Animation / Characters | A character's animation graph underneath, inspector beside it |
 | Effects / Particles | Particle editor, inspector and post-processing |
 | Rendering / Look-dev | Post-processing, render graph, textures |
 | Assets / Import | Wide file explorer and model library, inspector, texture preview |
@@ -34,6 +35,16 @@ Each project is rooted by `ProjectSettings.toml` and owns its assets, scenes, pr
 | Minimal | Scene and inspector only |
 
 The built-in list is one table in [`WorkflowLayouts.hpp`](../src/editor/debug/WorkflowLayouts.hpp). A new panel must be added to at least one layout there; a unit test checks this.
+
+## Character animation
+
+1. In Files, choose **New > Animation graph**, and give it to the character with an **Animation Graph** component.
+2. In the **Animation Graph** window, right-click the canvas to add a state for each clip, and drag from the dot at a state's right to another state to connect them. An arrow starts when its conditions hold. Arrows from **Any state** can start from everywhere.
+3. Set the parameters from a script: `Animation.SetParameter(Self, "speed", 1.5f)` and `Animation.SetTrigger(Self, "jump")` in C#, `set_animation_parameter` and `trigger_animation` in Rust.
+
+While the game runs, the window shows the current state and the live parameter values. Saving updates every running character that uses the graph.
+
+The graph picks the character's base clip, so a script should not also set it. Animation layers still play on top.
 
 ## 2D workflow
 

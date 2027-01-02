@@ -210,6 +210,40 @@ public static unsafe class Animation
     /// </summary>
     public static Vector3 GetRootMotionDelta(Entity entity) => Native.aether_anim_get_root_motion_delta(entity.Id);
 
+    /// <summary>
+    /// Set a parameter of the entity's animation graph, which picks the clips from then on. False
+    /// when the entity has no graph or the graph no such parameter.
+    /// </summary>
+    public static bool SetParameter(Entity entity, string name, float value)
+        => Native.aether_anim_set_graph_parameter(entity.Id, name, value) != 0;
+
+    public static bool SetParameter(Entity entity, string name, bool on) => SetParameter(entity, name, on ? 1f : 0f);
+
+    /// <summary>Turn a trigger on. The transition it starts turns it off again.</summary>
+    public static bool SetTrigger(Entity entity, string name) => SetParameter(entity, name, 1f);
+
+    /// <summary>A flag or trigger reads as 1 when it is on, and a missing parameter as 0.</summary>
+    public static float GetParameter(Entity entity, string name) => Native.aether_anim_get_graph_parameter(entity.Id, name);
+
+    /// <summary>Name of the animation graph's current state, or empty without a graph.</summary>
+    public static string GetState(Entity entity)
+    {
+        Span<byte> buffer = stackalloc byte[128];
+        while (true)
+        {
+            int length;
+            fixed (byte* ptr = buffer)
+            {
+                length = Native.aether_anim_get_graph_state(entity.Id, ptr, buffer.Length);
+            }
+            if (length <= buffer.Length)
+            {
+                return Encoding.UTF8.GetString(buffer[..length]);
+            }
+            buffer = new byte[length];
+        }
+    }
+
     public static int GetEntitiesWithAnimator(Span<Entity> buffer)
     {
         if (buffer.IsEmpty)

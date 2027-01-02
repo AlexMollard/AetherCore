@@ -165,6 +165,7 @@ public readonly struct Entity : IEquatable<Entity>
     public MaterialPulseRef MaterialPulse => new(this);
     public LookAtRef LookAt => new(this);
     public RootMotionRef RootMotion => new(this);
+    public AnimationGraphRef AnimationGraph => new(this);
 
     public void AddBob(float amplitude, float frequency, float phase = 0f) => Native.aether_add_bob(Id, amplitude, frequency, phase);
 

@@ -8,6 +8,7 @@
 #if !defined(AETHERCORE_WEB_RUNTIME)
 #	include "animation/AnimationDatabase.hpp"
 #endif
+#include "animation/AnimationGraph.hpp"
 #include "animation/AnimationSystem.hpp"
 #include "assets/GltfAsset.hpp"
 #include "physics/PhysicsComponents.hpp"
@@ -572,6 +573,53 @@ namespace aether::scripting::gameplay3d
 		}
 	}
 
+	AetherGameplayStatus SetGraphParameter(World& world, Entity entity, std::string_view name, float value)
+	{
+		auto* component = world.TryGet<AnimationGraphComponent>(entity);
+		const auto* graph = component != nullptr ? ResolveAnimationGraph(*component) : nullptr;
+		if (graph == nullptr)
+		{
+			return AE_GAMEPLAY_UNSUPPORTED;
+		}
+		const std::int32_t index = graph->FindParameter(name);
+		if (index < 0 || !std::isfinite(value))
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		const bool number = graph->parameters[static_cast<std::size_t>(index)].type == AnimationGraph::ParameterType::Number;
+		component->parameters[static_cast<std::size_t>(index)] = number || value == 0.0f ? value : 1.0f;
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus GetGraphParameter(World& world, Entity entity, std::string_view name, float& out)
+	{
+		auto* component = world.TryGet<AnimationGraphComponent>(entity);
+		const auto* graph = component != nullptr ? ResolveAnimationGraph(*component) : nullptr;
+		if (graph == nullptr)
+		{
+			return AE_GAMEPLAY_UNSUPPORTED;
+		}
+		const std::int32_t index = graph->FindParameter(name);
+		if (index < 0)
+		{
+			return AE_GAMEPLAY_INVALID_ARGUMENT;
+		}
+		out = component->parameters[static_cast<std::size_t>(index)];
+		return AE_GAMEPLAY_OK;
+	}
+
+	AetherGameplayStatus GetGraphState(World& world, Entity entity, std::string_view& out)
+	{
+		auto* component = world.TryGet<AnimationGraphComponent>(entity);
+		const auto* graph = component != nullptr ? ResolveAnimationGraph(*component) : nullptr;
+		if (graph == nullptr || graph->states.empty())
+		{
+			return AE_GAMEPLAY_UNSUPPORTED;
+		}
+		out = graph->states[static_cast<std::size_t>(component->state >= 0 ? component->state : graph->entry)].name;
+		return AE_GAMEPLAY_OK;
+	}
+
 	AetherGameplayStatus CopyGameplayBytes(const void* data, std::uint32_t length, AetherGameplayUtf8Buffer destination) noexcept
 	{
 		if (destination.required == nullptr || length == std::numeric_limits<std::uint32_t>::max() || (destination.data == nullptr && destination.capacity != 0) || (length != 0 && data == nullptr))
@@ -806,6 +854,35 @@ namespace aether::scripting::gameplay3d
 				value.vector[0] = event->time;
 				PopAnimationEvent(world, entity);
 				return result;
+			}
+			case AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH:
+			{
+				if (request.integer == 2)
+				{
+					std::string_view name;
+					auto status = GetGraphState(world, entity, name);
+					if (status == AE_GAMEPLAY_OK)
+					{
+						status = CopyGameplayBytes(name.data(), static_cast<std::uint32_t>(name.size()), buffer);
+					}
+					if (status == AE_GAMEPLAY_OK)
+					{
+						value.type = AE_GAMEPLAY_PROPERTY_STRING;
+					}
+					return fail(status);
+				}
+				auto status = request.integer == 1   ? SetGraphParameter(world, entity, text, vector.x)
+				              : request.integer == 0 ? AE_GAMEPLAY_OK
+				                                     : AE_GAMEPLAY_INVALID_ARGUMENT;
+				if (status == AE_GAMEPLAY_OK)
+				{
+					status = GetGraphParameter(world, entity, text, value.vector[0]);
+				}
+				if (status == AE_GAMEPLAY_OK)
+				{
+					value.type = AE_GAMEPLAY_PROPERTY_FLOAT;
+				}
+				return fail(status);
 			}
 			default:
 				return fail(AE_GAMEPLAY_UNSUPPORTED);

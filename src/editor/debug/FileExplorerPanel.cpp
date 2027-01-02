@@ -30,6 +30,7 @@
 
 #include <imgui.h>
 
+#include "animation/AnimationGraph.hpp"
 #include "assets/AssetManager.hpp"
 #include "assets/AssetCatalog.hpp"
 #include "assets/AssetDatabase.hpp"
@@ -182,7 +183,7 @@ namespace aether::editor
 
 		const char* EntryIcon(const auto& entry)
 		{
-			return IsClip(entry.name) ? ICON_FA_FILM : KindIcon(entry.kind, entry.kind == dragdrop::FileKind::Script);
+			return IsClip(entry.name) ? ICON_FA_FILM : entry.name.ends_with(".animgraph.toml") ? ICON_FA_DIAGRAM_PROJECT : KindIcon(entry.kind, entry.kind == dragdrop::FileKind::Script);
 		}
 
 		ImVec4 EntryTint(const auto& entry)
@@ -3099,6 +3100,10 @@ namespace aether::editor
 		{
 			CreateAsset(NewAssetKind::Material, dir);
 		}
+		if (viewportui::MenuRow(ICON_FA_DIAGRAM_PROJECT, "Animation graph"))
+		{
+			CreateAsset(NewAssetKind::AnimationGraph, dir);
+		}
 		if (viewportui::MenuRow(ICON_FA_FOLDER, "Folder"))
 		{
 			CreateAsset(NewAssetKind::Folder, dir);
@@ -3154,6 +3159,17 @@ namespace aether::editor
 				if (!io::file_util::WriteText(path, MaterialSerializer::ToToml(MaterialPresetSpec{})))
 				{
 					m_opError = "Could not create the material.";
+					return false;
+				}
+				created = path;
+				break;
+			}
+			case NewAssetKind::AnimationGraph:
+			{
+				const std::filesystem::path path = uniquePath("NewAnimationGraph", ".animgraph.toml");
+				if (!io::file_util::WriteText(path, AnimationGraph{}.ToToml()))
+				{
+					m_opError = "Could not create the animation graph.";
 					return false;
 				}
 				created = path;

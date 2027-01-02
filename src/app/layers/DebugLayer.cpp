@@ -27,6 +27,7 @@ using namespace std::string_view_literals;
 #include <imgui_internal.h>
 
 #include "debug/EditorShortcuts.hpp"
+#include "debug/AnimationGraphPanel.hpp"
 #include "debug/ConsolePanel.hpp"
 #include "debug/OpenInEditor.hpp"
 #include "debug/NotificationCards.hpp"
@@ -345,6 +346,7 @@ namespace aether::editor
 		m_panels.push_back(std::make_unique<KenneyBrowserPanel>());
 		m_panels.push_back(std::make_unique<InspectorPanel>());
 		m_panels.push_back(std::make_unique<MaterialGraphPanel>());
+		m_panels.push_back(std::make_unique<AnimationGraphPanel>());
 		m_panels.push_back(std::make_unique<UiCanvasPanel>());
 		m_panels.push_back(std::make_unique<PerformancePanel>());
 		{
@@ -1628,6 +1630,11 @@ namespace aether::editor
 					}
 					if (!handled)
 					{
+						auto* animation = dynamic_cast<AnimationGraphPanel*>(FindPanelByName("Animation Graph"));
+						handled = animation != nullptr && (redoCombo ? animation->RedoIfFocused() : animation->UndoIfFocused());
+					}
+					if (!handled)
+					{
 						ApplyHistoryStep(context, redoCombo);
 					}
 				}
@@ -1682,7 +1689,8 @@ namespace aether::editor
 					// leaves the thing you were working on unsaved.
 					auto* material = dynamic_cast<MaterialGraphPanel*>(FindPanelByName("Material"));
 					auto* pixels = dynamic_cast<PixelArtPanel*>(FindPanelByName("Pixel Art"));
-					const bool savedDocument = (material != nullptr && material->SaveIfFocusedAndDirty(context)) || (pixels != nullptr && pixels->SaveIfFocusedAndDirty(context));
+					auto* animation = dynamic_cast<AnimationGraphPanel*>(FindPanelByName("Animation Graph"));
+					const bool savedDocument = (material != nullptr && material->SaveIfFocusedAndDirty(context)) || (pixels != nullptr && pixels->SaveIfFocusedAndDirty(context)) || (animation != nullptr && animation->SaveIfFocusedAndDirty(context));
 					if (!savedDocument)
 					{
 						SaveCurrentScene(context);

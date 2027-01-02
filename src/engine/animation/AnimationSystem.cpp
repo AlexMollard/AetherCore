@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "animation/AnimationGraph.hpp"
 #include "animation/ClipCatalog.hpp"
 #include "animation/RootMotion.hpp"
 #include "scene/Components.hpp"
@@ -242,6 +243,19 @@ namespace aether
 	void AnimationSystem::Update(World& world, float dt)
 	{
 		AE_PROFILE_ZONE();
+
+		// Graphs first, so events and root motion see the clip that this update plays.
+		for (const auto entity: world.View<AnimationGraphComponent>())
+		{
+			const auto animators = AnimatorsOf(world, World::FromEntt(entity));
+			if (animators.empty())
+			{
+				continue;
+			}
+			std::vector<SkinnedMeshComponent*> meshes(animators.size());
+			std::ranges::transform(animators, meshes.begin(), &Animator::smc);
+			UpdateAnimationGraph(world.Get<AnimationGraphComponent>(World::FromEntt(entity)), meshes, ClipSource(*meshes.front(), animators.front().entity, m_catalog), dt);
+		}
 
 		// Both read the clocks as they are before this update moves them.
 		for (const auto entity: world.View<AnimationEventsComponent>())

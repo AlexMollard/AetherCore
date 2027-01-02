@@ -215,7 +215,7 @@ namespace aether::app::scene
 				for (const auto& [name, value]: component.fields)
 				{
 					const bool resource = (component.type == "Tile Map" && name == "tilemap") || (component.type == "Particle Emitter" && name == "texture") || (component.type == "Audio Source" && name == "clipPath")
-					                      || (component.type == "UI Text" && name == "font") || (component.type == "Grass" && (name == "surface_mesh" || name == "exclusion_mesh"));
+					                      || (component.type == "Animation Graph" && name == "graph") || (component.type == "UI Text" && name == "font") ||(component.type == "Grass" && (name == "surface_mesh" || name == "exclusion_mesh"));
 					if (resource && !value.str.empty() && (value.str.contains("://") || component.type != "UI Text") && !add(value.str))
 					{
 						return std::unexpected("Invalid reflected asset reference");

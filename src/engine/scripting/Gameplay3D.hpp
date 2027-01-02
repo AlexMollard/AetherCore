@@ -144,12 +144,19 @@ namespace aether::scripting::gameplay3d
 	[[nodiscard]] const AnimationEventRecord* NextAnimationEvent(World& world, Entity entity);
 	void PopAnimationEvent(World& world, Entity entity);
 
-	// ---- Gameplay service operations 17..30, 51..53, 61 and 62 ----
+	// UNSUPPORTED without a graph that loads, INVALID_ARGUMENT for a name it does not have.
+	// Flags and triggers read as 0 or 1.
+	AetherGameplayStatus SetGraphParameter(World& world, Entity entity, std::string_view name, float value);
+	AetherGameplayStatus GetGraphParameter(World& world, Entity entity, std::string_view name, float& out);
+	// The state it will start in when it has not run yet. `out` lives as long as the graph.
+	AetherGameplayStatus GetGraphState(World& world, Entity entity, std::string_view& out);
+
+	// ---- Gameplay service operations 17..30, 51..53 and 61..63 ----
 
 	[[nodiscard]] constexpr bool IsGameplay3DOperation(std::uint32_t operation) noexcept
 	{
 		return (operation >= AE_GAMEPLAY_SERVICE_GET_VELOCITY_3D && operation <= AE_GAMEPLAY_SERVICE_GET_CURRENT_CLIP) || (operation >= AE_GAMEPLAY_SERVICE_PLAY_ANIMATION_LAYER && operation <= AE_GAMEPLAY_SERVICE_ROOT_MOTION)
-		       || operation == AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT || operation == AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT;
+		       || (operation >= AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT && operation <= AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH);
 	}
 
 	// Operations whose entity argument must be a live entity (the host validates it first).

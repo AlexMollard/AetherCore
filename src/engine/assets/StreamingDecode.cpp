@@ -7,6 +7,7 @@
 
 #include <stb_image.h>
 
+#include "animation/AnimationGraph.hpp"
 #include "assets/SpriteAtlasAsset.hpp"
 #include "assets/TileMapAsset.hpp"
 #include "assets/TileSetAsset.hpp"
@@ -197,7 +198,7 @@ namespace aether::assets
 		{
 			path = path.substr(0, path.find_last_of('.')) + ".fontcurves";
 		}
-		if (path.ends_with(".spriteatlas.toml") || path.ends_with(".spriteanim.toml") || path.ends_with(".tileset.toml") || path.ends_with(".tilemap") || path.ends_with(".tiles") || path.ends_with(".fontcurves") || path.ends_with(".wav")
+		if (path.ends_with(".animgraph.toml") || path.ends_with(".spriteatlas.toml") ||path.ends_with(".spriteanim.toml") || path.ends_with(".tileset.toml") || path.ends_with(".tilemap") || path.ends_with(".tiles") || path.ends_with(".fontcurves") || path.ends_with(".wav")
 		        || path.ends_with(".ogg") || path.ends_with(".mp3") || path.ends_with(".flac"))
 		{
 			AE_TRY(data, Read(path, reserve));
@@ -205,7 +206,11 @@ namespace aether::assets
 			result.byteSize = data->size();
 			result.bytes = std::move(*data);
 			const std::string_view content(reinterpret_cast<const char*>(result.bytes.data()), result.bytes.size());
-			if (path.ends_with(".spriteatlas.toml"))
+			if (path.ends_with(".animgraph.toml"))
+			{
+				AE_TRY(graph, AnimationGraph::Parse(content));
+			}
+			else if (path.ends_with(".spriteatlas.toml"))
 			{
 				AE_TRY(atlas, SpriteAtlasAsset::LoadBytes(content, reserve));
 				if (!atlas->texturePath.empty())

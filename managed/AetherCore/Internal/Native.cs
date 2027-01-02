@@ -1477,6 +1477,15 @@ internal static unsafe partial class Native
     [SuppressGCTransition]
     internal static partial Vector3 aether_anim_get_root_motion_delta(uint id);
 
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int aether_anim_set_graph_parameter(uint id, string name, float value);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial float aether_anim_get_graph_parameter(uint id, string name);
+
+    [LibraryImport(Lib)]
+    internal static partial int aether_anim_get_graph_state(uint id, byte* buffer, int capacity);
+
     // ── Restored: dropped from a prior partial commit of this file (still referenced
     // by already-committed CharacterController.cs/Entity.cs/Input.cs/MeshRenderer.cs/
     // Ragdoll.cs/Net.cs/Ui.cs) - signatures matched directly against the existing

@@ -643,3 +643,33 @@ AE_SCRIPT_API Vec3 aether_anim_get_root_motion_delta(std::uint32_t id)
 	return FromGlm(delta);
 	});
 }
+
+AE_SCRIPT_API std::int32_t aether_anim_set_graph_parameter(std::uint32_t id, const char* name, float value)
+{
+	return SafeExport([&] -> std::int32_t { return aether::scripting::gameplay3d::SetGraphParameter(ActiveWorld(), aether::Entity{id}, name != nullptr ? name : "", value) == AE_GAMEPLAY_OK ? 1 : 0; });
+}
+
+AE_SCRIPT_API float aether_anim_get_graph_parameter(std::uint32_t id, const char* name)
+{
+	return SafeExport([&] -> float
+	{
+	float value = 0.0f;
+	(void) aether::scripting::gameplay3d::GetGraphParameter(ActiveWorld(), aether::Entity{id}, name != nullptr ? name : "", value);
+	return value;
+	});
+}
+
+// Returns the whole length of the name, of which at most `capacity` bytes are written.
+AE_SCRIPT_API std::int32_t aether_anim_get_graph_state(std::uint32_t id, char* buffer, std::int32_t capacity)
+{
+	return SafeExport([&] -> std::int32_t
+	{
+	std::string_view name;
+	(void) aether::scripting::gameplay3d::GetGraphState(ActiveWorld(), aether::Entity{id}, name);
+	if (buffer != nullptr && capacity > 0)
+	{
+		std::memcpy(buffer, name.data(), std::min(name.size(), static_cast<std::size_t>(capacity)));
+	}
+	return static_cast<std::int32_t>(name.size());
+	});
+}

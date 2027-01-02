@@ -105,6 +105,9 @@ namespace aether::editor
 	// editor camera, asset discovery) - defined in ControlMethods2D.cpp.
 	void Append2DAuthoringMethods(std::vector<ControlMethod>& methods);
 
+	// Character clips and animation graphs - defined in ControlMethodsAnimation.cpp.
+	void AppendAnimationMethods(std::vector<ControlMethod>& methods);
+
 	// Twinsanity flavor group (the beach level bake) - defined in ControlMethodsTwinsanity.cpp.
 	void AppendTwinsanityMethods(std::vector<ControlMethod>& methods);
 

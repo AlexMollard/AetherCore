@@ -135,6 +135,10 @@ extern "C"
 // STRING, with integer=clip index and vector[0]=seconds; type NONE when none is waiting.
 #define AE_GAMEPLAY_SERVICE_ADD_ANIMATION_EVENT 61u
 #define AE_GAMEPLAY_SERVICE_POP_ANIMATION_EVENT 62u
+// integer: 0 reads and 1 sets (to vector[0]; not 0 is on) the graph parameter named by text, FLOAT
+// either way. 2 returns the current state's name as STRING.
+// shortcut: the capability mask is full, add a second one to the services API before operation 64
+#define AE_GAMEPLAY_SERVICE_ANIMATION_GRAPH 63u
 #define AE_GAMEPLAY_RAYCAST_PAYLOAD_BYTES 28u
 #define AE_GAMEPLAY_SERVICE_CAP(operation) (UINT64_C(1) << (operation))
 
