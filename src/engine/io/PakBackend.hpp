@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <PakFormat.hpp>
@@ -43,15 +44,27 @@ namespace aether::io
 			uint32_t flags;
 		};
 
-		using Index = std::unordered_map<std::string, EntryInfo>;
+		// Lookups ignore case; the keys keep the packed spelling.
+		struct PathHash
+		{
+			using is_transparent = void;
+			std::size_t operator()(std::string_view path) const;
+		};
 
-		[[nodiscard]] Index::const_iterator FindInsensitive(std::string_view path, std::string* bestMatch = nullptr) const;
+		struct PathEqual
+		{
+			using is_transparent = void;
+			bool operator()(std::string_view a, std::string_view b) const;
+		};
 
-		[[nodiscard]] std::vector<std::string> CollectDidYouMean(std::string_view path, int maxSuggestions = 3) const;
+		using Index = std::unordered_map<std::string, EntryInfo, PathHash, PathEqual>;
+
+		[[nodiscard]] std::string ClosestPath(std::string_view path) const;
 
 		std::filesystem::path m_pakPath;
 		uint64_t m_assetDataBase{0};
 		Index m_index;
+		std::unordered_set<std::string, PathHash, PathEqual> m_folders;
 		std::optional<uint32_t> m_declaredPipelineVersion;
 	};
 } // namespace aether::io

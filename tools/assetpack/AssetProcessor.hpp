@@ -253,31 +253,13 @@ namespace aether::assetpipeline
 		return true;
 	}
 
-	inline PakFileResult ProcessFile(const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false)
+	inline PakFileResult ProcessBytes(std::vector<std::byte> rawData, const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false)
 	{
 		PakFileResult result;
 		result.virtualPath = virtualPath;
+		result.rawSize = static_cast<uint64_t>(rawData.size());
 
 		const ZstdCCtxPtr cctx((compressionLevel > 0) ? ZSTD_createCCtx() : nullptr);
-
-		std::ifstream in(diskPath, std::ios::binary | std::ios::ate);
-		if (!in)
-		{
-			result.errorMsg = "cannot open '" + diskPath.string() + "'";
-			return result;
-		}
-
-		const auto rawSize = static_cast<std::size_t>(in.tellg());
-		result.rawSize = static_cast<uint64_t>(rawSize);
-		in.seekg(0);
-
-		std::vector<std::byte> rawData(rawSize);
-		in.read(reinterpret_cast<char*>(rawData.data()), static_cast<std::streamsize>(rawSize));
-		if (!in)
-		{
-			result.errorMsg = "read error on '" + diskPath.string() + "'";
-			return result;
-		}
 
 		auto procResult = ProcessAsset(rawData, diskPath, virtualPath, sourceDir, webTarget);
 		if (!procResult.error.empty())
@@ -385,5 +367,15 @@ namespace aether::assetpipeline
 		result.data = std::move(rawData);
 		result.ok = true;
 		return result;
+	}
+
+	inline PakFileResult ProcessFile(const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false)
+	{
+		std::vector<std::byte> rawData;
+		if (!ReadWholeFile(diskPath, rawData))
+		{
+			return {.virtualPath = virtualPath, .errorMsg = "cannot read '" + PathUtf8(diskPath) + "'"};
+		}
+		return ProcessBytes(std::move(rawData), virtualPath, diskPath, sourceDir, compressionLevel, webTarget);
 	}
 } // namespace aether::assetpipeline

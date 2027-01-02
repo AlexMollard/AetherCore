@@ -14,8 +14,9 @@ namespace aether::assetpipeline
 	class PakWriter
 	{
 	public:
-		explicit PakWriter(int compressionLevel = 3, std::string target = "desktop")
-		      : m_compressionLevel(compressionLevel), m_target(std::move(target))
+		// cacheRoot, when given, is the project that keeps cooked images between packs.
+		explicit PakWriter(int compressionLevel = 3, std::string target = "desktop", fs::path cacheRoot = {})
+		      : m_compressionLevel(compressionLevel), m_target(std::move(target)), m_cacheRoot(std::move(cacheRoot))
 		{
 		}
 
@@ -48,5 +49,6 @@ namespace aether::assetpipeline
 		fs::path m_sourceDir;
 		int m_compressionLevel;
 		std::string m_target;
+		fs::path m_cacheRoot;
 	};
 } // namespace aether::assetpipeline

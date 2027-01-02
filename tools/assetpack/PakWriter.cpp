@@ -2,20 +2,25 @@
 
 #include "AssetProcessor.hpp"
 #include "BakeOutputs.hpp"
+#include "CookCache.hpp"
 #include "PakLog.hpp"
 #include "PakManifest.hpp"
 #include "ThreadPool.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <fstream>
 #include <future>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <unordered_map>
 
 #include <PakFormat.hpp>
 
@@ -220,13 +225,46 @@ namespace aether::assetpipeline
 			std::cout << "AssetPacker: reading " << m_files.size() << " file(s) (compression disabled)...\n";
 		}
 
+		std::optional<CookCache> cache;
+		if (!m_cacheRoot.empty())
+		{
+			cache.emplace(m_cacheRoot, m_target, m_compressionLevel);
+		}
+		std::atomic<std::size_t> reused{0};
+		const bool webTarget = m_target == "webgpu-2d-v1" || m_target == "webgpu-3d-v1";
+		const auto cook = [this, webTarget, &cache, &reused](const FileRecord& file)
+		{
+			if (!cache || !CookCache::Covers(file.diskPath))
+			{
+				return ProcessFile(file.virtualPath, file.diskPath, file.sourceDir, m_compressionLevel, webTarget);
+			}
+			PakFileResult result{.virtualPath = file.virtualPath};
+			std::vector<std::byte> source;
+			if (!ReadWholeFile(file.diskPath, source))
+			{
+				result.errorMsg = "cannot read '" + PathUtf8(file.diskPath) + "'";
+				return result;
+			}
+			const std::string key = cache->Key(file.virtualPath, source);
+			if (cache->Load(key, result))
+			{
+				++reused;
+				return result;
+			}
+			result = ProcessBytes(std::move(source), file.virtualPath, file.diskPath, file.sourceDir, m_compressionLevel, webTarget);
+			if (result.ok)
+			{
+				cache->Store(key, result);
+			}
+			return result;
+		};
+
 		std::vector<std::future<PakFileResult>> futures;
 		futures.reserve(m_files.size());
 		ThreadPool pool;
 		for (const auto& file: m_files)
 		{
-			futures.push_back(pool.submit([virtualPath = file.virtualPath, diskPath = file.diskPath, sourceDir = file.sourceDir, compressionLevel = m_compressionLevel, webTarget = m_target == "webgpu-2d-v1" || m_target == "webgpu-3d-v1"]()
-			        { return ProcessFile(virtualPath, diskPath, sourceDir, compressionLevel, webTarget); }));
+			futures.push_back(pool.submit([&cook, &file]() { return cook(file); }));
 		}
 
 		std::vector<PakFileResult> allResults;
@@ -260,6 +298,7 @@ namespace aether::assetpipeline
 			uint64_t rawSize = 0;
 			uint64_t contentHash = 0;
 			int sourcePriority = 0;
+			std::string folded; // the game ignores case in paths, so "A.png" and "a.png" are one entry
 		};
 
 		std::vector<PackItem> items;
@@ -286,9 +325,14 @@ namespace aether::assetpipeline
 			}
 		}
 
+		for (auto& item: items)
+		{
+			item.folded.resize(item.virtualPath.size());
+			std::ranges::transform(item.virtualPath, item.folded.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		}
 		std::sort(items.begin(), items.end(), [](const PackItem& a, const PackItem& b)
 		        {
-			        const int order = a.virtualPath.compare(b.virtualPath);
+			        const int order = a.folded.compare(b.folded);
 			        if (order != 0)
 			        {
 				        return order < 0;
@@ -303,12 +347,12 @@ namespace aether::assetpipeline
 		for (std::size_t i = 0; i < items.size(); ++i)
 		{
 			auto& item = items[i];
-			if (uniqueCount > 0 && items[uniqueCount - 1].virtualPath == item.virtualPath)
+			if (uniqueCount > 0 && items[uniqueCount - 1].folded == item.folded)
 			{
 				const auto& winner = items[uniqueCount - 1];
 				if (winner.sourcePriority == item.sourcePriority && (winner.contentHash != item.contentHash || winner.rawSize != item.rawSize))
 				{
-					return fail("conflicting sources for package path '" + item.virtualPath + "'");
+					return fail("conflicting sources for package path '" + item.virtualPath + "'" + (winner.virtualPath == item.virtualPath ? "" : ": '" + winner.virtualPath + "' differs only in upper and lower case"));
 				}
 				continue;
 			}
@@ -319,6 +363,7 @@ namespace aether::assetpipeline
 			++uniqueCount;
 		}
 		items.resize(uniqueCount);
+		std::ranges::sort(items, {}, &PackItem::virtualPath);
 
 		{
 			std::ostringstream manifest;
@@ -343,7 +388,10 @@ namespace aether::assetpipeline
 		}
 
 		std::vector<std::byte> pathData;
-		std::vector<std::byte> assetData;
+		uint64_t assetDataSize = 0;
+		uint64_t sharedBytes = 0;
+		std::vector<const PackItem*> stored; // in file order, without the copies
+		std::unordered_multimap<uint64_t, std::size_t> storedByHash; // content hash -> index into items and entries
 		std::vector<PakEntry> entries;
 		std::vector<LogEntry> logEntries;
 		entries.reserve(items.size());
@@ -371,15 +419,32 @@ namespace aether::assetpipeline
 			entry.pathOffset = static_cast<uint32_t>(pathData.size());
 			entry.pathLen = static_cast<uint32_t>(item.virtualPath.size());
 			entry.flags = item.flags;
-			entry.dataOffset = static_cast<uint64_t>(assetData.size());
+			entry.dataOffset = assetDataSize;
 			entry.dataSize = onDisk;
 			entry.contentHash = item.contentHash;
+
+			const auto [first, last] = storedByHash.equal_range(item.contentHash);
+			const auto twin = std::find_if(first, last, [&](const auto& candidate)
+			{
+				const PackItem& other = items[candidate.second];
+				return other.flags == item.flags && other.data == item.data;
+			});
+			if (twin != last)
+			{
+				entry.dataOffset = entries[twin->second].dataOffset;
+				sharedBytes += onDisk;
+			}
+			else
+			{
+				storedByHash.emplace(item.contentHash, entries.size());
+				stored.push_back(&item);
+				assetDataSize += onDisk;
+			}
 			entries.push_back(entry);
 
 			logEntries.push_back({item.virtualPath, item.rawSize, onDisk, item.contentHash, item.flags});
 
 			PushPathString(item.virtualPath);
-			assetData.insert(assetData.end(), item.data.begin(), item.data.end());
 
 			const bool compressed = (item.flags & PAK_FLAG_ZSTD) != 0;
 			std::cout << "  + " << std::left << std::setw(52) << item.virtualPath;
@@ -410,7 +475,7 @@ namespace aether::assetpipeline
 		header.pathDataOffset = pathDataOffset;
 		header.pathDataSize = static_cast<uint64_t>(pathData.size());
 		header.assetDataOffset = assetDataOffset;
-		header.assetDataSize = static_cast<uint64_t>(assetData.size());
+		header.assetDataSize = assetDataSize;
 		header.indexHash = indexHash;
 
 		if (outPath.has_parent_path())
@@ -421,7 +486,7 @@ namespace aether::assetpipeline
 		const auto wallEnd = std::chrono::steady_clock::now();
 		const double elapsedSecs = std::chrono::duration<double>(wallEnd - wallStart).count();
 
-		const uint64_t pakBytes = sizeof(PakHeader) + static_cast<uint64_t>(entryTableSize) + static_cast<uint64_t>(pathData.size()) + static_cast<uint64_t>(assetData.size());
+		const uint64_t pakBytes = sizeof(PakHeader) + static_cast<uint64_t>(entryTableSize) + static_cast<uint64_t>(pathData.size()) + assetDataSize;
 
 		const fs::path tmpPath = outPath.string() + ".tmp";
 
@@ -437,7 +502,10 @@ namespace aether::assetpipeline
 			out.write(reinterpret_cast<const char*>(&header), sizeof(header));
 			out.write(reinterpret_cast<const char*>(entries.data()), static_cast<std::streamsize>(entryTableSize));
 			out.write(reinterpret_cast<const char*>(pathData.data()), static_cast<std::streamsize>(pathData.size()));
-			out.write(reinterpret_cast<const char*>(assetData.data()), static_cast<std::streamsize>(assetData.size()));
+			for (const PackItem* item: stored)
+			{
+				out.write(reinterpret_cast<const char*>(item->data.data()), static_cast<std::streamsize>(item->data.size()));
+			}
 
 			out.flush();
 			if (!out)
@@ -458,6 +526,10 @@ namespace aether::assetpipeline
 			return fail("cannot replace " + PathUtf8(outPath) + ": " + reason);
 		}
 
+		if (cache)
+		{
+			cache->RemoveUnused();
+		}
 		SaveManifest(manifestPath, m_files, m_target, m_compressionLevel);
 		SaveLog(logPath, m_sourceDir, outPath, m_compressionLevel, logEntries, totalRawBytes, pakBytes, elapsedSecs);
 
@@ -472,6 +544,14 @@ namespace aether::assetpipeline
 			std::cout << "  (" << std::fixed << std::setprecision(1) << savings << "% smaller)";
 		}
 		std::cout << "\n";
+		if (sharedBytes > 0)
+		{
+			std::cout << "  Shared:   " << FormatSize(sharedBytes) << " of repeated data stored once\n";
+		}
+		if (reused > 0)
+		{
+			std::cout << "  Reused:   " << reused << " image(s) cooked earlier\n";
+		}
 		std::cout << "  Time:     " << FormatDuration(elapsedSecs) << "\n";
 		std::cout << "  Log:      " << logPath.generic_string() << "\n";
 

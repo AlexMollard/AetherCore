@@ -38,7 +38,7 @@ namespace aether::assetpipeline
 				}
 			}
 
-			PakWriter writer(options.compressionLevel, options.target);
+			PakWriter writer(options.compressionLevel, options.target, options.projectLayout ? sourceDir : std::filesystem::path{});
 			writer.AddDirectory(sourceDir, outputPak);
 
 			if (!options.shaderSpirvDir.empty() && std::filesystem::is_directory(options.shaderSpirvDir, ec))

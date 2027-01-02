@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
-#include <queue>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -103,7 +103,17 @@ namespace aether::io
 			}
 
 			std::string path(pathData.data() + e.pathOffset, e.pathLen);
-			m_index.emplace(std::move(path), EntryInfo{.offset = e.dataOffset, .size = e.dataSize, .hash = e.contentHash, .flags = e.flags});
+			for (std::size_t slash = path.rfind('/'); slash != std::string::npos && slash != 0; slash = path.rfind('/', slash - 1))
+			{
+				if (!m_folders.emplace(path, 0, slash).second)
+				{
+					break; // its parents are already in
+				}
+			}
+			if (!m_index.emplace(std::move(path), EntryInfo{.offset = e.dataOffset, .size = e.dataSize, .hash = e.contentHash, .flags = e.flags}).second)
+			{
+				throw FileSystemError("Corrupt pak index (duplicate path) in: " + m_pakPath.string());
+			}
 		}
 
 		const auto manifest = Read(PAK_MANIFEST_PATH);
@@ -139,20 +149,7 @@ namespace aether::io
 
 	bool PakBackend::Exists(std::string_view relativePath) const
 	{
-		if (FindInsensitive(relativePath) != m_index.end())
-		{
-			return true;
-		}
-
-		const std::string prefix = std::string(relativePath) + '/';
-		for (const auto& [key, _]: m_index)
-		{
-			if (key.starts_with(prefix))
-			{
-				return true;
-			}
-		}
-		return false;
+		return m_index.contains(relativePath) || m_folders.contains(relativePath);
 	}
 
 	Expected<std::vector<std::byte>> PakBackend::Read(std::string_view relativePath) const
@@ -162,31 +159,13 @@ namespace aether::io
 
 	Expected<std::vector<std::byte>> PakBackend::ReadReserved(std::string_view relativePath, const std::function<bool(std::size_t)>& reserve) const
 	{
-		std::string bestMatch;
-		const auto it = FindInsensitive(relativePath, &bestMatch);
+		const auto it = m_index.find(relativePath);
 		if (it == m_index.end())
 		{
 			std::string msg = "asset not found in pak: " + std::string(relativePath);
-			if (!bestMatch.empty())
+			if (const std::string closest = ClosestPath(relativePath); !closest.empty())
 			{
-				msg += ". Did you mean '" + bestMatch + "'?";
-			}
-			else
-			{
-				auto suggestions = CollectDidYouMean(relativePath);
-				if (!suggestions.empty())
-				{
-					msg += ". Did you mean: ";
-					for (std::size_t i = 0; i < suggestions.size(); ++i)
-					{
-						if (i > 0)
-						{
-							msg += ", ";
-						}
-						msg += "'" + suggestions[i] + "'";
-					}
-					msg += "?";
-				}
+				msg += ". Did you mean '" + closest + "'?";
 			}
 			AE_UNEXPECTED(AetherError::FileSystem(std::move(msg)));
 		}
@@ -267,7 +246,7 @@ namespace aether::io
 	// gets a different stamp, identical content keeps the same one.
 	std::uint64_t PakBackend::ContentStamp(std::string_view relativePath) const
 	{
-		const auto it = FindInsensitive(relativePath);
+		const auto it = m_index.find(relativePath);
 		if (it == m_index.end())
 		{
 			return 0;
@@ -293,71 +272,40 @@ namespace aether::io
 		return results;
 	}
 
-	PakBackend::Index::const_iterator PakBackend::FindInsensitive(std::string_view path, std::string* bestMatch) const
+	std::size_t PakBackend::PathHash::operator()(std::string_view path) const
 	{
-		auto it = m_index.find(std::string(path));
-		if (it != m_index.end())
+		std::uint64_t hash = 0xCBF29CE484222325ull; // FNV-1a over the lower-case path
+		for (const char c: path)
 		{
-			return it;
+			hash = (hash ^ static_cast<std::uint64_t>(std::tolower(static_cast<unsigned char>(c)))) * 0x100000001B3ull;
 		}
-
-		for (auto ci = m_index.begin(); ci != m_index.end(); ++ci)
-		{
-			if (utils::IEq(ci->first, path))
-			{
-				if (bestMatch)
-				{
-					*bestMatch = ci->first;
-				}
-				return ci;
-			}
-		}
-
-		if (bestMatch)
-		{
-			*bestMatch = {};
-			int bestDist = std::numeric_limits<int>::max();
-			for (const auto& ci: m_index)
-			{
-				const int d = utils::Levenshtein(path, ci.first);
-				if (d < bestDist && d <= static_cast<int>(path.size()) / 2 + 1)
-				{
-					bestDist = d;
-					*bestMatch = ci.first;
-				}
-			}
-		}
-
-		return m_index.end();
+		return static_cast<std::size_t>(hash);
 	}
 
-	std::vector<std::string> PakBackend::CollectDidYouMean(std::string_view path, int maxSuggestions) const
+	bool PakBackend::PathEqual::operator()(std::string_view a, std::string_view b) const
 	{
-		using Pair = std::pair<int, std::string>;
-		auto cmp = [](const Pair& a, const Pair& b)
-		{
-			return a.first > b.first;
-		};
-		std::priority_queue<Pair, std::vector<Pair>, decltype(cmp)> pq(cmp);
+		return utils::IEq(a, b);
+	}
 
-		for (const auto& ci: m_index)
+	std::string PakBackend::ClosestPath(std::string_view path) const
+	{
+		std::string closest;
+		int bestDistance = static_cast<int>(path.size()) / 2 + 2;
+		for (const auto& [candidate, info]: m_index)
 		{
-			const int d = utils::Levenshtein(path, ci.first);
-			pq.emplace(d, ci.first);
-			if (std::cmp_greater(pq.size(), maxSuggestions))
+			// The edit distance is never less than the difference in length.
+			const int lengthDifference = std::abs(static_cast<int>(candidate.size()) - static_cast<int>(path.size()));
+			if (lengthDifference >= bestDistance)
 			{
-				pq.pop();
+				continue;
+			}
+			if (const int distance = utils::Levenshtein(path, candidate); distance < bestDistance)
+			{
+				bestDistance = distance;
+				closest = candidate;
 			}
 		}
-
-		std::vector<std::string> results;
-		while (!pq.empty())
-		{
-			results.push_back(pq.top().second);
-			pq.pop();
-		}
-		std::ranges::reverse(results);
-		return results;
+		return closest;
 	}
 
 	Expected<void> PakBackend::Write(std::string_view, std::span<const std::byte>) const

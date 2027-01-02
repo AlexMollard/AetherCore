@@ -75,6 +75,8 @@ AetherCore keeps engine and project payloads separate:
 
 `AssetPacker` processes project content before packing-texture transcoding, mesh/skeleton/animation extraction, material generation, shader optimization, and zstd compression, depending on source type. `engine.pak` is built once for the shared Editor/Launcher bundle; `project.pak` is created only when publishing.
 
+Cooked images are kept in the project's `.aether/cook-cache/`, so a repack only cooks the images that changed. The folder ignores itself in git and is safe to delete. Raise `PAK_PIPELINE_VERSION` when a change to the cooker alters its output, or old results are reused.
+
 ```powershell
 AssetPacker --project --import-materials projects/Sandbox build/data/project.pak
 ```

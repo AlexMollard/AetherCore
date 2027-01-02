@@ -281,6 +281,129 @@ TEST_CASE("A pak can be written to a bare file name")
 	CHECK(std::filesystem::exists(out / "game.pak"));
 }
 
+TEST_CASE("A repack reuses cooked images, and only while nothing about them changed")
+{
+	const auto project = MakeTempDir("cook_cache");
+	WriteFile(project / "ProjectSettings.toml", "[project]\nversion = 1\nname = \"Test\"\n");
+	const auto image = [](char shade)
+	{
+		const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 24, 0}; // 16x16 TGA
+		return std::string(header, sizeof(header)) + std::string(16 * 16 * 3, shade);
+	};
+	WriteFile(project / "assets/a.tga", image(20));
+	WriteFile(project / "assets/b.tga", image(20));
+
+	const auto cache = project / ".aether/cook-cache/desktop-3";
+	const auto cooked = [&]
+	{
+		std::vector<std::filesystem::path> files;
+		for (const auto& entry: std::filesystem::directory_iterator(cache))
+		{
+			files.push_back(entry.path());
+		}
+		std::ranges::sort(files);
+		return files;
+	};
+	const auto pack = [&](const std::string& name)
+	{
+		const auto pak = project / "Builds" / name;
+		const auto result = assetpipeline::PackProject(project, pak, {.projectLayout = true});
+		REQUIRE_MESSAGE(result.ok, result.message);
+		const auto bytes = io::PakBackend(pak).Read("assets/a.texture");
+		REQUIRE(bytes.has_value());
+		return *bytes;
+	};
+
+	const auto first = pack("one.pak");
+	const auto files = cooked();
+	REQUIRE(files.size() == 2);
+	const auto written = std::filesystem::last_write_time(files[0]);
+	CHECK(pack("two.pak") == first);
+	CHECK(cooked() == files);
+	CHECK(std::filesystem::last_write_time(files[0]) == written);
+
+	// A damaged entry is cooked again, not shipped.
+	for (const auto& file: files)
+	{
+		std::fstream(file, std::ios::binary | std::ios::in | std::ios::out).seekp(80).put('!');
+	}
+	CHECK(pack("three.pak") == first);
+
+	// A changed image replaces its entry.
+	WriteFile(project / "assets/a.tga", image(90));
+	CHECK(pack("four.pak") != first);
+	CHECK(cooked().size() == 2);
+	CHECK(cooked() != files);
+	std::filesystem::remove_all(project);
+}
+
+TEST_CASE("Repeated data is stored once and still reads back from every path")
+{
+	const auto src = MakeTempDir("shared_data");
+	std::string noise;
+	for (std::uint32_t i = 0, value = 1; i < 50000; ++i)
+	{
+		value = value * 1664525u + 1013904223u;
+		noise.push_back(static_cast<char>(value >> 24));
+	}
+	WriteFile(src / "a.bin", noise);
+	const auto pak = std::filesystem::temp_directory_path() / "aepak_shared.pak";
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	const auto alone = std::filesystem::file_size(pak);
+	WriteFile(src / "copies/b.bin", noise);
+	WriteFile(src / "other.bin", noise + "x");
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	CHECK(std::filesystem::file_size(pak) < alone + noise.size() + 1000);
+	const io::PakBackend backend(pak);
+	for (const auto& [path, expected]: {std::pair{"a.bin", noise}, {"copies/b.bin", noise}, {"other.bin", noise + "x"}})
+	{
+		const auto bytes = backend.Read(path);
+		REQUIRE(bytes.has_value());
+		CHECK(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()) == expected);
+	}
+}
+
+TEST_CASE("Pak lookups ignore case, know their folders and suggest the closest name")
+{
+	const auto src = MakeTempDir("lookup");
+	WriteFile(src / "Assets/Models/Hero.txt", "hero");
+	const auto pak = std::filesystem::temp_directory_path() / "aepak_lookup.pak";
+	REQUIRE(assetpipeline::PackDirectory(src, pak, {}).ok);
+	const io::PakBackend backend(pak);
+	CHECK(backend.Read("assets/models/hero.txt").has_value());
+	CHECK(backend.ContentStamp("ASSETS/models/hero.txt") != 0);
+	CHECK(backend.Exists("Assets"));
+	CHECK(backend.Exists("assets/models"));
+	CHECK_FALSE(backend.Exists("Assets/Mod"));
+	CHECK_FALSE(backend.Exists("Assets/Models/Her"));
+	const auto missing = backend.Read("Assets/Models/Hera.txt");
+	REQUIRE_FALSE(missing.has_value());
+	CHECK(missing.error().message.find("Did you mean 'Assets/Models/Hero.txt'") != std::string::npos);
+}
+
+TEST_CASE("Two files the game would open by one path cannot both ship")
+{
+	const auto src = MakeTempDir("case_clash");
+	const auto prefixed = MakeTempDir("case_clash_shaders");
+	WriteFile(src / "Shaders/a.spv", "one");
+	WriteFile(prefixed / "a.spv", "two");
+	const auto pak = std::filesystem::temp_directory_path() / "aepak_case_clash.pak";
+	std::string error;
+	assetpipeline::PakWriter clash(0);
+	clash.AddDirectory(src);
+	clash.AddDirectoryAs(prefixed, "shaders");
+	CHECK_FALSE(clash.Write(pak, &error));
+	CHECK(error.find("upper and lower case") != std::string::npos);
+
+	// The same bytes under both spellings are one file.
+	WriteFile(prefixed / "a.spv", "one");
+	assetpipeline::PakWriter same(0);
+	same.AddDirectory(src);
+	same.AddDirectoryAs(prefixed, "shaders");
+	REQUIRE_MESSAGE(same.Write(pak, &error), error);
+	CHECK(io::PakBackend(pak).Read("shaders/a.spv").has_value());
+}
+
 TEST_CASE("PackProject fails cleanly when the descriptor is missing")
 {
 	const std::filesystem::path src = MakeTempDir("noproj");
