@@ -187,7 +187,7 @@ namespace aether
 
 			const float viewDepthSq = glm::dot(glm::vec3(worldSphere) - eyeWorldPos, glm::vec3(worldSphere) - eyeWorldPos);
 			const std::uint32_t meshGeneration = meshComp.mesh ? meshComp.mesh->GetGeneration() : 0;
-			const MeshLod* lod = meshComp.mesh ? SelectMeshLod(meshComp.mesh->GetLods(), worldSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre) : nullptr;
+			const MeshLod* lod = SelectMeshLod(meshComp.mesh->GetLods(), worldSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre);
 			DrawCommand draw{
 			        .pipeline = pipelineComp.pipeline,
 			        .mesh = meshComp.mesh,
@@ -216,17 +216,35 @@ namespace aether
 			        .sky = pipelineComp.sky,
 			        .skyOrder = skyOrder,
 			};
-			queue.Submit(draw);
-			// The second look at the same surface: scenery foliage's soft fringe or an anime
-			// outline (MaterialSystem). Colour only, so shadows skip it.
-			// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
-			// same, so the cost is only the extra geometry there.
-			if (pipelineComp.edgePipeline != nullptr && !shadowPass)
+			const auto submit = [&]
 			{
-				draw.pipeline = pipelineComp.edgePipeline;
-				draw.blended = true;
 				queue.Submit(draw);
+				// The second look at the same surface: scenery foliage's soft fringe or an anime
+				// outline (MaterialSystem). Colour only, so shadows skip it.
+				// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
+				// same, so the cost is only the extra geometry there.
+				if (pipelineComp.edgePipeline != nullptr && !shadowPass)
+				{
+					DrawCommand edge = draw;
+					edge.pipeline = pipelineComp.edgePipeline;
+					edge.blended = true;
+					queue.Submit(edge);
+				}
+			};
+			// A chunk's bounds do not follow a deforming mesh, and a blended one keeps its triangle order.
+			if (const auto chunks = meshComp.mesh->GetChunks(); !chunks.empty() && !deformable && !pipelineComp.blended && !pipelineComp.sky)
+			{
+				// Each keeps the whole mesh's viewDepthSq, so sorting leaves them side by side in one batch.
+				for (const MeshChunk& chunk: chunks)
+				{
+					draw.worldBoundingSphere = TransformMeshVisibilitySphere(chunk.sphere, transformComp.localToWorld, false);
+					const MeshLod* level = SelectMeshLod(chunk.levels, draw.worldBoundingSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre);
+					draw.lod = level ? *level : chunk.levels.front();
+					submit();
+				}
+				continue;
 			}
+			submit();
 		}
 		auto grassView = world.GetRegistry().view<const GrassComponent, const GrassRuntimeComponent, const TransformComponent>();
 		for (const auto entity: grassView)

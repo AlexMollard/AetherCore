@@ -327,6 +327,10 @@ default; 0 always draws full meshes). There is nothing to set up. Shadows use th
 as the main view, collision always uses the full mesh, and orthographic cameras and the Web
 renderer draw full meshes.
 
+A mesh part that is both large (over 4096 triangles) and wide (over 8 metres), such as a whole
+street merged into one model, is also baked in chunks. Chunks out of view are skipped and each
+picks its own version by distance. Skinned, morphed and transparent parts are drawn whole.
+
 To swap in models you made yourself, or to hide something past a distance, use the **LOD Level** component on each visual representation root. Its meshes
 and descendants render inside `[min_distance, max_distance)` in world metres;
 `max_distance = 0` has no upper limit. Adjacent representations use the same

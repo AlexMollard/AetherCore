@@ -225,6 +225,7 @@ namespace aether
 	        m_vertexDeviceAddress(other.m_vertexDeviceAddress),
 	        m_indexDeviceAddress(other.m_indexDeviceAddress),
 	        m_lods(std::move(other.m_lods)),
+	        m_chunks(std::move(other.m_chunks)),
 	        m_aabbMin(other.m_aabbMin),
 	        m_aabbMax(other.m_aabbMax),
 	        m_boundingSphere(other.m_boundingSphere),
@@ -263,6 +264,7 @@ namespace aether
 			m_vertexDeviceAddress = other.m_vertexDeviceAddress;
 			m_indexDeviceAddress = other.m_indexDeviceAddress;
 			m_lods = std::move(other.m_lods);
+			m_chunks = std::move(other.m_chunks);
 			m_aabbMin =other.m_aabbMin;
 			m_aabbMax = other.m_aabbMax;
 			m_boundingSphere = other.m_boundingSphere;
@@ -297,6 +299,7 @@ namespace aether
 		}
 		m_indexCount = 0;
 		m_lods.clear();
+		m_chunks.clear();
 		if (m_buffer.IsValid() && m_ownsBuffers)
 		{
 			gpu::ResourceRegistry::Destroy(m_buffer);

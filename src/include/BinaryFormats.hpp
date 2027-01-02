@@ -10,7 +10,8 @@ inline constexpr uint32_t kMaxMeshIndices = 1u << 25;
 inline constexpr uint32_t kMaxMeshSubMeshes = 1u << 13;
 inline constexpr uint32_t kMaxMeshMaterials = 1u << 11;
 inline constexpr uint32_t kMaxSkeletonBones = 4096;
-inline constexpr uint32_t kMaxMeshLods = 7; // per submesh, besides the full mesh
+inline constexpr uint32_t kMaxMeshLods = 7; // per submesh or chunk, besides the full detail
+inline constexpr uint32_t kMaxMeshChunks = 256; // per submesh
 
 #pragma pack(push, 1)
 
@@ -67,7 +68,8 @@ struct NodeConstraintDisk
 
 inline constexpr char MESH_MAGIC[4] = {'M', 'E', 'S', 'H'};
 // v6 appends each submesh's LODs: a uint32 count, then that many MeshLodDisk.
-inline constexpr uint32_t MESH_VERSION = 6;
+// v7 follows each submesh's LODs with its chunks: a uint32 count, then each MeshChunkDisk and its levels.
+inline constexpr uint32_t MESH_VERSION = 7;
 
 struct MeshHeaderDisk
 {
@@ -99,6 +101,13 @@ struct MeshLodDisk
 	uint32_t firstIndex = 0;
 	uint32_t indexCount = 0;
 	float error = 0.0f; // in mesh units; never less than the level before
+};
+
+// One region of a large submesh. The first of its levels is the full detail, with no error.
+struct MeshChunkDisk
+{
+	float sphere[4] = {0, 0, 0, 0}; // centre, radius
+	uint32_t levelCount = 0;
 };
 
 struct MorphTargetHeaderDisk

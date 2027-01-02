@@ -17,6 +17,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <iostream>
 #include <string>
@@ -3242,9 +3243,21 @@ namespace aether::assetpipeline
 				// LODs are measured on the face at rest, so keep every vertex an expression moves.
 				std::vector<unsigned char> morphed(mesh.verts.size());
 				std::vector<LodPart> parts;
+				std::vector<std::size_t> chunkCounts;
 				for (const auto& sm: mesh.subMeshes)
 				{
-					parts.push_back({.firstIndex = sm.firstIndex, .indexCount = sm.indexCount});
+					const bool rigid = mesh.skinRefPath.empty() && sm.morphTargetNames.empty();
+					const auto chunks = rigid && mesh.indices.size() + sm.indexCount <= kMaxMeshIndices ? SplitIntoChunks(mesh.verts, std::span(mesh.indices).subspan(sm.firstIndex, sm.indexCount)) : std::vector<std::vector<uint32_t>>{};
+					for (const auto& chunk: chunks)
+					{
+						parts.push_back({.firstIndex = static_cast<uint32_t>(mesh.indices.size()), .indexCount = static_cast<uint32_t>(chunk.size())});
+						mesh.indices.insert(mesh.indices.end(), chunk.begin(), chunk.end());
+					}
+					chunkCounts.push_back(chunks.size());
+					if (chunks.empty())
+					{
+						parts.push_back({.firstIndex = sm.firstIndex, .indexCount = sm.indexCount});
+					}
 					for (const auto& deltas: sm.morphDeltas)
 					{
 						for (std::size_t v = 0; v < deltas.size(); ++v)
@@ -3387,10 +3400,21 @@ namespace aether::assetpipeline
 						AppendBytes(result.meshData, bindings.data(), bindings.size() * sizeof(MorphBindingDisk));
 					}
 				}
-				for (const auto& lods: lodHeaders)
+				std::size_t part = 0;
+				for (const std::size_t chunkCount: chunkCounts)
 				{
+					const std::vector<MeshLodDisk> lods = chunkCount == 0 ? lodHeaders[part++] : std::vector<MeshLodDisk>{};
 					Append(result.meshData, static_cast<uint32_t>(lods.size()));
 					AppendBytes(result.meshData, lods.data(), lods.size() * sizeof(MeshLodDisk));
+					Append(result.meshData, static_cast<uint32_t>(chunkCount));
+					for (std::size_t i = 0; i < chunkCount; ++i, ++part)
+					{
+						const LodPart& full = parts[part];
+						const glm::vec4 sphere = BoundingSphere(mesh.verts, std::span(mesh.indices).subspan(full.firstIndex, full.indexCount));
+						Append(result.meshData, MeshChunkDisk{.sphere = {sphere.x, sphere.y, sphere.z, sphere.w}, .levelCount = static_cast<uint32_t>(lodHeaders[part].size() + 1)});
+						Append(result.meshData, MeshLodDisk{.firstIndex = full.firstIndex, .indexCount = full.indexCount});
+						AppendBytes(result.meshData, lodHeaders[part].data(), lodHeaders[part].size() * sizeof(MeshLodDisk));
+					}
 				}
 			}
 

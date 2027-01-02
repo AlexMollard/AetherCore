@@ -19,6 +19,7 @@
 #include "AssetProcessor.hpp"
 #include "BakeOutputs.hpp"
 #include "MeshProcessor.hpp"
+#include "assets/GltfAsset.hpp"
 #include "utils/BinaryReader.hpp"
 
 using namespace aether;
@@ -340,6 +341,63 @@ TEST_CASE("glTF vertices repeated for every triangle are stored once, unless mor
 	model.document["accessors"][moves]["max"] = {0, 0, 1};
 	model.document["meshes"][0]["primitives"][0]["targets"] = {{{"POSITION", moves}}};
 	CHECK(Read(model.Process()).vertices.size() == 6);
+}
+
+TEST_CASE("A large glTF surface is baked in chunks, unless morphs move it")
+{
+	constexpr std::uint32_t kCells = 80;
+	constexpr std::uint32_t kRow = kCells + 1;
+	std::vector<float> positions;
+	for (std::uint32_t v = 0; v < kRow * kRow; ++v)
+	{
+		positions.insert(positions.end(), {static_cast<float>(v % kRow), static_cast<float>(v / kRow), 0.0f});
+	}
+	std::vector<std::uint32_t> indices;
+	for (std::uint32_t cell = 0; cell < kCells * kCells; ++cell)
+	{
+		const std::uint32_t a = (cell / kCells * kRow) + (cell % kCells);
+		indices.insert(indices.end(), {a, a + 1, a + kRow + 1, a, a + kRow + 1, a + kRow});
+	}
+	Model model;
+	const int surface = model.Add<float>(positions, 5126, "VEC3");
+	model.document["accessors"][surface]["min"] = {0, 0, 0};
+	model.document["accessors"][surface]["max"] = {kCells, kCells, 0};
+	const int triangles = model.Add<std::uint32_t>(indices, 5125, "SCALAR");
+	// A second, small part checks that each part gets its own chunks and LODs.
+	model.document["meshes"][0]["primitives"] = {{{"attributes", {{"POSITION", surface}}}, {"indices", triangles}}, {{"attributes", {{"POSITION", 0}}}, {"indices", 1}}};
+
+	const auto baked = model.Process();
+	REQUIRE_MESSAGE(baked.error.empty(), baked.error);
+	const auto asset = assets::GltfAsset::LoadFromMemory(baked.meshData, "grid.mesh");
+	REQUIRE(asset.has_value());
+	REQUIRE(asset->primitives.size() == 2);
+	const auto& split = asset->primitives[0];
+	CHECK(split.indices.size() == indices.size());
+	REQUIRE(split.chunks.size() == 4);
+	CHECK(split.lods.empty());
+	CHECK(asset->primitives[1].chunks.empty());
+	for (const MeshChunk& chunk: split.chunks)
+	{
+		CHECK(chunk.levels.size() > 1); // a flat grid simplifies well
+		for (const MeshLod& level: chunk.levels)
+		{
+			for (std::uint32_t i = 0; i < level.indexCount; ++i)
+			{
+				const std::uint32_t vertex = split.lodIndices.at(level.firstIndex - split.indices.size() + i);
+				REQUIRE(glm::distance(split.vertices.at(vertex).position, glm::vec3(chunk.sphere)) <= chunk.sphere.w + 0.001f);
+			}
+		}
+	}
+
+	const int moves = model.Add<float>(std::vector<float>(positions.size(), 1.0f), 5126, "VEC3");
+	model.document["accessors"][moves]["min"] = {1, 1, 1};
+	model.document["accessors"][moves]["max"] = {1, 1, 1};
+	model.document["meshes"][0]["primitives"] = {{{"attributes", {{"POSITION", surface}}}, {"indices", triangles}, {"targets", {{{"POSITION", moves}}}}}};
+	const auto morphed = model.Process();
+	REQUIRE_MESSAGE(morphed.error.empty(), morphed.error);
+	const auto face = assets::GltfAsset::LoadFromMemory(morphed.meshData, "face.mesh");
+	REQUIRE(face.has_value());
+	CHECK(face->primitives[0].chunks.empty());
 }
 
 TEST_CASE("Same-named models cannot overwrite each other's clips")

@@ -94,10 +94,17 @@ namespace aether
 			return m_indexCount;
 		}
 
-		void SetLods(std::uint32_t fullIndexCount, std::vector<MeshLod> lods)
+		void SetLods(std::uint32_t fullIndexCount, std::vector<MeshLod> lods, std::vector<MeshChunk> chunks)
 		{
 			m_indexCount = fullIndexCount;
 			m_lods = std::move(lods);
+			m_chunks = std::move(chunks);
+		}
+
+		// Empty unless the mesh is large enough to be worth drawing in pieces.
+		[[nodiscard]] std::span<const MeshChunk> GetChunks() const
+		{
+			return m_chunks;
 		}
 
 		[[nodiscard]] std::span<const MeshLod> GetLods() const
@@ -151,6 +158,7 @@ namespace aether
 		gpu::DeviceAddress m_vertexDeviceAddress = 0;
 		gpu::DeviceAddress m_indexDeviceAddress = 0;
 		std::vector<MeshLod> m_lods;
+		std::vector<MeshChunk> m_chunks;
 
 		glm::vec3 m_aabbMin{0.0f};
 		glm::vec3 m_aabbMax{0.0f};

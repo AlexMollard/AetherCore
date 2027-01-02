@@ -1,10 +1,13 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <set>
+#include <span>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -63,20 +66,36 @@ namespace
 		float error = 0.0f;
 	};
 
-	// One submesh of four vertices and two triangles, followed by the given levels.
-	std::vector<std::byte> MeshBytes(const std::vector<Level>& levels, std::uint32_t lodCount, std::uint32_t firstIndexShift = 0)
+	struct Chunk
+	{
+		float radius = 1.0f;
+		std::vector<Level> levels;
+	};
+
+	// One submesh of four vertices and two triangles, followed by the given levels and chunks.
+	std::vector<std::byte> MeshBytes(const std::vector<Level>& levels, std::uint32_t lodCount, std::uint32_t firstIndexShift = 0, const std::vector<Chunk>& chunks = {}, std::uint32_t version = MESH_VERSION)
 	{
 		std::vector<std::uint32_t> indices{0, 1, 2, 0, 2, 3};
-		std::vector<MeshLodDisk> lods;
-		for (const Level& level: levels)
+		const auto store = [&](const std::vector<Level>& source)
 		{
-			lods.push_back({.firstIndex = static_cast<std::uint32_t>(indices.size()) + firstIndexShift, .indexCount = static_cast<std::uint32_t>(level.indices.size()), .error = level.error});
-			indices.insert(indices.end(), level.indices.begin(), level.indices.end());
+			std::vector<MeshLodDisk> lods;
+			for (const Level& level: source)
+			{
+				lods.push_back({.firstIndex = static_cast<std::uint32_t>(indices.size()) + firstIndexShift, .indexCount = static_cast<std::uint32_t>(level.indices.size()), .error = level.error});
+				indices.insert(indices.end(), level.indices.begin(), level.indices.end());
+			}
+			return lods;
+		};
+		const std::vector<MeshLodDisk> lods = store(levels);
+		std::vector<std::vector<MeshLodDisk>> chunkLods;
+		for (const Chunk& chunk: chunks)
+		{
+			chunkLods.push_back(store(chunk.levels));
 		}
 
 		MeshHeaderDisk header{};
 		std::memcpy(header.magic, MESH_MAGIC, 4);
-		header.version = MESH_VERSION;
+		header.version = version;
 		header.vertexCount = 5; // the last one is in no triangle of the full mesh
 		header.indexCount = static_cast<std::uint32_t>(indices.size());
 		header.subMeshCount = 1;
@@ -104,6 +123,17 @@ namespace
 		append(noMorphs, sizeof(noMorphs));
 		append(&lodCount, sizeof(lodCount));
 		append(lods.data(), lods.size() * sizeof(MeshLodDisk));
+		if (version >= 7)
+		{
+			const auto chunkCount = static_cast<std::uint32_t>(chunks.size());
+			append(&chunkCount, sizeof(chunkCount));
+		}
+		for (std::size_t i = 0; i < chunks.size(); ++i)
+		{
+			const MeshChunkDisk chunk{.sphere = {1, 2, 3, chunks[i].radius}, .levelCount = static_cast<std::uint32_t>(chunkLods[i].size())};
+			append(&chunk, sizeof(chunk));
+			append(chunkLods[i].data(), chunkLods[i].size() * sizeof(MeshLodDisk));
+		}
 		return bytes;
 	}
 
@@ -203,6 +233,84 @@ TEST_CASE("Damaged mesh LODs are refused")
 	CHECK_FALSE(Loads({{.indices = {0, 1, 3}, .error = NAN}}, 1));
 	CHECK_FALSE(Loads({{.indices = {0, 1, 3}, .error = -1.0f}}, 1));
 	CHECK_FALSE(Loads({good, {.indices = {0, 1, 3}, .error = 0.25f}}, 2)); // more accurate than the level before
+}
+
+TEST_CASE("Mesh chunks load with their levels, and damaged ones are refused")
+{
+	const Level first{.indices = {0, 1, 2}};
+	const Level second{.indices = {0, 2, 3}};
+	const Level coarse{.indices = {1, 2, 3}, .error = 0.5f};
+	const auto load = [](const std::vector<Chunk>& chunks) { return assets::GltfAsset::LoadFromMemory(MeshBytes({}, 0, 0, chunks), "chunks.mesh"); };
+
+	auto asset = load({{.levels = {first}}, {.radius = 4.0f, .levels = {second, coarse}}});
+	REQUIRE(asset.has_value());
+	auto& primitive = asset->primitives.front();
+	CHECK(primitive.indices.size() == 6);
+	REQUIRE(primitive.chunks.size() == 2);
+	CHECK(primitive.chunks[1].sphere == glm::vec4(1, 2, 3, 4));
+	REQUIRE(primitive.chunks[1].levels.size() == 2);
+	CHECK(primitive.chunks[0].levels[0].firstIndex == 6);
+	CHECK(primitive.chunks[1].levels[0].firstIndex == 9);
+	CHECK(primitive.chunks[1].levels[1].firstIndex == 12);
+	CHECK(primitive.lodIndices == std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3, 1, 2, 3});
+
+	CHECK_FALSE(load({{.levels = {first}}}).has_value()); // half the mesh is missing
+	CHECK_FALSE(load({{.levels = {first}}, {.levels = {}}}).has_value());
+	CHECK_FALSE(load({{.levels = {first}}, {.radius = 0.0f, .levels = {second}}}).has_value());
+	CHECK_FALSE(load({{.levels = {first}}, {.radius = NAN, .levels = {second}}}).has_value());
+	CHECK_FALSE(load({{.levels = {first}}, {.levels = {{.indices = {0, 2, 4}}}}}).has_value()); // a vertex the mesh lacks
+	CHECK_FALSE(load(std::vector<Chunk>(kMaxMeshChunks + 1, Chunk{.levels = {first}})).has_value());
+
+	// Files from before chunks still load.
+	CHECK(assets::GltfAsset::LoadFromMemory(MeshBytes({coarse}, 1, 0, {}, 6), "v6.mesh").has_value());
+}
+
+TEST_CASE("A large wide mesh is cut into compact chunks that hold every triangle once")
+{
+	// 200 x 200 cells over 100 m, and the same grid squeezed into 1 m.
+	constexpr std::uint32_t kCells = 200;
+	const auto grid = [](float size)
+	{
+		std::vector<DiskMeshVertex> vertices((kCells + 1) * (kCells + 1));
+		for (std::uint32_t v = 0; v < vertices.size(); ++v)
+		{
+			vertices[v].position[0] = size * static_cast<float>(v % (kCells + 1)) / kCells;
+			vertices[v].position[2] = size * static_cast<float>(v / (kCells + 1)) / kCells;
+		}
+		return vertices;
+	};
+	std::vector<std::uint32_t> indices;
+	for (std::uint32_t cell = 0; cell < kCells * kCells; ++cell)
+	{
+		const std::uint32_t a = cell / kCells * (kCells + 1) + cell % kCells;
+		indices.insert(indices.end(), {a, a + 1, a + kCells + 2, a, a + kCells + 2, a + kCells + 1});
+	}
+	const auto triangles = [](std::span<const std::uint32_t> list)
+	{
+		std::vector<std::array<std::uint32_t, 3>> result;
+		for (std::size_t k = 0; k < list.size(); k += 3)
+		{
+			result.push_back({list[k], list[k + 1], list[k + 2]});
+		}
+		std::ranges::sort(result);
+		return result;
+	};
+
+	const auto wide = grid(100.0f);
+	const auto chunks = assetpipeline::SplitIntoChunks(wide, indices);
+	REQUIRE(chunks.size() > 8);
+	CHECK(chunks.size() <= kMaxMeshChunks);
+	std::vector<std::uint32_t> joined;
+	for (const auto& chunk: chunks)
+	{
+		CHECK(chunk.size() <= 4096 * 3);
+		CHECK(assetpipeline::BoundingSphere(wide, chunk).w < 30.0f);
+		joined.insert(joined.end(), chunk.begin(), chunk.end());
+	}
+	CHECK(triangles(joined) == triangles(indices));
+
+	CHECK(assetpipeline::SplitIntoChunks(grid(1.0f), indices).empty());                            // too small to matter
+	CHECK(assetpipeline::SplitIntoChunks(wide, std::span(indices).first(3000)).empty()); // too few triangles
 }
 
 TEST_CASE("A mesh LOD is drawn only where its error stays under the pixel limit")

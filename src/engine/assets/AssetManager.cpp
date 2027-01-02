@@ -667,7 +667,7 @@ namespace aether
 			}
 			else
 				loadedPrim.mesh = CreateMesh(primitive.vertices, indices, primitive.aabbMin, primitive.aabbMax, primitive.sphereCenter, primitive.sphereRadius);
-			loadedPrim.mesh.SetLods(static_cast<std::uint32_t>(primitive.indices.size()), primitive.lods);
+			loadedPrim.mesh.SetLods(static_cast<std::uint32_t>(primitive.indices.size()), primitive.lods, primitive.chunks);
 			loadedPrim.primitiveKey = assets::GltfAsset::PrimitiveKey(primitive);
 			loadedPrim.legacyGeometryKey = primitive.primitiveKey.empty() ? loadedPrim.primitiveKey : assets::GltfAsset::GeometryPrimitiveKey(primitive);
 			loadedPrim.skinIndex = primitive.skinIndex;

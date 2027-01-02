@@ -6,8 +6,10 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <numeric>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 #include <glm/glm.hpp>
 #include <meshoptimizer.h>
@@ -20,6 +22,8 @@ namespace aether::assetpipeline
 		constexpr float kWorthKeeping = 0.8f; // a level must drop a fifth of the one before
 		constexpr float kMaxError = 0.1f;     // of the part's size
 		constexpr float kMinArea = 0.7f;      // below this, small pieces (leaves, pebbles) are vanishing
+		constexpr std::size_t kChunkTriangles = 4096;
+		constexpr float kMinChunkSize = 8.0f; // metres; nothing smaller is cut further
 
 		glm::vec3 Position(const DiskMeshVertex& v)
 		{
@@ -90,6 +94,76 @@ namespace aether::assetpipeline
 			}
 		}
 	} // namespace
+
+	std::vector<std::vector<std::uint32_t>> SplitIntoChunks(std::span<const DiskMeshVertex> vertices, std::span<const std::uint32_t> indices)
+	{
+		const std::size_t count = indices.size() / 3;
+		// Halving leaves chunks of at least half the limit, so this keeps to kMaxMeshChunks.
+		const std::size_t limit = std::max(kChunkTriangles, (count / (kMaxMeshChunks / 2)) + 1);
+		std::vector<glm::vec3> centres(count);
+		for (std::size_t t = 0; t < count; ++t)
+		{
+			centres[t] = (Position(vertices[indices[t * 3]]) + Position(vertices[indices[(t * 3) + 1]]) + Position(vertices[indices[(t * 3) + 2]])) / 3.0f;
+			if (!std::isfinite(centres[t].x) || !std::isfinite(centres[t].y) || !std::isfinite(centres[t].z))
+			{
+				return {};
+			}
+		}
+		std::vector<std::uint32_t> order(count);
+		std::iota(order.begin(), order.end(), 0u);
+
+		std::vector<std::vector<std::uint32_t>> chunks;
+		std::vector<std::span<std::uint32_t>> pending{order};
+		while (!pending.empty())
+		{
+			const std::span<std::uint32_t> triangles = pending.back();
+			pending.pop_back();
+			glm::vec3 low(INFINITY);
+			glm::vec3 high(-INFINITY);
+			for (const std::uint32_t t: triangles)
+			{
+				low = glm::min(low, centres[t]);
+				high = glm::max(high, centres[t]);
+			}
+			const glm::vec3 size = high - low;
+			const int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+			if (triangles.size() > limit && size[axis] > kMinChunkSize)
+			{
+				const std::size_t half = triangles.size() / 2;
+				std::ranges::nth_element(triangles, triangles.begin() + static_cast<std::ptrdiff_t>(half), {}, [&](std::uint32_t t) { return std::pair(centres[t][axis], t); });
+				pending.push_back(triangles.subspan(half));
+				pending.push_back(triangles.first(half));
+				continue;
+			}
+			std::ranges::sort(triangles); // the order the artist's tool chose, which is kind to the vertex cache
+			auto& chunk = chunks.emplace_back();
+			chunk.reserve(triangles.size() * 3);
+			for (const std::uint32_t t: triangles)
+			{
+				const auto corners = indices.subspan(static_cast<std::size_t>(t) * 3, 3);
+				chunk.insert(chunk.end(), corners.begin(), corners.end());
+			}
+		}
+		return chunks.size() > 1 ? std::move(chunks) : std::vector<std::vector<std::uint32_t>>{};
+	}
+
+	glm::vec4 BoundingSphere(std::span<const DiskMeshVertex> vertices, std::span<const std::uint32_t> indices)
+	{
+		glm::vec3 low(INFINITY);
+		glm::vec3 high(-INFINITY);
+		for (const std::uint32_t v: indices)
+		{
+			low = glm::min(low, Position(vertices[v]));
+			high = glm::max(high, Position(vertices[v]));
+		}
+		const glm::vec3 centre = (low + high) * 0.5f;
+		float radius = 0.001f;
+		for (const std::uint32_t v: indices)
+		{
+			radius = std::max(radius, glm::length(Position(vertices[v]) - centre));
+		}
+		return {centre, radius};
+	}
 
 	std::vector<std::vector<BakedLod>> BuildMeshLods(std::span<const DiskMeshVertex> vertices, std::span<const std::uint32_t> indices, std::span<const LodPart> parts, std::vector<unsigned char> pinned)
 	{

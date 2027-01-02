@@ -829,23 +829,50 @@ namespace aether::assets
 			}
 
 			std::vector<std::vector<MeshLod>> lods(hdr.subMeshCount);
+			std::vector<std::vector<MeshChunk>> chunks(hdr.subMeshCount);
+			const auto readLevels = [&](const uint32_t count, const uint32_t maxIndices, std::vector<MeshLod>& levels)
+			{
+				for (uint32_t i = 0; i < count; ++i)
+				{
+					MeshLodDisk lod;
+					const float previousError = i > 0 ? levels.back().error : 0.0f;
+					if (!reader.TryRead(lod) || lod.indexCount == 0 || lod.indexCount % 3 != 0 || lod.indexCount > maxIndices || lod.firstIndex > indices.size() || lod.indexCount > indices.size() - lod.firstIndex ||
+					    !std::isfinite(lod.error) || lod.error < previousError)
+					{
+						return false;
+					}
+					levels.push_back({.firstIndex = lod.firstIndex, .indexCount = lod.indexCount, .error = lod.error});
+				}
+				return true;
+			};
 			for (uint32_t sm = 0; hdr.version >= 6 && sm < hdr.subMeshCount; ++sm)
 			{
 				uint32_t lodCount = 0;
-				if (!reader.TryRead(lodCount) || lodCount > kMaxMeshLods)
+				if (!reader.TryRead(lodCount) || lodCount > kMaxMeshLods || !readLevels(lodCount, subMeshes[sm].indexCount, lods[sm]))
 				{
-					AE_UNEXPECTED(AetherError::Asset("invalid mesh LOD count: " + std::string(meshVfsPath)));
+					AE_UNEXPECTED(AetherError::Asset("invalid mesh LOD: " + std::string(meshVfsPath)));
 				}
-				for (uint32_t i = 0; i < lodCount; ++i)
+				uint32_t chunkCount = 0;
+				if (hdr.version >= 7 && (!reader.TryRead(chunkCount) || chunkCount > kMaxMeshChunks || !budget.Add(chunkCount, sizeof(MeshChunk) + (kMaxMeshLods + 1) * sizeof(MeshLod))))
 				{
-					MeshLodDisk lod;
-					const float previousError = i > 0 ? lods[sm].back().error : 0.0f;
-					if (!reader.TryRead(lod) || lod.indexCount == 0 || lod.indexCount % 3 != 0 || lod.indexCount > subMeshes[sm].indexCount || lod.firstIndex > indices.size() || lod.indexCount > indices.size() - lod.firstIndex ||
-					    !std::isfinite(lod.error) || lod.error < previousError)
+					AE_UNEXPECTED(AetherError::Asset("invalid mesh chunk count: " + std::string(meshVfsPath)));
+				}
+				std::uint64_t covered = 0;
+				for (uint32_t i = 0; i < chunkCount; ++i)
+				{
+					MeshChunkDisk disk;
+					MeshChunk& chunk = chunks[sm].emplace_back();
+					if (!reader.TryRead(disk) || disk.levelCount == 0 || disk.levelCount > kMaxMeshLods + 1 || !std::ranges::all_of(disk.sphere, [](float value) { return std::isfinite(value); }) || !(disk.sphere[3] > 0.0f) ||
+					    !readLevels(disk.levelCount, subMeshes[sm].indexCount, chunk.levels))
 					{
-						AE_UNEXPECTED(AetherError::Asset("invalid mesh LOD: " + std::string(meshVfsPath)));
+						AE_UNEXPECTED(AetherError::Asset("invalid mesh chunk: " + std::string(meshVfsPath)));
 					}
-					lods[sm].push_back({.firstIndex = lod.firstIndex, .indexCount = lod.indexCount, .error = lod.error});
+					chunk.sphere = {disk.sphere[0], disk.sphere[1], disk.sphere[2], disk.sphere[3]};
+					covered += chunk.levels.front().indexCount;
+				}
+				if (chunkCount != 0 && covered != subMeshes[sm].indexCount)
+				{
+					AE_UNEXPECTED(AetherError::Asset("mesh chunks do not add up to their mesh: " + std::string(meshVfsPath)));
 				}
 			}
 
@@ -906,10 +933,22 @@ namespace aether::assets
 						prim.indices[k] = remap[off];
 					}
 					prim.lods = std::move(lods[sm]);
-					for (MeshLod& lod: prim.lods)
+					prim.chunks = std::move(chunks[sm]);
+					std::vector<std::span<MeshLod>> levelLists{prim.lods};
+					for (MeshChunk& chunk: prim.chunks)
 					{
-						if (!budget.Add(lod.indexCount, sizeof(uint32_t)))
-							AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
+						levelLists.emplace_back(chunk.levels);
+					}
+					std::size_t levelIndices = 0;
+					for (const MeshLod& lod: levelLists | std::views::join)
+					{
+						levelIndices += lod.indexCount;
+					}
+					if (levelIndices > kMaxMeshIndices || !budget.Add(levelIndices, sizeof(uint32_t)))
+						AE_UNEXPECTED(AetherError::Asset("Streaming decode reservation rejected"));
+					prim.lodIndices.reserve(levelIndices);
+					for (MeshLod& lod: levelLists | std::views::join)
+					{
 						const std::span source(indices.data() + lod.firstIndex, lod.indexCount);
 						lod.firstIndex = static_cast<uint32_t>(prim.indices.size() + prim.lodIndices.size());
 						for (const uint32_t index: source)
@@ -1197,7 +1236,8 @@ namespace aether::assets
 		for (const auto& skin: skins) { text(skin.name); payload(skin.joints); payload(skin.inverseBindMatrices); }
 		for (const auto& primitive: primitives)
 		{
-			text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices); payload(primitive.lodIndices); payload(primitive.lods);
+			text(primitive.primitiveKey); text(primitive.legacyGeometryKey); payload(primitive.vertices); payload(primitive.indices); payload(primitive.lodIndices); payload(primitive.lods); payload(primitive.chunks);
+			for (const auto& chunk: primitive.chunks) { payload(chunk.levels); }
 			payload(primitive.morphTargets); payload(primitive.morphExpressions);
 			for (const auto& target: primitive.morphTargets) { text(target.name); payload(target.vertices); }
 			for (const auto& expression: primitive.morphExpressions) { text(expression.name); text(expression.presetName); payload(expression.bindings); }

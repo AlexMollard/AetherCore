@@ -178,10 +178,11 @@ namespace aether::assets
 		std::string legacyGeometryKey;
 		std::vector<MeshVertex> vertices;
 		std::vector<std::uint32_t> indices;
-		// Render-only LODs. Kept out of indices, which collision and grass read; the GPU index
-		// buffer is indices followed by lodIndices, and that is what each lod's firstIndex counts in.
+		// Render-only LODs and chunks. Kept out of indices, which collision and grass read; the GPU
+		// index buffer is indices followed by lodIndices, and that is what each firstIndex counts in.
 		std::vector<std::uint32_t> lodIndices;
 		std::vector<MeshLod> lods;
+		std::vector<MeshChunk> chunks;
 		std::vector<GltfMorphTarget> morphTargets;
 		std::vector<GltfMorphExpression> morphExpressions;
 

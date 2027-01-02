@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -15,6 +16,13 @@ namespace aether
 		std::uint32_t firstIndex = 0;
 		std::uint32_t indexCount = 0;
 		float error = 0.0f; // furthest it strays from the full mesh, in mesh units
+	};
+
+	// One region of a large mesh, culled and simplified on its own. All of them together are the mesh.
+	struct MeshChunk
+	{
+		glm::vec4 sphere{0.0f};
+		std::vector<MeshLod> levels; // never empty; the first is the full detail
 	};
 
 	// How far geometry may stray per metre from the eye and still stay within pixelError pixels.
