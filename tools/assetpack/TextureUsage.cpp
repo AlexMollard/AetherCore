@@ -1,26 +1,17 @@
 #include "TextureUsage.hpp"
 
 #include "PipelineUtils.hpp"
+#include "TomlStrings.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <utility>
 
 #include <BinaryFormats.hpp>
-#include <toml++/toml.hpp>
 
 namespace aether::assetpipeline
 {
 	namespace
 	{
-		std::string Folded(std::string_view text)
-		{
-			std::string out(text);
-			std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return out;
-		}
-
 		std::string ImageKey(const fs::path& path)
 		{
 			return Folded(PathUtf8((path.parent_path() / path.stem()).lexically_normal()));
@@ -32,29 +23,6 @@ namespace aether::assetpipeline
 			std::string plain = Folded(key);
 			std::erase(plain, '_');
 			return plain == "normal" || plain == "metallicroughness" || plain == "occlusion" || plain == "occlusiontex" || plain == "ao";
-		}
-
-		template<typename Visit>
-		void VisitStrings(const toml::node& node, std::string_view key, const Visit& visit)
-		{
-			if (const auto* table = node.as_table())
-			{
-				for (const auto& [childKey, child]: *table)
-				{
-					VisitStrings(child, childKey.str(), visit);
-				}
-			}
-			else if (const auto* array = node.as_array())
-			{
-				for (const auto& child: *array)
-				{
-					VisitStrings(child, key, visit);
-				}
-			}
-			else if (const auto* text = node.as_string())
-			{
-				visit(key, std::string_view(text->get()));
-			}
 		}
 	} // namespace
 
@@ -107,13 +75,7 @@ namespace aether::assetpipeline
 	{
 		try
 		{
-			toml::table root = toml::parse(text);
-			// A scene lists every file it has here, whatever it does with them.
-			if (root["assets"].is_array_of_tables())
-			{
-				root.erase("assets");
-			}
-			VisitStrings(root, {}, [&](std::string_view key, std::string_view value) { Add(virtualPath, value, IsDataKey(key)); });
+			VisitTomlStrings(text, [&](std::string_view key, std::string_view value) { Add(virtualPath, value, IsDataKey(key)); });
 		}
 		catch (const toml::parse_error&)
 		{

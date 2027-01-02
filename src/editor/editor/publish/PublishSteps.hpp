@@ -25,6 +25,7 @@ namespace aether::editor
 	{
 		std::filesystem::path packedProjectPak;
 		std::string reportSummary;
+		std::string unusedAssets;
 		std::vector<std::string> warnings; // the package is good, but its maker should know
 	};
 

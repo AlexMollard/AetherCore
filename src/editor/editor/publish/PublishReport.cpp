@@ -40,7 +40,7 @@ namespace aether::editor
 		}
 	} // namespace
 
-	PublishReport BuildPublishReport(const PublishPlan& plan, const std::span<const std::string> warnings)
+	PublishReport BuildPublishReport(const PublishPlan& plan, const std::span<const std::string> warnings, const std::string_view unusedAssets)
 	{
 		PublishReport report;
 
@@ -123,6 +123,11 @@ namespace aether::editor
 			char line[512];
 			std::snprintf(line, sizeof(line), "  %12s  %s\n", HumanBytes(largest[i].second).c_str(), largest[i].first.c_str());
 			text += line;
+		}
+		if (!unusedAssets.empty())
+		{
+			text += "\nUnused assets\n-------------\n";
+			text += unusedAssets;
 		}
 
 		report.text = std::move(text);

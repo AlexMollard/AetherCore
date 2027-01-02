@@ -48,7 +48,8 @@ namespace aether::assetpipeline
 
 			const std::uint64_t sourceFiles = static_cast<std::uint64_t>(writer.FileCount());
 
-			if (std::string error; !writer.Write(outputPak, &error))
+			std::string unused;
+			if (std::string error; !writer.Write(outputPak, &error, &unused))
 			{
 				return {.ok = false, .message = std::move(error), .sourceFiles = sourceFiles, .outputPath = outputPak};
 			}
@@ -58,7 +59,7 @@ namespace aether::assetpipeline
 			{
 				bytes = 0;
 			}
-			return {.ok = true, .message = "Packed " + std::to_string(sourceFiles) + " file(s) (" + std::to_string(bytes / 1024) + " KB).", .sourceFiles = sourceFiles, .pakBytes = bytes, .outputPath = outputPak};
+			return {.ok = true, .message = "Packed " + std::to_string(sourceFiles) + " file(s) (" + std::to_string(bytes / 1024) + " KB).", .sourceFiles = sourceFiles, .pakBytes = bytes, .outputPath = outputPak, .unusedAssets = std::move(unused)};
 		}
 		catch (const std::exception& error)
 		{

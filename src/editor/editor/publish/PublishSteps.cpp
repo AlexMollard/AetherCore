@@ -262,6 +262,7 @@ namespace aether::editor
 				return Failed("Could not pack the project: " + packResult.message, "Check the project's assets for the file named above.");
 			}
 			context.packedProjectPak = outputPak;
+			context.unusedAssets = packResult.unusedAssets;
 			return {};
 		}
 
@@ -519,7 +520,7 @@ namespace aether::editor
 
 		StepResult WriteReport(const PublishPlan& plan, PublishContext& context, const PublishToolchain&)
 		{
-			const PublishReport report = BuildPublishReport(plan, context.warnings);
+			const PublishReport report = BuildPublishReport(plan, context.warnings, context.unusedAssets);
 			context.reportSummary = report.ok ? report.summary : "Published " + plan.productName + ".";
 			if (report.ok)
 			{

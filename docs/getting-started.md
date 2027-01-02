@@ -169,6 +169,9 @@ copy of .NET, taken from the engine or from the .NET installed on your PC.
 - Publishing ends by starting the game, hidden and muted, for its first 60 frames. A game that
   cannot start is not published, and the last good build stays as it was. Script errors it meets
   are listed as warnings.
+- `publish-report.txt`, next to the game, ends with the assets nothing seems to use: no setting,
+  script, scene or used asset leads to them. They still ship. Check before you delete one, since a
+  script can build a file name in a way the report cannot see.
 
 Publishing uses **the editor's own build configuration** — a Debug editor publishes a Debug game.
 For anything you intend to hand out, build the editor with `vs2022-msvc-release` (Ship) or

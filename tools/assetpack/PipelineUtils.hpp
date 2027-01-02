@@ -12,6 +12,7 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -32,6 +33,17 @@ namespace aether::assetpipeline
 	inline fs::path Utf8Path(std::string_view value)
 	{
 		return fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(value.data()), value.size()));
+	}
+
+	// The game ignores case in asset paths.
+	inline std::string Folded(std::string_view text)
+	{
+		std::string out(text);
+		for (char& c: out)
+		{
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		}
+		return out;
 	}
 
 	// Reads an entire file into a fresh ByteBuffer. Returns false (leaving `out` in an

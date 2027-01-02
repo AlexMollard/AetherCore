@@ -23,7 +23,7 @@ namespace aether::assetpipeline
 	};
 
 	inline void SaveLog(
-	        const std::filesystem::path& logPath, const std::filesystem::path& sourceDir, const std::filesystem::path& pakPath, int compressionLevel, const std::vector<LogEntry>& entries, uint64_t totalRawBytes, uint64_t pakBytes, double elapsedSecs)
+	        const std::filesystem::path& logPath, const std::filesystem::path& sourceDir, const std::filesystem::path& pakPath, int compressionLevel, const std::vector<LogEntry>& entries, uint64_t totalRawBytes, uint64_t pakBytes, double elapsedSecs, const std::string& unused)
 	{
 		std::ofstream out(logPath);
 		if (!out)
@@ -80,5 +80,9 @@ namespace aether::assetpipeline
 		out << std::left << std::setw(kNameW) << "  TOTAL" << std::right << std::setw(kSizeW) << FormatSize(totalRawBytes) << std::setw(kSizeW) << FormatSize(pakBytes) << std::setw(kSavingsW) << totalSavings.str() << "\n";
 		out << "\n";
 		out << "  " << entries.size() << " entries  |  " << FormatDuration(elapsedSecs) << "\n";
+		if (!unused.empty())
+		{
+			out << "\n" << unused;
+		}
 	}
 } // namespace aether::assetpipeline

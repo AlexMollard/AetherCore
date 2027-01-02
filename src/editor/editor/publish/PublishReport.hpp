@@ -2,6 +2,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "scripting/AgentDiagnostics.hpp"
 
@@ -18,7 +19,7 @@ namespace aether::editor
 		std::string text;    // full report file contents
 	};
 
-	[[nodiscard]] PublishReport BuildPublishReport(const PublishPlan& plan, std::span<const std::string> warnings = {});
+	[[nodiscard]] PublishReport BuildPublishReport(const PublishPlan& plan, std::span<const std::string> warnings = {}, std::string_view unusedAssets = {});
 
 	// Adapts a status snapshot without altering the legacy report or inferring failure
 	// from its default false `ok` while publishing is still in progress.

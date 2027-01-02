@@ -27,7 +27,8 @@ namespace aether::assetpipeline
 		void AddDirectoryAs(const fs::path& sourceDir, std::string_view vpathPrefix);
 
 		// On failure the previous pak is untouched and `error`, when given, says which files and why.
-		bool Write(const fs::path& outPath, std::string* error = nullptr) const;
+		// `unused`, when given, lists what the game seems not to use. An up-to-date pak leaves it empty.
+		bool Write(const fs::path& outPath, std::string* error = nullptr, std::string* unused = nullptr) const;
 
 		std::size_t FileCount() const
 		{

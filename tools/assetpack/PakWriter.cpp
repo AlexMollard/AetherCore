@@ -7,6 +7,7 @@
 #include "PakManifest.hpp"
 #include "TextureUsage.hpp"
 #include "ThreadPool.hpp"
+#include "UnusedAssets.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -45,7 +46,7 @@ namespace aether::assetpipeline
 			// ".aether" is the editor's own corner of a project: the launcher thumbnail and
 			// crash-recovery autosaves. Packing it shipped several megabytes of dead weight
 			// AND put snapshots of the developer's in-progress scenes in the players' build.
-			return first == "Builds" || first == "artifacts" || first == "scripts" || first == "tests" || first == "tools" || (first.starts_with('.') && first != ".project");
+			return first == "Builds" || first == "artifacts" || first == "playtest" || first == "scripts" || first == "tests" || first == "tools" || (first.starts_with('.') && first != ".project");
 		}
 
 		bool IsExcludedProjectFile(const fs::path& rel)
@@ -190,7 +191,7 @@ namespace aether::assetpipeline
 		std::sort(m_files.begin(), m_files.end(), [](const FileRecord& a, const FileRecord& b) { return a.virtualPath < b.virtualPath; });
 	}
 
-	bool PakWriter::Write(const fs::path& outPath, std::string* error) const
+	bool PakWriter::Write(const fs::path& outPath, std::string* error, std::string* unused) const
 	{
 		const auto fail = [error](std::string message)
 		{
@@ -438,6 +439,31 @@ namespace aether::assetpipeline
 			std::erase_if(items, [](const PackItem& item) { return item.virtualPath.empty(); });
 		}
 
+		std::vector<UnusedAsset> unusedAssets;
+		if (std::error_code ec; fs::is_regular_file(m_sourceDir / "ProjectSettings.toml", ec))
+		{
+			std::vector<PackedFile> packed;
+			packed.reserve(items.size());
+			for (const PackItem& item: items)
+			{
+				packed.push_back({item.virtualPath, item.data.size()});
+			}
+			unusedAssets = FindUnusedAssets(m_sourceDir, packed, [&items](std::size_t index)
+			{
+				const PackItem& item = items[index];
+				std::vector<std::byte> raw = item.data;
+				if ((item.flags & PAK_FLAG_ZSTD) != 0u)
+				{
+					raw.resize(static_cast<std::size_t>(item.rawSize));
+					if (ZSTD_isError(ZSTD_decompress(raw.data(), raw.size(), item.data.data(), item.data.size())) != 0u)
+					{
+						raw.clear();
+					}
+				}
+				return raw;
+			});
+		}
+
 		{
 			std::ostringstream manifest;
 			manifest << "format=AetherPakManifest\n";
@@ -604,7 +630,13 @@ namespace aether::assetpipeline
 			cache->RemoveUnused();
 		}
 		SaveManifest(manifestPath, m_files, m_target, m_compressionLevel);
-		SaveLog(logPath, m_sourceDir, outPath, m_compressionLevel, logEntries, totalRawBytes, pakBytes, elapsedSecs);
+		SaveLog(logPath, m_sourceDir, outPath, m_compressionLevel, logEntries, totalRawBytes, pakBytes, elapsedSecs, DescribeUnusedAssets(unusedAssets, unusedAssets.size()));
+		constexpr std::size_t kMostListed = 20;
+		const std::string unusedSummary = DescribeUnusedAssets(unusedAssets, kMostListed);
+		if (unused != nullptr)
+		{
+			*unused = unusedSummary;
+		}
 
 		const double savings = totalRawBytes > 0 ? 100.0 * (1.0 - static_cast<double>(pakBytes) / static_cast<double>(totalRawBytes)) : 0.0;
 
@@ -631,6 +663,10 @@ namespace aether::assetpipeline
 		}
 		std::cout << "  Time:     " << FormatDuration(elapsedSecs) << "\n";
 		std::cout << "  Log:      " << logPath.generic_string() << "\n";
+		if (!unusedSummary.empty())
+		{
+			std::cout << "\n" << unusedSummary;
+		}
 
 		return true;
 	}

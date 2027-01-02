@@ -23,6 +23,7 @@ namespace aether::assetpipeline
 		std::uint64_t sourceFiles = 0;
 		std::uintmax_t pakBytes = 0;
 		std::filesystem::path outputPath;
+		std::string unusedAssets; // for people to read; empty when there are none
 	};
 
 	[[nodiscard]] PackResult PackProject(const std::filesystem::path& projectRoot, const std::filesystem::path& outputPak, const PackOptions& options);
