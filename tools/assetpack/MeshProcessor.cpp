@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
@@ -395,6 +396,49 @@ namespace aether::assetpipeline
 					}
 				}
 
+				// Plain nodes between two joints, and animated ones below a joint, become bones too:
+				// without them the joint below loses its parent and the animation has no target.
+				std::unordered_map<const cgltf_node*, glm::mat4> bindWorlds;
+				for (const BoneInfo& bone: bones)
+				{
+					bindWorlds.emplace(&data.nodes[bone.originalIndex], glm::inverse(glm::make_mat4(bone.ibm.data())));
+				}
+				const auto addChain = [&](const cgltf_node* node)
+				{
+					std::vector<const cgltf_node*> chain;
+					for (; node != nullptr && !bindWorlds.contains(node); node = node->parent)
+					{
+						chain.push_back(node);
+					}
+					for (auto it = chain.rbegin(); node != nullptr && it != chain.rend(); ++it)
+					{
+						glm::mat4 local;
+						cgltf_node_transform_local(*it, glm::value_ptr(local));
+						const glm::mat4 world = bindWorlds.at((*it)->parent) * local;
+						bindWorlds.emplace(*it, world);
+						BoneInfo info{.name = StripBonePrefix(SafeStr((*it)->name)), .originalIndex = ToIndex(*it, data), .parentIndex = ToIndex((*it)->parent, data), .ibm = {}};
+						const glm::mat4 inverse = glm::inverse(world);
+						std::memcpy(info.ibm.data(), glm::value_ptr(inverse), sizeof(float) * 16);
+						bones.push_back(std::move(info));
+					}
+				};
+				const std::size_t jointCount = bones.size();
+				for (std::size_t i = 0; i < jointCount; ++i)
+				{
+					addChain(data.nodes[bones[i].originalIndex].parent);
+				}
+				for (cgltf_size ai = 0; ai < data.animations_count; ++ai)
+				{
+					for (cgltf_size ci = 0; ci < data.animations[ai].channels_count; ++ci)
+					{
+						const cgltf_animation_channel& channel = data.animations[ai].channels[ci];
+						if (channel.target_path != cgltf_animation_path_type_weights)
+						{
+							addChain(channel.target_node);
+						}
+					}
+				}
+
 				return bones;
 			}
 
@@ -511,6 +555,143 @@ namespace aether::assetpipeline
 				}
 				const std::string name = SafeStr(data.materials[static_cast<std::size_t>(materialIndex)].name);
 				return name.empty() ? "material_" + std::to_string(materialIndex) : name;
+			}
+
+			std::string DecodeUri(const char* uri)
+			{
+				std::string out = uri;
+				out.resize(cgltf_decode_uri(out.data()));
+				return out;
+			}
+
+			struct DenseAccessor
+			{
+				ByteBuffer bytes;
+				cgltf_buffer_view view{};
+			};
+
+			// cgltf reads a sparse accessor as zeros, so each one is rewritten as an ordinary one.
+			// `storage` owns the data and must outlive `data`.
+			bool ExpandSparseAccessors(cgltf_data& data, std::deque<DenseAccessor>& storage)
+			{
+				for (cgltf_size i = 0; i < data.accessors_count; ++i)
+				{
+					cgltf_accessor& accessor = data.accessors[i];
+					if (!accessor.is_sparse)
+					{
+						continue;
+					}
+					const cgltf_accessor_sparse& sparse = accessor.sparse;
+					const cgltf_size elementSize = cgltf_calc_size(accessor.type, accessor.component_type);
+					const uint8_t* const base = accessor.buffer_view ? cgltf_buffer_view_data(accessor.buffer_view) : nullptr;
+					const uint8_t* const values = cgltf_buffer_view_data(sparse.values_buffer_view);
+					if (accessor.count > kMaxMeshIndices || values == nullptr || (accessor.buffer_view && base == nullptr))
+					{
+						return false;
+					}
+					DenseAccessor& dense = storage.emplace_back();
+					dense.bytes.resize(accessor.count * elementSize);
+					for (cgltf_size e = 0; base != nullptr && e < accessor.count; ++e)
+					{
+						std::memcpy(dense.bytes.data() + e * elementSize, base + accessor.offset + e * accessor.stride, elementSize);
+					}
+					const cgltf_accessor indices{
+					        .component_type = sparse.indices_component_type,
+					        .type = cgltf_type_scalar,
+					        .offset = sparse.indices_byte_offset,
+					        .count = sparse.count,
+					        .stride = cgltf_component_size(sparse.indices_component_type),
+					        .buffer_view = sparse.indices_buffer_view,
+					};
+					for (cgltf_size s = 0; s < sparse.count; ++s)
+					{
+						const cgltf_size target = cgltf_accessor_read_index(&indices, s);
+						if (target >= accessor.count)
+						{
+							return false;
+						}
+						std::memcpy(dense.bytes.data() + target * elementSize, values + sparse.values_byte_offset + s * elementSize, elementSize);
+					}
+					dense.view.data = dense.bytes.data();
+					dense.view.size = dense.bytes.size();
+					accessor.buffer_view = &dense.view;
+					accessor.offset = 0;
+					accessor.stride = elementSize;
+					accessor.is_sparse = false;
+				}
+				return true;
+			}
+
+			// Empty when the file can be imported, otherwise what to change about it.
+			std::string FindUnsupportedFeature(const cgltf_data& data)
+			{
+				static constexpr std::pair<std::string_view, const char*> kUnsupported[] = {
+				        {"KHR_draco_mesh_compression", "export it without Draco compression"},
+				        {"EXT_meshopt_compression", "export it without meshopt compression"},
+				        {"KHR_meshopt_compression", "export it without meshopt compression"},
+				        {"KHR_texture_basisu", "export its textures as PNG or JPEG"},
+				        {"EXT_texture_webp", "export its textures as PNG or JPEG"},
+				        {"EXT_texture_avif", "export its textures as PNG or JPEG"},
+				        {"EXT_mesh_gpu_instancing", "export its instances as separate nodes"},
+				};
+				for (cgltf_size i = 0; i < data.extensions_required_count; ++i)
+				{
+					for (const auto& [name, advice]: kUnsupported)
+					{
+						if (name == data.extensions_required[i])
+						{
+							return "the model needs " + std::string(name) + ", which is not supported: " + advice;
+						}
+					}
+				}
+				return {};
+			}
+
+			// The model's base colour placement (KHR_texture_transform) is baked into its first UV set.
+			// shortcut: every map follows base colour, give materials a transform per map if one needs its own.
+			void ApplyTextureTransform(const cgltf_material* material, std::vector<DiskMeshVertex>& verts)
+			{
+				if (material == nullptr || !material->has_pbr_metallic_roughness)
+				{
+					return;
+				}
+				const cgltf_texture_view& view = material->pbr_metallic_roughness.base_color_texture;
+				const cgltf_texture_transform& t = view.transform;
+				const bool moves = t.offset[0] != 0.0f || t.offset[1] != 0.0f || t.rotation != 0.0f || t.scale[0] != 1.0f || t.scale[1] != 1.0f;
+				if (!view.has_transform || !moves || (t.has_texcoord ? t.texcoord : view.texcoord) != 0)
+				{
+					return;
+				}
+				const float c = std::cos(t.rotation);
+				const float s = std::sin(t.rotation);
+				for (DiskMeshVertex& v: verts)
+				{
+					const float x = v.uv[0] * t.scale[0];
+					const float y = v.uv[1] * t.scale[1];
+					v.uv[0] = c * x + s * y + t.offset[0];
+					v.uv[1] = -s * x + c * y + t.offset[1];
+				}
+			}
+
+			// Strips and fans as a plain triangle list. Empty for lines and points.
+			std::vector<uint32_t> ToTriangleList(cgltf_primitive_type type, std::vector<uint32_t> indices)
+			{
+				if (type == cgltf_primitive_type_triangles)
+				{
+					return indices;
+				}
+				std::vector<uint32_t> out;
+				const bool strip = type == cgltf_primitive_type_triangle_strip;
+				for (std::size_t i = 0; (strip || type == cgltf_primitive_type_triangle_fan) && i + 2 < indices.size(); ++i)
+				{
+					const std::size_t odd = i % 2;
+					const std::array<uint32_t, 3> triangle = strip ? std::array{indices[i], indices[i + 1 + odd], indices[i + 2 - odd]} : std::array{indices[i + 1], indices[i + 2], indices[0]};
+					if (triangle[0] != triangle[1] && triangle[1] != triangle[2] && triangle[0] != triangle[2])
+					{
+						out.insert(out.end(), triangle.begin(), triangle.end());
+					}
+				}
+				return out;
 			}
 
 			struct SkeletonResult
@@ -1034,7 +1215,7 @@ namespace aether::assetpipeline
 				const std::string matName = GetMaterialName(data, static_cast<int32_t>(&mat - data.materials));
 
 				const fs::path gltfRel = fs::path(gltfVfsPath).parent_path();
-				const std::string matVfsPath = (gltfRel / "materials" / (matName + ".material")).generic_string();
+				const std::string matVfsPath = (gltfRel / "materials" / (SanitizeFileNameComponent(matName) + ".material")).generic_string();
 
 				MaterialHeaderDisk hdr;
 				if (mat.has_pbr_metallic_roughness != 0)
@@ -1102,21 +1283,21 @@ namespace aether::assetpipeline
 					}
 					// {"light_shaft":true} - a volumetric god-ray card (tw-extract marks the
 					// Twinsanity god beams): soft-faded and shimmering in place.
-					if (std::strstr(extras, "\"light_shaft\"") != nullptr)
+					if (ExtrasTrue(extraValues, "light_shaft"))
 					{
 						hdr.bakedLighting |= kMaterialDiskLightShaft;
 					}
 					// {"gem":true} - Twinsanity gem crystal shading; {"sheen":true} - collectible sheen.
-					if (std::strstr(extras, "\"gem\"") != nullptr)
+					if (ExtrasTrue(extraValues, "gem"))
 					{
 						hdr.bakedLighting |= kMaterialDiskGem;
 					}
-					if (std::strstr(extras, "\"sheen\"") != nullptr)
+					if (ExtrasTrue(extraValues, "sheen"))
 					{
 						hdr.bakedLighting |= kMaterialDiskSheen;
 					}
 					// {"water":true} - the water look (sea, shore, pools, waterfalls).
-					if (std::strstr(extras, "\"water\"") != nullptr)
+					if (ExtrasTrue(extraValues, "water"))
 					{
 						hdr.bakedLighting |= kMaterialDiskWater;
 					}
@@ -1134,7 +1315,7 @@ namespace aether::assetpipeline
 					// {"additive":true} - PS2 GS "blend add" ALPHA preset (Cs*As + Cd): a
 					// blended material that adds onto what is behind it (the Twinsanity sea's
 					// foam). Only meaningful on a BLEND material.
-					if (hdr.alphaBlend != 0 && std::strstr(extras, "\"additive\"") != nullptr)
+					if (hdr.alphaBlend != 0 && ExtrasTrue(extraValues, "additive"))
 					{
 						hdr.alphaBlend = 2;
 					}
@@ -1186,7 +1367,7 @@ namespace aether::assetpipeline
 					{
 						return {};
 					}
-					const fs::path imgPath = fs::path(gltfVfsPath).parent_path() / img->uri;
+					const fs::path imgPath = fs::path(gltfVfsPath).parent_path() / DecodeUri(img->uri);
 					return imgPath.lexically_normal().generic_string();
 				};
 
@@ -1577,18 +1758,27 @@ namespace aether::assetpipeline
 				return result;
 			}
 
-			// Anime primitives often share one vertex pool per mesh: keep only what this one draws.
+			// Primitives often share one vertex pool per mesh, and exporters often repeat a vertex for
+			// every triangle: keep what this one draws, once. Morphed vertices may move apart, so stay.
 			void DropUnusedVertices(std::vector<DiskMeshVertex>& verts, std::vector<uint32_t>& indices, std::vector<std::vector<MorphDeltaDisk>>& morphDeltas)
 			{
 				constexpr uint32_t kUnused = std::numeric_limits<uint32_t>::max();
 				std::vector<uint32_t> remap(verts.size(), kUnused);
 				std::vector<uint32_t> kept;
+				std::unordered_map<std::string_view, uint32_t> seen;
 				for (uint32_t& index: indices)
 				{
 					if (remap[index] == kUnused)
 					{
 						remap[index] = static_cast<uint32_t>(kept.size());
-						kept.push_back(index);
+						if (morphDeltas.empty())
+						{
+							remap[index] = seen.emplace(std::string_view(reinterpret_cast<const char*>(&verts[index]), sizeof(DiskMeshVertex)), remap[index]).first->second;
+						}
+						if (remap[index] == kept.size())
+						{
+							kept.push_back(index);
+						}
 					}
 					index = remap[index];
 				}
@@ -1673,9 +1863,10 @@ namespace aether::assetpipeline
 				}
 			}
 
-			MeshExtractResult ExtractMeshes(cgltf_data* data, const std::vector<uint32_t>& remapTable, const std::string& virtualPath, const std::string& sourcePath, const std::vector<std::vector<VrmExpression>>& vrmExpressions, const std::vector<std::optional<AnimeMaterialSettings>>& animeMaterials)
+			MeshExtractResult ExtractMeshes(cgltf_data* data, const SkeletonResult& skeleton, const std::string& virtualPath, const std::string& sourcePath, const std::vector<std::vector<VrmExpression>>& vrmExpressions, const std::vector<std::optional<AnimeMaterialSettings>>& animeMaterials)
 			{
 				MeshExtractResult out;
+				const std::vector<uint32_t>& remapTable = skeleton.remapTable;
 
 				auto WarnEightInfluences = [&](const cgltf_primitive& prim, const std::string& primDesc)
 				{
@@ -1699,16 +1890,54 @@ namespace aether::assetpipeline
 					float worldMat[16];
 					cgltf_node_transform_world(&node, worldMat);
 
+					// A mesh without joints of its own follows the nearest bone at or above its node.
+					uint32_t carrier = UINT32_MAX;
+					if (!remapTable.empty())
+					{
+						const cgltf_node* bone = &node;
+						while (bone != nullptr && remapTable[static_cast<std::size_t>(ToIndex(bone, *data))] == UINT32_MAX)
+						{
+							bone = bone->parent;
+						}
+						if (bone != nullptr)
+						{
+							carrier = remapTable[static_cast<std::size_t>(ToIndex(bone, *data))];
+						}
+						if (bone != nullptr && data->skins_count > 0)
+						{
+							// Skinning applies the bone's bind matrix, which need not match where its node sits.
+							glm::mat4 boneWorld;
+							cgltf_node_transform_world(bone, glm::value_ptr(boneWorld));
+							const glm::mat4 bound = glm::inverse(glm::make_mat4(skeleton.bones[carrier].ibm.data())) * glm::inverse(boneWorld) * glm::make_mat4(worldMat);
+							std::memcpy(worldMat, glm::value_ptr(bound), sizeof(worldMat));
+						}
+						else if (bone == nullptr && node.skin == nullptr)
+						{
+							std::cerr << "  MeshProcessor: WARNING - mesh '" << SafeStr(node.name) << "' is not attached to the model's skeleton and will follow its first bone; parent it to a joint\n";
+						}
+					}
+					const glm::mat3 linear(glm::make_mat4(worldMat));
+					const bool mirrored = glm::determinant(linear) < 0.0f;
+
 					for (cgltf_size pi = 0; pi < node.mesh->primitives_count; ++pi)
 					{
 						const cgltf_primitive& prim = node.mesh->primitives[pi];
-						if (prim.type != cgltf_primitive_type_triangles)
-						{
-							continue;
-						}
 						const cgltf_accessor* posAcc = FindAttr(prim, cgltf_attribute_type_position, 0);
 						if (!posAcc)
 						{
+							continue;
+						}
+						std::vector<uint32_t> indices(prim.indices ? prim.indices->count : posAcc->count);
+						for (std::size_t k = 0; k < indices.size(); ++k)
+						{
+							indices[k] = static_cast<uint32_t>(prim.indices ? cgltf_accessor_read_index(prim.indices, k) : k);
+						}
+						indices = ToTriangleList(prim.type, std::move(indices));
+						// cgltf_validate does not see inside sparse indices.
+						const bool outOfRange = std::ranges::any_of(indices, [&](uint32_t index) { return index >= posAcc->count; });
+						if (indices.empty() || outOfRange)
+						{
+							std::cerr << "  MeshProcessor: WARNING - skipped lines, points, or an empty or damaged primitive in '" << SafeStr(node.name) << "'\n";
 							continue;
 						}
 
@@ -1747,7 +1976,7 @@ namespace aether::assetpipeline
 							else
 							{
 								Vec3 worldPos;
-								Vec3 posIn;
+								Vec3 posIn{0.0f, 0.0f, 0.0f};
 								cgltf_accessor_read_float(posAcc, v, &posIn.x, 3);
 								Mat4MulVec3(worldMat, posIn, worldPos);
 								dst.position[0] = worldPos.x;
@@ -1772,6 +2001,12 @@ namespace aether::assetpipeline
 							if (tanAcc)
 							{
 								cgltf_accessor_read_float(tanAcc, v, dst.tangent, 4);
+								if (!isSkinned)
+								{
+									const glm::vec3 tangent = linear * glm::make_vec3(dst.tangent);
+									std::memcpy(dst.tangent, glm::value_ptr(tangent), sizeof(float) * 3);
+									dst.tangent[3] = mirrored ? -dst.tangent[3] : dst.tangent[3];
+								}
 							}
 							else
 							{
@@ -1838,15 +2073,15 @@ namespace aether::assetpipeline
 									dst.jointIndices[j] = boneIdx;
 								}
 							}
-							else if (!remapTable.empty() && static_cast<std::size_t>(ni) < remapTable.size() && remapTable[static_cast<std::size_t>(ni)] != static_cast<uint32_t>(-1))
+							else if (carrier != UINT32_MAX)
 							{
 								// gltf rigid binding: a mesh on a node WITHOUT joint attributes,
 								// in a model that HAS bones (real or synthesized), is bound to
-								// that node's own bone at full weight - the same GPU skinning
+								// its carrier bone at full weight - the same GPU skinning
 								// pipeline that moves a real skinned mesh then also moves a
 								// plain rigid device part (Kenney's Lever "handle" and similar)
 								// when its node is animated, with no separate render path needed.
-								dst.jointIndices[0] = remapTable[static_cast<std::size_t>(ni)];
+								dst.jointIndices[0] = carrier;
 								dst.jointWeights[0] = 1.f;
 							}
 
@@ -1971,33 +2206,23 @@ namespace aether::assetpipeline
 							subMesh.morphDeltas.push_back(std::move(deltas));
 						}
 
-						std::vector<uint32_t> indices;
-						if (prim.indices)
+						if (mirrored && !isSkinned)
 						{
-							indices.resize(prim.indices->count);
-							for (cgltf_size k = 0; k < prim.indices->count; ++k)
+							for (std::size_t k = 0; k + 2 < indices.size(); k += 3)
 							{
-								indices[k] = static_cast<uint32_t>(cgltf_accessor_read_index(prim.indices, k));
+								std::swap(indices[k + 1], indices[k + 2]);
 							}
 						}
-						else
-						{
-							indices.resize(vertCount);
-							for (uint32_t k = 0; k < vertCount; ++k)
-							{
-								indices[k] = k;
-							}
-						}
-
 						if (!normAcc)
 						{
 							GenerateNormals(verts, indices);
 						}
+						ApplyTextureTransform(prim.material, verts);
+						DropUnusedVertices(verts, indices, subMesh.morphDeltas);
+						subMesh.morphVertexCount = static_cast<uint32_t>(verts.size());
 						if (subMesh.materialIndex >= 0 && animeMaterials[static_cast<std::size_t>(subMesh.materialIndex)])
 						{
-							DropUnusedVertices(verts, indices, subMesh.morphDeltas);
 							PrepareAnimeNormals(verts, animeMaterials[static_cast<std::size_t>(subMesh.materialIndex)]->role, subMesh.morphDeltas);
-							subMesh.morphVertexCount = static_cast<uint32_t>(verts.size());
 						}
 						for (uint32_t& index: indices)
 						{
@@ -2239,7 +2464,7 @@ namespace aether::assetpipeline
 						if (input->count == 0 || input->count > (1u << 20) || output->count != input->count * factor * outputStride)
 							return fail(ai, ci, "invalid key count or input/output count mismatch");
 						const auto expected = morphTargetCount != 0 ? cgltf_type_scalar : ch.target_path == cgltf_animation_path_type_rotation ? cgltf_type_vec4 : cgltf_type_vec3;
-						if (input->type != cgltf_type_scalar || input->component_type != cgltf_component_type_r_32f || output->type != expected || output->component_type != cgltf_component_type_r_32f)
+						if (input->type != cgltf_type_scalar || input->component_type != cgltf_component_type_r_32f || output->type != expected || (output->component_type != cgltf_component_type_r_32f && !output->normalized))
 							return fail(ai, ci, "unsupported accessor layout");
 						float previous = -1.f;
 						float value[4]{};
@@ -2305,8 +2530,9 @@ namespace aether::assetpipeline
 				for (cgltf_size ai = 0; ai < data->animations_count; ++ai)
 				{
 					const cgltf_animation& anim = data->animations[ai];
-					const std::string animName = SafeStr(anim.name);
-					std::string fileName = Stem(sourcePath) + "_" + (animName.empty() ? std::to_string(ai) : SanitizeFileNameComponent(animName)) + ".anim";
+					// The loader ignores a clip without a name.
+					const std::string animName = anim.name && *anim.name ? anim.name : std::to_string(ai);
+					std::string fileName = Stem(sourcePath) + "_" + SanitizeFileNameComponent(animName) + ".anim";
 					if (const auto claim = claimedFileNames.find(fileName); claim != claimedFileNames.end())
 					{
 						// Two distinct clip names sanitized to the same filename (e.g. "A|B"
@@ -2319,19 +2545,28 @@ namespace aether::assetpipeline
 						// inconvenience.
 						std::cerr << "  WARNING: animation clip '" << animName << "' sanitizes to the same filename '" << fileName
 						          << "' as clip '" << claim->second << "' - renaming this one to avoid overwriting it; rename the source clips to fix properly\n";
-						fileName = Stem(sourcePath) + "_" + (animName.empty() ? std::to_string(ai) : SanitizeFileNameComponent(animName)) + "_" + std::to_string(ai) + ".anim";
+						fileName = Stem(sourcePath) + "_" + SanitizeFileNameComponent(animName) + "_" + std::to_string(ai) + ".anim";
 					}
 					claimedFileNames[fileName] = animName;
 
 					std::vector<std::byte> animData;
 
 					uint32_t validChannels = 0;
+					const cgltf_node* morphNode = nullptr;
 					for (cgltf_size ci = 0; ci < anim.channels_count; ++ci)
 					{
 						const auto& ch = anim.channels[ci];
 						if (!ch.sampler || !ch.target_node || !ch.sampler->input || !ch.sampler->output)
 						{
 							continue;
+						}
+						if (ch.target_path == cgltf_animation_path_type_weights)
+						{
+							if (morphNode != nullptr && morphNode != ch.target_node)
+							{
+								std::cerr << "  WARNING: clip '" << animName << "' animates the morphs of more than one mesh, which is not supported - join those meshes\n";
+							}
+							morphNode = ch.target_node;
 						}
 						const int32_t targetNode = ToIndex(ch.target_node, *data);
 						if (targetNode < 0 || static_cast<std::size_t>(targetNode) >= activeRemap.size())
@@ -2792,6 +3027,12 @@ namespace aether::assetpipeline
 				return {.error = "cgltf_parse failed"};
 			}
 
+			if (std::string unsupported = FindUnsupportedFeature(*data); !unsupported.empty())
+			{
+				cgltf_free(data);
+				return {.error = std::move(unsupported)};
+			}
+
 			const std::string srcPathStr = sourcePath.string();
 			if (cgltf_load_buffers(&options, data, srcPathStr.c_str()) != cgltf_result_success)
 			{
@@ -2836,6 +3077,12 @@ namespace aether::assetpipeline
 				cgltf_free(data);
 				return {.error = "cgltf_validate failed"};
 			}
+			std::deque<DenseAccessor> denseAccessors;
+			if (!ExpandSparseAccessors(*data, denseAccessors))
+			{
+				cgltf_free(data);
+				return {.error = "a sparse accessor is damaged"};
+			}
 
 			ProcessedResult result;
 
@@ -2843,29 +3090,51 @@ namespace aether::assetpipeline
 			for (cgltf_size i = 0; i < data->images_count; ++i)
 			{
 				const cgltf_image& image = data->images[i];
-				const bool embeddedUri = image.uri != nullptr && std::string_view(image.uri).starts_with("data:");
-				if ((!embeddedUri && image.uri != nullptr) || image.buffer_view == nullptr || image.buffer_view->buffer == nullptr || image.buffer_view->buffer->data == nullptr)
+				const std::string_view uri = image.uri ? image.uri : "";
+				std::string_view mime = image.mime_type ? std::string_view(image.mime_type) : std::string_view{};
+				ByteBuffer imageBytes;
+				if (uri.starts_with("data:"))
+				{
+					const std::size_t comma = uri.find(";base64,");
+					const std::string_view encoded = comma == std::string_view::npos ? std::string_view{} : uri.substr(comma + 8);
+					const std::size_t padding = encoded.size() - std::min(encoded.size(), encoded.find_last_not_of('=') + 1);
+					const std::size_t size = (encoded.size() - padding) * 3 / 4;
+					void* decoded = nullptr;
+					if (size == 0 || cgltf_load_buffer_base64(&options, size, encoded.data(), &decoded) != cgltf_result_success)
+					{
+						cgltf_free(data);
+						return {.error = "embedded image " + std::to_string(i) + " is not valid base64"};
+					}
+					imageBytes.assign(static_cast<const std::byte*>(decoded), static_cast<const std::byte*>(decoded) + size);
+					std::free(decoded);
+					mime = uri.substr(5, comma - 5);
+				}
+				else if (image.uri == nullptr && image.buffer_view != nullptr && image.buffer_view->buffer != nullptr && image.buffer_view->buffer->data != nullptr)
+				{
+					const cgltf_buffer_view& view = *image.buffer_view;
+					if (view.offset > view.buffer->size || view.size > view.buffer->size - view.offset)
+					{
+						cgltf_free(data);
+						return {.error = "embedded image " + std::to_string(i) + " has an invalid buffer range"};
+					}
+					const auto* const viewBytes = static_cast<const std::byte*>(view.buffer->data) + view.offset;
+					imageBytes.assign(viewBytes, viewBytes + view.size);
+				}
+				else
 				{
 					continue;
 				}
-				const cgltf_buffer_view& view = *image.buffer_view;
-				if (view.offset > view.buffer->size || view.size > view.buffer->size - view.offset)
-				{
-					cgltf_free(data);
-					return {.error = "embedded image " + std::to_string(i) + " has an invalid buffer range"};
-				}
 
 				std::string extension;
-				const std::string_view mime = image.mime_type ? std::string_view(image.mime_type) : std::string_view{};
-				const auto* begin = static_cast<const std::byte*>(view.buffer->data) + view.offset;
+				const ByteBuffer& begin = imageBytes;
 				if (mime == "image/png")
 					extension = ".png";
 				else if (mime == "image/jpeg")
 					extension = ".jpg";
-				else if (view.size >= 8 && std::to_integer<std::uint8_t>(begin[0]) == 0x89 && std::to_integer<std::uint8_t>(begin[1]) == 0x50 &&
+				else if (begin.size() >= 8 && std::to_integer<std::uint8_t>(begin[0]) == 0x89 && std::to_integer<std::uint8_t>(begin[1]) == 0x50 &&
 				         std::to_integer<std::uint8_t>(begin[2]) == 0x4e && std::to_integer<std::uint8_t>(begin[3]) == 0x47)
 					extension = ".png";
-				else if (view.size >= 2 && std::to_integer<std::uint8_t>(begin[0]) == 0xff && std::to_integer<std::uint8_t>(begin[1]) == 0xd8)
+				else if (begin.size() >= 2 && std::to_integer<std::uint8_t>(begin[0]) == 0xff && std::to_integer<std::uint8_t>(begin[1]) == 0xd8)
 					extension = ".jpg";
 				else
 				{
@@ -2877,7 +3146,7 @@ namespace aether::assetpipeline
 				const std::string stem = SanitizeFileNameComponent(modelRel.stem().string());
 				const fs::path texturePath = modelRel.parent_path() / "textures" / (stem + "_embedded_" + std::to_string(i) + extension);
 				const std::string textureVfsPath = texturePath.generic_string();
-				result.textureFiles.emplace_back(textureVfsPath, ByteBuffer(begin, begin + view.size));
+				result.textureFiles.emplace_back(textureVfsPath, std::move(imageBytes));
 				embeddedImagePaths.emplace(&image, textureVfsPath);
 			}
 
@@ -2893,29 +3162,25 @@ namespace aether::assetpipeline
 			auto materialPaths = CollectMaterialPaths(data, sourceDir);
 			const auto animeMaterials = ExtractAnimeMaterials(json, *data);
 
+			std::vector<uint32_t> matToPathIdx(data->materials_count, UINT32_MAX);
 			{
-				std::vector<bool> hasMat(data->materials_count, false);
+				std::unordered_map<std::string, uint32_t> overrides;
 				for (const auto& mp: materialPaths)
 				{
-					const std::string matName = fs::path(mp).stem().string();
-					for (cgltf_size mi = 0; mi < data->materials_count; ++mi)
-					{
-						if (GetMaterialName(*data, static_cast<int32_t>(mi)) == matName)
-						{
-							hasMat[mi] = true;
-							break;
-						}
-					}
+					overrides.emplace(mp, static_cast<uint32_t>(overrides.size()));
 				}
 				for (cgltf_size mi = 0; mi < data->materials_count; ++mi)
 				{
-					if (hasMat[mi])
+					const auto found = overrides.find("materials/" + GetMaterialName(*data, static_cast<int32_t>(mi)) + ".material");
+					if (found != overrides.end())
 					{
+						matToPathIdx[mi] = found->second;
 						continue;
 					}
 					auto gen = GenerateGlTFMaterialData(data->materials[mi], *data, virtualPath, embeddedImagePaths, animeMaterials[mi]);
 					if (!gen.data.empty())
 					{
+						matToPathIdx[mi] = static_cast<uint32_t>(materialPaths.size());
 						materialPaths.push_back(gen.vfsPath);
 						result.materialFiles.emplace_back(gen.vfsPath, std::move(gen.data));
 						std::cout << "  + auto-generated .material for '" << GetMaterialName(*data, static_cast<int32_t>(mi)) << "'\n";
@@ -2924,7 +3189,20 @@ namespace aether::assetpipeline
 			}
 
 			const auto vrmExpressions = ExtractVrmExpressions(json, *data);
-			auto mesh = ExtractMeshes(data, skel.remapTable, virtualPath, sourcePath.string(), vrmExpressions, animeMaterials);
+			auto mesh = ExtractMeshes(data, skel, virtualPath, sourcePath.string(), vrmExpressions, animeMaterials);
+			const auto tooMany = [](std::size_t count, uint32_t limit, const char* what)
+			{
+				return count > limit ? "the model has " + std::to_string(count) + " " + what + "; the limit is " + std::to_string(limit) : std::string();
+			};
+			for (std::string& limitError: std::array{tooMany(mesh.verts.size(), kMaxMeshVertices, "vertices"), tooMany(mesh.indices.size(), kMaxMeshIndices, "indices"), tooMany(mesh.subMeshes.size(), kMaxMeshSubMeshes, "mesh parts"),
+			             tooMany(materialPaths.size(), kMaxMeshMaterials, "materials"), tooMany(skel.bones.size(), kMaxSkeletonBones, "bones")})
+			{
+				if (!limitError.empty())
+				{
+					cgltf_free(data);
+					return {.error = std::move(limitError)};
+				}
+			}
 
 			// Scenery foliage carries its wind sway weight in uv2.x (Foliage.slangh); its cards
 			// have no second UV set (only BLEND light-shaft cards do, and those are not foliage).
@@ -2969,20 +3247,6 @@ namespace aether::assetpipeline
 					}
 				}
 
-				std::vector<int> matToPathIdx(data->materials_count, -1);
-				for (cgltf_size mi = 0; mi < data->materials_count; ++mi)
-				{
-					const std::string name = GetMaterialName(*data, static_cast<int32_t>(mi));
-					for (std::size_t pi = 0; pi < materialPaths.size(); ++pi)
-					{
-						if (fs::path(materialPaths[pi]).stem().string() == name)
-						{
-							matToPathIdx[mi] = static_cast<int>(pi);
-							break;
-						}
-					}
-				}
-
 				MeshHeaderDisk hdr;
 				hdr.vertexCount = static_cast<uint32_t>(mesh.verts.size());
 				hdr.indexCount = static_cast<uint32_t>(mesh.indices.size());
@@ -3017,14 +3281,7 @@ namespace aether::assetpipeline
 					SubMeshHeaderDisk smHdr;
 					smHdr.firstIndex = sm.firstIndex;
 					smHdr.indexCount = sm.indexCount;
-					if (sm.materialIndex >= 0 && static_cast<std::size_t>(sm.materialIndex) < matToPathIdx.size() && matToPathIdx[sm.materialIndex] >= 0)
-					{
-						smHdr.materialIndex = static_cast<uint32_t>(matToPathIdx[sm.materialIndex]);
-					}
-					else
-					{
-						smHdr.materialIndex = 0;
-					}
+					smHdr.materialIndex = sm.materialIndex >= 0 ? matToPathIdx[static_cast<std::size_t>(sm.materialIndex)] : UINT32_MAX;
 					Append(result.meshData, smHdr);
 				}
 				// Pieces that share a node and a material (VRoid hair and faces) are told apart by
@@ -3155,26 +3412,21 @@ namespace aether::assetpipeline
 			}
 
 			const fs::path dir = modelPath.parent_path();
-			const auto addUri = [&](const char* uri, bool decode)
+			const auto addUri = [&](const char* uri)
 			{
 				if (uri == nullptr || uri[0] == '\0' || std::string_view(uri).rfind("data:", 0) == 0)
 				{
 					return; // embedded (GLB binary chunk) or inline base64 - no external file
 				}
-				std::string diskUri = uri;
-				if (decode)
-				{
-					diskUri.resize(cgltf_decode_uri(diskUri.data()));
-				}
-				out.push_back((dir / diskUri).lexically_normal());
+				out.push_back((dir / DecodeUri(uri)).lexically_normal());
 			};
 			for (cgltf_size i = 0; i < data->buffers_count; ++i)
 			{
-				addUri(data->buffers[i].uri, true); // cgltf_load_buffers decodes escaped paths.
+				addUri(data->buffers[i].uri);
 			}
 			for (cgltf_size i = 0; i < data->images_count; ++i)
 			{
-				addUri(data->images[i].uri, false); // Match GenerateGlTFMaterialData's image path handling.
+				addUri(data->images[i].uri);
 			}
 
 			cgltf_free(data);

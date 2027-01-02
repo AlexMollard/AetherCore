@@ -31,12 +31,10 @@ namespace aether::assets
 	{
 		// Hard ceilings so a corrupt .mesh/.skel/.anim header can never drive a huge
 		// allocation (same policy as TileMapAsset's kMax* limits).
-		constexpr uint32_t kMaxMeshVertices = 1u << 23;
-		constexpr uint32_t kMaxMeshIndices = 1u << 25;
-		constexpr uint32_t kMaxSubMeshes = 1u << 13;
-		constexpr uint32_t kMaxMaterials = 1u << 11;
+		constexpr uint32_t kMaxSubMeshes = kMaxMeshSubMeshes;
+		constexpr uint32_t kMaxMaterials = kMaxMeshMaterials;
 		constexpr uint32_t kMaxSkinRefPathLen = 4096;
-		constexpr uint32_t kMaxBones = 4096;
+		constexpr uint32_t kMaxBones = kMaxSkeletonBones;
 
 		struct ParseBudget
 		{
@@ -847,7 +845,7 @@ namespace aether::assets
 					const auto& smHdr = subMeshes[sm];
 					GltfPrimitive prim;
 					prim.nodeIndex = 0;
-					prim.materialIndex = (smHdr.materialIndex < hdr.materialCount) ? static_cast<int32_t>(smHdr.materialIndex) : static_cast<int32_t>(hdr.materialCount > 0 ? 0 : -1);
+					prim.materialIndex = (smHdr.materialIndex < hdr.materialCount) ? static_cast<int32_t>(smHdr.materialIndex) : static_cast<int32_t>(hdr.materialCount > 0 && smHdr.materialIndex != UINT32_MAX ? 0 : -1);
 					prim.skinIndex = skinIndex;
 					if (hdr.version >= 4)
 						prim.primitiveKey = primitiveKeys[sm];
@@ -1444,6 +1442,10 @@ namespace aether::assets
 		for (std::size_t i = 0; i < result.size() && !materials.empty(); ++i)
 		{
 			const std::uint32_t index = i < subMeshes.size() ? subMeshes[i].materialIndex : 0;
+			if (index == UINT32_MAX)
+			{
+				continue;
+			}
 			result[i] = materials[index < materials.size() ? index : 0];
 		}
 		return result;

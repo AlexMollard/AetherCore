@@ -4,6 +4,13 @@
 
 // All structs below describe ON-DISK layout only. They use #pragma pack(1)
 
+// The most a .mesh or .skel may hold. The loader refuses more, so the baker does too.
+inline constexpr uint32_t kMaxMeshVertices = 1u << 23;
+inline constexpr uint32_t kMaxMeshIndices = 1u << 25;
+inline constexpr uint32_t kMaxMeshSubMeshes = 1u << 13;
+inline constexpr uint32_t kMaxMeshMaterials = 1u << 11;
+inline constexpr uint32_t kMaxSkeletonBones = 4096;
+
 #pragma pack(push, 1)
 
 inline constexpr char SKEL_MAGIC[4] = {'S', 'K', 'E', 'L'};
@@ -81,7 +88,7 @@ struct SubMeshHeaderDisk
 {
 	uint32_t firstIndex;
 	uint32_t indexCount;
-	uint32_t materialIndex;
+	uint32_t materialIndex; // UINT32_MAX: the source gave this primitive no material
 };
 
 struct MorphTargetHeaderDisk

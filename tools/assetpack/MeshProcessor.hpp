@@ -32,8 +32,7 @@ namespace aether::assetpipeline
 		// these must be as stale-triggering as editing the model file itself - a grafted
 		// animation clip or a root-motion fix living only in an external `.bin` is otherwise
 		// invisible until someone deletes the stale bake by hand. Resolution is a plain path
-		// join against `modelPath`'s directory. Buffer URIs are percent-decoded to match
-		// cgltf_load_buffers; image URIs follow this importer's image-path handling.
+		// join against `modelPath`'s directory, percent-decoded.
 		// Best-effort: a parse failure returns an empty list rather than erroring: Process()
 		// surfaces a proper error if the model is actually (re)baked.
 		[[nodiscard]] std::vector<std::filesystem::path> CollectExternalSourceFiles(const std::filesystem::path& modelPath);

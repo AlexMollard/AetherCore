@@ -26,7 +26,7 @@ namespace aether::assetpipeline
 	namespace
 	{
 		// Increment when importer behavior/default settings change without a format bump.
-		constexpr std::uint32_t kModelBakeRevision = 4;
+		constexpr std::uint32_t kModelBakeRevision = 5;
 		constexpr std::size_t kMaxReceiptEntries = 100000;
 
 		struct Fingerprint
@@ -298,6 +298,31 @@ namespace aether::assetpipeline
 			}
 			return !ec;
 		}
+
+		// Clips share one folder and are named after their model's file, so two models called hero.glb
+		// claim the same ones. Returns the other model when its bake is current and its clip differs.
+		std::string FindClipOwner(const Receipt& receipt, const fs::path& root)
+		{
+			std::error_code ec;
+			for (fs::recursive_directory_iterator it(root / ".aether/model-bakes", ec), end; it != end && !ec; it.increment(ec))
+			{
+				Receipt other;
+				if (it->path().extension() != ".receipt" || !ReadReceipt(it->path(), other) || SameOutputPath(other.model, receipt.model, root))
+				{
+					continue;
+				}
+				const bool overlaps = std::ranges::any_of(receipt.outputs, [&](const Fingerprint& mine)
+				{
+					return Utf8Path(mine.path).extension() == ".anim" && std::ranges::any_of(other.outputs, [&](const Fingerprint& theirs) { return mine.path == theirs.path && mine.hash != theirs.hash; });
+				});
+				std::vector<Fingerprint> inputs;
+				if (overlaps && CollectInputs(root / Utf8Path(other.model), root, inputs) && inputs == other.inputs)
+				{
+					return other.model;
+				}
+			}
+			return {};
+		}
 	} // namespace
 
 	bool HasCurrentModelBake(const fs::path& modelDiskPath, const fs::path& projectRoot)
@@ -420,6 +445,14 @@ namespace aether::assetpipeline
 				}
 			}
 			receipt.outputs.push_back(std::move(output));
+		}
+		if (!baked.animFiles.empty())
+		{
+			if (const std::string owner = FindClipOwner(receipt, projectRoot); !owner.empty())
+			{
+				result.error = "its animation clips would overwrite those of '" + owner + "'; rename one of the two models";
+				return result;
+			}
 		}
 
 		// Keep the old receipt as ownership evidence until publication succeeds. Its

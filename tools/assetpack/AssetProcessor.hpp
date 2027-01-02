@@ -8,8 +8,9 @@
 #include "WebAssetFormat.hpp"
 #include "PakFormat.hpp"
 
+#include <algorithm>
 #include <filesystem>
-#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -185,6 +186,16 @@ namespace aether::assetpipeline
 				{
 					extraFiles.push_back({matVfsPath, std::move(matData)});
 				}
+			}
+			for (const auto& [texturePath, imageData]: meshResult.textureFiles)
+			{
+				auto cooked = ProcessAsset(imageData, Utf8Path(texturePath), texturePath, sourceDir, webTarget);
+				if (!cooked.error.empty())
+				{
+					return {.error = texturePath + ": " + cooked.error};
+				}
+				extraFiles.push_back({PathUtf8(Utf8Path(texturePath).replace_extension(cooked.outExt)), std::move(cooked.data)});
+				std::ranges::move(cooked.extraFiles, std::back_inserter(extraFiles));
 			}
 
 			if (!meshResult.meshData.empty())
