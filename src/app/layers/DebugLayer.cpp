@@ -329,6 +329,7 @@ namespace aether::editor
 		context.services.Register<SceneSelection>(m_selection);
 		context.services.Register<UndoStack>(m_undoStack);
 		context.services.Register<TilePaintingState>(m_tilePainting);
+		context.services.Register<BonePosing>(m_bonePosing);
 		context.services.Register<PixelArtDocument>(m_pixelArt);
 		context.services.Register<ScriptProblems>(m_scriptProblems);
 		m_panels.push_back(std::make_unique<BuildPanel>());

@@ -337,10 +337,20 @@ namespace aether
 		std::vector<AnimationBlend> blends;
 		RootTranslationOffset rootOffset; // AnimationSystem's, while root motion is on
 		std::vector<assets::GltfAnimation> pendingExternalAnims;
+		// Each turns a bone on top of the ones before it.
 		std::vector<JointRotationOffset> jointOffsets;
-		std::vector<JointRotationOffset> springOffsets; // SpringBoneSystem's, applied over jointOffsets
+		std::vector<JointRotationOffset> timelineOffsets; // set again by every timeline every frame
+		std::vector<JointRotationOffset> springOffsets;   // SpringBoneSystem's
 		std::vector<JointPoseOverride> jointPoseOverrides;
 	};
+
+	// What turns bones in the pose that clips, timelines and scripts make, in the order it applies.
+	[[nodiscard]] inline std::vector<JointRotationOffset> PosedJointOffsets(const SkinnedMeshComponent& smc)
+	{
+		std::vector<JointRotationOffset> offsets = smc.jointOffsets;
+		offsets.insert(offsets.end(), smc.timelineOffsets.begin(), smc.timelineOffsets.end());
+		return offsets;
+	}
 
 	struct MorphTargetComponent
 	{

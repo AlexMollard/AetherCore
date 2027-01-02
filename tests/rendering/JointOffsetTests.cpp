@@ -34,6 +34,20 @@ TEST_CASE("A 90 degree joint offset swings the child joint round with it")
 	CHECK(child.z == doctest::Approx(0.0f).epsilon(1e-5));
 }
 
+TEST_CASE("A joint turned by a script and a timeline gets one entry with both, in order")
+{
+	const auto turn = [](glm::vec3 axis) { return glm::angleAxis(glm::radians(90.0f), axis); };
+	const std::vector<JointRotationOffset> scripted{{.node = 3, .rotation = turn({1, 0, 0})}, {.node = 4, .rotation = turn({0, 0, 1})}};
+	const std::vector<JointRotationOffset> timeline{{.node = 3, .rotation = turn({0, 1, 0})}};
+	std::vector<AnimationContracts::RagdollOverrideEntry> entries;
+	AppendJointRotationOverrides(scripted, entries);
+	AppendJointRotationOverrides(timeline, entries);
+	REQUIRE(entries.size() == 2);
+	const glm::vec3 turned = glm::vec3(entries[0].transform * glm::vec4(0, 0, 1, 0));
+	const glm::vec3 expected = scripted[0].rotation * (timeline[0].rotation * glm::vec3(0, 0, 1));
+	CHECK(glm::distance(turned, expected) < 1e-5f);
+}
+
 TEST_CASE("Joint offsets resolve by exact or prefix-free node name, case-insensitively")
 {
 	const std::vector<std::string> names{"joint0", "Armature_joint1", "joint14"};

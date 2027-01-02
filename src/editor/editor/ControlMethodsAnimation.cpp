@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "animation/AnimationDatabase.hpp"
 #include "animation/AnimationGraph.hpp"
 #include "animation/ClipCatalog.hpp"
 #include "animation/Timeline.hpp"
@@ -40,14 +41,14 @@ namespace aether::editor
 			json missing = json::array();
 			for (const Timeline::Track& track: timeline.tracks)
 			{
-				if (app::scene::FindTimelineTarget(world, root, track).component == nullptr)
+				if (app::scene::FindTimelineTarget(world, root, track).component == nullptr && !app::scene::HasTimelineBone(world, root, track))
 				{
 					missing.push_back(json{{"child", track.child}, {"component", track.component}, {"field", track.field}});
 				}
 			}
 			for (const Timeline::ClipTrack& track: timeline.clipTracks)
 			{
-				const auto animators = app::scene::TimelineAnimators(world, root, track);
+				const auto animators = app::scene::TimelineAnimators(world, root, track.child);
 				for (const Timeline::Clip& clip: track.clips)
 				{
 					if (animators.empty() || ClipSource(*animators.front().smc, animators.front().entity, nullptr).FindClip(clip.name) == ClipSource::kNoClip)
@@ -79,7 +80,7 @@ namespace aether::editor
 	{
 		methods.push_back({"animation.info",
 		        "get_animation",
-		        "What a 3D character can play and is playing: its clips (name and seconds) and, when it has an Animation Graph component, the graph's path and text, plus its state and parameter values once it has run. Clip names feed set_animation_graph.",
+		        "What a 3D character can play and is playing: its clips (name and seconds), its bones (name, and the bone it hangs from) and, when it has an Animation Graph component, the graph's path and text, plus its state and parameter values once it has run. Clip names feed set_animation_graph and set_timeline, bone names set_timeline.",
 		        false,
 		        Obj({{"id", IntProp()}}, {"id"}),
 		        [](const json& p, MethodContext& ctx) -> json
@@ -91,6 +92,7 @@ namespace aether::editor
 				        return json{{"error", "entity not found"}};
 			        }
 			        json clips = json::array();
+			        json bones = json::array();
 			        if (const auto animator = scripting::gameplay3d::FindAnimator(*world, entity.id); animator.smc != nullptr)
 			        {
 				        const ClipSource source(*animator.smc, animator.entity, nullptr);
@@ -98,8 +100,16 @@ namespace aether::editor
 				        {
 					        clips.push_back(json{{"name", source.ClipName(clip)}, {"seconds", source.Duration(clip)}});
 				        }
+				        if (const AnimationDatabase* db = animator.smc->animDb; db != nullptr && db->IsAlive())
+				        {
+					        const auto skeleton = BonesOf(db->GetNodeNames(), db->GetNodeParents(), db->GetSkinJoints(), std::vector<glm::mat4>(db->GetNodeCount()), glm::mat4(1.0f));
+					        for (const BonePosing::Bone& bone: skeleton)
+					        {
+						        bones.push_back(json{{"name", bone.name}, {"parent", bone.parent < 0 ? json(nullptr) : json(skeleton[static_cast<std::size_t>(bone.parent)].name)}});
+					        }
+				        }
 			        }
-			        json result{{"id", entity.id}, {"clips", std::move(clips)}};
+			        json result{{"id", entity.id}, {"clips", std::move(clips)}, {"bones", std::move(bones)}};
 			        if (const auto* component = world->TryGet<AnimationGraphComponent>(entity); component != nullptr && !component->graphPath.empty())
 			        {
 				        result["graph"] = json{{"path", component->graphPath}};
@@ -200,9 +210,10 @@ namespace aether::editor
 
 		methods.push_back({"animation.timeline_set",
 		        "set_timeline",
-		        "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, and imported animations of the characters among them, for doors, lamps, pickups, camera moves and cutscenes. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; "
+		        "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, and imported animations and posed bones of the characters among them, for doors, lamps, pickups, camera moves and cutscenes. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; "
 		        "[[track]] child ('Hinge/Door' by entity names, omit for the entity itself), component and field (names from list_component_types; a Transform's position, euler and scale are relative to the parent), keys = [{ time = 0, value = [0, 90, 0], ease = 'smooth' }] with value a number, or 1 and 0 for a switch, and ease how it moves on to the next key: 'linear', 'smooth', "
 		        "'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; "
+		        "a track with component = 'Bone' and field = a bone name from get_animation poses a character (its child): each value is three degrees (x, y, z) that turn the bone in its own axes on top of its clips and graph, [0, 0, 0] leaving it alone; "
 		        "[[clip_track]] child (the character, omit for the entity itself), clips = [{ clip = 'Walk', time = 0, seconds = 2, from = 0, speed = 1, fade_in = 0.2, fade_out = 0.2 }] with clip a name from get_animation, time its start here, seconds its length here (longer than the animation repeats it) and from its start in the animation; clips that overlap blend, and they play over the character's animation graph; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
 		        true,
 		        Obj({{"path", json{{"type", "string"}, {"description", "such as project://animations/door.timeline.toml"}}}, {"toml", StrProp()}, {"id", IntProp()}}, {"path", "toml"}),

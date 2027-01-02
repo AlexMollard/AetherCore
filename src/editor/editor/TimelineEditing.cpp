@@ -187,7 +187,7 @@ namespace aether::editor
 		app::scene::TimelineWriter writer;
 		writer.Bind(world, root, timeline);
 		writer.Write(world, timeline, time);
-		app::scene::PoseTimelineClips(world, root, timeline, time);
+		app::scene::PoseTimelineCharacters(world, root, timeline, time);
 		m_shown.Take(world, root);
 		world.GetRegistry().ctx().insert_or_assign(app::scene::ShownOverScene{
 		        .swap = [this, &world, shown = Values{}](const bool capturing) mutable
@@ -210,7 +210,7 @@ namespace aether::editor
 		if (Shown())
 		{
 			m_scene.Put(world);
-			app::scene::ClearTimelineClips(world);
+			app::scene::ClearTimelineCharacters(world);
 			m_root = {};
 			world.GetRegistry().ctx().erase<app::scene::ShownOverScene>();
 		}
@@ -300,6 +300,66 @@ namespace aether::editor
 		}
 		track.SetKey(time, value);
 		return true;
+	}
+
+	Entity CharacterOf(World& world, const Entity root, const Entity entity)
+	{
+		const auto* part = world.TryGet<SkinnedMeshComponent>(entity);
+		const auto* hierarchy = world.TryGet<HierarchyComponent>(entity);
+		if (entity == root || part == nullptr || hierarchy == nullptr || !Alive(world, hierarchy->parent))
+		{
+			return entity;
+		}
+		// The parts of one model stand on the same spot; two characters in a room do not.
+		const auto& place = world.Get<TransformComponent>(entity).localToWorld;
+		const auto parts = AnimatorsOf(world, hierarchy->parent);
+		const bool whole = std::ranges::all_of(parts, [&](const Animator& other) { return other.smc->animDb == part->animDb && world.Get<TransformComponent>(other.entity).localToWorld == place; });
+		return whole ? hierarchy->parent : entity;
+	}
+
+	std::vector<BonePosing::Bone> BonesOf(const std::span<const std::string> names, const std::span<const std::int32_t> parents, const std::span<const std::uint32_t> joints, const std::span<const glm::mat4> nodeWorld, const glm::mat4& toWorld)
+	{
+		const std::size_t count = std::min({names.size(), parents.size(), nodeWorld.size()});
+		std::vector<std::int32_t> boneOf(count, -1);
+		std::vector<std::size_t> nodes;
+		for (const std::uint32_t joint: joints)
+		{
+			if (joint < count && boneOf[joint] < 0 && !names[joint].empty())
+			{
+				boneOf[joint] = static_cast<std::int32_t>(nodes.size());
+				nodes.push_back(joint);
+			}
+		}
+		std::vector<BonePosing::Bone> bones;
+		for (const std::size_t node: nodes)
+		{
+			std::int32_t parent = parents[node];
+			while (parent >= 0 && static_cast<std::size_t>(parent) < count && boneOf[static_cast<std::size_t>(parent)] < 0)
+			{
+				parent = parents[static_cast<std::size_t>(parent)];
+			}
+			bones.push_back({.name = names[node], .parent = parent >= 0 && static_cast<std::size_t>(parent) < count ? boneOf[static_cast<std::size_t>(parent)] : -1, .world = toWorld * nodeWorld[node]});
+		}
+		return bones;
+	}
+
+	void TurnBone(Timeline& timeline, const std::string& child, const std::string& bone, const float time, const glm::quat& turn)
+	{
+		std::int32_t index = timeline.FindTrack(child, Timeline::kBone, bone);
+		if (index < 0)
+		{
+			index = static_cast<std::int32_t>(timeline.tracks.size());
+			timeline.tracks.push_back({.child = child, .component = std::string(Timeline::kBone), .field = bone, .channels = 3});
+			// Where the animation has it is where the movement starts.
+			timeline.tracks.back().SetKey(0.0f, glm::vec4(0.0f));
+		}
+		Timeline::Track& track = timeline.tracks[static_cast<std::size_t>(index)];
+		const glm::vec3 before(track.Sample(time));
+		glm::vec3 position;
+		glm::vec3 euler;
+		glm::vec3 scale;
+		DecomposeTRS(ComposeTransform({}, before, glm::vec3(1.0f)) * glm::mat4_cast(glm::normalize(turn)), position, euler, scale);
+		track.SetKey(time, glm::vec4(NearestEuler(euler, before), 0.0f));
 	}
 
 	glm::vec3 NearestEuler(const glm::vec3 euler, const glm::vec3 reference)

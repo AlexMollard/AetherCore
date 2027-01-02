@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include "animation/Timeline.hpp"
+#include "editor/BonePosing.hpp"
 #include "scene/Components.hpp"
 #include "scene/Entity.hpp"
 #include "scene/TimelineTargets.hpp"
@@ -85,6 +87,14 @@ namespace aether::editor
 	// Makes the change a key at `time`, on a new track if need be. False when no track can name the
 	// entity, because another one is found first under the same name.
 	bool RecordKey(Timeline& timeline, const World& world, Entity root, float time, const TimelinePreview::Change& change);
+
+	// The entity whose tracks reach the whole character: an imported model's parts are children of
+	// one entity, and clicking the character selects a part.
+	[[nodiscard]] Entity CharacterOf(World& world, Entity root, Entity entity);
+	// The nodes that bend a skin. `joints` may name one more than once.
+	[[nodiscard]] std::vector<BonePosing::Bone> BonesOf(std::span<const std::string> names, std::span<const std::int32_t> parents, std::span<const std::uint32_t> joints, std::span<const glm::mat4> nodeWorld, const glm::mat4& toWorld);
+	// Turns a bone further, in its own axes, as a key at `time`, on a new track if need be.
+	void TurnBone(Timeline& timeline, const std::string& child, const std::string& bone, float time, const glm::quat& turn);
 
 	// The same rotation as `euler` in the numbers closest to `reference`, so that turning on past
 	// 180 degrees does not come out as turning back.

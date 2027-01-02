@@ -60,6 +60,12 @@ Imported animations go on the same timeline, for a cutscene or a chest that open
 - Right-click a clip to split it. A clip that reaches the end of the timeline without a fade out holds its last pose there.
 - **Events of the animation** go off whenever the character plays it, on a timeline or not, which suits footsteps. They are saved in its **Animation Events** component. Events in the top row belong to the timeline alone.
 
+To pose a character, select it while recording. Its bones appear in the viewport:
+
+- Click a bone and turn it with the rings; that becomes a key at the playhead. Click anywhere else to let go of it. The toolbar's snapping and local or world axes apply as usual.
+- The keys turn the bone on top of whatever the character is doing, so they can lift an arm in the middle of a walk or pose a character that stands still. 0, 0, 0 leaves the animation as it is. From one key to the next a bone turns the short way, so more than half a turn needs a key in between.
+- **Animate** lists the bones too, for a key with exact degrees.
+
 Tracks find children by name, so one file works for every copy of a door, and siblings that are animated need names of their own.
 
 With **Play on start** off, a script starts it: `Self.Timeline.Play()` in C#, `ctx.play_timeline(entity)` in Rust. A speed of -1 plays it backwards, to close the door again. Events arrive with the clip events: `Animation.TryPopEvent` in C#, `pop_animation_event` in Rust. Stopping it halfway leaves characters in the pose they were in; to skip to the end instead, set its time to its length.

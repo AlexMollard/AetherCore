@@ -152,7 +152,7 @@ namespace aether
 			const auto q = cpu_sampling::NormalizeSampleRotation(rotations[node]);
 			locals[node] = glm::translate(glm::mat4{1}, glm::vec3(translations[node])) * glm::mat4_cast(glm::quat{q.w, q.x, q.y, q.z}) * glm::scale(glm::mat4{1}, glm::vec3(scales[node]));
 		}
-		for (const auto& offset: state.jointOffsets)
+		for (const auto& offset: PosedJointOffsets(state))
 		{
 			if (offset.node < count)
 			{

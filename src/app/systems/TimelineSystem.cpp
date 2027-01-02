@@ -27,7 +27,7 @@ namespace aether::app
 
 	void TimelineSystem::Update(World& world, float dt)
 	{
-		scene::ClearTimelineClips(world);
+		scene::ClearTimelineCharacters(world);
 		std::vector<Timeline::Event> passed;
 		for (const auto handle: world.View<TimelineComponent>())
 		{
@@ -48,7 +48,7 @@ namespace aether::app
 				{
 					moved = component.time - (component.speed > 0.0f ? 0.0f : component.timeline->seconds); // it started over
 				}
-				scene::PoseTimelineClips(world, entity, *component.timeline, component.time, moved, dt, m_catalog);
+				scene::PoseTimelineCharacters(world, entity, *component.timeline, component.time, moved, dt, m_catalog);
 			}
 			auto* binding = world.TryGet<TimelineBinding>(entity);
 			if (!write)
@@ -70,15 +70,15 @@ namespace aether::app
 				binding->writer.Bind(world, entity, *component.timeline);
 				for (std::size_t index = 0; index < component.timeline->tracks.size(); ++index)
 				{
-					if (binding->writer.Targets()[index].component == nullptr)
+					const Timeline::Track& track = component.timeline->tracks[index];
+					if (binding->writer.Targets()[index].component == nullptr && !scene::HasTimelineBone(world, entity, track, m_catalog))
 					{
-						const Timeline::Track& track = component.timeline->tracks[index];
 						AE_WARN(LogCategory::Scene, "Timeline '{}' has nothing to animate for '{}' {} {}", component.path, track.child, track.component, track.field);
 					}
 				}
 				for (const Timeline::ClipTrack& track: component.timeline->clipTracks)
 				{
-					const auto animators = scene::TimelineAnimators(world, entity, track);
+					const auto animators = scene::TimelineAnimators(world, entity, track.child);
 					for (const Timeline::Clip& clip: track.clips)
 					{
 						if (animators.empty() || ClipSource(*animators.front().smc, animators.front().entity, m_catalog).FindClip(clip.name) == ClipSource::kNoClip)

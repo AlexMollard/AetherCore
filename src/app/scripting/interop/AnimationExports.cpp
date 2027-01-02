@@ -528,6 +528,7 @@ AE_SCRIPT_API std::int32_t aether_anim_sample_pose(std::uint32_t id, glm::mat4* 
 		state.looping = skin.looping;
 		state.blends = skin.blends;
 		state.jointOffsets = skin.jointOffsets;
+		state.timelineOffsets = skin.timelineOffsets;
 		const aether::ClipSource source(skin, animator.entity, ActiveContext().clips);
 		aether::AdvanceAnimation(state, advanceSeconds, [&source](std::uint32_t clip) { return source.Duration(clip); });
 		if (const auto* rootMotion = ActiveWorld().TryGet<aether::RootMotionComponent>(aether::Entity{id}); rootMotion != nullptr && rootMotion->enabled)

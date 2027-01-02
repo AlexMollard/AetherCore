@@ -54,6 +54,13 @@ namespace aether
 	{
 		for (const JointRotationOffset& offset: offsets)
 		{
+			// The shader keeps only a node's last rotation, so they are put together here.
+			const auto same = std::ranges::find_if(out, [&](const auto& entry) { return entry.nodeIndex == offset.node && entry.kind == AnimationContracts::kNodeOverrideLocalRotation; });
+			if (same != out.end())
+			{
+				same->transform *= glm::mat4_cast(offset.rotation);
+				continue;
+			}
 			out.push_back({.nodeIndex = offset.node, .kind = AnimationContracts::kNodeOverrideLocalRotation, .transform = glm::mat4_cast(offset.rotation)});
 		}
 	}

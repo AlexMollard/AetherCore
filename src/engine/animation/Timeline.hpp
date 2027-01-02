@@ -28,6 +28,7 @@ namespace aether
 		static constexpr glm::vec4 kEaseOut{0.0f, 0.0f, 0.58f, 1.0f};
 		static constexpr glm::vec4 kOvershoot{0.34f, 1.56f, 0.64f, 1.0f};
 		static constexpr float kSameTime = 0.0005f; // keys of a track are further apart
+		static constexpr std::string_view kBone = "Bone"; // stands in for a track's component
 
 		struct Key
 		{
@@ -47,6 +48,9 @@ namespace aether
 			std::int32_t channels = 1; // how much of each value is used
 			std::vector<Key> keys;     // by time, never empty
 
+			// Then `field` is a bone of the character, and the values are degrees that turn it from
+			// wherever its animation has it.
+			[[nodiscard]] bool IsBone() const { return component == kBone; }
 			// With `steps`, every key holds until the next: a switch has no halfway.
 			[[nodiscard]] glm::vec4 Sample(float time, bool steps = false) const;
 			[[nodiscard]] std::int32_t FindKey(float time) const; // -1 if there is none

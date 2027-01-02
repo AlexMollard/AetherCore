@@ -123,6 +123,8 @@ TEST_CASE("A timeline reads back what it wrote, and a broken one says what is wr
 	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1},{time=1,value=[1,2]}]\n"));
 	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1,ease='wobbly'}]\n"));
 	CHECK(refused("[[track]]\ncomponent='Point Light'\nfield='intensity'\nkeys=[{time=0,value=1,ease=[2,0,1,1]}]\n"));
+	CHECK(refused("[[track]]\ncomponent='Bone'\nfield='Spine'\nkeys=[{time=0,value=1}]\n"));
+	CHECK_FALSE(refused("[[track]]\ncomponent='Bone'\nfield='Spine'\nkeys=[{time=0,value=[0,10,0]}]\n"));
 	CHECK(refused("[[event]]\ntime=0.5\n"));
 	CHECK_FALSE(Timeline::Parse("[timeline]\nversion=1\nseconds=0\n").has_value());
 	CHECK_FALSE(Timeline::Parse("[timeline]\nversion=2\nseconds=1\n").has_value());
@@ -309,6 +311,58 @@ TEST_CASE("A timeline shown in the editor leaves no trace in the scene, its capt
 	CHECK(world.Get<TransformComponent>(scene.door).localToWorld == authored);
 	CHECK(world.Get<TransformComponent>(scene.lamp).localToWorld == lampAuthored);
 	CHECK(world.Get<PointLightComponent>(scene.lamp).intensity == 1.0f);
+}
+
+TEST_CASE("Turning a bone again and again adds up to one key, from where the animation had it")
+{
+	Timeline timeline{.seconds = 2.0f};
+	const glm::quat step = glm::angleAxis(glm::radians(50.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+	for (int turn = 0; turn < 5; ++turn)
+	{
+		editor::TurnBone(timeline, "Hero", "Spine", 1.0f, step);
+	}
+	REQUIRE(timeline.tracks.size() == 1);
+	REQUIRE(timeline.tracks[0].IsBone());
+	REQUIRE(timeline.tracks[0].keys.size() == 2);
+	CheckNear(glm::vec3(timeline.tracks[0].keys[0].value), {});
+	CheckNear(glm::vec3(timeline.tracks[0].keys[1].value), {0.0f, 250.0f, 0.0f});
+	CHECK(Timeline::Parse(timeline.ToToml()) == timeline);
+
+	// Between keys a bone turns about one axis, however its three angles move.
+	Timeline lift{.seconds = 2.0f};
+	const glm::vec3 axis = glm::normalize(glm::vec3(1.0f, 2.0f, -1.0f));
+	editor::TurnBone(lift, "Hero", "Arm", 1.0f, glm::angleAxis(glm::radians(120.0f), axis));
+	lift.tracks[0].keys[0].curve = Timeline::kLinear;
+	const glm::mat4 half = ComposeTransform({}, glm::vec3(lift.tracks[0].Sample(0.5f)), glm::vec3(1.0f));
+	const glm::mat4 expected = glm::mat4_cast(glm::angleAxis(glm::radians(60.0f), axis));
+	CheckNear(glm::vec3(half[0]), glm::vec3(expected[0]));
+	CheckNear(glm::vec3(half[1]), glm::vec3(expected[1]));
+}
+
+TEST_CASE("A skeleton for the viewport skips what bends nothing, and a model's part leads to the character")
+{
+	const std::vector<std::string> names{"Armature", "Hips", "Helper", "Spine"};
+	const std::vector<std::int32_t> parents{-1, 0, 1, 2};
+	const std::vector<std::uint32_t> joints{1, 3, 1, 9};
+	const std::vector<glm::mat4> nodes(4, glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f)));
+	const auto bones = editor::BonesOf(names, parents, joints, nodes, glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f)));
+	REQUIRE(bones.size() == 2);
+	CHECK(bones[0].name == "Hips");
+	CHECK(bones[0].parent == -1);
+	CHECK(bones[1].name == "Spine");
+	CHECK(bones[1].parent == 0);
+	CHECK(bones[1].world[3].x == 2.0f);
+
+	Scene scene;
+	const Entity hero = scene.Add("Hero", scene.frame, {3.0f, 0.0f, 0.0f});
+	const Entity body = scene.Add("Mesh", hero, {3.0f, 0.0f, 0.0f});
+	const Entity head = scene.Add("Mesh", hero, {3.0f, 0.0f, 0.0f});
+	scene.world.Emplace<SkinnedMeshComponent>(body);
+	scene.world.Emplace<SkinnedMeshComponent>(head);
+	CHECK(editor::CharacterOf(scene.world, scene.frame, head) == hero);
+	CHECK(editor::CharacterOf(scene.world, scene.frame, hero) == hero);
+	scene.world.Get<TransformComponent>(body).localToWorld[3].x = 5.0f;
+	CHECK(editor::CharacterOf(scene.world, scene.frame, head) == head);
 }
 
 TEST_CASE("Edits made while a timeline is shown become keys, turning the way they were turned")

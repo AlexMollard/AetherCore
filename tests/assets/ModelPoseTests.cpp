@@ -725,6 +725,9 @@ TEST_CASE("frame pose cache snapshots mutable correction vectors even across has
 	const auto turned = cache.FindOrEvaluate(asset, &state);
 	REQUIRE(turned.has_value()); CHECK(*turned != *manual);
 	CHECK(cache.GetPose(*turned).nodeWorld[0][0][0] != cache.GetPose(*manual).nodeWorld[0][0][0]);
+	state.timelineOffsets.push_back({.node = 0, .rotation = glm::angleAxis(.5f, glm::vec3{0, 1, 0})});
+	const auto timeline = cache.FindOrEvaluate(asset, &state);
+	REQUIRE(timeline.has_value()); CHECK(*timeline != *turned);
 }
 
 TEST_CASE("frame pose cache owns corrections across key table growth and source vector retirement")

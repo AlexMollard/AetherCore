@@ -121,6 +121,7 @@ namespace aether::editor
 		void DrawAddMenu();
 		// A menu row for each of a character's animations, to put on the timeline at `time`.
 		void DrawClipChoices(const std::string& child, const std::vector<Animator>& animators, float time, const std::string& wanted);
+		void DrawBoneChoices(const std::string& child, const std::vector<Animator>& animators, const std::string& wanted);
 		void DrawSidebar(app::LayerContext& context);
 		void DrawClipDetails(app::LayerContext& context, const Pick& pick);
 		void DrawClipEvents(app::LayerContext& context, std::int32_t row, const Timeline::Clip& clip);
@@ -152,6 +153,8 @@ namespace aether::editor
 		[[nodiscard]] float Snap(float time) const;
 		[[nodiscard]] bool CanShow(app::LayerContext& context) const;
 		void CommitEdit();
+		// Hands the viewport the selected character's bones, as they stand in the shown moment.
+		void OfferBones(World& world, BonePosing& posing);
 		void Step(std::vector<Timeline>& from, std::vector<Timeline>& to);
 
 		static constexpr std::size_t kMaxUndo = 64;
@@ -187,6 +190,7 @@ namespace aether::editor
 		std::string m_recordedPath; // what the windows were shown while recording
 		Entity m_recordedUser{};
 		float m_recordedTime = 0.0f;
+		std::string m_posedChild; // how tracks name the character whose bones are offered
 
 		std::vector<Pick> m_picks;
 		std::vector<Copied> m_copied;

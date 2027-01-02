@@ -13,6 +13,7 @@
 #include "assets/AnimationStatePose.hpp"
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
+#include "scene/TimelineTargets.hpp"
 #include "scene/World.hpp"
 #include "scripting/Gameplay3D.hpp"
 #include "systems/TimelineSystem.hpp"
@@ -437,6 +438,36 @@ TEST_CASE("A timeline's clip poses the character, moves it and fires its events,
 	s.world.Remove<TimelineComponent>(s.actor);
 	update(0.25f);
 	CHECK(s.Skin().blends.empty());
+}
+
+TEST_CASE("A timeline turns a bone over the clip and a script's own turn, then lets go")
+{
+	constexpr const char* path = "tests/nod.timeline.toml";
+	Scene s(kIdle);
+	s.catalog.asset.nodes[kLeg].translation = {0, 0, -50};
+	app::TimelineSystem timelines;
+	timelines.SetClipCatalog(&s.catalog);
+	Timeline timeline{.seconds = 1.0f};
+	timeline.tracks = {{.component = "Bone", .field = "Hips", .channels = 3, .keys = {{.time = 0.0f}, {.time = 1.0f, .value = {0, 90, 0, 0}}}},
+	        {.component = "Bone", .field = "Tail", .channels = 3, .keys = {{.time = 0.0f}}}};
+	s.world.Emplace<TimelineComponent>(s.actor).path = path;
+	PublishTimeline(s.world, path, timeline);
+	CHECK(app::scene::HasTimelineBone(s.world, s.actor, timeline.tracks[0], &s.catalog));
+	CHECK_FALSE(app::scene::HasTimelineBone(s.world, s.actor, timeline.tracks[1], &s.catalog));
+
+	// Half a metre below the hips until they turn a quarter about the armature's Y.
+	CheckNear(s.Joint(kLeg) - s.Joint(kHips), {0, -0.5f, 0});
+	timelines.Update(s.world, 1.0f);
+	CheckNear(s.Joint(kLeg) - s.Joint(kHips), {-0.5f, 0, 0});
+	timelines.Update(s.world, 0.25f); // holds, and does not pile up
+	REQUIRE(s.Skin().timelineOffsets.size() == 1);
+
+	// A script that turns the same bone back: both count, and the script's stays.
+	s.Skin().jointOffsets = {{.node = kHips, .rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3{0, 1, 0})}};
+	CheckNear(s.Joint(kLeg) - s.Joint(kHips), {0, -0.5f, 0});
+	s.world.Remove<TimelineComponent>(s.actor);
+	timelines.Update(s.world, 0.25f);
+	CheckNear(s.Joint(kLeg) - s.Joint(kHips), {0.5f, 0, 0});
 }
 
 TEST_CASE("An event counts once on a split clip's cut, on a loop's turn and at a clip's end")

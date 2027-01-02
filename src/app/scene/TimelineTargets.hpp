@@ -51,13 +51,16 @@ namespace aether::app::scene
 
 	// The entity a track names, which is `root` for no name. Invalid when there is none.
 	[[nodiscard]] Entity FindTimelineChild(const World& world, Entity root, std::string_view child);
-	// The skinned meshes a clip track poses. Empty when it finds none.
-	[[nodiscard]] std::vector<Animator> TimelineAnimators(World& world, Entity root, const Timeline::ClipTrack& track);
-	// Lays the clips at `time` over whatever the characters below `root` are doing. The timeline
-	// moved by `moved` in the last `dt` seconds, which clip events and root motion go by.
-	void PoseTimelineClips(World& world, Entity root, const Timeline& timeline, float time, float moved = 0.0f, float dt = 0.0f, const ClipCatalog* catalog = nullptr);
-	// Takes the clips of every timeline off again.
-	void ClearTimelineClips(World& world);
+	// The skinned meshes of the character a clip or bone track names. Empty when it finds none.
+	[[nodiscard]] std::vector<Animator> TimelineAnimators(World& world, Entity root, std::string_view child);
+	// Whether the character of a bone track has that bone.
+	[[nodiscard]] bool HasTimelineBone(World& world, Entity root, const Timeline::Track& track, const ClipCatalog* catalog = nullptr);
+	// Lays the clips and turned bones at `time` over whatever the characters below `root` are
+	// doing. The timeline moved by `moved` in the last `dt` seconds, which clip events and root
+	// motion go by.
+	void PoseTimelineCharacters(World& world, Entity root, const Timeline& timeline, float time, float moved = 0.0f, float dt = 0.0f, const ClipCatalog* catalog = nullptr);
+	// Takes the clips and turned bones of every timeline off again.
+	void ClearTimelineCharacters(World& world);
 
 	// Writes a timeline's values onto the entities below `root`.
 	class TimelineWriter

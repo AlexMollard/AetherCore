@@ -1,6 +1,7 @@
 #include "rendering/WorldRenderer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -88,8 +89,7 @@ namespace aether
 			std::uint32_t morphTargetCount = 0;
 			std::uint32_t morphVertexCount = 0;
 			std::span<const float> morphWeights;
-			std::span<const JointRotationOffset> jointOffsets;
-			std::span<const JointRotationOffset> springOffsets;
+			std::array<std::span<const JointRotationOffset>, 3> jointOffsets; // in the order they apply
 			std::vector<float> animatedMorphWeights;
 			const auto* const skinned = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity);
 			if (const auto* const smc = skinned)
@@ -102,8 +102,7 @@ namespace aether
 					animTime = smc->animTime;
 					std::ranges::copy_if(smc->blends, std::back_inserter(blends), [&](const AnimationBlend& blend) { return blend.Contributes(smc->animDb->GetClipCount()); });
 					animDb = smc->animDb;
-					jointOffsets = smc->jointOffsets;
-					springOffsets = smc->springOffsets;
+					jointOffsets = {smc->jointOffsets, smc->timelineOffsets, smc->springOffsets};
 				}
 			}
 			if (const auto* const morph = world.GetRegistry().try_get<MorphTargetComponent>(enttEntity))
@@ -133,7 +132,7 @@ namespace aether
 
 			// Per-node override seam: RagdollSkinDriveComponent is absent and jointOffsets is
 			// empty for every ordinary skinned mesh (the overwhelming common case), so this is
-			// one try_get plus two empty checks - the same cost this loop already pays for
+			// one try_get plus a few empty checks - the same cost this loop already pays for
 			// MaterialComponent/EffectParamsComponent above.
 			std::vector<AnimationContracts::RagdollOverrideEntry> ragdollOverrides;
 			if (animDb != nullptr)
@@ -142,13 +141,9 @@ namespace aether
 				{
 					ragdollOverrides = BuildRagdollSkinOverrides(world, drive->ragdollRoot, animDb->GetNodeNames(), glm::inverse(transformComp.localToWorld));
 				}
-				if (!jointOffsets.empty())
+				for (const auto offsets: jointOffsets)
 				{
-					AppendJointRotationOverrides(jointOffsets, ragdollOverrides);
-				}
-				if (!springOffsets.empty())
-				{
-					AppendJointRotationOverrides(springOffsets, ragdollOverrides);
+					AppendJointRotationOverrides(offsets, ragdollOverrides);
 				}
 				if (skinned && skinned->rootOffset.node != UINT32_MAX)
 				{

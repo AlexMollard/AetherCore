@@ -15,6 +15,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "AetherCore.hpp"
+#include "animation/AnimationDatabase.hpp"
 #include "animation/ClipCatalog.hpp"
 #include "debug/EditorChrome.hpp"
 #include "debug/FieldLabel.hpp"
@@ -77,8 +78,8 @@ namespace aether::editor
 			return component.name == "Transform" && field.name == "euler" ? "Rotation" : field.meta.label.empty() ? FieldLabel(field.name) : field.meta.label;
 		}
 
-		// A value of the field in `width`, in the widgets the Inspector would use. `field` may be
-		// null, for a track that finds nothing.
+		// A value of the field in `width`, in the widgets the Inspector would use. `field` is null for
+		// a bone's degrees, and for a track that finds nothing.
 		bool EditValue(const reflect::FieldDesc* field, const std::int32_t channels, glm::vec4& value, const float width)
 		{
 			if (field != nullptr && field->type == reflect::FieldType::Bool)
@@ -112,7 +113,7 @@ namespace aether::editor
 				return channels == 4 ? ImGui::ColorEdit4("##value", &value.x, flags) : ImGui::ColorEdit3("##value", &value.x, flags);
 			}
 			const bool whole = field != nullptr && (field->type == reflect::FieldType::Int || field->type == reflect::FieldType::UInt);
-			const float speed = field != nullptr && field->meta.speed > 0.0f ? field->meta.speed : 0.05f;
+			const float speed = field == nullptr ? 0.5f : field->meta.speed > 0.0f ? field->meta.speed : 0.05f;
 			return ImGui::DragScalarN("##value", ImGuiDataType_Float, &value.x, channels, whole ? 1.0f : speed, nullptr, nullptr, whole ? "%.0f" : "%.2f");
 		}
 
@@ -274,14 +275,36 @@ namespace aether::editor
 		}
 	}
 
+	void TimelinePanel::OfferBones(World& world, BonePosing& posing)
+	{
+		const Entity character = Alive(world, m_selected) ? CharacterOf(world, m_user, m_selected) : Entity{};
+		const auto child = character.IsValid() ? app::scene::TimelineChildPath(world, m_user, character) : std::nullopt;
+		const auto animators = child ? AnimatorsOf(world, character) : std::vector<Animator>{};
+		const AnimationDatabase* db = animators.empty() ? nullptr : animators.front().smc->animDb;
+		if (db == nullptr || !db->IsAlive())
+		{
+			return;
+		}
+		if (const auto pose = db->SampleNodeWorld(*animators.front().smc))
+		{
+			posing.character = character;
+			posing.bones = BonesOf(db->GetNodeNames(), db->GetNodeParents(), db->GetSkinJoints(), *pose, world.Get<TransformComponent>(animators.front().entity).localToWorld);
+			m_posedChild = *child;
+		}
+	}
+
 	void TimelinePanel::BeforePanels(app::LayerContext& context)
 	{
+		auto& posing = context.Get<BonePosing>();
+		posing.bones.clear();
+		posing.turned.reset();
 		m_recording = m_recording && CanShow(context);
 		if (!m_recording || m_playing)
 		{
 			return;
 		}
 		ShowMoment(context);
+		OfferBones(context.Get<World>(), posing);
 		m_recordedPath = m_path;
 		m_recordedUser = m_user;
 		m_recordedTime = m_time;
@@ -313,6 +336,12 @@ namespace aether::editor
 				{
 					m_status = std::format("{} was not recorded: another child is found first under that name. Give it a name of its own.", NameOf(world, change.target.entity));
 				}
+			}
+			if (const auto& posing = context.Get<BonePosing>(); posing.turned && m_path == m_recordedPath)
+			{
+				TurnBone(m_timeline, m_posedChild, posing.picked, m_recordedTime, *posing.turned);
+				m_popTime = m_recordedTime;
+				m_popAt = ImGui::GetTime();
 			}
 			HideMoment(context);
 		}
@@ -499,7 +528,7 @@ namespace aether::editor
 		{
 			m_component = m_world->TryGet<TimelineComponent>(m_user);
 			std::ranges::transform(m_timeline.tracks, m_targets.begin(), [&](const Timeline::Track& track) { return app::scene::FindTimelineTarget(*m_world, m_user, track); });
-			std::ranges::transform(m_timeline.clipTracks, m_characters.begin(), [&](const Timeline::ClipTrack& track) { return app::scene::TimelineAnimators(*m_world, m_user, track); });
+			std::ranges::transform(m_timeline.clipTracks, m_characters.begin(), [&](const Timeline::ClipTrack& track) { return app::scene::TimelineAnimators(*m_world, m_user, track.child); });
 		}
 	}
 
@@ -653,7 +682,7 @@ namespace aether::editor
 			m_showing = m_showing || m_recording;
 			m_playing = false;
 		}
-		ImGui::SetItemTooltip("While it is on, whatever you move or change on the entity and its children becomes a key at the playhead.\nThe scene itself stays as it is.");
+		ImGui::SetItemTooltip("While it is on, whatever you move or change on the entity and its children becomes a key at the playhead.\nSelect a character to pick its bones in the viewport and turn them.\nThe scene itself stays as it is.");
 		ImGui::SameLine(0.0f, 2.0f);
 		if (chrome::GhostButton(ICON_FA_EYE "  Show###show", ImVec2(0.0f, 0.0f), m_showing ? chrome::kAccentHi : chrome::kMuted))
 		{
@@ -860,19 +889,24 @@ namespace aether::editor
 		const auto index = static_cast<std::size_t>(row);
 		const app::scene::TimelineTarget& target = m_targets[index];
 		const Timeline::Track& track = m_timeline.tracks[index];
-		const bool found = target.component != nullptr;
+		const bool isField = target.component != nullptr;
+		const bool found = isField || (m_user.IsValid() && app::scene::HasTimelineBone(*m_world, m_user, track));
 		const float valueWidth = std::min(font * (track.channels == 1 ? 5.0f : 3.9f * static_cast<float>(track.channels)), (right - min.x) * 0.5f);
 		const float labelWidth = std::max(font * 3.0f, right - min.x - valueWidth - edge - 10.0f);
 
 		const auto* component = reflect::FindComponentType(track.component);
 		const std::string owner = !track.child.empty() ? track.child.substr(track.child.rfind('/') + 1) : m_user.IsValid() ? NameOf(*m_world, m_user) : track.component;
-		const std::string field = found ? LabelOf(*target.component, *target.field) : FieldLabel(track.field);
+		const std::string field = isField ? LabelOf(*target.component, *target.field) : track.IsBone() ? track.field : FieldLabel(track.field);
 		app::NameNextWidget(std::format("{} {}", owner, field).c_str());
 		if (ImGui::InvisibleButton("##name", ImVec2(labelWidth, edge)) && found)
 		{
 			if (auto* selection = context.TryGet<SceneSelection>())
 			{
-				selection->Select(target.entity);
+				selection->Select(isField ? target.entity : app::scene::FindTimelineChild(*m_world, m_user, track.child));
+			}
+			if (!isField)
+			{
+				context.Get<BonePosing>().picked = track.field;
 			}
 		}
 		if (ImGui::IsItemHovered())
@@ -880,18 +914,18 @@ namespace aether::editor
 			drawList->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), chrome::U32(chrome::kHoverBg), 3.0f);
 		}
 		const std::string place = std::format("{}{}{}: {}", track.child, track.child.empty() ? "" : "  ", track.component, field);
-		ImGui::SetItemTooltip("%s\n%s", place.c_str(), found ? "Click to select the entity" : m_user.IsValid() ? "Nothing here has this, so the track does nothing" : "Nothing in the scene uses this timeline");
+		ImGui::SetItemTooltip("%s\n%s", place.c_str(), isField ? "Click to select the entity" : found ? "Degrees on top of the animation. Click to pick the bone, and turn it in the viewport while recording." : m_user.IsValid() ? "Nothing here has this, so the track does nothing" : "Nothing in the scene uses this timeline");
 		drawList->PushClipRect(min, ImVec2(min.x + labelWidth, min.y + edge), true);
 		const float y = min.y + ImGui::GetStyle().FramePadding.y;
 		const bool missing = !found && m_user.IsValid();
-		drawList->AddText(ImVec2(min.x + 4.0f, y), chrome::U32(missing ? chrome::kWarning : chrome::kAccent), missing ? ICON_FA_TRIANGLE_EXCLAMATION : component != nullptr ? component->icon.c_str() : ICON_FA_TIMELINE);
+		drawList->AddText(ImVec2(min.x + 4.0f, y), chrome::U32(missing ? chrome::kWarning : chrome::kAccent), missing ? ICON_FA_TRIANGLE_EXCLAMATION : track.IsBone() ? ICON_FA_BONE : component != nullptr ? component->icon.c_str() : ICON_FA_TIMELINE);
 		const float x = min.x + font * 1.8f;
 		drawList->AddText(ImVec2(x, y), chrome::U32(missing ? chrome::kWarning : chrome::kText), field.c_str());
 		drawList->AddText(ImVec2(x + ImGui::CalcTextSize(field.c_str()).x + 8.0f, y), chrome::U32(chrome::kMuted), owner.c_str());
 		drawList->PopClipRect();
 
 		ImGui::SetCursorScreenPos(ImVec2(right - edge - 4.0f - valueWidth, min.y));
-		glm::vec4 value = track.Sample(m_time, found && app::scene::TimelineSteps(*target.field));
+		glm::vec4 value = track.Sample(m_time, isField && app::scene::TimelineSteps(*target.field));
 		ImGui::BeginDisabled(m_playing || m_live);
 		if (EditValue(target.field, track.channels, value, valueWidth))
 		{
@@ -1362,6 +1396,37 @@ namespace aether::editor
 		viewportui::EndMenu(menu);
 	}
 
+	void TimelinePanel::DrawBoneChoices(const std::string& child, const std::vector<Animator>& animators, const std::string& wanted)
+	{
+		const AnimationDatabase* db = animators.empty() ? nullptr : animators.front().smc->animDb;
+		if (db == nullptr || !db->IsAlive())
+		{
+			return;
+		}
+		bool titled = false;
+		ImGui::PushID("bones");
+		for (const BonePosing::Bone& bone: BonesOf(db->GetNodeNames(), db->GetNodeParents(), db->GetSkinJoints(), std::vector<glm::mat4>(db->GetNodeCount()), glm::mat4(1.0f)))
+		{
+			if (!wanted.empty() && !spriteui::Lower("bone " + bone.name).contains(wanted))
+			{
+				continue;
+			}
+			if (!std::exchange(titled, true))
+			{
+				viewportui::MenuCaption("Bones");
+			}
+			const bool there = m_timeline.FindTrack(child, Timeline::kBone, bone.name) >= 0;
+			if (viewportui::MenuRow(ICON_FA_BONE, bone.name.c_str(), {.checked = there, .enabled = !there}))
+			{
+				TurnBone(m_timeline, child, bone.name, m_time, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+				m_picks = {{.row = static_cast<std::int32_t>(m_timeline.tracks.size()) - 1, .time = m_time}};
+				FindUser();
+				ImGui::CloseCurrentPopup();
+			}
+		}
+		ImGui::PopID();
+	}
+
 	void TimelinePanel::DrawAddMenu()
 	{
 		ImGui::BeginDisabled(!m_user.IsValid());
@@ -1389,7 +1454,11 @@ namespace aether::editor
 			ImGui::Unindent(10.0f);
 			ImGui::BeginChild("##fields", ImVec2(300.0f, ImGui::GetFontSize() * 22.0f));
 			const std::string wanted = spriteui::Lower(m_addFilter);
-			DrawClipChoices(child, AnimatorsOf(*m_world, entity), m_time, wanted);
+			// Of the whole character, also when one of its parts is selected.
+			const Entity character = CharacterOf(*m_world, m_user, entity);
+			const std::string characterPath = app::scene::TimelineChildPath(*m_world, m_user, character).value_or(child);
+			const auto animators = AnimatorsOf(*m_world, character);
+			DrawClipChoices(characterPath, animators, m_time, wanted);
 			for (const reflect::ComponentType& component: reflect::ComponentTypes())
 			{
 				if (!component.has || !component.has(*m_world, entity))
@@ -1423,6 +1492,7 @@ namespace aether::editor
 				}
 				ImGui::PopID();
 			}
+			DrawBoneChoices(characterPath, animators, wanted);
 			ImGui::EndChild();
 			ImGui::Dummy(ImVec2(0.0f, 2.0f));
 			viewportui::MenuCaption("Select a child in Scene to animate that instead");

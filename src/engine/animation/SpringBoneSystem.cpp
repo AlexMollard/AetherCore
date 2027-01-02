@@ -256,14 +256,6 @@ namespace aether
 			}
 			const auto swings = StepSpringBones(rig, lead.animDb->GetNodeParents(), std::move(*pose), world.Get<TransformComponent>(primitives.front()).localToWorld, dt, m_states[root]);
 			offsets.insert(offsets.end(), swings.begin(), swings.end());
-			// These replace a script's own offset on the same bone, which the sampled pose already had.
-			for (JointRotationOffset& offset: offsets)
-			{
-				if (const auto scripted = std::ranges::find(lead.jointOffsets, offset.node, &JointRotationOffset::node); scripted != lead.jointOffsets.end())
-				{
-					offset.rotation = scripted->rotation * offset.rotation;
-				}
-			}
 			for (const Entity primitive: primitives)
 			{
 				world.Get<SkinnedMeshComponent>(primitive).springOffsets = offsets;

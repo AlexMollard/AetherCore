@@ -21,6 +21,7 @@
 #include "SceneSelection.hpp"
 #include "debug/PixelArtDocument.hpp"
 #include "debug/TilePaintingState.hpp"
+#include "editor/BonePosing.hpp"
 #include "editor/RecentScenes.hpp"
 #include "editor/ScriptProblems.hpp"
 #include "editor/UndoStack.hpp"
@@ -206,6 +207,7 @@ namespace aether::editor
 		SceneSelection m_selection;
 		UndoStack m_undoStack;
 		TilePaintingState m_tilePainting;
+		BonePosing m_bonePosing;
 		PixelArtDocument m_pixelArt;
 		app::scene::BackgroundSceneWriter m_sceneWriter;
 		// registers a reference to this, so it must outlive the registration).

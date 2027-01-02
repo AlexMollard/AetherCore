@@ -9,6 +9,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include "utils/TomlConfig.hpp"
 
@@ -842,16 +843,20 @@ namespace aether::editor
 		{
 			constrain2D |= world.Has<SpriteRendererComponent>(entity);
 		}
-		const ImGuizmo::OPERATION op = constrain2D ? (m_gizmoOp == 0          ? static_cast<ImGuizmo::OPERATION>(ImGuizmo::TRANSLATE_X | ImGuizmo::TRANSLATE_Y)
-		                                                     : m_gizmoOp == 1 ? ImGuizmo::ROTATE_Z
-		                                                                      : static_cast<ImGuizmo::OPERATION>(ImGuizmo::SCALE_X | ImGuizmo::SCALE_Y))
-		                                           : (m_gizmoOp == 0          ? ImGuizmo::TRANSLATE
-		                                                     : m_gizmoOp == 1 ? ImGuizmo::ROTATE
-		                                                                      : ImGuizmo::SCALE);
-		const ImGuizmo::MODE mode = (m_gizmoOp == 2 || m_gizmoLocal) ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+		auto& posing = context.Get<BonePosing>();
+		const BonePosing::Bone* bone = posing.Picked();
+		// A skeleton keeps its shape, so a bone only turns.
+		const int gizmoOp = bone != nullptr ? 1 : m_gizmoOp;
+		const ImGuizmo::OPERATION op = constrain2D ? (gizmoOp == 0          ? static_cast<ImGuizmo::OPERATION>(ImGuizmo::TRANSLATE_X | ImGuizmo::TRANSLATE_Y)
+		                                                     : gizmoOp == 1 ? ImGuizmo::ROTATE_Z
+		                                                                    : static_cast<ImGuizmo::OPERATION>(ImGuizmo::SCALE_X | ImGuizmo::SCALE_Y))
+		                                           : (gizmoOp == 0          ? ImGuizmo::TRANSLATE
+		                                                     : gizmoOp == 1 ? ImGuizmo::ROTATE
+		                                                                    : ImGuizmo::SCALE);
+		const ImGuizmo::MODE mode = (gizmoOp == 2 || m_gizmoLocal) ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
 
 		// Ctrl does the opposite of the switch in the toolbar, for one drag.
-		const auto tool = static_cast<std::size_t>(m_gizmoOp);
+		const auto tool = static_cast<std::size_t>(gizmoOp);
 		const std::array<float, 3> steps{m_snapStep[tool], m_snapStep[tool], m_snapStep[tool]};
 		const float* snap = m_snapOn[tool] != ImGui::GetIO().KeyCtrl ? steps.data() : nullptr;
 
@@ -879,6 +884,16 @@ namespace aether::editor
 		}
 
 		glm::mat4 model = tc->localToWorld;
+		if (bone != nullptr)
+		{
+			// Without the scale that armatures often carry.
+			model = bone->world;
+			for (int column = 0; column < 3; ++column)
+			{
+				model[column] = glm::vec4(glm::normalize(glm::vec3(model[column])), 0.0f);
+			}
+		}
+		const glm::mat4 before = model;
 		ImDrawList* const drawList = ImGui::GetWindowDrawList();
 		const int clips = drawList->_ClipRectStack.Size;
 		const bool moved = ImGuizmo::Manipulate(&view[0][0], &proj[0][0], op, mode, &model[0][0], nullptr, snap);
@@ -887,6 +902,14 @@ namespace aether::editor
 		while (drawList->_ClipRectStack.Size > clips)
 		{
 			drawList->PopClipRect();
+		}
+		if (bone != nullptr)
+		{
+			if (moved)
+			{
+				posing.turned = glm::normalize(glm::quat_cast(glm::inverse(glm::mat3(before)) * glm::mat3(model)));
+			}
+			return true;
 		}
 		if (moved)
 		{
@@ -918,6 +941,102 @@ namespace aether::editor
 			}
 		}
 		return true;
+	}
+
+	void ViewportPanel::DrawBones(const BonePosing& posing, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect, bool hovered)
+	{
+		m_hoveredBone.clear();
+		const glm::mat4 viewProj = ScreenProjection(*m_viewCamera, renderAspect) * m_viewCamera->GetViewMatrix();
+		std::vector<std::optional<glm::vec2>> heads(posing.bones.size());
+		for (std::size_t index = 0; index < heads.size(); ++index)
+		{
+			if (ImVec2 at; ProjectPoint(viewProj, imageMin, imageSize, glm::vec3(posing.bones[index].world[3]), at))
+			{
+				heads[index] = glm::vec2(at.x, at.y);
+			}
+		}
+
+		// The joint under the mouse, or else the bone that leads away from a joint.
+		const glm::vec2 mouse = MousePos();
+		std::int32_t under = -1;
+		float nearest = 9.0f;
+		const auto take = [&](const std::int32_t index, const float distance)
+		{
+			if (distance < nearest)
+			{
+				nearest = distance;
+				under = index;
+			}
+		};
+		hovered = hovered && !ImGuizmo::IsUsingAny();
+		for (std::size_t index = 0; hovered && index < heads.size(); ++index)
+		{
+			if (heads[index])
+			{
+				take(static_cast<std::int32_t>(index), glm::distance(*heads[index], mouse));
+			}
+		}
+		for (std::size_t index = 0; hovered && nearest == 9.0f && index < heads.size(); ++index)
+		{
+			const std::int32_t parent = posing.bones[index].parent;
+			if (parent >= 0 && heads[index] && heads[static_cast<std::size_t>(parent)])
+			{
+				const glm::vec2 from = *heads[static_cast<std::size_t>(parent)];
+				const glm::vec2 along = *heads[index] - from;
+				const float part = glm::clamp(glm::dot(mouse - from, along) / std::max(glm::dot(along, along), 1e-3f), 0.0f, 1.0f);
+				if (const float distance = glm::distance(mouse, from + along * part); distance < 6.0f)
+				{
+					take(parent, distance);
+				}
+			}
+		}
+		if (under >= 0)
+		{
+			m_hoveredBone = posing.bones[static_cast<std::size_t>(under)].name;
+		}
+
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		const auto color = [&](const std::string& name) { return name == posing.picked ? chrome::kAccentHi : name == m_hoveredBone ? chrome::kText : chrome::WithAlpha(chrome::kText, 0.55f); };
+		const ImU32 edge = chrome::U32(chrome::WithAlpha(chrome::kBg, 0.8f));
+		for (std::size_t index = 0; index < heads.size(); ++index)
+		{
+			const std::int32_t parent = posing.bones[index].parent;
+			if (parent < 0 || !heads[index] || !heads[static_cast<std::size_t>(parent)])
+			{
+				continue;
+			}
+			const glm::vec2 from = *heads[static_cast<std::size_t>(parent)];
+			const glm::vec2 along = *heads[index] - from;
+			const float length = glm::length(along);
+			if (length < 2.0f)
+			{
+				continue;
+			}
+			// Widest near the joint it turns about.
+			const glm::vec2 side = glm::vec2(-along.y, along.x) / length * std::min(length * 0.1f, 6.0f);
+			const glm::vec2 middle = from + along * 0.15f;
+			const ImVec4 tint = color(posing.bones[static_cast<std::size_t>(parent)].name);
+			drawList->AddQuadFilled(Im(from), Im(middle + side), Im(*heads[index]), Im(middle - side), chrome::U32(chrome::WithAlpha(tint, tint.w * 0.5f)));
+			drawList->AddQuad(Im(from), Im(middle + side), Im(*heads[index]), Im(middle - side), chrome::U32(tint));
+		}
+		for (std::size_t index = 0; index < heads.size(); ++index)
+		{
+			if (heads[index])
+			{
+				const std::string& name = posing.bones[index].name;
+				const float radius = name == posing.picked || name == m_hoveredBone ? 4.5f : 2.5f;
+				drawList->AddCircleFilled(Im(*heads[index]), radius + 1.0f, edge);
+				drawList->AddCircleFilled(Im(*heads[index]), radius, chrome::U32(color(name)));
+			}
+		}
+		if (!m_hoveredBone.empty())
+		{
+			const glm::vec2 at = mouse + glm::vec2(16.0f, -ImGui::GetFontSize());
+			const ImVec2 size = ImGui::CalcTextSize(m_hoveredBone.c_str());
+			const glm::vec2 room(5.0f, 3.0f);
+			drawList->AddRectFilled(Im(at - room), Im(at + glm::vec2(size.x, size.y) + room), edge, 3.0f);
+			drawList->AddText(Im(at), chrome::U32(chrome::kText), m_hoveredBone.c_str());
+		}
 	}
 
 	void ViewportPanel::FinishGizmoDrag(app::LayerContext& context)
@@ -1156,6 +1275,15 @@ namespace aether::editor
 		if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f)
 		{
 			return;
+		}
+
+		if (auto& posing = context.Get<BonePosing>(); !posing.bones.empty())
+		{
+			posing.picked = m_hoveredBone;
+			if (!m_hoveredBone.empty())
+			{
+				return;
+			}
 		}
 
 		// Camera and light icons are drawn over everything, so they are picked before it.
@@ -2313,6 +2441,16 @@ namespace aether::editor
 			if (pane.Shows(kShowCameras))
 			{
 				DrawCameraGizmos(context, picture.min, picture.size, aspect);
+			}
+			if (active)
+			{
+				m_hoveredBone.clear();
+			}
+			if (active && pane.Shows(kShowHandles) && !context.Get<BonePosing>().bones.empty())
+			{
+				// Also while the button is down, or the click would end on no bone.
+				const bool pointing = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && rect.Contains(MousePos());
+				DrawBones(context.Get<BonePosing>(), picture.min, picture.size, aspect, pointing);
 			}
 			if (active && pane.Shows(kShowHandles) && DrawTransformGizmo(context, picture.min, picture.size, aspect))
 			{

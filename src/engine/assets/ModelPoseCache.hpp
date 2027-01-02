@@ -14,7 +14,7 @@
 
 namespace aether::assets
 {
-	// Lookup inputs are borrowed; cache entries snapshot correction vectors below.
+	// Lookup overrides are borrowed; cache entries snapshot them below.
 	// Separate mesh children own separate vectors, so offsets compare by contents.
 	struct ModelPoseKey
 	{
@@ -23,7 +23,7 @@ namespace aether::assets
 		float time = 0.0f;
 		std::vector<AnimationBlend> blends; // only those that show
 		RootTranslationOffset rootOffset;
-		std::span<const JointRotationOffset> offsets;
+		std::vector<JointRotationOffset> offsets;
 		std::span<const JointPoseOverride> overrides;
 
 		[[nodiscard]] static ModelPoseKey From(const GltfAsset& model, const SkinnedMeshComponent* state)
@@ -35,7 +35,7 @@ namespace aether::assets
 				key.time = state->animTime;
 				std::ranges::copy_if(state->blends, std::back_inserter(key.blends), [&model](const AnimationBlend& blend) { return blend.Contributes(model.animations.size()); });
 				key.rootOffset = state->rootOffset;
-				key.offsets = state->jointOffsets;
+				key.offsets = PosedJointOffsets(*state);
 				key.overrides = state->jointPoseOverrides;
 			}
 			return key;
@@ -124,10 +124,8 @@ namespace aether::assets
 			++m_evaluations;
 			auto pose = state ? EvaluateAnimationStatePose(asset, *state, state->jointPoseOverrides) : EvaluateModelPose(asset);
 			if (!pose) { return std::unexpected(pose.error()); }
-			m_inputs.push_back({{key.offsets.begin(), key.offsets.end()}, {key.overrides.begin(), key.overrides.end()}});
 			ModelPoseKey stored = key;
-			stored.offsets = m_inputs.back().offsets;
-			stored.overrides = m_inputs.back().overrides;
+			stored.overrides = m_overrides.emplace_back(key.overrides.begin(), key.overrides.end());
 			const auto index = m_keys.Add(stored);
 			m_poses.push_back(std::move(*pose));
 			return index;
@@ -138,18 +136,13 @@ namespace aether::assets
 		[[nodiscard]] std::uint64_t HitCount() const { return m_hits; }
 		void Clear()
 		{
-			m_keys.Clear(); m_poses.clear(); m_inputs.clear(); m_evaluations = m_hits = 0;
+			m_keys.Clear(); m_poses.clear(); m_overrides.clear(); m_evaluations = m_hits = 0;
 		}
 
 	private:
-		struct Inputs
-		{
-			std::vector<JointRotationOffset> offsets;
-			std::vector<JointPoseOverride> overrides;
-		};
 		render_queue_anim::DedupeTable<ModelPoseKey> m_keys;
 		std::vector<ModelPose> m_poses;
-		std::vector<Inputs> m_inputs;
+		std::vector<std::vector<JointPoseOverride>> m_overrides;
 		std::uint64_t m_evaluations = 0;
 		std::uint64_t m_hits = 0;
 	};

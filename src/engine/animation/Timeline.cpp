@@ -10,8 +10,11 @@
 #include <unordered_map>
 #include <utility>
 
+#include <glm/gtc/quaternion.hpp>
+
 #include "io/FileSystem.hpp"
 #include "scene/Components.hpp"
+#include "scene/TransformUtils.hpp"
 #include "scene/World.hpp"
 #include "utils/Logger.hpp"
 #include "utils/TomlParse.hpp"
@@ -148,7 +151,18 @@ namespace aether
 		{
 			return key.value;
 		}
-		return glm::mix(key.value, next->value, EvaluateCurve(key.curve, (time - key.time) / (next->time - key.time)));
+		const float along = EvaluateCurve(key.curve, (time - key.time) / (next->time - key.time));
+		if (IsBone())
+		{
+			// From pose to pose the short way; blending the three angles apart would swing a limb off its path.
+			const auto turn = [](const glm::vec4& degrees) { return glm::quat_cast(ComposeTransform({}, glm::vec3(degrees), glm::vec3(1.0f))); };
+			glm::vec3 position;
+			glm::vec3 euler;
+			glm::vec3 scale;
+			DecomposeTRS(glm::mat4_cast(glm::slerp(turn(key.value), turn(next->value), along)), position, euler, scale);
+			return glm::vec4(euler, 0.0f);
+		}
+		return glm::mix(key.value, next->value, along);
 	}
 
 	std::int32_t Timeline::Track::FindKey(float time) const
@@ -366,6 +380,10 @@ namespace aether
 			if (track.keys.empty())
 			{
 				AE_UNEXPECTED(AetherError::Asset(std::format("The track '{}' has no keys", label)));
+			}
+			if (track.IsBone() && track.channels != 3)
+			{
+				AE_UNEXPECTED(AetherError::Asset(std::format("The track '{}' turns a bone, so its values must be three angles", label)));
 			}
 			std::ranges::sort(track.keys, {}, &Key::time);
 			timeline.tracks.push_back(std::move(track));

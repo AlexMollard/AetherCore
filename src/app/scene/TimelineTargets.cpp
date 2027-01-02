@@ -4,6 +4,8 @@
 #include <cmath>
 #include <ranges>
 
+#include <glm/gtc/quaternion.hpp>
+
 #include "animation/ClipCatalog.hpp"
 #include "scene/Components.hpp"
 #include "scene/TransformEdit.hpp"
@@ -174,13 +176,18 @@ namespace aether::app::scene
 		return Alive(world, entity) ? entity : Entity{};
 	}
 
-	std::vector<Animator> TimelineAnimators(World& world, Entity root, const Timeline::ClipTrack& track)
+	std::vector<Animator> TimelineAnimators(World& world, Entity root, std::string_view child)
 	{
-		const Entity entity = FindTimelineChild(world, root, track.child);
+		const Entity entity = FindTimelineChild(world, root, child);
 		return entity.IsValid() ? AnimatorsOf(world, entity) : std::vector<Animator>{};
 	}
 
-	void PoseTimelineClips(World& world, Entity root, const Timeline& timeline, float time, float moved, float dt, const ClipCatalog* catalog)
+	bool HasTimelineBone(World& world, Entity root, const Timeline::Track& track, const ClipCatalog* catalog)
+	{
+		return track.IsBone() && std::ranges::any_of(TimelineAnimators(world, root, track.child), [&](const Animator& animator) { return ClipSource(*animator.smc, animator.entity, catalog).FindNode(track.field).has_value(); });
+	}
+
+	void PoseTimelineCharacters(World& world, Entity root, const Timeline& timeline, float time, float moved, float dt, const ClipCatalog* catalog)
 	{
 		for (const Timeline::ClipTrack& track: timeline.clipTracks)
 		{
@@ -189,7 +196,7 @@ namespace aether::app::scene
 			{
 				continue;
 			}
-			for (const Animator& animator: TimelineAnimators(world, root, track))
+			for (const Animator& animator: TimelineAnimators(world, root, track.child))
 			{
 				const ClipSource source(*animator.smc, animator.entity, catalog);
 				for (const Timeline::ClipTrack::Pose& pose: poses)
@@ -216,13 +223,31 @@ namespace aether::app::scene
 				}
 			}
 		}
+		for (const Timeline::Track& track: timeline.tracks)
+		{
+			if (!track.IsBone())
+			{
+				continue;
+			}
+			const glm::quat turn = glm::quat_cast(ComposeTransform({}, glm::vec3(track.Sample(time)), glm::vec3(1.0f)));
+			// shortcut: bones are found by name every frame, keep their numbers once crowds are posed like this
+			for (const Animator& animator: TimelineAnimators(world, root, track.child))
+			{
+				if (const auto node = ClipSource(*animator.smc, animator.entity, catalog).FindNode(track.field))
+				{
+					animator.smc->timelineOffsets.push_back({.node = *node, .rotation = turn});
+				}
+			}
+		}
 	}
 
-	void ClearTimelineClips(World& world)
+	void ClearTimelineCharacters(World& world)
 	{
 		for (const auto entity: world.View<SkinnedMeshComponent>())
 		{
-			std::erase_if(world.Get<SkinnedMeshComponent>(World::FromEntt(entity)).blends, [](const AnimationBlend& blend) { return blend.layer == AnimationBlend::kTimeline; });
+			auto& smc = world.Get<SkinnedMeshComponent>(World::FromEntt(entity));
+			std::erase_if(smc.blends, [](const AnimationBlend& blend) { return blend.layer == AnimationBlend::kTimeline; });
+			smc.timelineOffsets.clear();
 		}
 	}
 

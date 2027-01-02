@@ -14,6 +14,7 @@
 #include "debug/DebugPanel.hpp"
 #include "debug/TilePaintingState.hpp"
 #include "debug/ViewportLayout.hpp"
+#include "editor/BonePosing.hpp"
 #include "gpu/GpuTypes.hpp"
 #include "rendering/FrameConstants.hpp"
 #include "scene/Entity.hpp"
@@ -187,6 +188,8 @@ namespace aether::editor
 		void HandleViewportPicking(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect);
 		// Returns whether a gizmo was submitted so callers do not use stale ImGuizmo state.
 		bool DrawTransformGizmo(app::LayerContext& context, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect);
+		// The bones a recording timeline offers. Sets which one the mouse is on.
+		void DrawBones(const BonePosing& posing, glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect, bool hovered);
 		// Record a just-released gizmo drag as one TransformCommand. No-op when nothing moved.
 		void FinishGizmoDrag(app::LayerContext& context);
 		void DrawFlatGrid(glm::vec2 imageMin, glm::vec2 imageSize, float renderAspect) const;
@@ -250,6 +253,7 @@ namespace aether::editor
 
 		Camera* m_viewCamera = nullptr;
 		std::vector<SceneIcon> m_sceneIcons;
+		std::string m_hoveredBone;
 		bool m_mouseOverGame = false;
 		bool m_showMore = false;
 		float m_cameraSpeed = 4.0f;
