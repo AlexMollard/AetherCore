@@ -17,6 +17,7 @@
 //   offset 60 : uint                          outputCascadeStride  bytes between cascade output regions
 //   offset 64 : uint                          debugFlags
 //   offset 68 : uint                          _pad0
+//   offset 72 : DevicePtr<float4x4>           skinPalette (0 means nothing is skinned)
 
 #include "include/FrameConstants.slangh"
 #include "include/RenderContracts.slangh"
@@ -49,7 +50,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     for (uint cascade = 0; cascade < kCullMultiFrustumCount; ++cascade)
     {
         FrameConstantsData* fc = pc.frame[cascade].Ptr();
-        const bool visible = forceVisible || (TestSphereFrustum(inst.worldBoundingSphere, fc) && TestSphereDistance(inst.worldBoundingSphere, inst.materialIndex, fc));
+        const bool visible = forceVisible || (TestDrawFrustum(inst, pc.skinPalette, fc) && TestSphereDistance(inst.worldBoundingSphere, inst.materialIndex, fc));
 
         // Output slot = batch.outputStart + localOutputSlot, offset by cascade * stride.
         uint* out = (uint*)(outBase + cascade * pc.outputCascadeStride);

@@ -32,6 +32,8 @@
 #include "rendering/RenderQueue.hpp"
 #include "rendering/RenderTargetService.hpp"
 #include "rendering/ShadowService.hpp"
+#include "rendering/SkinningPool.hpp"
+#include "rendering/WorldRenderer.hpp"
 #include "scene/SceneKind.hpp"
 #include "physics/PhysicsDebugRenderer.hpp"
 #include "ui/UiRenderer.hpp"
@@ -145,10 +147,16 @@ namespace aether
 			return m_lazyGates;
 		}
 
-		// True when any render queue was handed a skinned draw for this slot. Called on the
-		// game thread after every queue for the frame has been filled, and fed to the
-		// skinning gate as the content signal.
-		[[nodiscard]] bool HasSkinnedDrawsQueued(std::uint32_t drawSlot);
+		[[nodiscard]] SkinningPool& GetSkinningPool()
+		{
+			return m_skinningPool;
+		}
+
+		// Game thread: this frame's meshes, kept between frames for their memory alone.
+		[[nodiscard]] SceneDraws& GetSceneDraws()
+		{
+			return m_sceneDraws;
+		}
 
 		void DiscardPendingFrameQueues(std::uint32_t slot);
 
@@ -403,7 +411,8 @@ namespace aether
 
 		RuntimeProfile m_profile = RuntimeProfile::Full;
 
-		RenderQueueSharedPipelines m_renderQueuePipelines;
+		SkinningPool m_skinningPool;
+		SceneDraws m_sceneDraws;
 		RenderGraph m_renderGraph;
 		RenderQueue m_renderQueue;
 		Renderer m_renderer;

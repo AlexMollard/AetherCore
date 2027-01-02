@@ -10,25 +10,49 @@ bool TestSphereDistance(float4 sphere, uint materialIndex, FrameConstantsData* f
     return distance(sphere.xyz, frame->visibilityCameraWorldPos.xyz) <= range.y + sphere.w + 0.1;
 }
 
-// Test a world-space bounding sphere against the 6 pre-normalized frustum planes.
-// Returns true if the sphere is potentially visible (not fully outside any plane).
-// sphere.w <= 0 means no valid bounds - always returns true.
-bool TestSphereFrustum(float4 sphere, FrameConstantsData* frame)
+// One bit for each of the 6 pre-normalized frustum planes the sphere is fully outside of.
+uint SphereOutsidePlanes(float3 center, float radius, FrameConstantsData* frame)
 {
-    if (sphere.w <= 0.0)
-        return true;
-
-    float3 center = sphere.xyz;
-    float  radius = sphere.w;
-
+    uint outside = 0u;
     [unroll]
     for (uint i = 0u; i < 6u; ++i)
     {
         float4 plane = frame->frustumPlanes[i];
-        if (dot(plane.xyz, center) + plane.w < -radius)
-            return false;
+        outside |= dot(plane.xyz, center) + plane.w < -radius ? 1u << i : 0u;
     }
-    return true;
+    return outside;
+}
+
+// Returns true if the draw is potentially visible. No valid bounds always count as visible.
+bool TestDrawFrustum(DrawInstanceData inst, DevicePtr<float4x4> skinPalette, FrameConstantsData* frame)
+{
+    const float4 sphere = inst.worldBoundingSphere;
+    if (sphere.w <= 0.0)
+        return true;
+    if (skinPalette.addr == 0uL || inst.skinJointCount == 0u)
+        return SphereOutsidePlanes(sphere.xyz, sphere.w, frame) == 0u;
+
+    // The sphere is the modelled pose's, and a clip can carry the body anywhere. A skinned vertex is a
+    // blend of where each joint puts it, so the body lies within the hull of the sphere moved by every
+    // joint: it is out of view once a single plane has all of those outside.
+    const float3 offset = sphere.xyz - mul(inst.model, float4(0.0, 0.0, 0.0, 1.0)).xyz;
+    const float3 x = mul(inst.model, float4(1.0, 0.0, 0.0, 0.0)).xyz;
+    const float3 y = mul(inst.model, float4(0.0, 1.0, 0.0, 0.0)).xyz;
+    const float3 z = mul(inst.model, float4(0.0, 0.0, 1.0, 0.0)).xyz;
+    const float3 center = float3(dot(offset, cross(y, z)), dot(offset, cross(z, x)), dot(offset, cross(x, y))) / dot(x, cross(y, z));
+    float4x4* joints = skinPalette.Ptr() + inst.skinPaletteOffset;
+    uint outside = 0x3Fu;
+    for (uint joint = 0u; joint < inst.skinJointCount && outside != 0u; ++joint)
+    {
+        const float4x4 skin = joints[joint];
+        const float3 sx = mul(skin, float4(1.0, 0.0, 0.0, 0.0)).xyz;
+        const float3 sy = mul(skin, float4(0.0, 1.0, 0.0, 0.0)).xyz;
+        const float3 sz = mul(skin, float4(0.0, 0.0, 1.0, 0.0)).xyz;
+        const float scale = sqrt(max(dot(sx, sx), max(dot(sy, sy), dot(sz, sz))));
+        const float3 moved = mul(inst.model, mul(skin, float4(center, 1.0))).xyz;
+        outside &= SphereOutsidePlanes(moved, sphere.w * scale, frame);
+    }
+    return outside == 0u;
 }
 
 #endif

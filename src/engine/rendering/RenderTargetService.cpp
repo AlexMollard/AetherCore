@@ -25,11 +25,11 @@
 
 namespace aether
 {
-	void RenderTargetService::Initialize(VulkanContext& context, const RenderQueueSharedPipelines& pipelines)
+	void RenderTargetService::Initialize(VulkanContext& context, SkinningPool& skinning)
 	{
 		AE_PROFILE_ZONE();
 		m_context = &context;
-		m_sharedPipelines = &pipelines;
+		m_skinning = &skinning;
 
 		const gpu::MappedBufferDesc desc{
 		        .size = sizeof(ResourceEntry) * kFrameResourceCount,
@@ -154,7 +154,7 @@ namespace aether
 			rt.constants = std::make_unique<FrameConstantsBuffer>();
 			rt.constants->Initialize();
 			rt.renderQueue = std::make_unique<RenderQueue>();
-			rt.renderQueue->Initialize(*m_sharedPipelines, RenderQueueConfig{.debugName = rt.debugName.c_str()});
+			rt.renderQueue->Initialize(*m_skinning, RenderQueueConfig{.debugName = rt.debugName.c_str()});
 			m_targets.emplace(request.camera.id, std::move(rt));
 		}
 	}
@@ -228,7 +228,7 @@ namespace aether
 		}
 	}
 
-	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world, const std::uint32_t tonemapMode, const float exposure, const glm::vec4& grade, const float meshLodPixelError)
+	void RenderTargetService::PrepareQueues(const std::uint32_t drawSlot, World& world, const SceneDraws& scene, const std::uint32_t tonemapMode, const float exposure, const glm::vec4& grade, const float meshLodPixelError)
 	{
 		AE_PROFILE_ZONE();
 		std::vector<Request> requests;
@@ -279,7 +279,7 @@ namespace aether
 			rt.lastPosition = latched.position;
 			// Each target has its own camera, and transparent geometry has to be ordered
 			// against the eye that will actually see it rather than the main view's.
-			WorldRenderer::Flush(world, *rt.renderQueue, latched.position, false, latched.root, /*isolateSky*/ true, MeshLodErrorPerMetre(latched.proj, rt.extent.height, meshLodPixelError));
+			WorldRenderer::Flush(scene,*rt.renderQueue, latched.position, false, latched.root, /*isolateSky*/ true, MeshLodErrorPerMetre(latched.proj, rt.extent.height, meshLodPixelError));
 		}
 	}
 

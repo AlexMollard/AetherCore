@@ -99,15 +99,13 @@ namespace
 
 namespace aether
 {
-	void LocalShadowService::Initialize(VulkanContext& context, BindlessManager& bindless, const Swapchain& swapchain, const RenderQueueSharedPipelines& pipelines)
+	void LocalShadowService::Initialize(VulkanContext& context, BindlessManager& bindless, const Swapchain& swapchain, SkinningPool& skinning)
 	{
 		AE_PROFILE_ZONE();
 		auto* device = static_cast<gpu::Device>(context.GetDevice().device);
 		(void) bindless;
 
-		m_shadowRenderQueue.Initialize(pipelines, RenderQueueConfig{.maxDraws = 4096, .maxBatches = 512, .maxAnimationDraws = 1024u, .debugName = "LocalShadow"});
-		m_shadowRenderQueue.SetDebugDisableAnimation(false);
-		m_shadowRenderQueue.SetDebugAnimPassMask(0xFFFFFFFFu);
+		m_shadowRenderQueue.Initialize(skinning, RenderQueueConfig{.maxDraws = 4096, .maxBatches = 512, .debugName = "LocalShadow"});
 
 		m_bindless = &bindless;
 
@@ -217,7 +215,7 @@ namespace aether
 		DestroyShadowTargets();
 	}
 
-	bool LocalShadowService::PrepareQueues(const std::uint32_t drawSlot, World& world, Entity renderRoot, glm::vec3 eyeWorldPos, float lodErrorPerMetre)
+	bool LocalShadowService::PrepareQueues(const std::uint32_t drawSlot, const SceneDraws& scene, Entity renderRoot, glm::vec3 eyeWorldPos, float lodErrorPerMetre)
 	{
 		AE_PROFILE_ZONE();
 		m_shadowRenderQueue.SetWriteSlot(drawSlot);
@@ -230,7 +228,7 @@ namespace aether
 		}
 		m_shadowRenderQueue.Clear(drawSlot);
 		// Depth only, so nothing blends and the transparent ordering cannot matter.
-		WorldRenderer::Flush(world, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot, false, lodErrorPerMetre);
+		WorldRenderer::Flush(scene, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot, false, lodErrorPerMetre);
 		const bool hasShadowCasters = !m_shadowRenderQueue.IsEmpty(drawSlot);
 		if (!m_atlasReady)
 		{
@@ -447,9 +445,20 @@ namespace aether
 		        .ExecuteCompute(
 		                [this, &cullPass](PassContext& ctx)
 		                {
-			                // it cliffs into a render-thread wedge the moment a shadow-caster is
+			                if (m_perLightShadows.empty())
+			                {
+				                m_shadowRenderQueue.DiscardPending(ctx.frameSlot);
+				                return;
+			                }
+			                // Each light face draws only the casters it can see, on screen or not.
+			                std::vector<gpu::DeviceAddress> views(m_perLightShadows.size());
+			                for (std::size_t view = 0; view < views.size(); ++view)
+			                {
+				                views[view] = m_lightConstantsBuffer[ctx.frameSlot].address + view * sizeof(FrameConstants);
+			                }
+			                m_shadowRenderQueue.SetCullViews(views);
 			                m_shadowRenderQueue.SetDebugForceVisible(false);
-			                m_shadowRenderQueue.PrepareAndDispatch(ctx.recorder, ctx.frameConstantsAddr, cullPass.GetSinglePipeline(), ctx.frameSlot);
+			                m_shadowRenderQueue.PrepareAndDispatch(ctx.recorder, views[0],cullPass.GetSinglePipeline(), ctx.frameSlot);
 		                })
 		        .OnDebugDisabled([this](PassContext& ctx) { m_shadowRenderQueue.DiscardPending(ctx.frameSlot); });
 	}
@@ -499,7 +508,7 @@ namespace aether
 				                cmd.SetScissor(scissor);
 
 				                const gpu::DeviceAddress lightFcAddr = m_lightConstantsBuffer[ctx.frameSlot].address + static_cast<gpu::DeviceSize>(li) * sizeof(FrameConstants);
-				                m_shadowRenderQueue.FlushDrawWithFrameAddr(cmd, ctx.frameSlot, nullptr, lightFcAddr, &m_shadowPipeline);
+				                m_shadowRenderQueue.FlushDrawWithFrameAddr(cmd, ctx.frameSlot, nullptr, lightFcAddr, &m_shadowPipeline, li * m_shadowRenderQueue.GetCullRegionStride(ctx.frameSlot));
 			                }
 		                });
 

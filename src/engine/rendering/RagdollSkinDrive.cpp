@@ -52,15 +52,29 @@ namespace aether
 
 	void AppendJointRotationOverrides(std::span<const JointRotationOffset> offsets, std::vector<AnimationContracts::RagdollOverrideEntry>& out)
 	{
+		if (offsets.empty())
+		{
+			return;
+		}
+		// The shader keeps only a node's last rotation, so they are put together here.
+		constexpr std::size_t kNone = SIZE_MAX;
+		std::vector<std::size_t> entryOfNode(std::size_t{std::ranges::max(offsets, {}, &JointRotationOffset::node).node} + 1, kNone);
+		for (std::size_t i = 0; i < out.size(); ++i)
+		{
+			if (out[i].kind == AnimationContracts::kNodeOverrideLocalRotation && out[i].nodeIndex < entryOfNode.size())
+			{
+				entryOfNode[out[i].nodeIndex] = i;
+			}
+		}
 		for (const JointRotationOffset& offset: offsets)
 		{
-			// The shader keeps only a node's last rotation, so they are put together here.
-			const auto same = std::ranges::find_if(out, [&](const auto& entry) { return entry.nodeIndex == offset.node && entry.kind == AnimationContracts::kNodeOverrideLocalRotation; });
-			if (same != out.end())
+			std::size_t& entry = entryOfNode[offset.node];
+			if (entry != kNone)
 			{
-				same->transform *= glm::mat4_cast(offset.rotation);
+				out[entry].transform *= glm::mat4_cast(offset.rotation);
 				continue;
 			}
+			entry = out.size();
 			out.push_back({.nodeIndex = offset.node, .kind = AnimationContracts::kNodeOverrideLocalRotation, .transform = glm::mat4_cast(offset.rotation)});
 		}
 	}

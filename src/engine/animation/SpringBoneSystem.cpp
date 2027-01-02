@@ -5,6 +5,7 @@
 #include <map>
 #include <utility>
 
+#include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -138,6 +139,7 @@ namespace aether
 		const float alreadyPending = state.pending;
 		state.pending += dt;
 		std::vector<glm::mat4> clip(pose.size());
+		std::vector<std::uint8_t> swung(pose.size()); // whose `pose` no longer equals `clip`
 		for (float at = kStep; state.pending > kStep * 0.999f; at += kStep)
 		{
 			state.pending = std::max(state.pending - kStep, 0.0f);
@@ -147,13 +149,14 @@ namespace aether
 				clip[n] = state.pose[n] * (1.0f - along) + target[n] * along;
 			}
 			pose = clip;
+			std::ranges::fill(swung, std::uint8_t{0});
 			state.previousTurns = state.turns;
 			for (std::size_t i = 0; i < count; ++i)
 			{
 				if (rig.bones[i].center != assets::kNoSpringCenter)
 				{
 					const glm::mat4& center = clip[rig.bones[i].center];
-					const glm::mat4 carry = center * glm::inverse(state.centers[i]);
+					const glm::mat4 carry = center * glm::affineInverse(state.centers[i]);
 					state.tails[i] = glm::vec3(carry * glm::vec4(state.tails[i], 1.0f));
 					state.previousTails[i] = glm::vec3(carry * glm::vec4(state.previousTails[i], 1.0f));
 					state.centers[i] = center;
@@ -162,9 +165,9 @@ namespace aether
 				const std::int32_t parent = parents[bone.node];
 				// The parent may itself have swung: carry this bone along with it first.
 				glm::mat4 rest = clip[bone.node];
-				if (parent >= 0)
+				if (parent >= 0 && swung[static_cast<std::size_t>(parent)] != 0)
 				{
-					rest = pose[static_cast<std::size_t>(parent)] * glm::inverse(clip[static_cast<std::size_t>(parent)]) * rest;
+					rest = pose[static_cast<std::size_t>(parent)] * glm::affineInverse(clip[static_cast<std::size_t>(parent)]) * rest;
 				}
 				const glm::vec3 head(rest[3]);
 				const glm::vec3 restTail = glm::vec3(rest * glm::vec4(bone.tail, 1.0f)) - head;
@@ -199,6 +202,7 @@ namespace aether
 				const glm::vec3 local = glm::inverse(glm::mat3(rest)) * (tail - head);
 				state.turns[i] = glm::normalize(glm::quat(glm::normalize(bone.tail), glm::normalize(local)));
 				pose[bone.node] = rest * glm::mat4_cast(state.turns[i]);
+				swung[bone.node] = 1;
 			}
 		}
 		state.pose = target;
@@ -235,30 +239,54 @@ namespace aether
 		}
 		std::erase_if(m_states, [&characters](const auto& entry) { return !characters.contains(entry.first); });
 
+		// The world and the map of states are only touched on this thread.
+		struct Job
+		{
+			const SkinnedMeshComponent* lead = nullptr;
+			const glm::mat4* modelToWorld = nullptr;
+			SpringBoneState* state = nullptr;
+			const std::vector<Entity>* primitives = nullptr;
+			std::shared_ptr<const std::vector<JointRotationOffset>> offsets;
+		};
+		std::vector<Job> jobs;
+		jobs.reserve(characters.size());
 		for (const auto& [root, primitives]: characters)
 		{
-			const auto& lead = world.Get<SkinnedMeshComponent>(primitives.front());
-			auto pose = lead.animDb->SampleNodeWorld(lead);
+			jobs.push_back({.lead = &world.Get<SkinnedMeshComponent>(primitives.front()), .modelToWorld = &world.Get<TransformComponent>(primitives.front()).localToWorld, .state = &m_states[root], .primitives = &primitives});
+		}
+		m_workers.Run(jobs.size(), [&jobs, dt](std::size_t index)
+		{
+			Job& job = jobs[index];
+			const AnimationDatabase& db = *job.lead->animDb;
+			auto pose = db.SampleNodeWorld(*job.lead);
 			if (!pose)
 			{
-				continue;
+				return;
 			}
-			const assets::SpringRig& rig = lead.animDb->GetSprings();
+			const assets::SpringRig& rig = db.GetSprings();
 			std::vector<JointRotationOffset> offsets;
 			if (!rig.constraints.empty())
 			{
 				std::vector<glm::quat> rest;
-				for (const glm::vec4& q: lead.animDb->GetBindRotations())
+				for (const glm::vec4& q: db.GetBindRotations())
 				{
 					rest.emplace_back(q.w, q.x, q.y, q.z);
 				}
-				offsets = ApplyNodeConstraints(rig.constraints, lead.animDb->GetNodeParents(), rest, *pose);
+				offsets = ApplyNodeConstraints(rig.constraints, db.GetNodeParents(), rest, *pose);
 			}
-			const auto swings = StepSpringBones(rig, lead.animDb->GetNodeParents(), std::move(*pose), world.Get<TransformComponent>(primitives.front()).localToWorld, dt, m_states[root]);
+			const auto swings = StepSpringBones(rig, db.GetNodeParents(), std::move(*pose), *job.modelToWorld, dt, *job.state);
 			offsets.insert(offsets.end(), swings.begin(), swings.end());
-			for (const Entity primitive: primitives)
+			job.offsets = std::make_shared<const std::vector<JointRotationOffset>>(std::move(offsets));
+		});
+		for (const Job& job: jobs)
+		{
+			if (!job.offsets)
 			{
-				world.Get<SkinnedMeshComponent>(primitive).springOffsets = offsets;
+				continue;
+			}
+			for (const Entity primitive: *job.primitives)
+			{
+				world.Get<SkinnedMeshComponent>(primitive).springOffsets = job.offsets;
 			}
 		}
 	}

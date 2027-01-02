@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "rendering/AnimJobDedupe.hpp"
 #include "rendering/RenderQueue.hpp"
+#include "scene/Components.hpp"
 
 #include <cstring>
 #include <memory>
@@ -19,7 +20,7 @@ namespace
 		return SampleKey{.db = db, .dbGeneration = 1, .clip = clip, .time = time};
 	}
 
-	// What RenderQueue does per draw: reuse the job an equal key already owns, else add one.
+	// What SkinningJobs does per mesh: reuse the job an equal key already owns, else add one.
 	std::uint32_t FindOrAdd(DedupeTable<SampleKey>& table, const SampleKey& key)
 	{
 		const std::uint32_t found = table.Find(key);
@@ -139,71 +140,142 @@ TEST_CASE("Skin jobs are distinct per skin of one sampled state")
 	CHECK(skins.Size() == 3u);
 }
 
-TEST_CASE("Animation scratch counts unique states skins nodes joints and overrides")
+TEST_CASE("Skinning jobs share poses and palettes, and place each palette behind the last")
 {
-	std::vector<AnimationContracts::RagdollOverrideEntry> overrides(11);
-	SampleKey plain = Key(&kDbA, 0, 1.0f);
+	const std::vector<AnimationContracts::RagdollOverrideEntry> overrides(11);
+	const SampleKey plain = Key(&kDbA, 0, 1.0f);
 	SampleKey ragdoll = plain;
 	ragdoll.overrides = overrides;
-	std::vector<AnimationScratchDraw> draws(8, {.state = plain, .skinIndex = 0, .nodeCount = 69, .jointCount = 65});
-	draws.push_back({.state = plain, .skinIndex = 1, .nodeCount = 69, .jointCount = 12});
-	draws.push_back({.state = ragdoll, .skinIndex = 0, .nodeCount = 69, .jointCount = 65});
-	draws.push_back(draws.back());
-	CHECK(MeasureAnimationScratch(draws) == AnimationScratchCapacity{2, 3, 138, 142, 11});
-	CHECK(MeasureAnimationScratch({}) == AnimationScratchCapacity{});
-	const AnimationScratchCapacity limits{1024, 1024, 262144, 131072, 2048};
-	const auto grown = GrowAnimationScratch({}, MeasureAnimationScratch(draws), limits);
-	CHECK(grown == AnimationScratchCapacity{2, 4, 256, 256, 16});
-	const std::uint64_t deviceBytes = grown.nodes * (sizeof(AnimationContracts::SampledNodePose) + sizeof(glm::mat4)) + grown.joints * sizeof(glm::mat4);
-	CHECK(deviceBytes < 64 * 1024);
-	CHECK(GrowAnimationScratch(grown, {}, limits) == grown);
-	CHECK(GrowAnimationScratch(grown, {3, 5, 257, 257, 17}, limits) == AnimationScratchCapacity{4, 8, 512, 512, 32});
-}
-
-TEST_CASE("Animation scratch growth honors configured caps without wrapping")
-{
-	const AnimationScratchCapacity limits{3, 5, 1000, 700, 17};
-	CHECK(GrowAnimationScratch({}, {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX}, limits) == limits);
-	CHECK(GrowAnimationScratch({}, {1, 1, 69, 65, 0}, {}) == AnimationScratchCapacity{});
-	std::vector<AnimationScratchDraw> draws{
-		{.state = Key(&kDbA, 0, 0), .nodeCount = UINT32_MAX, .jointCount = UINT32_MAX},
-		{.state = Key(&kDbB, 0, 0), .nodeCount = 69, .jointCount = 65}
-	};
-	CHECK(MeasureAnimationScratch(draws) == AnimationScratchCapacity{2, 2, UINT32_MAX, UINT32_MAX, 0});
-}
-
-TEST_CASE("Animation scratch accommodates growing crowds up to the unchanged animator limit")
-{
-	const AnimationScratchCapacity limits{1024, 1024, 262144, 131072, 2048};
-	AnimationScratchCapacity capacity;
-	for (const std::uint32_t actors: {2u, 64u, 1024u})
+	SkinningJobs jobs;
+	for (int mesh = 0; mesh < 8; ++mesh)
 	{
-		std::vector<AnimationScratchDraw> draws;
-		const std::vector<AnimationBlend> fade{{.clipIndex = 1, .time = 0.25f, .weight = 0.5f}};
-		for (std::uint32_t actor = 0; actor < actors; ++actor)
-		{
-			SampleKey state = Key(&kDbA, 0, static_cast<float>(actor));
-			state.blends = fade;
-			// Body and visible tool share the actor's pose and skin palette.
-			draws.push_back({.state = state, .nodeCount = 69, .jointCount = 65});
-			draws.push_back(draws.back());
-		}
-		const auto demand = MeasureAnimationScratch(draws);
-		CHECK(demand == AnimationScratchCapacity{actors, actors, actors * 69, actors * 65, 0, actors});
-		capacity = GrowAnimationScratch(capacity, demand, limits);
-		CHECK(capacity.sampleJobs >= demand.sampleJobs);
-		CHECK(capacity.skinJobs >= demand.skinJobs);
-		CHECK(capacity.nodes >= demand.nodes);
-		CHECK(capacity.joints >= demand.joints);
-		CHECK(capacity.sampleJobs <= limits.sampleJobs);
-		CHECK(capacity.nodes <= limits.nodes);
-		CHECK(capacity.joints <= limits.joints);
-		if (actors == 64)
-		{
-			const auto bytes = static_cast<std::uint64_t>(capacity.nodes) * 112 + static_cast<std::uint64_t>(capacity.joints) * 64;
-			CHECK(bytes < 2 * 1024 * 1024);
-		}
+		const auto body = jobs.Add(plain, 0, 69, 65);
+		CHECK(body.offset == 0u);
+		CHECK(body.jointCount == 65u);
 	}
+	CHECK(jobs.Add(plain, 1, 69, 12).offset == 65u);
+	CHECK(jobs.Add(ragdoll, 0, 69, 65).offset == 77u);
+	CHECK(jobs.Add(ragdoll, 0, 69, 65).offset == 77u);
+	CHECK(jobs.Demand() == SkinningCapacity{.poses = 2, .palettes = 3, .nodes = 138, .joints = 142, .overrides = 11});
+	CHECK(jobs.Poses()[1].nodeOffset == 69u);
+	CHECK(jobs.Poses()[1].overrideCount == 11u);
+	CHECK(jobs.Palettes()[2].pose == 1u);
+	CHECK(jobs.Add(plain, 2, 0, 65).jointCount == 0u); // no nodes, no palette
+
+	CHECK(jobs.AddMorphWeights(std::vector{0.1f, 0.2f}) == 0u);
+	CHECK(jobs.AddMorphWeights(std::vector{0.3f}) == 2u);
+	CHECK(jobs.MorphWeights() == std::vector{0.1f, 0.2f, 0.3f});
+	jobs.Clear();
+	CHECK(jobs.Demand() == SkinningCapacity{});
+}
+
+TEST_CASE("Meshes count as posed alike only when nothing that moves a bone differs")
+{
+	SkinnedMeshComponent body;
+	body.animTime = 1.5f;
+	body.blends = {{.clipIndex = 1, .time = 0.5f, .weight = 0.3f}};
+	body.jointOffsets = {{.node = 3}};
+	body.springOffsets = std::make_shared<const std::vector<JointRotationOffset>>(2);
+	SkinnedMeshComponent hat = body;
+	hat.skinIndex = 1; // its own skin over the same pose
+	hat.jointCount = 12;
+	CHECK(SamePose(body, hat));
+
+	const auto differs = [&body](auto&& change)
+	{
+		SkinnedMeshComponent other = body;
+		change(other);
+		return !SamePose(body, other);
+	};
+	CHECK(differs([](auto& smc) { smc.clipIndex = 1; }));
+	CHECK(differs([](auto& smc) { smc.animTime = 1.25f; }));
+	CHECK(differs([](auto& smc) { smc.blends[0].weight = 0.4f; }));
+	CHECK(differs([](auto& smc) { smc.rootOffset.node = 0; }));
+	CHECK(differs([](auto& smc) { smc.jointOffsets[0].rotation = {0.0f, 1.0f, 0.0f, 0.0f}; }));
+	CHECK(differs([](auto& smc) { smc.timelineOffsets = {{.node = 3}}; }));
+	CHECK(differs([](auto& smc) { smc.springOffsets = nullptr; }));
+	CHECK(differs([](auto& smc) { smc.jointPoseOverrides = {{.node = 3}}; }));
+}
+
+TEST_CASE("Skinning jobs hash equal only when every palette comes out equal")
+{
+	const auto hash = [](std::vector<std::pair<float, std::uint32_t>> people)
+	{
+		SkinningJobs jobs;
+		for (const auto& [time, skin]: people)
+		{
+			(void) jobs.Add(Key(&kDbA, 0, time), skin, 69, 65);
+		}
+		return jobs.Hash();
+	};
+	const auto base = hash({{1.0f, 0}, {2.0f, 0}});
+	CHECK(hash({{1.0f, 0}, {2.0f, 0}}) == base);
+	CHECK(hash({{1.0f, 0}, {1.0f, 0}, {2.0f, 0}}) == base); // a second mesh changes no palette
+	CHECK(hash({{2.0f, 0}, {1.0f, 0}}) != base);
+	CHECK(hash({{1.0f, 0}, {2.5f, 0}}) != base);
+	CHECK(hash({{1.0f, 0}, {2.0f, 1}}) != base);
+}
+
+TEST_CASE("Skinning jobs keep thousands of characters apart, with blends and their masks")
+{
+	constexpr std::uint32_t kPeople = 5000;
+	SkinningJobs jobs;
+	for (int frame = 0; frame < 2; ++frame)
+	{
+		jobs.Clear();
+		for (std::uint32_t person = 0; person < kPeople; ++person)
+		{
+			auto& scratch = jobs.NextScratch();
+			scratch.blends.push_back({.clipIndex = 1, .time = static_cast<float>(person), .mask = std::make_shared<const NodeMask>(3, person)});
+			SampleKey state = Key(&kDbA, 0, static_cast<float>(person));
+			state.blends = scratch.blends;
+			// Body and hat share the person's pose and palette.
+			CHECK(jobs.Add(state, 0, 69, 65).offset == person * 65);
+			CHECK(jobs.Add(state, 0, 69, 65).offset == person * 65);
+		}
+		// A blend takes one slot and its mask of three words another.
+		CHECK(jobs.Demand() == SkinningCapacity{.poses = kPeople, .palettes = kPeople, .nodes = kPeople * 69, .joints = kPeople * 65, .blends = kPeople * 2});
+		const auto& last = jobs.Poses().back();
+		const auto& entry = jobs.Blends()[last.firstBlend];
+		CHECK(entry.time == static_cast<float>(kPeople - 1));
+		std::uint32_t word = 0;
+		std::memcpy(&word, reinterpret_cast<const std::byte*>(jobs.Blends().data()) + entry.maskAddr, sizeof(word));
+		CHECK(word == kPeople - 1);
+	}
+}
+
+TEST_CASE("Skinning buffers grow to powers of two and never shrink")
+{
+	const SkinningCapacity grown = GrowSkinningCapacity({}, {2, 3, 138, 142, 11, 0, 5});
+	CHECK(grown == SkinningCapacity{2, 4, 256, 256, 16, 0, 8});
+	CHECK(GrowSkinningCapacity(grown, {}) == grown);
+	CHECK(GrowSkinningCapacity(grown, {3, 4, 257, 1, 0, 1, 0}) == SkinningCapacity{4, 4, 512, 256, 16, 1, 8});
+	CHECK(GrowSkinningCapacity({}, {.joints = UINT32_MAX}).joints == UINT32_MAX);
+}
+
+TEST_CASE("Draws go out sky first, then opaque by pipeline and mesh, then blended from far to near")
+{
+	const auto pipeline = [](std::uintptr_t id) { return reinterpret_cast<const GraphicsPipeline*>(id); };
+	const auto mesh = [](std::uintptr_t id) { return reinterpret_cast<const Mesh*>(id); };
+	const std::vector<DrawCommand> draws{
+		{.pipeline = pipeline(1), .mesh = mesh(1), .blended = true, .viewDepthSq = 4.0f},
+		{.pipeline = pipeline(2), .mesh = mesh(1), .viewDepthSq = 1.0f},
+		{.pipeline = pipeline(1), .mesh = mesh(2), .viewDepthSq = 9.0f},
+		{.pipeline = pipeline(3), .mesh = mesh(9), .blended = true, .sky = true, .skyOrder = 1},
+		{.pipeline = pipeline(1), .mesh = mesh(1), .viewDepthSq = 100.0f},
+		{.pipeline = pipeline(9), .mesh = mesh(9), .blended = true, .viewDepthSq = 400.0f},
+		{.pipeline = pipeline(1), .mesh = mesh(1), .viewDepthSq = 2.0f},
+		{.pipeline = pipeline(4), .mesh = mesh(1), .sky = true, .skyOrder = 0},
+		{.pipeline = pipeline(1), .mesh = mesh(1), .blended = true, .viewDepthSq = 0.0f},
+	};
+	std::vector<DrawSortKey> keys;
+	SortDraws(draws, keys);
+	std::vector<std::uint32_t> order;
+	for (const DrawSortKey& key: keys)
+	{
+		order.push_back(key.index);
+	}
+	CHECK(order == std::vector<std::uint32_t>{7, 3, 4, 6, 2, 1, 5, 0, 8});
 }
 
 TEST_CASE("Dedupe table survives growth and clears between frames")

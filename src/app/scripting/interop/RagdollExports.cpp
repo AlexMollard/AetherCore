@@ -75,7 +75,7 @@ AE_SCRIPT_API std::uint32_t aether_ragdoll_spawn_bone_at(std::int32_t index)
 }
 
 // Ragdoll.DriveSkin's only native entry point. Attaches (or replaces)
-// RagdollSkinDriveComponent on `meshEntityId`, so WorldRenderer::Flush starts
+// RagdollSkinDriveComponent on `meshEntityId`, so WorldRenderer::Gather starts
 // substituting `ragdollRootId`'s live bone poses into that mesh's skin every frame
 // instead of whatever animation clip it last sampled - see
 // rendering/RagdollSkinDrive.hpp for exactly how. Deliberately does not validate that

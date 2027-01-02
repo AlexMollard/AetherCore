@@ -207,16 +207,6 @@ namespace aether
 		m_renderTargetService.ForEachRenderQueue(fn);
 	}
 
-	bool RenderingSubsystem::HasSkinnedDrawsQueued(const std::uint32_t drawSlot)
-	{
-		bool any = false;
-		ForEachRenderQueue([&any, drawSlot](RenderQueue& queue)
-		        {
-			        any = queue.HasAnimatedDraws(drawSlot) || any;
-		        });
-		return any;
-	}
-
 	void RenderingSubsystem::PublishContentSignals(const RenderContentSignals& signals)
 	{
 		if (m_profile != RuntimeProfile::Full)
@@ -297,14 +287,13 @@ namespace aether
 		}
 		RegisterTexturePreviewImage();
 
-		// Only the release direction is driven from here. Each queue creates its own skin
-		// palette and pose pools the instant it is handed a skinned draw, on the render
-		// thread, which is a frame earlier than this path could manage - and a frame drawn
-		// with those pools missing is a broken pose, not a dropped frame. Growing must not
-		// wait on a quiesced rebuild; shrinking must.
+		// Only the release direction is driven from here. The pool creates its buffers the
+		// instant a frame needs them, on the render thread, which is a frame earlier than this
+		// path could manage - and a frame drawn with them missing is a broken pose, not a
+		// dropped frame. Growing must not wait on a quiesced rebuild; shrinking must.
 		if (!m_lazyGates.SkinningBuffers())
 		{
-			ForEachRenderQueue([](RenderQueue& queue) { queue.ReleaseAnimationBuffers(); });
+			m_skinningPool.ReleaseBuffers();
 		}
 	}
 
@@ -415,13 +404,9 @@ namespace aether
 			m_resourceTableBuffers[i].address = view.deviceAddress;
 		}
 
-		m_renderQueuePipelines.Initialize(vk.GetDevice().device);
+		m_skinningPool.Initialize(vk.GetDevice().device);
 
-		m_renderQueue.Initialize(m_renderQueuePipelines, RenderQueueConfig{.maxDraws = kRenderQueueMaxDraws, .debugName = "Main"});
-		m_renderQueue.SetDebugForceVisible(true);
-		m_renderQueue.SetDebugBypassIndirect(false);
-		m_renderQueue.SetDebugDisableAnimation(false);
-		m_renderQueue.SetDebugAnimPassMask(0xFu);
+		m_renderQueue.Initialize(m_skinningPool, RenderQueueConfig{.maxDraws = kRenderQueueMaxDraws, .debugName = "Main"});
 
 		auto& assets = services.Get<AssetSubsystem>();
 		m_uiRenderer.Init(gpu, assets.GetUploadContext(), assets.GetTextureRegistry(), swapchain.GetImageFormat());
@@ -442,22 +427,22 @@ namespace aether
 		auto& materials = services.Get<MaterialBuffer>();
 		auto& effectParams = services.Get<EffectParamBuffer>();
 
-		m_shadowService.Initialize(vk, swapchain, bindless, m_renderQueuePipelines);
-		m_localShadowService.Initialize(vk, bindless, swapchain, m_renderQueuePipelines);
+		m_shadowService.Initialize(vk, swapchain, bindless, m_skinningPool);
+		m_localShadowService.Initialize(vk, bindless, swapchain, m_skinningPool);
 		for (std::size_t i = 0; i < m_sceneViews.size(); ++i)
 		{
-			m_sceneViews[i].Initialize(i == 0 ? "CameraPreview" : "SceneView" + std::to_string(i), m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat(), swapchain.GetImageFormat());
+			m_sceneViews[i].Initialize(i == 0 ? "CameraPreview" : "SceneView" + std::to_string(i), m_skinningPool, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat(), swapchain.GetImageFormat());
 		}
-		m_modelPreview.Initialize(vk, bindless, m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat());
+		m_modelPreview.Initialize(vk, bindless, m_skinningPool, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat());
 		// 128px: a content-browser tile is around a hundred pixels, and a thumbnail per
 		// material adds up, so it is baked at the size it is shown rather than the
 		// interactive preview's 384.
-		m_materialThumbnailBaker.Initialize(vk, bindless, m_renderQueuePipelines, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat(), 128u, "$MaterialThumb", 8u);
+		m_materialThumbnailBaker.Initialize(vk, bindless, m_skinningPool, PostProcessStack::GetForwardColorFormat(), swapchain.GetDepthFormat(), 128u, "$MaterialThumb", 8u);
 		// A thumbnail is a still, and it is compared against its neighbours: no turntable,
 		// and neutral studio light rather than whatever the open level looks like.
 		m_materialThumbnailBaker.SetTurntableEnabled(false);
 		m_materialThumbnailBaker.SetSceneEnvironmentEnabled(false);
-		m_renderTargetService.Initialize(vk, m_renderQueuePipelines);
+		m_renderTargetService.Initialize(vk, m_skinningPool);
 		m_cullPass.Initialize(vk.GetDevice().device);
 
 		m_postProcessStack = PostProcessStack::Create({
@@ -681,7 +666,7 @@ namespace aether
 
 		m_renderQueue.Shutdown();
 		m_renderGraph.Shutdown();
-		m_renderQueuePipelines.Shutdown();
+		m_skinningPool.Shutdown();
 		m_uiRenderer.Shutdown();
 		m_bindlessManager = nullptr;
 	}

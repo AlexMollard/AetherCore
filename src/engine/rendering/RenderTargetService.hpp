@@ -35,6 +35,7 @@ namespace aether
 	class Renderer;
 	class VulkanContext;
 	struct GrassTargetFrame;
+	struct SceneDraws;
 	class World;
 
 	// Camera render textures (CameraRenderTextureComponent). Each request, active or paused, owns
@@ -48,7 +49,7 @@ namespace aether
 	class RenderTargetService
 	{
 	public:
-		void Initialize(VulkanContext& context, const RenderQueueSharedPipelines& pipelines);
+		void Initialize(VulkanContext& context, SkinningPool& skinning);
 		void Shutdown();
 
 		void BindRuntime(const FrameContext& frame);
@@ -57,7 +58,7 @@ namespace aether
 		void RegisterPasses();
 
 		// tonemapMode/exposure/grade: the main view's, published on each component for the UI.
-		void PrepareQueues(std::uint32_t drawSlot, World& world, std::uint32_t tonemapMode, float exposure, const glm::vec4& grade, float meshLodPixelError);
+		void PrepareQueues(std::uint32_t drawSlot, World& world, const SceneDraws& scene, std::uint32_t tonemapMode, float exposure, const glm::vec4& grade, float meshLodPixelError);
 		[[nodiscard]] bool IsRebuildPending() const
 		{
 			return m_rebuildPending.load(std::memory_order_acquire);
@@ -136,7 +137,7 @@ namespace aether
 		gpu::BufferHandle m_nullResourceTable{};
 		gpu::DeviceAddress m_nullResourceTableAddress = 0;
 
-		const RenderQueueSharedPipelines* m_sharedPipelines = nullptr;
+		SkinningPool* m_skinning = nullptr;
 		VulkanContext* m_context = nullptr;
 		RenderGraph* m_graph = nullptr;
 		BindlessManager* m_bindlessManager = nullptr;

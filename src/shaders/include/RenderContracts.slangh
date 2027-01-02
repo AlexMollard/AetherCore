@@ -72,7 +72,7 @@ struct CullPushConstants
     [[vk::offset(16)]] DevicePtr<CullDrawInput>      inputCmd;
     [[vk::offset(24)]] DevicePtr<uint>               outputCmd;   // VkDrawIndexedIndirectCommand stream (5 uint32 per draw)
     [[vk::offset(32)]] DevicePtr<CullBatch>          batchDesc;
-    [[vk::offset(40)]] uint64_t                      batchCountAddr; // unused, reserved
+    [[vk::offset(40)]] DevicePtr<float4x4>           skinPalette; // 0 means nothing is skinned
     [[vk::offset(48)]] uint                          totalDrawCount;
     [[vk::offset(52)]] uint                          debugFlags;
     [[vk::offset(56)]] uint                          _pad0;
@@ -92,6 +92,7 @@ struct CullMultiPushConstants
     [[vk::offset(60)]] uint                          outputCascadeStride; // bytes per cascade region
     [[vk::offset(64)]] uint                          debugFlags;
     [[vk::offset(68)]] uint                          _pad0;
+    [[vk::offset(72)]] DevicePtr<float4x4>           skinPalette; // 0 means nothing is skinned
 };
 
 static const uint kCullDebugForceVisibleBit = 1u;

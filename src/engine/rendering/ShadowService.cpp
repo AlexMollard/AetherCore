@@ -66,7 +66,7 @@ namespace
 
 namespace aether
 {
-	void ShadowService::Initialize(VulkanContext& context, const Swapchain& swapchain, BindlessManager& bindless, const RenderQueueSharedPipelines& pipelines)
+	void ShadowService::Initialize(VulkanContext& context, const Swapchain& swapchain, BindlessManager& bindless, SkinningPool& skinning)
 	{
 		AE_PROFILE_ZONE();
 		m_bindless = &bindless;
@@ -79,10 +79,7 @@ namespace aether
 		const gpu::Format depthFormat = swapchain.GetDepthFormat();
 		m_shadowDepthFormat = depthFormat;
 
-		m_shadowRenderQueue.Initialize(pipelines, RenderQueueConfig{.maxDraws = 8192, .maxBatches = 1024, .maxAnimationDraws = UINT32_MAX, .outputDrawCapacity = 8192 * kCullMultiFrustumCount, .debugName = "DirectionalShadow"});
-		AE_INFO(LogCategory::Render, "ShadowService RenderQueue initialized: maxSkinJoints={}, skinPaletteBuffer={}", m_shadowRenderQueue.GetMaxSkinJoints(), m_shadowRenderQueue.GetSkinPaletteBufferAddress());
-		m_shadowRenderQueue.SetDebugDisableAnimation(false);
-		m_shadowRenderQueue.SetDebugAnimPassMask(0xFFFFFFFFu);
+		m_shadowRenderQueue.Initialize(skinning, RenderQueueConfig{.maxDraws = 8192, .maxBatches = 1024, .cullRegions = kCullMultiFrustumCount, .debugName = "DirectionalShadow"});
 
 		RecreatePipeline(context.GetDevice().device, depthFormat);
 	}
@@ -162,7 +159,7 @@ namespace aether
 		m_shadowRenderQueue.Clear(drawSlot);
 	}
 
-	bool ShadowService::PrepareQueues(const std::uint32_t drawSlot, World& world, Entity renderRoot, glm::vec3 eyeWorldPos, float lodErrorPerMetre)
+	bool ShadowService::PrepareQueues(const std::uint32_t drawSlot, const SceneDraws& scene, Entity renderRoot, glm::vec3 eyeWorldPos, float lodErrorPerMetre)
 	{
 		AE_PROFILE_ZONE();
 		m_shadowRenderQueue.SetWriteSlot(drawSlot);
@@ -172,7 +169,7 @@ namespace aether
 			return false;
 		}
 		// Depth only, so nothing blends and the transparent ordering cannot matter.
-		WorldRenderer::Flush(world, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot, false, lodErrorPerMetre);
+		WorldRenderer::Flush(scene, m_shadowRenderQueue, eyeWorldPos, /*shadowPass*/ true, renderRoot, false, lodErrorPerMetre);
 		const bool hasShadowCasters = !m_shadowRenderQueue.IsEmpty(drawSlot);
 		if (!m_shadowTargetsReady)
 		{
@@ -240,7 +237,7 @@ namespace aether
 			                {
 				                cascadeAddrs[c] = m_shadowFrameConstants[c].GetDeviceAddress(frameIdx);
 			                }
-			                m_shadowRenderQueue.SetMultiCullFrameAddrs(cascadeAddrs);
+			                m_shadowRenderQueue.SetCullViews(cascadeAddrs);
 			                m_shadowRenderQueue.PrepareAndDispatch(ctx.recorder, cascadeAddrs[0], cullPass.GetMultiPipeline(), ctx.frameSlot);
 		                })
 		        .OnDebugDisabled([this](PassContext& ctx) { m_shadowRenderQueue.DiscardPending(ctx.frameSlot); });
@@ -262,7 +259,7 @@ namespace aether
 				                {
 					                return;
 				                }
-				                const std::uint32_t cascadeOffset = cascade * m_shadowRenderQueue.GetMaxDraws();
+				                const std::uint32_t cascadeOffset = cascade * m_shadowRenderQueue.GetCullRegionStride(ctx.frameSlot);
 				                gpu::CommandList cmd = ctx.recorder.View();
 				                // The caster's alpha test reads the albedo through the heap, so it has
 				                // to be bound here as it is for every other pass that samples a texture.

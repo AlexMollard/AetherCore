@@ -12,7 +12,7 @@
 
 namespace aether::render_queue_anim
 {
-	// GPU-free job dedupe shared by RenderQueue's prepare pass and its unit tests.
+	// GPU-free job dedupe shared by SkinningJobs and its unit tests.
 	//
 	// A skinned actor is one entity per primitive (a chicken is seven skinned child
 	// meshes), and every one of them submits the same animator state. Sampling is a
@@ -121,6 +121,7 @@ namespace aether::render_queue_anim
 		void Clear()
 		{
 			m_keys.clear();
+			m_hashes.clear();
 			std::fill(m_slots.begin(), m_slots.end(), kNone);
 		}
 
@@ -132,15 +133,21 @@ namespace aether::render_queue_anim
 		// Index of an equal key already added this frame, or kNone.
 		[[nodiscard]] std::uint32_t Find(const Key& key) const
 		{
+			return Find(key, key.Hash());
+		}
+
+		// With the key's hash, for callers that need it more than once: long overrides make it slow.
+		[[nodiscard]] std::uint32_t Find(const Key& key, std::uint64_t hash) const
+		{
 			if (m_slots.empty())
 			{
 				return kNone;
 			}
 			const std::size_t mask = m_slots.size() - 1;
-			for (std::size_t s = static_cast<std::size_t>(key.Hash()) & mask;; s = (s + 1) & mask)
+			for (std::size_t s = static_cast<std::size_t>(hash) & mask;; s = (s + 1) & mask)
 			{
 				const std::uint32_t idx = m_slots[s];
-				if (idx == kNone || m_keys[idx] == key)
+				if (idx == kNone || (m_hashes[idx] == hash && m_keys[idx] == key))
 				{
 					return idx;
 				}
@@ -150,12 +157,18 @@ namespace aether::render_queue_anim
 		// Adds a key Find() did not return and gives it the next index.
 		std::uint32_t Add(const Key& key)
 		{
+			return Add(key, key.Hash());
+		}
+
+		std::uint32_t Add(const Key& key, std::uint64_t hash)
+		{
 			if ((m_keys.size() + 1) * 2 > m_slots.size())
 			{
 				Rehash(m_slots.empty() ? 256 : m_slots.size() * 2);
 			}
 			const auto idx = static_cast<std::uint32_t>(m_keys.size());
 			m_keys.push_back(key);
+			m_hashes.push_back(hash);
 			Insert(idx);
 			return idx;
 		}
@@ -164,7 +177,7 @@ namespace aether::render_queue_anim
 		void Insert(std::uint32_t idx)
 		{
 			const std::size_t mask = m_slots.size() - 1;
-			std::size_t s = static_cast<std::size_t>(m_keys[idx].Hash()) & mask;
+			std::size_t s = static_cast<std::size_t>(m_hashes[idx]) & mask;
 			while (m_slots[s] != kNone)
 			{
 				s = (s + 1) & mask;
@@ -182,6 +195,7 @@ namespace aether::render_queue_anim
 		}
 
 		std::vector<Key> m_keys;
+		std::vector<std::uint64_t> m_hashes;
 		std::vector<std::uint32_t> m_slots;
 	};
 } // namespace aether::render_queue_anim

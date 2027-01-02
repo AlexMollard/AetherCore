@@ -650,6 +650,7 @@ namespace aether
 				renderQueue.SetWriteSlot(drawSlot);
 				renderQueue.Clear(drawSlot);
 				m_services.Get<ShadowService>().PrepareWriteSlot(drawSlot);
+				m_rendering->GetSkinningPool().BeginFrame(drawSlot);
 			}
 
 			client.OnUpdate(gameDt, m_producerFrameIndex);
@@ -1329,11 +1330,14 @@ namespace aether
 		const glm::vec3 eyeWorldPos = mainCam ? mainCam->GetPosition() : glm::vec3(0.0f);
 		const float meshLodPixelError = m_settings.graphics.meshLodPixelError;
 		const float lodErrorPerMetre = mainCam && extent.height != 0 ? MeshLodErrorPerMetre(mainCam->GetProjectionMatrix(static_cast<float>(extent.width) / static_cast<float>(extent.height)), extent.height, meshLodPixelError) : 0.0f;
+		SceneDraws& scene = m_rendering->GetSceneDraws();
+		WorldRenderer::Gather(world, m_rendering->GetSkinningPool().Jobs(), scene);
+		scene.leased = true; // below, once for all the views
 		if (!collisionOnly)
 		{
 			// The eye transparent geometry is ordered against. No main camera means nothing is
 			// being viewed from anywhere in particular, and the ordering is moot.
-			WorldRenderer::Flush(world, renderQueue, eyeWorldPos, false, renderRoot, false, lodErrorPerMetre);
+			WorldRenderer::Flush(scene, renderQueue, eyeWorldPos, false, renderRoot, false, lodErrorPerMetre);
 		}
 
 		{
@@ -1341,7 +1345,7 @@ namespace aether
 			const auto& post = m_rendering->GetPostProcessStack();
 			const float exposure = post.GetExposure() * (post.IsAutoExposureEnabled() ? post.GetAutoExposureValue() : 1.0f);
 			const glm::vec4 grade{post.GetGradeContrast(), post.GetGradeSaturation(), post.GetGradeTemperature(), post.GetGradeTint()};
-			rttService.PrepareQueues(drawSlot, world, static_cast<std::uint32_t>(post.GetTonemapMode()), exposure, grade, meshLodPixelError);
+			rttService.PrepareQueues(drawSlot, world, scene, static_cast<std::uint32_t>(post.GetTonemapMode()), exposure, grade, meshLodPixelError);
 		}
 
 		const glm::vec4 sunDirIntensity = renderer.GetDirectionalLightVector();
@@ -1350,12 +1354,12 @@ namespace aether
 		// What the world actually submitted this frame, measured after the flush. This is
 		// what the shadow, AO and preview targets are allocated against - never a scene
 		// feature flag, which every scene carries whether or not it has the content.
-		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos, lodErrorPerMetre);
-		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, world, renderRoot, eyeWorldPos, lodErrorPerMetre);
+		const bool directionalShadowCasters = shadowService.PrepareQueues(drawSlot, scene, renderRoot, eyeWorldPos, lodErrorPerMetre);
+		const bool localShadowCasters = localShadowService.PrepareQueues(drawSlot, scene, renderRoot, eyeWorldPos, lodErrorPerMetre);
 		bool extraViews = false;
 		for (CameraPreviewService& view: m_rendering->GetSceneViews())
 		{
-			view.PrepareQueue(drawSlot, world, !collisionOnly, meshLodPixelError);
+			view.PrepareQueue(drawSlot, scene, !collisionOnly, meshLodPixelError);
 			extraViews = extraViews || view.GetRequest().enabled;
 		}
 		m_rendering->GetModelPreview().PrepareQueue(drawSlot);
@@ -1377,35 +1381,37 @@ namespace aether
 				packet.assetLeases.push_back(std::move(lease));
 			}
 		};
-		m_rendering->ForEachRenderQueue([&](RenderQueue& queue)
+		const auto leaseDraw = [&](const DrawCommand& draw)
 		{
-			queue.ForEachPendingDraw(drawSlot, [&](const DrawCommand& draw)
+			if (draw.mesh && seenMeshes.insert(draw.mesh).second)
 			{
-				if (draw.mesh && seenMeshes.insert(draw.mesh).second)
+				keepLease(streaming.AcquireMeshLease(draw.mesh));
+			}
+			if (draw.animDb && seenAnimations.insert(draw.animDb).second)
+			{
+				keepLease(streaming.AcquireAnimationLease(draw.animDb));
+			}
+			if (draw.materialIndex != 0xFFFFFFFFu && seenMaterials.insert(draw.materialIndex).second)
+			{
+				auto& registry = assetsSub.GetMaterialRegistry();
+				auto handle = registry.FindAndAcquireSlot(draw.materialIndex);
+				if (handle.IsValid())
 				{
-					keepLease(streaming.AcquireMeshLease(draw.mesh));
-				}
-				if (draw.animDb && seenAnimations.insert(draw.animDb).second)
-				{
-					keepLease(streaming.AcquireAnimationLease(draw.animDb));
-				}
-				if (draw.materialIndex != 0xFFFFFFFFu && seenMaterials.insert(draw.materialIndex).second)
-				{
-					auto& registry = assetsSub.GetMaterialRegistry();
-					auto handle = registry.FindAndAcquireSlot(draw.materialIndex);
-					if (handle.IsValid())
+					if (!materialRefs)
 					{
-						if (!materialRefs)
-						{
-							materialRefs = std::make_shared<PacketMaterialRefs>();
-							materialRefs->registry = &registry;
-							packet.assetLeases.push_back(materialRefs);
-						}
-						materialRefs->handles.push_back(handle);
+						materialRefs = std::make_shared<PacketMaterialRefs>();
+						materialRefs->registry = &registry;
+						packet.assetLeases.push_back(materialRefs);
 					}
+					materialRefs->handles.push_back(handle);
 				}
-			});
-		});
+			}
+		};
+		for (const SceneDraws::Item& item: scene.items)
+		{
+			leaseDraw(item.draw);
+		}
+		m_rendering->ForEachRenderQueue([&](RenderQueue& queue) { queue.ForEachPendingDraw(drawSlot, leaseDraw); });
 		packet.grassStreaming = std::move(m_pendingGrassStreaming);
 		packet.frameIndex = frameIndex;
 		packet.drawSlot = drawSlot;
@@ -1580,9 +1586,8 @@ namespace aether
 		        .directionalLight = directionalShadowEnabled,
 		        .localShadowLights = anyCastsShadow(packet.pointLights) || anyCastsShadow(packet.spotLights),
 		        .texturePreview = packet.texturePreview.enabled,
-		        // Asked after every queue for this slot has been filled - the main flush, the
-		        // two shadow services, both previews and the render-to-texture targets above.
-		        .skinnedDraws = m_rendering->HasSkinnedDrawsQueued(drawSlot),
+		        // Asked after the scene and both previews have been gathered above.
+		        .skinnedDraws = m_rendering->GetSkinningPool().HasWork(drawSlot),
 		});
 
 		return packet;

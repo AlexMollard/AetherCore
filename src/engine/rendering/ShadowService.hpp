@@ -23,12 +23,12 @@ namespace aether
 	class CullPass;
 	class Swapchain;
 	class VulkanContext;
-	class World;
+	struct SceneDraws;
 
 	class ShadowService
 	{
 	public:
-		void Initialize(VulkanContext& context, const Swapchain& swapchain, BindlessManager& bindless, const RenderQueueSharedPipelines& pipelines);
+		void Initialize(VulkanContext& context, const Swapchain& swapchain, BindlessManager& bindless, SkinningPool& skinning);
 		void Shutdown();
 
 		void RecreatePipeline(gpu::Device device, gpu::Format depthFormat);
@@ -50,7 +50,7 @@ namespace aether
 		// Returns true when this frame submitted at least one shadow-casting draw. That
 		// is the signal the cascade targets are gated on - the geometry that would land
 		// in them, not any scene flag.
-		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world, Entity renderRoot = {}, glm::vec3 eyeWorldPos = {}, float lodErrorPerMetre = 0.0f);
+		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, const SceneDraws& scene, Entity renderRoot = {}, glm::vec3 eyeWorldPos = {}, float lodErrorPerMetre = 0.0f);
 		void SetAnimationDatabase(const AnimationDatabase* animationDb);
 
 		[[nodiscard]] RenderQueue& GetShadowQueue()

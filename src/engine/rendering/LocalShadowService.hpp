@@ -24,7 +24,7 @@ namespace aether
 	class Renderer;
 	class Swapchain;
 	class VulkanContext;
-	class World;
+	struct SceneDraws;
 
 	// GPU-side per-light shadow data. Must match ShadowLightData in
 	struct ShadowLightData
@@ -54,7 +54,7 @@ namespace aether
 	class LocalShadowService
 	{
 	public:
-		void Initialize(VulkanContext& context, BindlessManager& bindless, const Swapchain& swapchain, const RenderQueueSharedPipelines& pipelines);
+		void Initialize(VulkanContext& context, BindlessManager& bindless, const Swapchain& swapchain, SkinningPool& skinning);
 		void Shutdown();
 
 		// The atlas is 128 MB and drags a 64 MB depth target plus 256 MB of blur scratch
@@ -72,7 +72,7 @@ namespace aether
 
 		// Returns true when this frame submitted at least one shadow-casting draw - the
 		// geometry half of the gate the atlas is allocated on.
-		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, World& world, Entity renderRoot = {}, glm::vec3 eyeWorldPos = {}, float lodErrorPerMetre = 0.0f);
+		[[nodiscard]] bool PrepareQueues(std::uint32_t drawSlot, const SceneDraws& scene, Entity renderRoot = {}, glm::vec3 eyeWorldPos = {}, float lodErrorPerMetre = 0.0f);
 
 		[[nodiscard]] ShadowAtlasManager& GetAtlasManager()
 		{

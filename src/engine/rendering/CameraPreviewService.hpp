@@ -27,7 +27,7 @@ namespace aether
 	class PhysicsDebugRenderer;
 	class PostProcessStack;
 	class Renderer2D;
-	class World;
+	struct SceneDraws;
 
 	namespace ui
 	{
@@ -64,7 +64,7 @@ namespace aether
 			bool disabledUi = false;
 		};
 
-		void Initialize(std::string name, const RenderQueueSharedPipelines& pipelines, gpu::Format colorFormat, gpu::Format depthFormat, gpu::Format outputFormat);
+		void Initialize(std::string name, SkinningPool& skinning, gpu::Format colorFormat, gpu::Format depthFormat, gpu::Format outputFormat);
 		void Shutdown();
 
 		// Game thread, before the frame is prepared.
@@ -88,7 +88,7 @@ namespace aether
 		void OnRenderGraphReset();
 
 		// Game thread: latch the request and mirror the scene's mesh draws into this view's queue.
-		void PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes, float meshLodPixelError);
+		void PrepareQueue(std::uint32_t drawSlot, const SceneDraws& scene, bool drawMeshes, float meshLodPixelError);
 
 		// Render thread: this view's constants, starting from the main frame's.
 		void BuildFrameConstants(const FrameConstants& mainFc, std::uint32_t frameIdx, LightingManager* lighting, std::span<const ResourceEntry> mainResources);
@@ -148,7 +148,7 @@ namespace aether
 		void Release();
 
 		std::string m_name;
-		const RenderQueueSharedPipelines* m_pipelines = nullptr;
+		SkinningPool* m_skinning = nullptr;
 
 		RenderQueue m_queue;
 		FrameConstantsBuffer m_constants;

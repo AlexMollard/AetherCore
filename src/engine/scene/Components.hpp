@@ -313,6 +313,8 @@ namespace aether
 	{
 		std::uint32_t node = 0;
 		glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+		[[nodiscard]] bool operator==(const JointRotationOffset&) const = default;
 	};
 
 	// Model-space global post-pose correction; descendants inherit through normal FK.
@@ -320,6 +322,8 @@ namespace aether
 	{
 		std::uint32_t node = 0;
 		glm::mat4 transform{1.0f};
+
+		[[nodiscard]] bool operator==(const JointPoseOverride&) const = default;
 	};
 
 	struct SkinnedMeshComponent
@@ -340,9 +344,17 @@ namespace aether
 		// Each turns a bone on top of the ones before it.
 		std::vector<JointRotationOffset> jointOffsets;
 		std::vector<JointRotationOffset> timelineOffsets; // set again by every timeline every frame
-		std::vector<JointRotationOffset> springOffsets;   // SpringBoneSystem's
+		std::shared_ptr<const std::vector<JointRotationOffset>> springOffsets; // SpringBoneSystem's, one list for all of a character's meshes
 		std::vector<JointPoseOverride> jointPoseOverrides;
 	};
+
+	// Whether two meshes are posed alike, which the meshes of one character are. May say no to equal
+	// poses, never yes to different ones. Leaves out ragdolls, which are not in the component.
+	[[nodiscard]] inline bool SamePose(const SkinnedMeshComponent& a, const SkinnedMeshComponent& b)
+	{
+		return a.animDb == b.animDb && a.clipIndex == b.clipIndex && a.animTime == b.animTime && a.rootOffset == b.rootOffset && a.springOffsets == b.springOffsets
+		        && SameBlendPose(a.blends, b.blends) && a.jointOffsets == b.jointOffsets && a.timelineOffsets == b.timelineOffsets && a.jointPoseOverrides == b.jointPoseOverrides;
+	}
 
 	// What turns bones in the pose that clips, timelines and scripts make, in the order it applies.
 	[[nodiscard]] inline std::vector<JointRotationOffset> PosedJointOffsets(const SkinnedMeshComponent& smc)

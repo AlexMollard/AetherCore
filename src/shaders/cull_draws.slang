@@ -14,7 +14,7 @@
 //   offset 16 : DevicePtr<CullDrawInput>      inputCmd   (prototype commands)
 //   offset 24 : DevicePtr<uint>               outputCmd  (VkDrawIndexedIndirectCommand array)
 //   offset 32 : DevicePtr<CullBatch>          batchDesc
-//   offset 40 : uint64                        batchCountAddr (unused, reserved)
+//   offset 40 : DevicePtr<float4x4>           skinPalette (0 means nothing is skinned)
 //   offset 48 : uint                          totalDrawCount
 //   offset 52 : uint                          debugFlags bit0=force all draws visible
 //   offset 56 : uint                          _pad0
@@ -43,7 +43,7 @@ void main(uint3 tid : SV_DispatchThreadID)
     const bool forceVisible = (pc.debugFlags & kCullDebugForceVisibleBit) != 0u;
 
     FrameConstantsData* frame = pc.frame.Ptr();
-    const bool visible = forceVisible || (TestSphereFrustum(inst.worldBoundingSphere, frame) && TestSphereDistance(inst.worldBoundingSphere, inst.materialIndex, frame));
+    const bool visible = forceVisible || (TestDrawFrustum(inst, pc.skinPalette, frame) && TestSphereDistance(inst.worldBoundingSphere, inst.materialIndex, frame));
     const uint localOutputSlot = drawIdx - batch.inputStart;
     if (localOutputSlot >= batch.drawCount)
         return; // guard against malformed batch metadata

@@ -58,7 +58,7 @@ namespace aether
 
 	void ModelPreviewService::Initialize(VulkanContext& context,
 	        BindlessManager& bindless,
-	        const RenderQueueSharedPipelines& pipelines,
+	        SkinningPool& skinning,
 	        const gpu::Format colorFormat,
 	        const gpu::Format depthFormat,
 	        const std::uint32_t size,
@@ -79,7 +79,7 @@ namespace aether
 		m_readyPassName = m_passPrefix + "Ready";
 		m_drawsProductName = m_passPrefix.substr(1) + "Draws";
 
-		m_queue.Initialize(pipelines, RenderQueueConfig{.maxDraws = 2048u, .debugName = m_passPrefix.c_str()});
+		m_queue.Initialize(skinning, RenderQueueConfig{.maxDraws = 2048u, .debugName = m_passPrefix.c_str()});
 		m_constants.Initialize();
 
 		// The HDR colour and the depth are graph transients, declared in RegisterImages on
@@ -328,7 +328,9 @@ namespace aether
 			m_camPos = eye;
 		}
 
-		WorldRenderer::Flush(m_world, m_queue, eye, /*shadowPass*/ false);
+		SceneDraws scene;
+		WorldRenderer::Gather(m_world, m_queue.GetSkinning().Jobs(), scene);
+		WorldRenderer::Flush(scene, m_queue, eye, /*shadowPass*/ false);
 	}
 
 	void ModelPreviewService::BuildFrameConstants(const FrameConstants& mainFc, const std::uint32_t frameIdx)

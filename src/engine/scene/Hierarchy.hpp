@@ -10,10 +10,22 @@
 
 namespace aether::ecs
 {
+	// Lets a walk up the parents, done for every mesh, stop before it starts.
+	template <typename T>
+	bool AnyWith(const World& world)
+	{
+		const auto* storage = world.GetRegistry().template storage<T>();
+		return storage != nullptr && !storage->empty();
+	}
+
 	// Evaluate per camera during game-thread extraction. Never toggle simulation
 	// visibility: another camera can select a different representation this frame.
 	inline bool LodIncludesEntity(const World& world, Entity entity, glm::vec3 eyeWorldPos)
 	{
+		if (!AnyWith<LodLevelComponent>(world))
+		{
+			return true;
+		}
 		Entity current = entity, slow = entity;
 		bool advanceSlow = false;
 		while (current.IsValid() && world.GetRegistry().valid(World::ToEntt(current)))
@@ -52,6 +64,10 @@ namespace aether::ecs
 	template <typename T>
 	bool HasAncestorWith(const World& world, Entity entity)
 	{
+		if (!AnyWith<T>(world))
+		{
+			return false;
+		}
 		Entity cur = entity;
 		while (cur.IsValid())
 		{

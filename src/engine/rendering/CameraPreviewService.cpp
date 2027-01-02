@@ -26,11 +26,11 @@
 
 namespace aether
 {
-	void CameraPreviewService::Initialize(std::string name, const RenderQueueSharedPipelines& pipelines, gpu::Format colorFormat, gpu::Format depthFormat, gpu::Format outputFormat)
+	void CameraPreviewService::Initialize(std::string name, SkinningPool& skinning, gpu::Format colorFormat, gpu::Format depthFormat, gpu::Format outputFormat)
 	{
 		m_outputFormat = outputFormat;
 		m_name = std::move(name);
-		m_pipelines = &pipelines;
+		m_skinning = &skinning;
 		m_colorFormat = colorFormat;
 		m_depthFormat = depthFormat;
 	}
@@ -39,7 +39,7 @@ namespace aether
 	{
 		Release();
 		m_request = {};
-		m_pipelines = nullptr;
+		m_skinning = nullptr;
 	}
 
 	void CameraPreviewService::Release()
@@ -96,7 +96,7 @@ namespace aether
 		}
 		else
 		{
-			m_queue.Initialize(*m_pipelines, RenderQueueConfig{.maxDraws = 8192u, .debugName = m_name.c_str()});
+			m_queue.Initialize(*m_skinning, RenderQueueConfig{.maxDraws = 8192u, .debugName = m_name.c_str()});
 			m_constants.Initialize();
 			for (ResourceTable& table: m_resourceTables)
 			{
@@ -139,7 +139,7 @@ namespace aether
 		m_extent = built;
 	}
 
-	void CameraPreviewService::PrepareQueue(std::uint32_t drawSlot, World& world, bool drawMeshes, float meshLodPixelError)
+	void CameraPreviewService::PrepareQueue(std::uint32_t drawSlot, const SceneDraws& scene, bool drawMeshes, float meshLodPixelError)
 	{
 		if (m_request.enabled && (m_request.extent.width != m_extent.width || m_request.extent.height != m_extent.height))
 		{
@@ -155,8 +155,8 @@ namespace aether
 		m_queue.Clear(drawSlot);
 		if (m_request.enabled && drawMeshes)
 		{
-			latched.benders = ExtractGrassBenders(world, m_request.cameraPos);
-			WorldRenderer::Flush(world, m_queue, m_request.cameraPos, /*shadowPass*/ false, {}, false, MeshLodErrorPerMetre(m_request.proj, m_request.extent.height, meshLodPixelError));
+			latched.benders = ExtractGrassBenders(*scene.world, m_request.cameraPos);
+			WorldRenderer::Flush(scene, m_queue, m_request.cameraPos, /*shadowPass*/ false, {}, false, MeshLodErrorPerMetre(m_request.proj, m_request.extent.height, meshLodPixelError));
 		}
 	}
 

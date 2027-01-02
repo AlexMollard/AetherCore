@@ -11,6 +11,7 @@
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/System.hpp"
+#include "utils/FrameWorkers.hpp"
 
 namespace aether
 {
@@ -54,5 +55,6 @@ namespace aether
 
 	private:
 		std::unordered_map<std::uint32_t, SpringBoneState> m_states; // by character root
+		utils::FrameWorkers m_workers;
 	};
 } // namespace aether

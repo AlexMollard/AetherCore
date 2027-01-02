@@ -39,7 +39,7 @@ namespace aether
 		// colliding with the interactive preview's pass names or borrowing its resolution.
 		void Initialize(VulkanContext& context,
 		        BindlessManager& bindless,
-		        const RenderQueueSharedPipelines& pipelines,
+		        SkinningPool& skinning,
 		        gpu::Format colorFormat,
 		        gpu::Format depthFormat,
 		        std::uint32_t size = kSize,

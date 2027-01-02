@@ -33,7 +33,10 @@ point (see "Future: WorldCommandBuffer"), NOT by the render packet.
 `AetherCore::PrepareFrame` (producer thread, called from `RunFrameLoop`) is the
 extract phase. It already builds, into per-slot buffers + the packet:
 
-- mesh + skinned draw lists (`WorldRenderer::Flush` -> `RenderQueue`)
+- mesh + skinned draws, once for all views (`WorldRenderer::Gather`), then one list per view
+  (`WorldRenderer::Flush` -> `RenderQueue`)
+- every character's pose and skin palette jobs (`SkinningJobs`); `SkinningPool` runs them on the GPU
+  once a frame, and every view and shadow pass reads the result
 - render-target-service queues, directional + local shadow queues
 - point/spot light lists (`packet.pointLights` / `packet.spotLights`)
 - camera view/proj/near (`packet.view` / `packet.proj` / ...)

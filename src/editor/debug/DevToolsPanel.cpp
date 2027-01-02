@@ -63,7 +63,7 @@ namespace aether::editor
 			};
 			add(queue.IsDebugForceVisible(), "Force visible", "nothing is culled");
 			add(queue.IsDebugBypassIndirect(), "Bypass indirect", "drawing is slower");
-			add(queue.IsDebugDisableAnimation(), "Disable animation", "models hold still");
+			add(queue.GetSkinning().IsPaused(), "Disable animation", "models hold still");
 			add(renderer.GetCullMode().has_value(), "Cull mode", "materials are overruled");
 			return on;
 		}
@@ -165,7 +165,7 @@ namespace aether::editor
 			{
 				renderQueue.SetDebugForceVisible(false);
 				renderQueue.SetDebugBypassIndirect(false);
-				renderQueue.SetDebugDisableAnimation(false);
+				renderQueue.GetSkinning().SetPaused(false);
 				renderer.SetCullMode(std::nullopt);
 			}
 			ImGui::SetCursorScreenPos(pos);
@@ -189,10 +189,10 @@ namespace aether::editor
 			{
 				renderQueue.SetDebugBypassIndirect(bypassIndirect);
 			}
-			bool disableAnimation = renderQueue.IsDebugDisableAnimation();
+			bool disableAnimation = renderQueue.GetSkinning().IsPaused();
 			if (ExplainedCheckbox("Disable animation", "Hold every skinned model still", &disableAnimation))
 			{
-				renderQueue.SetDebugDisableAnimation(disableAnimation);
+				renderQueue.GetSkinning().SetPaused(disableAnimation);
 			}
 
 			// Entry 0 is no override at all, which is the default: a two-sided material has to

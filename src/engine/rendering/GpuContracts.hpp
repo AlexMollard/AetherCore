@@ -194,7 +194,7 @@ namespace CullContracts
 			gpu::DeviceAddress inputCmdAddr = 0;
 			gpu::DeviceAddress outputCmdAddr = 0;
 			gpu::DeviceAddress batchDescAddr = 0;
-			gpu::DeviceAddress batchCountAddr = 0;
+			gpu::DeviceAddress skinPaletteAddr = 0;
 			std::uint32_t totalDrawCount = 0;
 			std::uint32_t debugFlags = 0;
 			std::uint32_t _pad0 = 0;
@@ -207,7 +207,7 @@ namespace CullContracts
 		static_assert(offsetof(PushConstants, inputCmdAddr) == 16);
 		static_assert(offsetof(PushConstants, outputCmdAddr) == 24);
 		static_assert(offsetof(PushConstants, batchDescAddr) == 32);
-		static_assert(offsetof(PushConstants, batchCountAddr) == 40);
+		static_assert(offsetof(PushConstants, skinPaletteAddr) == 40);
 		static_assert(offsetof(PushConstants, totalDrawCount) == 48);
 		static_assert(offsetof(PushConstants, debugFlags) == 52);
 		static_assert(offsetof(PushConstants, _pad0) == 56);
@@ -224,6 +224,7 @@ namespace CullContracts
 			std::uint32_t outputCascadeStride = 0;
 			std::uint32_t debugFlags = 0;
 			std::uint32_t _pad0 = 0;
+			gpu::DeviceAddress skinPaletteAddr = 0;
 		};
 
 		static_assert(sizeof(MultiPushConstants) <= 128, "MultiPushConstants exceeds 128-byte push constant limit.");
@@ -236,6 +237,7 @@ namespace CullContracts
 		static_assert(offsetof(MultiPushConstants, outputCascadeStride) == 60);
 		static_assert(offsetof(MultiPushConstants, debugFlags) == 64);
 		static_assert(offsetof(MultiPushConstants, _pad0) == 68);
+		static_assert(offsetof(MultiPushConstants, skinPaletteAddr) == 72);
 
 		inline constexpr std::uint32_t kDebugForceVisibleBit = 1u << 0;
 	} // namespace CullContracts

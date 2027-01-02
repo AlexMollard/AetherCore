@@ -1,7 +1,6 @@
 #include "rendering/WorldRenderer.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -37,18 +36,82 @@ namespace aether
 			return TransformEffectBoundingSphere(localSphere, model);
 		}
 
+		// The mesh whose pose was queued last: the other meshes of its character mostly follow it.
+		struct LastPose
+		{
+			const SkinnedMeshComponent* smc = nullptr;
+			std::uint32_t pose = SkinningJobs::kNoPose;
+		};
+
+		// Queues the skinned mesh's pose and says where its joints go.
+		SkinningJobs::Palette AddSkin(const World& world, entt::entity entity, const SkinnedMeshComponent& smc, const glm::mat4& localToWorld, SkinningJobs& jobs, LastPose& last)
+		{
+			const AnimationDatabase& db = *smc.animDb;
+			const std::uint32_t clipCount = db.GetClipCount();
+			if (smc.jointCount == 0 || smc.skinIndex >= db.GetSkinCount() || (clipCount != 0 && smc.clipIndex >= clipCount))
+			{
+				return {};
+			}
+			const auto* const drive = world.GetRegistry().try_get<RagdollSkinDriveComponent>(entity);
+			if (drive == nullptr && last.smc != nullptr && SamePose(*last.smc, smc))
+			{
+				return jobs.AddPalette(last.pose, smc.skinIndex, smc.jointCount);
+			}
+			render_queue_anim::SampleKey state{.db = &db, .dbGeneration = db.GetGeneration(), .clip = smc.clipIndex, .time = smc.animTime, .blends = smc.blends};
+			SkinningJobs::Scratch* scratch = nullptr;
+			const auto contributes = [clipCount](const AnimationBlend& blend) { return blend.Contributes(clipCount); };
+			if (!std::ranges::all_of(smc.blends, contributes))
+			{
+				scratch = &jobs.NextScratch();
+				std::ranges::copy_if(smc.blends, std::back_inserter(scratch->blends), contributes);
+				state.blends = scratch->blends;
+			}
+			// Bones that something other than a clip moves. Most characters have none.
+			const bool rootMoved = smc.rootOffset.node != UINT32_MAX;
+			if (drive != nullptr || rootMoved || !smc.jointOffsets.empty() || !smc.timelineOffsets.empty() || smc.springOffsets || !smc.jointPoseOverrides.empty())
+			{
+				scratch = scratch ? scratch : &jobs.NextScratch();
+				auto& overrides = scratch->overrides;
+				if (drive != nullptr)
+				{
+					overrides = BuildRagdollSkinOverrides(world, drive->ragdollRoot, db.GetNodeNames(), glm::inverse(localToWorld));
+				}
+				AppendJointRotationOverrides(smc.jointOffsets, overrides);
+				AppendJointRotationOverrides(smc.timelineOffsets, overrides);
+				if (smc.springOffsets)
+				{
+					AppendJointRotationOverrides(*smc.springOffsets, overrides);
+				}
+				if (rootMoved)
+				{
+					overrides.push_back({.nodeIndex = smc.rootOffset.node, .kind = AnimationContracts::kNodeOverrideTranslation, .transform = glm::translate(glm::mat4{1.0f}, smc.rootOffset.translation)});
+				}
+				if (drive == nullptr)
+				{
+					for (const auto& correction: smc.jointPoseOverrides)
+					{
+						overrides.push_back({.nodeIndex = correction.node, .transform = correction.transform});
+					}
+				}
+				state.overrides = overrides;
+			}
+			const std::uint32_t pose = jobs.AddPose(state, db.GetNodeCount());
+			last = {.smc = drive == nullptr ? &smc : nullptr, .pose = pose};
+			return jobs.AddPalette(pose, smc.skinIndex, smc.jointCount);
+		}
 	} // namespace
 
-	void WorldRenderer::Flush(const World& world, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot, bool isolateSky, float lodErrorPerMetre)
+	void WorldRenderer::Gather(const World& world, SkinningJobs& skinning, SceneDraws& out)
 	{
 		AE_PROFILE_ZONE();
-		auto view = world.GetRegistry().view<const PipelineComponent, const MeshComponent, const TransformComponent>();
+		out.world = &world;
+		out.items.clear();
+		LastPose lastPose;
+		const auto& registry = world.GetRegistry();
+		auto view = registry.view<const PipelineComponent, const MeshComponent, const TransformComponent>();
 		for (auto enttEntity: view)
 		{
 			const auto& pipelineComp = view.get<const PipelineComponent>(enttEntity);
-			if (shadowPass && pipelineComp.sky) { continue; } // a sky dome would shade the whole world
-			if (!ecs::CameraIncludesEntity(world, renderRoot, World::FromEntt(enttEntity), pipelineComp.sky && !isolateSky)) { continue; }
-			if (!pipelineComp.sky && !ecs::LodIncludesEntity(world, World::FromEntt(enttEntity), eyeWorldPos)) { continue; }
 			const auto& meshComp = view.get<const MeshComponent>(enttEntity);
 			const auto& transformComp = view.get<const TransformComponent>(enttEntity);
 
@@ -62,183 +125,122 @@ namespace aether
 				continue;
 			}
 
-			if (const auto* mr = world.GetRegistry().try_get<MeshRendererComponent>(enttEntity); mr != nullptr && (!mr->visible || (shadowPass && !mr->castShadows)))
+			SceneDraws::Item item{
+			        .draw = {.pipeline = pipelineComp.pipeline, .mesh = meshComp.mesh, .modelMatrix = transformComp.localToWorld, .meshGeneration = meshComp.mesh->GetGeneration(), .blended = pipelineComp.blended, .sky = pipelineComp.sky},
+			        .entity = World::FromEntt(enttEntity),
+			        .edgePipeline = pipelineComp.edgePipeline,
+			};
+			DrawCommand& draw = item.draw;
+			if (const auto* renderer = registry.try_get<MeshRendererComponent>(enttEntity))
 			{
-				continue;
-			}
-
-			std::uint32_t materialIndex = 0xFFFFFFFFu;
-			if (const auto* const material = world.GetRegistry().try_get<MaterialComponent>(enttEntity))
-			{
-				materialIndex = material->gpuSlot;
-			}
-
-			std::uint32_t effectParamIndex = 0xFFFFFFFFu;
-			if (const auto* const fx = world.GetRegistry().try_get<EffectParamsComponent>(enttEntity))
-			{
-				effectParamIndex = fx->paramSlot;
-			}
-
-			std::int32_t skinIndex = -1;
-			std::uint32_t skinJointCount = 0;
-			std::uint32_t animClipIndex = 0;
-			float animTime = 0.f;
-			std::vector<AnimationBlend> blends;
-			const AnimationDatabase* animDb = nullptr;
-			std::uint32_t morphDeltaOffset = 0;
-			std::uint32_t morphTargetCount = 0;
-			std::uint32_t morphVertexCount = 0;
-			std::span<const float> morphWeights;
-			std::array<std::span<const JointRotationOffset>, 3> jointOffsets; // in the order they apply
-			std::vector<float> animatedMorphWeights;
-			const auto* const skinned = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity);
-			if (const auto* const smc = skinned)
-			{
-				if (smc->animDb && smc->animDb->IsAlive() && smc->animDb->IsValid())
+				if (!renderer->visible)
 				{
-					skinIndex = static_cast<std::int32_t>(smc->skinIndex);
-					skinJointCount = smc->jointCount;
-					animClipIndex = smc->clipIndex;
-					animTime = smc->animTime;
-					std::ranges::copy_if(smc->blends, std::back_inserter(blends), [&](const AnimationBlend& blend) { return blend.Contributes(smc->animDb->GetClipCount()); });
-					animDb = smc->animDb;
-					jointOffsets = {smc->jointOffsets, smc->timelineOffsets, smc->springOffsets};
+					continue;
 				}
+				item.castsShadow = renderer->castShadows;
 			}
-			if (const auto* const morph = world.GetRegistry().try_get<MorphTargetComponent>(enttEntity))
+			if (const auto* const material = registry.try_get<MaterialComponent>(enttEntity))
 			{
-				if (morph->animDb && morph->animDb->IsAlive() && morph->animDb->IsValid() && morph->targetCount == morph->weights.size())
+				draw.materialIndex = material->gpuSlot;
+			}
+			if (const auto* const fx = registry.try_get<EffectParamsComponent>(enttEntity))
+			{
+				draw.effectParamIndex = fx->paramSlot;
+			}
+
+			const auto* const skinned = registry.try_get<SkinnedMeshComponent>(enttEntity);
+			if (skinned && skinned->animDb && skinned->animDb->IsAlive() && skinned->animDb->IsValid())
+			{
+				draw.animDb = skinned->animDb;
+				draw.palette = AddSkin(world, enttEntity, *skinned, transformComp.localToWorld, skinning, lastPose);
+			}
+			const auto* const morph = registry.try_get<MorphTargetComponent>(enttEntity);
+			if (morph && morph->animDb && morph->animDb->IsAlive() && morph->animDb->IsValid() && morph->targetCount == morph->weights.size())
+			{
+				draw.animDb = draw.animDb ? draw.animDb : morph->animDb;
+				draw.morphDeltaOffset = morph->deltaOffset;
+				draw.morphTargetCount = morph->targetCount;
+				draw.morphVertexCount = morph->vertexCount;
+				Expected<std::vector<float>> sampled;
+				if (skinned)
 				{
-					animDb = animDb ? animDb : morph->animDb;
-					morphDeltaOffset = morph->deltaOffset;
-					morphTargetCount = morph->targetCount;
-					morphVertexCount = morph->vertexCount;
-					morphWeights = morph->weights;
-					if (skinned && morph->animDb)
+					sampled = morph->animDb->SampleMorphWeights(morph->nodeIndex, morph->weights, skinned->clipIndex, skinned->animTime, skinned->blends);
+					if (!sampled)
 					{
-						const auto sampled = morph->animDb->SampleMorphWeights(morph->nodeIndex, morph->weights, skinned->clipIndex, skinned->animTime, skinned->blends);
-						if (sampled)
-						{
-							animatedMorphWeights = *sampled;
-							morphWeights = animatedMorphWeights;
-						}
-						else
-						{
-							AE_WARN(LogCategory::Animation, "WorldRenderer: failed to sample morph weights: {}", sampled.error().message);
-						}
+						AE_WARN(LogCategory::Animation, "WorldRenderer: failed to sample morph weights: {}", sampled.error().message);
 					}
 				}
+				draw.morphWeightOffset = skinning.AddMorphWeights(skinned && sampled ? *sampled : morph->weights);
 			}
+			draw.animDbGeneration = draw.animDb ? draw.animDb->GetGeneration() : 0;
 
-			// Per-node override seam: RagdollSkinDriveComponent is absent and jointOffsets is
-			// empty for every ordinary skinned mesh (the overwhelming common case), so this is
-			// one try_get plus a few empty checks - the same cost this loop already pays for
-			// MaterialComponent/EffectParamsComponent above.
-			std::vector<AnimationContracts::RagdollOverrideEntry> ragdollOverrides;
-			if (animDb != nullptr)
-			{
-				if (const auto* const drive = world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
-				{
-					ragdollOverrides = BuildRagdollSkinOverrides(world, drive->ragdollRoot, animDb->GetNodeNames(), glm::inverse(transformComp.localToWorld));
-				}
-				for (const auto offsets: jointOffsets)
-				{
-					AppendJointRotationOverrides(offsets, ragdollOverrides);
-				}
-				if (skinned && skinned->rootOffset.node != UINT32_MAX)
-				{
-					ragdollOverrides.push_back({.nodeIndex = skinned->rootOffset.node, .kind = AnimationContracts::kNodeOverrideTranslation, .transform = glm::translate(glm::mat4{1.0f}, skinned->rootOffset.translation)});
-				}
-				if (!world.GetRegistry().try_get<RagdollSkinDriveComponent>(enttEntity))
-				{
-					if (skinned)
-					{
-						for (const auto& correction: skinned->jointPoseOverrides)
-						{
-							ragdollOverrides.push_back({.nodeIndex = correction.node, .transform = correction.transform});
-						}
-					}
-				}
-			}
-
-			constexpr float kSkinnedMeshSphereMargin = 2.0f;
+			item.deformable = skinned != nullptr || draw.morphTargetCount != 0;
+			// Culling moves the sphere with the joints (FrustumCull.slangh), but knows nothing of morphs.
+			constexpr float kMorphedMeshSphereMargin = 2.0f;
 			glm::vec4 localSphere = meshComp.mesh->GetBoundingSphere();
-			if ((world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) || morphTargetCount != 0) && localSphere.w > 0.0f)
+			if (draw.morphTargetCount != 0 && localSphere.w > 0.0f)
 			{
-				localSphere.w *= kSkinnedMeshSphereMargin;
+				localSphere.w *= kMorphedMeshSphereMargin;
 			}
+			draw.worldBoundingSphere = TransformMeshVisibilitySphere(localSphere, transformComp.localToWorld, item.deformable);
 
-			const bool deformable = world.GetRegistry().try_get<SkinnedMeshComponent>(enttEntity) != nullptr || morphTargetCount != 0;
-			const glm::vec4 worldSphere = TransformMeshVisibilitySphere(localSphere, transformComp.localToWorld, deformable);
-
-			std::uint32_t skyOrder = 0;
 			if (pipelineComp.sky)
 			{
-				if (const auto* src = world.GetRegistry().try_get<MeshSourceComponent>(enttEntity))
+				if (const auto* src = registry.try_get<MeshSourceComponent>(enttEntity))
 				{
-					skyOrder = src->primitiveIndex;
+					draw.skyOrder = src->primitiveIndex;
 				}
 			}
-
-			const float viewDepthSq = glm::dot(glm::vec3(worldSphere) - eyeWorldPos, glm::vec3(worldSphere) - eyeWorldPos);
-			const std::uint32_t meshGeneration = meshComp.mesh ? meshComp.mesh->GetGeneration() : 0;
-			const MeshLod* lod = SelectMeshLod(meshComp.mesh->GetLods(), worldSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre);
-			DrawCommand draw{
-			        .pipeline = pipelineComp.pipeline,
-			        .mesh = meshComp.mesh,
-			        .lod = lod ? *lod : MeshLod{},
-			        .modelMatrix = transformComp.localToWorld,
-			        .materialIndex = materialIndex,
-			        .effectParamIndex = effectParamIndex,
-			        .skinIndex = skinIndex,
-			        .skinJointCount = skinJointCount,
-			        .animClipIndex = animClipIndex,
-			        .animTime = animTime,
-			        .blends = std::move(blends),
-			        .worldBoundingSphere = worldSphere,
-			        .ragdollOverrides = std::move(ragdollOverrides),
-			        .animDb = animDb,
-			        .morphDeltaOffset = morphDeltaOffset,
-			        .morphTargetCount = morphTargetCount,
-			        .morphVertexCount = morphVertexCount,
-			        .morphWeights = std::vector<float>(morphWeights.begin(), morphWeights.end()),
-			        .animDbGeneration = animDb ? animDb->GetGeneration() : 0,
-			        .meshGeneration = meshGeneration,
-			        .blended = pipelineComp.blended,
-			        .viewDepthSq = viewDepthSq,
-			        .sky = pipelineComp.sky,
-			        .skyOrder = skyOrder,
-			};
-			const auto submit = [&]
-			{
-				queue.Submit(draw);
-				// The second look at the same surface: scenery foliage's soft fringe or an anime
-				// outline (MaterialSystem). Colour only, so shadows skip it.
-				// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
-				// same, so the cost is only the extra geometry there.
-				if (pipelineComp.edgePipeline != nullptr && !shadowPass)
-				{
-					DrawCommand edge = draw;
-					edge.pipeline = pipelineComp.edgePipeline;
-					edge.blended = true;
-					queue.Submit(edge);
-				}
-			};
-			// A chunk's bounds do not follow a deforming mesh, and a blended one keeps its triangle order.
-			if (const auto chunks = meshComp.mesh->GetChunks(); !chunks.empty() && !deformable && !pipelineComp.blended && !pipelineComp.sky)
-			{
-				// Each keeps the whole mesh's viewDepthSq, so sorting leaves them side by side in one batch.
-				for (const MeshChunk& chunk: chunks)
-				{
-					draw.worldBoundingSphere = TransformMeshVisibilitySphere(chunk.sphere, transformComp.localToWorld, false);
-					const MeshLod* level = SelectMeshLod(chunk.levels, draw.worldBoundingSphere, transformComp.localToWorld, eyeWorldPos, lodErrorPerMetre);
-					draw.lod = level ? *level : chunk.levels.front();
-					submit();
-				}
-				continue;
-			}
-			submit();
+			out.items.push_back(item);
 		}
+	}
+
+	void WorldRenderer::Flush(const SceneDraws& scene, RenderQueue& queue, glm::vec3 eyeWorldPos, bool shadowPass, Entity renderRoot, bool isolateSky, float lodErrorPerMetre)
+	{
+		AE_PROFILE_ZONE();
+		const World& world = *scene.world;
+		queue.SubmitMany(scene.leased, [&](std::vector<DrawCommand>& out)
+		{
+			for (const SceneDraws::Item& item: scene.items)
+			{
+				const DrawCommand& source = item.draw;
+				if (shadowPass && (source.sky || !item.castsShadow)) { continue; } // a sky dome would shade the whole world
+				if (!ecs::CameraIncludesEntity(world, renderRoot, item.entity, source.sky && !isolateSky)) { continue; }
+				if (!source.sky && !ecs::LodIncludesEntity(world, item.entity, eyeWorldPos)) { continue; }
+				const auto submit = [&](const MeshLod* lod, const glm::vec4& sphere)
+				{
+					DrawCommand& draw = out.emplace_back(source);
+					draw.lod = lod ? *lod : MeshLod{};
+					draw.worldBoundingSphere = sphere;
+					// A chunk keeps the whole mesh's depth, so sorting leaves them side by side in one batch.
+					const glm::vec3 delta = glm::vec3(source.worldBoundingSphere) - eyeWorldPos;
+					draw.viewDepthSq = glm::dot(delta, delta);
+					// The second look at the same surface: scenery foliage's soft fringe or an anime
+					// outline (MaterialSystem). Colour only, so shadows skip it.
+					// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
+					// same, so the cost is only the extra geometry there.
+					if (item.edgePipeline != nullptr && !shadowPass)
+					{
+						DrawCommand edge = draw;
+						edge.pipeline = item.edgePipeline;
+						edge.blended = true;
+						out.push_back(edge);
+					}
+				};
+				// A chunk's bounds do not follow a deforming mesh, and a blended one keeps its triangle order.
+				if (const auto chunks = source.mesh->GetChunks(); !chunks.empty() && !item.deformable && !source.blended && !source.sky)
+				{
+					for (const MeshChunk& chunk: chunks)
+					{
+						const glm::vec4 sphere = TransformMeshVisibilitySphere(chunk.sphere, source.modelMatrix, false);
+						const MeshLod* level = SelectMeshLod(chunk.levels, sphere, source.modelMatrix, eyeWorldPos, lodErrorPerMetre);
+						submit(level ? level : &chunk.levels.front(), sphere);
+					}
+					continue;
+				}
+				submit(SelectMeshLod(source.mesh->GetLods(), source.worldBoundingSphere, source.modelMatrix, eyeWorldPos, lodErrorPerMetre), source.worldBoundingSphere);
+			}
+		});
 		auto grassView = world.GetRegistry().view<const GrassComponent, const GrassRuntimeComponent, const TransformComponent>();
 		for (const auto entity: grassView)
 		{
