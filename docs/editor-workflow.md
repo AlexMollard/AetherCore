@@ -54,9 +54,15 @@ A timeline moves, lights or changes an entity and its children with keyframes: a
 2. Press **Record**, drag the playhead along the ruler, and change something in the viewport or the Inspector. Each change becomes a key at the playhead. The scene keeps its own values, also when it is saved while recording. A field can also be added by hand with **Animate** above the names.
 3. Pick a key to set its exact value and how it moves on to the next one. Drag keys to move them, and add events for scripts to react to.
 
+Imported animations go on the same timeline, for a cutscene or a chest that opens. **Animate** lists those of the selected character first:
+
+- Drag a clip to move it and its ends to trim it; longer than the animation, it repeats. Clips that overlap blend, and next to a gap they fade from and to whatever the character does otherwise, its animation graph included. Hold Alt to drag without snapping.
+- Right-click a clip to split it. A clip that reaches the end of the timeline without a fade out holds its last pose there.
+- **Events of the animation** go off whenever the character plays it, on a timeline or not, which suits footsteps. They are saved in its **Animation Events** component. Events in the top row belong to the timeline alone.
+
 Tracks find children by name, so one file works for every copy of a door, and siblings that are animated need names of their own.
 
-With **Play on start** off, a script starts it: `Self.Timeline.Play()` in C#, `ctx.play_timeline(entity)` in Rust. A speed of -1 plays it backwards, to close the door again. Events arrive with the clip events: `Animation.TryPopEvent` in C#, `pop_animation_event` in Rust.
+With **Play on start** off, a script starts it: `Self.Timeline.Play()` in C#, `ctx.play_timeline(entity)` in Rust. A speed of -1 plays it backwards, to close the door again. Events arrive with the clip events: `Animation.TryPopEvent` in C#, `pop_animation_event` in Rust. Stopping it halfway leaves characters in the pose they were in; to skip to the end instead, set its time to its length.
 
 While the game runs, the window follows the entity, and the ruler moves it. Saving updates everything that uses the file.
 

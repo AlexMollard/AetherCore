@@ -25,7 +25,7 @@ namespace aether
 		constexpr std::array<std::string_view, 3> kTypeNames{"number", "flag", "trigger"};
 		constexpr std::array<std::string_view, 4> kTestNames{">", "<", "on", "off"};
 		constexpr std::int64_t kVersion = 1;
-		constexpr std::uint32_t kNoClip = UINT32_MAX;
+		constexpr std::uint32_t kNoClip = ClipSource::kNoClip;
 
 		[[nodiscard]] std::int32_t IndexOfName(const auto& items, std::string_view name)
 		{
@@ -74,18 +74,6 @@ namespace aether
 			component.parameters = std::move(parameters);
 			component.graph = std::move(graph);
 			component.clipsChecked = false;
-		}
-
-		[[nodiscard]] std::uint32_t FindClip(const ClipSource& source, std::string_view name)
-		{
-			for (std::uint32_t clip = 0; clip < source.ClipCount(); ++clip)
-			{
-				if (source.ClipName(clip) == name)
-				{
-					return clip;
-				}
-			}
-			return kNoClip;
 		}
 	} // namespace
 
@@ -342,14 +330,14 @@ namespace aether
 		{
 			for (const AnimationGraph::State& state: graph->states)
 			{
-				if (FindClip(source, state.clip) == kNoClip)
+				if (source.FindClip(state.clip) == kNoClip)
 				{
 					AE_WARN(LogCategory::Animation, "Animation graph '{}': the model has no clip '{}' for state '{}'", component.graphPath, state.clip, state.name);
 				}
 			}
 			if (component.state >= 0)
 			{
-				component.clip = FindClip(source, graph->states[static_cast<std::size_t>(component.state)].clip);
+				component.clip = source.FindClip(graph->states[static_cast<std::size_t>(component.state)].clip);
 			}
 		}
 
@@ -359,7 +347,7 @@ namespace aether
 		{
 			component.state = state;
 			component.stateTime = 0.0f;
-			component.clip = FindClip(source, graph->states[static_cast<std::size_t>(state)].clip);
+			component.clip = source.FindClip(graph->states[static_cast<std::size_t>(state)].clip);
 			if (component.clip != kNoClip)
 			{
 				for (SkinnedMeshComponent* smc: animators)

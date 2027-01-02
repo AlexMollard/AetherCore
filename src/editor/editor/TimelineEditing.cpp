@@ -51,6 +51,40 @@ namespace aether::editor
 		return true;
 	}
 
+	bool SetAnimationEvents(ServiceContainer& services, World& world, const Entity entity, std::vector<AnimationEvent> events)
+	{
+		auto* undo = services.TryGet<UndoStack>();
+		const UndoStack::ScopedGroup group(undo, "Animation events");
+		if (!world.Has<AnimationEventsComponent>(entity))
+		{
+			if (!AddComponentTo(world, entity, "Animation Events", services))
+			{
+				return false;
+			}
+			if (undo != nullptr)
+			{
+				undo->Record(std::make_unique<AddComponentCommand>(entity.id, "Animation Events"));
+			}
+		}
+		const auto toJson = [](const std::vector<AnimationEvent>& list)
+		{
+			nlohmann::json rows = nlohmann::json::array();
+			for (const AnimationEvent& event: list)
+			{
+				rows.push_back({{"clip", event.clip}, {"time", event.time}, {"name", event.name}});
+			}
+			return nlohmann::json{{"events", std::move(rows)}};
+		};
+		auto& current = world.Get<AnimationEventsComponent>(entity).events;
+		nlohmann::json after = toJson(events);
+		const std::vector<AnimationEvent> before = std::exchange(current, std::move(events));
+		if (undo != nullptr)
+		{
+			undo->Record(std::make_unique<SetComponentCommand>(entity.id, "Animation Events", toJson(before), std::move(after), true));
+		}
+		return true;
+	}
+
 	void TimelinePreview::Values::Take(World& world, const Entity root)
 	{
 		placements.clear();
@@ -153,6 +187,7 @@ namespace aether::editor
 		app::scene::TimelineWriter writer;
 		writer.Bind(world, root, timeline);
 		writer.Write(world, timeline, time);
+		app::scene::PoseTimelineClips(world, root, timeline, time);
 		m_shown.Take(world, root);
 		world.GetRegistry().ctx().insert_or_assign(app::scene::ShownOverScene{
 		        .swap = [this, &world, shown = Values{}](const bool capturing) mutable
@@ -175,6 +210,7 @@ namespace aether::editor
 		if (Shown())
 		{
 			m_scene.Put(world);
+			app::scene::ClearTimelineClips(world);
 			m_root = {};
 			world.GetRegistry().ctx().erase<app::scene::ShownOverScene>();
 		}

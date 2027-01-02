@@ -53,57 +53,39 @@ namespace aether
 			return const_cast<AnimationBlend*>(FindAnimationLayer(smc, layer));
 		}
 
-		struct Animator
-		{
-			Entity entity{};
-			SkinnedMeshComponent* smc = nullptr;
-		};
-
-		// The animators an owner's RootMotion and AnimationEvents components speak for: its own
-		// and its spawned meshes'. They play in step, so the first one is measured.
-		std::vector<Animator> AnimatorsOf(World& world, Entity owner)
-		{
-			std::vector<Animator> animators;
-			const auto add = [&](Entity entity)
-			{
-				if (auto* smc = world.TryGet<SkinnedMeshComponent>(entity); smc != nullptr && !ecs::HasDisabledAncestor(world, entity))
-				{
-					animators.push_back({entity, smc});
-				}
-			};
-			add(owner);
-			if (const auto* hierarchy = world.TryGet<HierarchyComponent>(owner))
-			{
-				for (const Entity child: hierarchy->children)
-				{
-					add(child);
-				}
-			}
-			return animators;
-		}
-
 		// Queues the events `clip` passes in the next dt seconds.
 		void FireEvents(AnimationEventsComponent& component, const ClipSource& source, const AnimationBlend& clip, float dt)
 		{
 			const float duration = source.Duration(clip.clipIndex);
 			const float from = clip.time;
 			const float to = clip.time + dt * clip.speed;
-			if (from == to)
+			const bool looping = clip.looping && duration > 0.f;
+			const bool once = !clip.looping && duration > 0.f;
+			// Still, or standing at the end it already reached.
+			if (from == to || (once && (to > from ? from >= duration : from <= 0.f)))
 			{
 				return;
 			}
+			// Times differ a little from frame to frame by rounding, and from one half of a split clip to
+			// the other. Both ends of the span shift by this, so an event right on one still counts once.
+			constexpr float kEdge = 0.0001f;
+			const bool ends = once && (to > from ? to >= duration : to <= 0.f);
 			const std::string_view name = source.ClipName(clip.clipIndex);
 			for (const AnimationEvent& event: component.events)
 			{
-				if (event.clip != name)
+				if (event.clip != name || (duration > 0.f && event.time > duration + kEdge))
 				{
 					continue;
 				}
 				// Forwards covers [from, to) and backwards (to, from], so no moment counts twice.
-				const auto passed = [&](float moment) { return to > from ? moment >= from && moment < to : moment <= from && moment > to; };
-				const bool looping = clip.looping && duration > 0.f;
+				const auto passed = [&](float moment)
+				{
+					return to > from ? moment >= from - kEdge && moment < (ends ? duration + kEdge : to - kEdge)
+					                 : moment <= from + kEdge && moment > (ends ? -kEdge : to + kEdge);
+				};
 				const float lap = to > from ? 1.f : -1.f;
-				for (std::size_t i = 0; i < AnimationEventsComponent::kMaxQueued; ++i)
+				// From the lap before, for an event the shift moved over the turn.
+				for (int i = looping ? -1 : 0; i < static_cast<int>(AnimationEventsComponent::kMaxQueued); ++i)
 				{
 					const float moment = event.time + lap * static_cast<float>(i) * duration;
 					if (passed(moment))
@@ -122,6 +104,27 @@ namespace aether
 			}
 		}
 	} // namespace
+
+	std::vector<Animator> AnimatorsOf(World& world, Entity owner)
+	{
+		std::vector<Animator> animators;
+		const auto add = [&](Entity entity)
+		{
+			if (auto* smc = world.TryGet<SkinnedMeshComponent>(entity); smc != nullptr && !ecs::HasDisabledAncestor(world, entity))
+			{
+				animators.push_back({entity, smc});
+			}
+		};
+		add(owner);
+		if (const auto* hierarchy = world.TryGet<HierarchyComponent>(owner))
+		{
+			for (const Entity child: hierarchy->children)
+			{
+				add(child);
+			}
+		}
+		return animators;
+	}
 
 	void CrossFadeTo(SkinnedMeshComponent& smc, std::uint32_t clip, float seconds)
 	{
@@ -217,7 +220,7 @@ namespace aether
 			const float length = duration(blend.clipIndex);
 			blend.time = Advance(blend.time, dt, speed, blend.looping, length);
 			// A clip that plays once leaves so that it is gone as it ends.
-			if (layer && !blend.looping && !blend.stopping && speed != 0.f && length > 0.f)
+			if (layer && blend.layer != AnimationBlend::kTimeline && !blend.looping && !blend.stopping && speed != 0.f && length > 0.f)
 			{
 				const float left = (speed > 0.f ? length - blend.time : blend.time) / std::abs(speed);
 				if (left <= blend.fadeOutSeconds)

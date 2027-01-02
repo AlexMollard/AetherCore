@@ -9,11 +9,13 @@
 
 #include "animation/AnimationSystem.hpp"
 #include "animation/ClipCatalog.hpp"
+#include "animation/Timeline.hpp"
 #include "assets/AnimationStatePose.hpp"
 #include "assets/GltfAsset.hpp"
 #include "scene/Components.hpp"
 #include "scene/World.hpp"
 #include "scripting/Gameplay3D.hpp"
+#include "systems/TimelineSystem.hpp"
 
 using namespace aether;
 namespace g3d = aether::scripting::gameplay3d;
@@ -343,6 +345,148 @@ TEST_CASE("Clip events fire once per pass, across loops, on the playing clip and
 	REQUIRE(g3d::ClearAnimationEvents(s.world, s.actor) == AE_GAMEPLAY_OK);
 	s.system.Update(s.world, 1.0f);
 	CHECK(s.PopAll().empty());
+}
+
+TEST_CASE("A timeline's clips read back as written, blend where they overlap and fade next to gaps")
+{
+	Timeline timeline{.seconds = 5.0f};
+	timeline.clipTracks = {{.child = "Hero", .clips = {{.name = "Walk", .time = 0.5f, .seconds = 2.0f, .from = 0.25f, .speed = 2.0f, .fadeIn = 0.5f}, {.name = "Idle", .time = 2.0f, .seconds = 2.0f, .fadeOut = 0.0f}}}};
+	const auto parsed = Timeline::Parse(timeline.ToToml());
+	REQUIRE(parsed.has_value());
+	CHECK(*parsed == timeline);
+
+	const Timeline::ClipTrack& track = timeline.clipTracks[0];
+	CHECK(track.Sample(0.25f).empty());
+	REQUIRE(track.Sample(0.75f).size() == 1);
+	CHECK(track.Sample(0.75f)[0].weight == doctest::Approx(0.5f));
+	CHECK(track.Sample(0.75f)[0].time == doctest::Approx(0.75f));
+	const auto both = track.Sample(2.25f);
+	REQUIRE(both.size() == 2);
+	CHECK(both[0].weight == 1.0f); // whole underneath, so nothing else shows through
+	CHECK(both[1].weight == doctest::Approx(0.5f));
+	CHECK(track.Sample(4.0f)[0].weight == 1.0f);
+	CHECK(track.Sample(4.1f).empty());
+
+	const auto refused = [](const std::string& clips) { return !Timeline::Parse("[timeline]\nversion = 1\nseconds = 2.0\n[[clip_track]]\nclips=[" + clips + "]\n").has_value(); };
+	CHECK_FALSE(refused("{clip='Walk',time=1,seconds=1}"));
+	CHECK(refused(""));
+	CHECK(refused("{time=0,seconds=1}"));
+	CHECK(refused("{clip='Walk',time=1.5,seconds=1}"));
+	CHECK(refused("{clip='Walk',time=0,seconds=1,speed=0}"));
+	CHECK(refused("{clip='Walk',time=0,seconds=1},{clip='Idle',time=0,seconds=1}"));
+
+	Timeline::ClipTrack crowded = track;
+	const float start = crowded.Add({.name = "Wave", .time = 2.0f, .seconds = 3.0f});
+	CHECK(crowded.FindClip(start) == 2);
+	CHECK(crowded.clips[2].End() == doctest::Approx(5.0f));
+}
+
+TEST_CASE("A timeline's clip poses the character, moves it and fires its events, then lets go or holds")
+{
+	constexpr const char* path = "tests/walk.timeline.toml";
+	Scene s(kIdle);
+	app::TimelineSystem timelines;
+	timelines.SetClipCatalog(&s.catalog);
+	const auto update = [&](float dt)
+	{
+		timelines.Update(s.world, dt);
+		s.system.Update(s.world, dt);
+	};
+	Timeline timeline{.seconds = 3.0f};
+	timeline.clipTracks = {{.clips = {{.name = "Walk", .time = 1.0f, .seconds = 1.0f, .fadeIn = 0.0f, .fadeOut = 0.0f}}}};
+	s.world.Emplace<TimelineComponent>(s.actor).path = path;
+	PublishTimeline(s.world, path, timeline);
+	REQUIRE(g3d::AddAnimationEvent(s.world, s.actor, "Walk", 0.1f, "step") == AE_GAMEPLAY_OK);
+
+	for (int i = 0; i < 6; ++i)
+	{
+		update(0.25f);
+	}
+	CheckNear(s.Joint(kHips), {0, 1.1f, 0.4f});
+	CHECK(s.PopAll() == std::vector<std::string>{"step"});
+	for (int i = 0; i < 3; ++i)
+	{
+		update(0.25f);
+	}
+	CHECK(s.Skin().blends.empty());
+
+	// Again, with the travel given to the entity: one metre, as in the animation.
+	REQUIRE(g3d::SetRootMotion(s.world, s.actor, true) == AE_GAMEPLAY_OK);
+	SeekTimeline(s.world.Get<TimelineComponent>(s.actor), 0.0f);
+	glm::vec3 travelled{0.0f};
+	for (int i = 0; i < 9; ++i)
+	{
+		update(0.25f);
+		travelled += s.RootDelta();
+	}
+	CheckNear(travelled, {0, 0, 1.0f});
+	REQUIRE(g3d::SetRootMotion(s.world, s.actor, false) == AE_GAMEPLAY_OK);
+
+	// Repeating up to the end, where it stays until the timeline goes.
+	timeline.clipTracks[0].clips[0].seconds = 1.5f;
+	timeline.seconds = 2.5f;
+	PublishTimeline(s.world, path, timeline);
+	SeekTimeline(s.world.Get<TimelineComponent>(s.actor), 0.0f);
+	PlayTimeline(s.world.Get<TimelineComponent>(s.actor));
+	for (int i = 0; i < 20; ++i)
+	{
+		update(0.25f);
+	}
+	CHECK_FALSE(s.world.Get<TimelineComponent>(s.actor).playing);
+	CheckNear(s.Joint(kHips), {0, 1.1f, 0.4f});
+	s.world.Remove<TimelineComponent>(s.actor);
+	update(0.25f);
+	CHECK(s.Skin().blends.empty());
+}
+
+TEST_CASE("An event counts once on a split clip's cut, on a loop's turn and at a clip's end")
+{
+	constexpr const char* path = "tests/split.timeline.toml";
+	constexpr float frame = 1.0f / 60.0f;
+	for (const float cut: {0.0f, 0.5f, 0.15833f})
+	{
+		Scene s(kIdle);
+		app::TimelineSystem timelines;
+		timelines.SetClipCatalog(&s.catalog);
+		const float rounded = std::round(cut * 10000.0f) / 10000.0f;
+		Timeline timeline{.seconds = 3.0f};
+		timeline.clipTracks = {{.clips = {{.name = "Walk", .time = 1.0f, .seconds = 0.7f, .from = cut + 0.3f}, {.name = "Walk", .time = 1.7f, .seconds = 0.8f, .from = rounded}}}};
+		s.world.Emplace<TimelineComponent>(s.actor).path = path;
+		PublishTimeline(s.world, path, timeline);
+		REQUIRE(g3d::AddAnimationEvent(s.world, s.actor, "Walk", rounded, "step") == AE_GAMEPLAY_OK);
+		for (int i = 0; i < 180; ++i)
+		{
+			timelines.Update(s.world, frame);
+			s.system.Update(s.world, frame);
+		}
+		CHECK(s.PopAll().size() == 1);
+	}
+
+	for (const float speed: {1.0f, -1.0f})
+	{
+		Scene s;
+		s.Skin().looping = false;
+		s.Skin().playbackSpeed = speed;
+		s.Skin().animTime = speed > 0.0f ? 0.0f : 1.0f;
+		REQUIRE(g3d::AddAnimationEvent(s.world, s.actor, "Walk", speed > 0.0f ? 1.0f : 0.0f, "end") == AE_GAMEPLAY_OK);
+		for (int i = 0; i < 90; ++i)
+		{
+			s.system.Update(s.world, frame);
+		}
+		CHECK(s.PopAll().size() == 1);
+	}
+
+	for (const float time: {0.0f, 0.25f, 0.99995f})
+	{
+		Scene s;
+		s.Skin().animTime = 0.1f;
+		REQUIRE(g3d::AddAnimationEvent(s.world, s.actor, "Walk", time, "lap") == AE_GAMEPLAY_OK);
+		for (int i = 0; i < 600; ++i)
+		{
+			s.system.Update(s.world, frame);
+		}
+		CHECK(s.PopAll().size() == 10);
+	}
 }
 
 TEST_CASE("A spawned model's root entity gets its meshes' root motion and events once")

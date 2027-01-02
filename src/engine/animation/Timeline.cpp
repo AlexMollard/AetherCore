@@ -172,6 +172,72 @@ namespace aether
 		return static_cast<std::int32_t>(keys.insert(next, key) - keys.begin());
 	}
 
+	std::vector<Timeline::ClipTrack::Pose> Timeline::ClipTrack::Sample(float time) const
+	{
+		std::vector<Pose> poses;
+		for (std::size_t index = 0; index < clips.size(); ++index)
+		{
+			const Clip& clip = clips[index];
+			if (time < clip.time || time > clip.End())
+			{
+				continue;
+			}
+			const auto [fadeIn, fadeOut] = Fades(index);
+			const float in = fadeIn > 0.0f ? (time - clip.time) / fadeIn : 1.0f;
+			const float out = fadeOut > 0.0f ? (clip.End() - time) / fadeOut : 1.0f;
+			if (const float weight = std::clamp(std::min(in, out), 0.0f, 1.0f); weight > 0.0f)
+			{
+				poses.push_back({.clip = index, .time = clip.from + (time - clip.time) * clip.speed, .weight = weight});
+			}
+		}
+		return poses;
+	}
+
+	std::pair<float, float> Timeline::ClipTrack::Fades(std::size_t index) const
+	{
+		const Clip& clip = clips[index];
+		std::pair fades(clip.fadeIn, clip.fadeOut);
+		float overlap = -1.0f;
+		for (std::size_t before = 0; before < index; ++before)
+		{
+			if (const float end = clips[before].End(); end >= clip.time - kSameTime && end < clip.End())
+			{
+				overlap = std::max({overlap, end - clip.time, 0.0f});
+			}
+		}
+		if (overlap >= 0.0f)
+		{
+			fades.first = overlap > kSameTime ? overlap : 0.0f;
+		}
+		for (std::size_t after = index + 1; after < clips.size(); ++after)
+		{
+			// That one covers this one up, so this one stays whole underneath.
+			if (clips[after].time <= clip.End() + kSameTime && clips[after].End() > clip.End())
+			{
+				fades.second = 0.0f;
+			}
+		}
+		return fades;
+	}
+
+	std::int32_t Timeline::ClipTrack::FindClip(float time) const
+	{
+		const auto found = std::ranges::find_if(clips, [time](const Clip& clip) { return std::abs(clip.time - time) <= kSameTime; });
+		return found != clips.end() ? static_cast<std::int32_t>(found - clips.begin()) : -1;
+	}
+
+	float Timeline::ClipTrack::Add(Clip clip)
+	{
+		while (FindClip(clip.time) >= 0)
+		{
+			clip.time += 2.0f * kSameTime;
+			clip.seconds -= 2.0f * kSameTime; // it ends where it did, inside the timeline
+		}
+		const float time = clip.time;
+		clips.insert(std::ranges::upper_bound(clips, time, {}, &Clip::time), std::move(clip));
+		return time;
+	}
+
 	std::int32_t Timeline::FindTrack(std::string_view child, std::string_view component, std::string_view field) const
 	{
 		const auto found = std::ranges::find_if(tracks, [&](const Track& track) { return track.child == child && track.component == component && track.field == field; });
@@ -181,7 +247,23 @@ namespace aether
 	std::string Timeline::ToToml() const
 	{
 		toml::table root{{"timeline", toml::table{{"version", kVersion}, {"seconds", Short(seconds)}}}};
-		toml::array trackList, eventList;
+		toml::array trackList, clipTrackList, eventList;
+		for (const ClipTrack& track: clipTracks)
+		{
+			toml::array clips;
+			for (const Clip& clip: track.clips)
+			{
+				toml::table row{{"clip", clip.name}, {"time", Short(clip.time)}, {"seconds", Short(clip.seconds)}, {"from", Short(clip.from)}, {"speed", Short(clip.speed)}, {"fade_in", Short(clip.fadeIn)}, {"fade_out", Short(clip.fadeOut)}};
+				row.is_inline(true);
+				clips.push_back(std::move(row));
+			}
+			toml::table table{{"clips", std::move(clips)}};
+			if (!track.child.empty())
+			{
+				table.insert("child", track.child);
+			}
+			clipTrackList.push_back(std::move(table));
+		}
 		for (const Track& track: tracks)
 		{
 			toml::array keys;
@@ -226,6 +308,10 @@ namespace aether
 		if (!trackList.empty())
 		{
 			root.insert("track", std::move(trackList));
+		}
+		if (!clipTrackList.empty())
+		{
+			root.insert("clip_track", std::move(clipTrackList));
 		}
 		if (!eventList.empty())
 		{
@@ -284,6 +370,30 @@ namespace aether
 			std::ranges::sort(track.keys, {}, &Key::time);
 			timeline.tracks.push_back(std::move(track));
 		}
+		for (const auto* table: Tables(*root, "clip_track"))
+		{
+			ClipTrack track{.child = std::string(Text(*table, "child"))};
+			if (std::ranges::contains(timeline.clipTracks, track.child, &ClipTrack::child))
+			{
+				AE_UNEXPECTED(AetherError::Asset(std::format("There are two clip tracks for '{}'", track.child)));
+			}
+			for (const auto* row: Tables(*table, "clips"))
+			{
+				const auto time = readTime(*row);
+				Clip clip{.name = std::string(Text(*row, "clip")), .time = time.value_or(0.0f), .seconds = Number(*row, "seconds", 0.0f), .from = Number(*row, "from", 0.0f), .speed = Number(*row, "speed", 1.0f), .fadeIn = Number(*row, "fade_in", 0.2f), .fadeOut = Number(*row, "fade_out", 0.2f)};
+				if (!time || clip.name.empty() || clip.seconds <= 0.0f || clip.End() > timeline.seconds + kSameTime || clip.from < 0.0f || clip.speed <= 0.0f || clip.fadeIn < 0.0f || clip.fadeOut < 0.0f || track.FindClip(*time) >= 0)
+				{
+					AE_UNEXPECTED(AetherError::Asset(std::format(
+					        "The clip '{}' has no name, starts where another does or reaches outside the timeline, or its seconds or speed are not above 0, or its from or a fade is below 0", clip.name)));
+				}
+				track.Add(std::move(clip));
+			}
+			if (track.clips.empty())
+			{
+				AE_UNEXPECTED(AetherError::Asset(std::format("The clip track for '{}' has no clips", track.child)));
+			}
+			timeline.clipTracks.push_back(std::move(track));
+		}
 		for (const auto* table: Tables(*root, "event"))
 		{
 			const auto time = readTime(*table);
@@ -304,6 +414,7 @@ namespace aether
 		{
 			component.loadedPath = component.path;
 			component.timeline.reset();
+			component.posed = false;
 			if (!component.path.empty())
 			{
 				if (auto loaded = Load(io::FileSystem::ResolveAssetPath(component.path)))

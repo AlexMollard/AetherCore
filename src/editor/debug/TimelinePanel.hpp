@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,7 +21,8 @@ namespace aether
 
 namespace aether::editor
 {
-	// Edits one .timeline.toml: a row of keys for each animated field. Follows the file or entity
+	// Edits one .timeline.toml: the animations of its characters and a row of keys for each
+	// animated field. Follows the file or entity
 	// selected elsewhere, shows the playhead's moment in the viewport, and makes keys of what is
 	// edited anywhere in the editor while it records.
 	class TimelinePanel final : public DebugPanel
@@ -55,9 +57,27 @@ namespace aether::editor
 		void HideMoment(app::LayerContext& context);
 
 	private:
+		// A row is the index of a track, this, or below it a clip track. On screen the events come
+		// first, then the clips, then the keys.
 		static constexpr std::int32_t kEvents = -1;
 
-		// A key of a track, or an event.
+		[[nodiscard]] static bool IsClips(std::int32_t row)
+		{
+			return row < kEvents;
+		}
+		// There and back: a clip track's index for its row, and its row for its index.
+		[[nodiscard]] static std::int32_t ClipRow(std::int32_t other)
+		{
+			return kEvents - 1 - other;
+		}
+		[[nodiscard]] Timeline::ClipTrack& ClipsOf(std::int32_t row)
+		{
+			return m_timeline.clipTracks[static_cast<std::size_t>(ClipRow(row))];
+		}
+		[[nodiscard]] std::int32_t RowAt(std::int32_t slot) const;
+		[[nodiscard]] std::int32_t SlotOf(std::int32_t row) const;
+
+		// A key of a track, a clip or an event.
 		struct Pick
 		{
 			std::int32_t row = kEvents;
@@ -67,7 +87,8 @@ namespace aether::editor
 		};
 		struct Copied
 		{
-			Timeline::Track track; // with the one key; its component is empty for an event
+			Timeline::Track track; // with the one key; its component is empty for the others
+			Timeline::ClipTrack clip; // with the one clip, or none
 			std::string event;
 			float time = 0.0f; // after the first one copied
 		};
@@ -76,6 +97,8 @@ namespace aether::editor
 			None,
 			Keys,
 			Box,
+			ClipStart,
+			ClipEnd,
 		};
 
 		[[nodiscard]] bool Dirty() const;
@@ -92,11 +115,28 @@ namespace aether::editor
 		void DrawTracks(app::LayerContext& context);
 		void DrawRuler(ImVec2 min, float width, float height);
 		void DrawRow(app::LayerContext& context, std::int32_t row, ImVec2 min);
-		void DrawLanes(ImVec2 min, float rowHeight);
+		void DrawClipRow(app::LayerContext& context, std::int32_t row, ImVec2 min);
+		void DrawLanes(app::LayerContext& context, ImVec2 min, float rowHeight);
+		void DrawClip(std::int32_t row, std::size_t index, float top, float bottom, bool pointed);
 		void DrawAddMenu();
-		void DrawSidebar();
+		// A menu row for each of a character's animations, to put on the timeline at `time`.
+		void DrawClipChoices(const std::string& child, const std::vector<Animator>& animators, float time, const std::string& wanted);
+		void DrawSidebar(app::LayerContext& context);
+		void DrawClipDetails(app::LayerContext& context, const Pick& pick);
+		void DrawClipEvents(app::LayerContext& context, std::int32_t row, const Timeline::Clip& clip);
 		void DrawCurve(Timeline::Key& key);
 		void HandleKeys();
+
+		void AddClip(const std::string& child, std::string name, float length, float time);
+		void SplitClip(const Pick& pick, float time);
+		void TrimClip(Drag side, float time);
+		// The seconds a clip's animation lasts, or 0 when its character does not have it.
+		[[nodiscard]] float ClipLength(std::int32_t row, const Timeline::Clip& clip) const;
+		// Where the events of a track's animations are kept: on whichever entity has them already.
+		[[nodiscard]] Entity EventsOwner(std::int32_t row) const;
+		void AddClipEvent(app::LayerContext& context, std::int32_t row, const Timeline::Clip& clip, float time);
+		// The edge, event or playhead a few pixels from `time`, other than the picked clip's own.
+		[[nodiscard]] std::optional<float> Magnet(float time) const;
 
 		void SetTime(float time);
 		void MovePicked(float delta);
@@ -136,6 +176,7 @@ namespace aether::editor
 		Entity m_selected{}; // whatever is selected now
 		Entity m_user{};     // the one that is animated here
 		std::vector<app::scene::TimelineTarget> m_targets; // one per track
+		std::vector<std::vector<Animator>> m_characters; // one per clip track, for this frame only
 		bool m_live = false; // the game runs, and its own clock is shown
 
 		float m_time = 0.0f;
@@ -156,6 +197,11 @@ namespace aether::editor
 		ImVec2 m_dragStart;
 		float m_contextTime = 0.0f;
 		std::int32_t m_contextRow = kEvents;
+		std::optional<Pick> m_contextPick;
+		std::int32_t m_choosingRow = kEvents; // whose animations to offer, once it is drawn
+		float m_choosingTime = 0.0f;
+		std::int32_t m_editedEvent = -1; // kept apart until it is done, to be one undo step
+		AnimationEvent m_eventDraft;
 
 		float m_zoom = 1.0f;
 		float m_viewStart = 0.0f;

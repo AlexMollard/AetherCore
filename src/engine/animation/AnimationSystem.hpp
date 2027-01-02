@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 #include "animation/AnimationBlend.hpp"
 #include "scene/Entity.hpp"
@@ -11,6 +12,16 @@ namespace aether
 {
 	class ClipCatalog;
 	struct SkinnedMeshComponent;
+
+	struct Animator
+	{
+		Entity entity{};
+		SkinnedMeshComponent* smc = nullptr;
+	};
+
+	// The animators that `owner`'s animation components speak for: its own and its spawned
+	// meshes'. They play in step, so the first one is measured.
+	[[nodiscard]] std::vector<Animator> AnimatorsOf(World& world, Entity owner);
 
 	// Starts `clip` from time 0 while the clip playing now keeps its own clock and fades out over
 	// `seconds`. Mid-fade, the clips already fading out keep doing so, so the pose never jumps.

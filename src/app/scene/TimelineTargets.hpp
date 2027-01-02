@@ -3,17 +3,20 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
 
+#include "animation/AnimationSystem.hpp"
 #include "animation/Timeline.hpp"
 #include "scene/Entity.hpp"
 #include "scene/reflection/Reflection.hpp"
 
 namespace aether
 {
+	class ClipCatalog;
 	class World;
 }
 
@@ -45,6 +48,16 @@ namespace aether::app::scene
 	[[nodiscard]] glm::vec4 TimelineValue(const reflect::FieldValue& value);
 	// For fields that can have keys; others hold more than this compares.
 	[[nodiscard]] bool SameTimelineValue(const reflect::FieldValue& a, const reflect::FieldValue& b);
+
+	// The entity a track names, which is `root` for no name. Invalid when there is none.
+	[[nodiscard]] Entity FindTimelineChild(const World& world, Entity root, std::string_view child);
+	// The skinned meshes a clip track poses. Empty when it finds none.
+	[[nodiscard]] std::vector<Animator> TimelineAnimators(World& world, Entity root, const Timeline::ClipTrack& track);
+	// Lays the clips at `time` over whatever the characters below `root` are doing. The timeline
+	// moved by `moved` in the last `dt` seconds, which clip events and root motion go by.
+	void PoseTimelineClips(World& world, Entity root, const Timeline& timeline, float time, float moved = 0.0f, float dt = 0.0f, const ClipCatalog* catalog = nullptr);
+	// Takes the clips of every timeline off again.
+	void ClearTimelineClips(World& world);
 
 	// Writes a timeline's values onto the entities below `root`.
 	class TimelineWriter

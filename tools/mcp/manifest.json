@@ -3066,7 +3066,7 @@
       "tool": "set_animation_parameter"
     },
     {
-      "description": "The timeline of an entity with a Timeline component: its path and text, where it is (time, playing), and the tracks that find nothing to animate. Start, stop or move it in a running game with set_component on the Timeline component's playing, time and speed.",
+      "description": "The timeline of an entity with a Timeline component: its path and text, where it is (time, playing), and the tracks and clips that find nothing to animate. Start, stop or move it in a running game with set_component on the Timeline component's playing, time and speed.",
       "mutates": false,
       "name": "animation.timeline",
       "paramsSchema": {
@@ -3087,7 +3087,7 @@
       "tool": "get_timeline"
     },
     {
-      "description": "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, for doors, lamps, pickups and camera moves. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; [[track]] child ('Hinge/Door' by entity names, omit for the entity itself), component and field (names from list_component_types; a Transform's position, euler and scale are relative to the parent), keys = [{ time = 0, value = [0, 90, 0], ease = 'smooth' }] with value a number, or 1 and 0 for a switch, and ease how it moves on to the next key: 'linear', 'smooth', 'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
+      "description": "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, and imported animations of the characters among them, for doors, lamps, pickups, camera moves and cutscenes. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; [[track]] child ('Hinge/Door' by entity names, omit for the entity itself), component and field (names from list_component_types; a Transform's position, euler and scale are relative to the parent), keys = [{ time = 0, value = [0, 90, 0], ease = 'smooth' }] with value a number, or 1 and 0 for a switch, and ease how it moves on to the next key: 'linear', 'smooth', 'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; [[clip_track]] child (the character, omit for the entity itself), clips = [{ clip = 'Walk', time = 0, seconds = 2, from = 0, speed = 1, fade_in = 0.2, fade_out = 0.2 }] with clip a name from get_animation, time its start here, seconds its length here (longer than the animation repeats it) and from its start in the animation; clips that overlap blend, and they play over the character's animation graph; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
       "mutates": true,
       "name": "animation.timeline_set",
       "paramsSchema": {

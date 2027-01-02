@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "animation/ClipCatalog.hpp"
 #include "animation/Timeline.hpp"
 #include "scene/Components.hpp"
 #include "scene/Hierarchy.hpp"
@@ -26,6 +27,7 @@ namespace aether::app
 
 	void TimelineSystem::Update(World& world, float dt)
 	{
+		scene::ClearTimelineClips(world);
 		std::vector<Timeline::Event> passed;
 		for (const auto handle: world.View<TimelineComponent>())
 		{
@@ -36,7 +38,18 @@ namespace aether::app
 				continue;
 			}
 			passed.clear();
+			const float before = component.time;
 			const bool write = AdvanceTimeline(component, dt, passed);
+			component.posed |= write;
+			if (component.posed && component.timeline != nullptr)
+			{
+				float moved = component.time - before;
+				if (moved * component.speed < 0.0f)
+				{
+					moved = component.time - (component.speed > 0.0f ? 0.0f : component.timeline->seconds); // it started over
+				}
+				scene::PoseTimelineClips(world, entity, *component.timeline, component.time, moved, dt, m_catalog);
+			}
 			auto* binding = world.TryGet<TimelineBinding>(entity);
 			if (!write)
 			{
@@ -61,6 +74,17 @@ namespace aether::app
 					{
 						const Timeline::Track& track = component.timeline->tracks[index];
 						AE_WARN(LogCategory::Scene, "Timeline '{}' has nothing to animate for '{}' {} {}", component.path, track.child, track.component, track.field);
+					}
+				}
+				for (const Timeline::ClipTrack& track: component.timeline->clipTracks)
+				{
+					const auto animators = scene::TimelineAnimators(world, entity, track);
+					for (const Timeline::Clip& clip: track.clips)
+					{
+						if (animators.empty() || ClipSource(*animators.front().smc, animators.front().entity, m_catalog).FindClip(clip.name) == ClipSource::kNoClip)
+						{
+							AE_WARN(LogCategory::Animation, "Timeline '{}': '{}' is no character with the clip '{}'", component.path, track.child, clip.name);
+						}
 					}
 				}
 			}

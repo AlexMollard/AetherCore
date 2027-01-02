@@ -417,6 +417,7 @@ namespace aether
 		bool started = false; // or stopped: playOnStart has had its chance
 		bool fresh = false;   // events at the very start are still to come
 		bool seeked = false;  // `time` was set and has to show, playing or not
+		bool posed = false;   // has shown a moment, so characters hold its clips
 	};
 
 	struct HiddenTag

@@ -15,6 +15,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "AetherCore.hpp"
+#include "animation/ClipCatalog.hpp"
 #include "debug/EditorChrome.hpp"
 #include "debug/FieldLabel.hpp"
 #include "debug/InspectorWidgets.hpp"
@@ -38,6 +39,7 @@ namespace aether::editor
 		constexpr float kGrab = 7.0f;
 		constexpr float kRowGap = 2.0f;
 		constexpr float kSidebar = 270.0f;
+		constexpr float kShortestClip = 0.05f;
 
 		struct Preset
 		{
@@ -61,6 +63,13 @@ namespace aether::editor
 		{
 			const auto* name = world.TryGet<NameComponent>(entity);
 			return name != nullptr && !name->name.empty() ? name->name : std::format("Entity {}", entity.id);
+		}
+
+		// Exporters put the armature before every animation's name, as in "Armature|Walk".
+		[[nodiscard]] std::string ShortClipName(const std::string_view name)
+		{
+			const std::size_t bar = name.rfind('|');
+			return std::string(bar == std::string_view::npos || bar + 1 == name.size() ? name : name.substr(bar + 1));
 		}
 
 		[[nodiscard]] std::string LabelOf(const reflect::ComponentType& component, const reflect::FieldDesc& field)
@@ -124,9 +133,30 @@ namespace aether::editor
 			{
 				last = std::max(last, track.keys.back().time);
 			}
+			for (const Timeline::ClipTrack& track: timeline.clipTracks)
+			{
+				last = std::max(last, std::ranges::max(track.clips, {}, &Timeline::Clip::End).End());
+			}
 			return timeline.events.empty() ? last : std::max(last, timeline.events.back().time);
 		}
+
+		// So that the file says 0.5, not 0.50000006.
+		[[nodiscard]] float Tidy(const float time)
+		{
+			return std::round(time * 10000.0f) / 10000.0f;
+		}
 	} // namespace
+
+	std::int32_t TimelinePanel::RowAt(const std::int32_t slot) const
+	{
+		const auto clips = static_cast<std::int32_t>(m_timeline.clipTracks.size());
+		return slot <= 0 ? kEvents : slot <= clips ? ClipRow(slot - 1) : slot - 1 - clips;
+	}
+
+	std::int32_t TimelinePanel::SlotOf(const std::int32_t row) const
+	{
+		return IsClips(row) ? ClipRow(row) + 1 : row == kEvents ? 0 : row + 1 + static_cast<std::int32_t>(m_timeline.clipTracks.size());
+	}
 
 	bool TimelinePanel::Dirty() const
 	{
@@ -442,6 +472,7 @@ namespace aether::editor
 	{
 		m_component = nullptr;
 		m_targets.assign(m_timeline.tracks.size(), {});
+		m_characters.assign(m_timeline.clipTracks.size(), {});
 		if (m_world == nullptr || m_path.empty())
 		{
 			m_user = {};
@@ -468,6 +499,7 @@ namespace aether::editor
 		{
 			m_component = m_world->TryGet<TimelineComponent>(m_user);
 			std::ranges::transform(m_timeline.tracks, m_targets.begin(), [&](const Timeline::Track& track) { return app::scene::FindTimelineTarget(*m_world, m_user, track); });
+			std::ranges::transform(m_timeline.clipTracks, m_characters.begin(), [&](const Timeline::ClipTrack& track) { return app::scene::TimelineAnimators(*m_world, m_user, track); });
 		}
 	}
 
@@ -548,7 +580,7 @@ namespace aether::editor
 			ImGui::EndChild();
 			ImGui::SameLine(0.0f, 8.0f);
 			ImGui::BeginChild("##key", ImVec2(0.0f, 0.0f));
-			DrawSidebar();
+			DrawSidebar(context);
 			ImGui::EndChild();
 			HandleKeys();
 		}
@@ -647,7 +679,7 @@ namespace aether::editor
 		ImGui::SameLine(0.0f, 6.0f);
 		ImGui::SetNextItemWidth(number);
 		ImGui::DragFloat("##length", &m_timeline.seconds, 0.02f, std::max(0.05f, LastTime(m_timeline)), 3600.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp);
-		ImGui::SetItemTooltip("How long it is, at least up to its last key");
+		ImGui::SetItemTooltip("How long it is, at least up to its last key or clip");
 		m_time = std::min(m_time, m_timeline.seconds);
 
 		chrome::SameLineOrWrap(chrome::ButtonWidth(ICON_FA_FLOPPY_DISK "  Save") * 3.5f, 14.0f);
@@ -697,8 +729,7 @@ namespace aether::editor
 	{
 		const float step = m_tick * 0.2f;
 		const float snapped = ImGui::GetIO().KeyAlt ? time : std::round(time / step) * step;
-		// So that the file says 0.5, not 0.50000006.
-		return std::clamp(std::round(snapped * 10000.0f) / 10000.0f, 0.0f, m_timeline.seconds);
+		return std::clamp(Tidy(snapped), 0.0f, m_timeline.seconds);
 	}
 
 	void TimelinePanel::DrawTracks(app::LayerContext& context)
@@ -741,17 +772,27 @@ namespace aether::editor
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + rowHeight));
 		ImGui::BeginChild("##rows", ImVec2(room.x, 0.0f), ImGuiChildFlags_None, io.KeyCtrl || io.KeyShift ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None);
 		const ImVec2 top = ImGui::GetCursorScreenPos();
-		const auto rows = static_cast<std::int32_t>(m_timeline.tracks.size()) + 1;
-		for (std::int32_t row = kEvents; row < static_cast<std::int32_t>(m_timeline.tracks.size()); ++row)
+		const auto rows = static_cast<std::int32_t>(m_timeline.tracks.size() + m_timeline.clipTracks.size()) + 1;
+		// A row can go as it is drawn, and the ones below it move up.
+		for (std::int32_t slot = 0; slot < 1 + static_cast<std::int32_t>(m_timeline.clipTracks.size() + m_timeline.tracks.size()); ++slot)
 		{
+			const std::int32_t row = RowAt(slot);
+			const ImVec2 at(top.x, top.y + static_cast<float>(slot) * rowHeight);
 			ImGui::PushID(row);
-			DrawRow(context, row, ImVec2(top.x, top.y + static_cast<float>(row + 1) * rowHeight));
+			if (IsClips(row))
+			{
+				DrawClipRow(context, row, at);
+			}
+			else
+			{
+				DrawRow(context, row, at);
+			}
 			ImGui::PopID();
 		}
 		ImGui::SetCursorScreenPos(ImVec2(m_laneLeft, top.y));
 		app::NameNextWidget("Keys");
 		ImGui::InvisibleButton("##lanes", ImVec2(width, std::max(static_cast<float>(rows) * rowHeight, ImGui::GetWindowHeight() - 4.0f)), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-		DrawLanes(ImVec2(m_laneLeft, top.y), rowHeight);
+		DrawLanes(context, ImVec2(m_laneLeft, top.y), rowHeight);
 		ImGui::EndChild();
 	}
 
@@ -875,18 +916,177 @@ namespace aether::editor
 		ImGui::SetItemTooltip("Stop animating this");
 	}
 
-	void TimelinePanel::DrawLanes(const ImVec2 min, const float rowHeight)
+	void TimelinePanel::DrawClipRow(app::LayerContext& context, const std::int32_t row, const ImVec2 min)
+	{
+		const float edge = ImGui::GetFrameHeight();
+		const float right = m_laneLeft - 8.0f;
+		const float labelWidth = right - min.x - edge * 2.0f - 6.0f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		// Copied: a choice made below may add a track, which moves this one.
+		const Timeline::ClipTrack track = ClipsOf(row);
+		const std::vector<Animator> animators = m_characters[static_cast<std::size_t>(ClipRow(row))];
+		const std::string owner = !track.child.empty() ? track.child.substr(track.child.rfind('/') + 1) : m_user.IsValid() ? NameOf(*m_world, m_user) : std::string{};
+
+		ImGui::SetCursorScreenPos(min);
+		app::NameNextWidget(std::format("{} Animations", owner).c_str());
+		if (ImGui::InvisibleButton("##name", ImVec2(labelWidth, edge)) && !animators.empty())
+		{
+			if (auto* selection = context.TryGet<SceneSelection>())
+			{
+				selection->Select(app::scene::FindTimelineChild(*m_world, m_user, track.child));
+			}
+		}
+		if (ImGui::IsItemHovered())
+		{
+			drawList->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), chrome::U32(chrome::kHoverBg), 3.0f);
+		}
+		ImGui::SetItemTooltip("%s", !animators.empty() ? "Its imported animations, over whatever it does otherwise.\nClick to select the character" : m_user.IsValid() ? "No character is found here, so these animations do nothing" : "Nothing in the scene uses this timeline");
+		drawList->PushClipRect(min, ImVec2(min.x + labelWidth, min.y + edge), true);
+		const float x = min.x + ImGui::GetFontSize() * 1.8f;
+		const float y = min.y + ImGui::GetStyle().FramePadding.y;
+		const bool missing = animators.empty() && m_user.IsValid();
+		drawList->AddText(ImVec2(min.x + 4.0f, y), chrome::U32(missing ? chrome::kWarning : chrome::kAccent), missing ? ICON_FA_TRIANGLE_EXCLAMATION : ICON_FA_PERSON_RUNNING);
+		drawList->AddText(ImVec2(x, y), chrome::U32(missing ? chrome::kWarning : chrome::kText), "Animations");
+		drawList->AddText(ImVec2(x + ImGui::CalcTextSize("Animations").x + 8.0f, y), chrome::U32(chrome::kMuted), owner.c_str());
+		drawList->PopClipRect();
+
+		ImGui::SetCursorScreenPos(ImVec2(right - edge, min.y));
+		const bool remove = chrome::GhostIconButton(ICON_FA_XMARK, "##remove", ImVec2(edge, edge));
+		ImGui::SetItemTooltip("Take all of them off the timeline");
+		ImGui::SetCursorScreenPos(ImVec2(right - edge * 2.0f - 2.0f, min.y));
+		ImGui::BeginDisabled(animators.empty());
+		const bool pressed = chrome::GhostIconButton(ICON_FA_PLUS, "##addClip", ImVec2(edge, edge));
+		ImGui::EndDisabled();
+		ImGui::SetItemTooltip("Add an animation at the playhead");
+		if (pressed)
+		{
+			m_choosingTime = m_time;
+		}
+		const bool asked = m_choosingRow == row && !animators.empty();
+		if (asked)
+		{
+			m_choosingRow = kEvents;
+		}
+		const bool menu = viewportui::BeginMenu("##clips", pressed || asked, 260.0f);
+		if (menu)
+		{
+			ImGui::BeginChild("##clipList", ImVec2(260.0f, ImGui::GetFontSize() * 18.0f));
+			DrawClipChoices(track.child, animators, m_choosingTime, {});
+			ImGui::EndChild();
+		}
+		viewportui::EndMenu(menu);
+		if (remove)
+		{
+			m_picks.clear();
+			for (const Timeline::Clip& clip: track.clips)
+			{
+				m_picks.push_back({.row = row, .time = clip.time});
+			}
+			m_drag = Drag::None;
+			DeletePicked();
+		}
+	}
+
+	void TimelinePanel::DrawClipChoices(const std::string& child, const std::vector<Animator>& animators, const float time, const std::string& wanted)
+	{
+		if (animators.empty())
+		{
+			return;
+		}
+		const ClipSource source(*animators.front().smc, animators.front().entity, nullptr);
+		bool titled = false;
+		for (std::uint32_t clip = 0; clip < source.ClipCount(); ++clip)
+		{
+			std::string name(source.ClipName(clip));
+			if (name.empty() || (!wanted.empty() && !spriteui::Lower("animation " + name).contains(wanted)))
+			{
+				continue;
+			}
+			if (!std::exchange(titled, true))
+			{
+				viewportui::MenuCaption("Animations");
+			}
+			ImGui::PushID(static_cast<int>(clip));
+			const bool chosen = viewportui::MenuRow(ICON_FA_PERSON_RUNNING, ShortClipName(name).c_str(), {.shortcut = std::format("{:.2f} s", source.Duration(clip)).c_str()});
+			ImGui::SetItemTooltip("%s", name.c_str());
+			if (chosen)
+			{
+				AddClip(child, std::move(name), source.Duration(clip), time);
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::PopID();
+		}
+	}
+
+	void TimelinePanel::DrawClip(const std::int32_t row, const std::size_t index, const float top, const float bottom, const bool pointed)
+	{
+		const Timeline::ClipTrack& track = ClipsOf(row);
+		const Timeline::Clip& clip = track.clips[index];
+		const float length = ClipLength(row, clip);
+		const bool picked = IsPicked(row, clip.time);
+		const bool missing = length <= 0.0f && m_user.IsValid();
+		const ImVec2 min(ToX(clip.time), top + 1.0f);
+		const ImVec2 max(std::max(min.x + 2.0f, ToX(clip.End()) - 1.0f), bottom - 1.0f);
+		const ImVec4 tint = missing ? chrome::kWarning : chrome::kAccent;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, chrome::U32(chrome::WithAlpha(tint, picked ? 0.55f : pointed ? 0.42f : 0.30f)), 3.0f);
+		drawList->PushClipRect(min, max, true);
+
+		const auto [fadeIn, fadeOut] = track.Fades(index);
+		const ImU32 shade = chrome::U32(chrome::WithAlpha(chrome::kBg, 0.45f));
+		const float in = min.x + fadeIn * m_pixelsPerSecond;
+		const float out = max.x - fadeOut * m_pixelsPerSecond;
+		drawList->AddTriangleFilled(min, ImVec2(in, min.y), ImVec2(min.x, max.y), shade);
+		drawList->AddTriangleFilled(ImVec2(out, min.y), ImVec2(max.x, min.y), max, shade);
+
+		const auto toX = [&](const float moment) { return ToX(clip.time + (moment - clip.from) / clip.speed); };
+		if (length > 0.0f && length / clip.speed * m_pixelsPerSecond > 4.0f)
+		{
+			const float last = clip.from + clip.seconds * clip.speed;
+			for (float lap = (std::floor(clip.from / length) + 1.0f) * length; lap < last - Timeline::kSameTime; lap += length)
+			{
+				const float x = std::round(toX(lap));
+				drawList->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), chrome::U32(chrome::WithAlpha(chrome::kBg, 0.8f)), 2.0f);
+			}
+			const Entity owner = EventsOwner(row);
+			const auto* component = owner.IsValid() ? m_world->TryGet<AnimationEventsComponent>(owner) : nullptr;
+			for (const AnimationEvent& event: component != nullptr ? component->events : std::vector<AnimationEvent>{})
+			{
+				if (event.clip != clip.name || event.time > length)
+				{
+					continue;
+				}
+				for (float moment = event.time + std::ceil((clip.from - event.time) / length) * length; moment <= last; moment += length)
+				{
+					const float x = toX(moment);
+					drawList->AddTriangleFilled(ImVec2(x - 4.0f, max.y), ImVec2(x, max.y - 7.0f), ImVec2(x + 4.0f, max.y), chrome::U32(chrome::kWarning));
+				}
+			}
+		}
+		drawList->PopClipRect();
+		const std::string name = ShortClipName(clip.name);
+		const std::string label = missing ? std::format("{}  {}", ICON_FA_TRIANGLE_EXCLAMATION, name) : name;
+		const float labelX = std::max(min.x, ImGui::GetItemRectMin().x) + 7.0f;
+		const float labelEnd = index + 1 < track.clips.size() ? std::min(max.x, ToX(track.clips[index + 1].time)) : max.x;
+		drawList->PushClipRect(min, ImVec2(labelEnd - 3.0f, max.y), true);
+		drawList->AddText(ImVec2(labelX, (top + bottom - ImGui::GetFontSize()) * 0.5f), chrome::U32(chrome::kText), label.c_str());
+		drawList->PopClipRect();
+		drawList->AddRect(min, max, chrome::U32(picked ? chrome::kAccentHi : chrome::WithAlpha(tint, 0.8f)), 3.0f, ImDrawFlags_None, picked ? 2.0f : 1.0f);
+	}
+
+	void TimelinePanel::DrawLanes(app::LayerContext& context, const ImVec2 min, const float rowHeight)
 	{
 		const ImGuiIO& io = ImGui::GetIO();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 max = ImGui::GetItemRectMax();
 		const bool hovered = ImGui::IsItemHovered();
 		const bool held = ImGui::IsItemActive();
-		const auto centre = [&](const std::int32_t row) { return min.y + (static_cast<float>(row + 1) + 0.5f) * rowHeight - kRowGap * 0.5f; };
+		const auto centre = [&](const std::int32_t row) { return min.y + (static_cast<float>(SlotOf(row)) + 0.5f) * rowHeight - kRowGap * 0.5f; };
 		const auto rows = static_cast<std::int32_t>(m_timeline.tracks.size());
-		const auto rowAt = [&](const float y) { return static_cast<std::int32_t>(std::floor((y - min.y) / rowHeight)) - 1; };
+		const auto rowAt = [&](const float y) { return RowAt(static_cast<std::int32_t>(std::floor((y - min.y) / rowHeight))); };
 
 		std::optional<Pick> under;
+		Drag grip = Drag::Keys;
 		const std::int32_t hoveredRow = hovered ? rowAt(io.MousePos.y) : rows;
 		if (hoveredRow < rows)
 		{
@@ -903,6 +1103,21 @@ namespace aether::editor
 			{
 				std::ranges::for_each(m_timeline.events, look, &Timeline::Event::time);
 			}
+			else if (IsClips(hoveredRow))
+			{
+				// The last one under the mouse lies on top.
+				for (const Timeline::Clip& clip: ClipsOf(hoveredRow).clips)
+				{
+					const float left = ToX(clip.time);
+					const float right = ToX(clip.End());
+					if (io.MousePos.x >= left && io.MousePos.x < right)
+					{
+						const float reach = std::min(kGrab, (right - left) * 0.25f);
+						under = Pick{.row = hoveredRow, .time = clip.time};
+						grip = io.MousePos.x < left + reach ? Drag::ClipStart : io.MousePos.x > right - reach ? Drag::ClipEnd : Drag::Keys;
+					}
+				}
+			}
 			else
 			{
 				std::ranges::for_each(m_timeline.tracks[static_cast<std::size_t>(hoveredRow)].keys, look, &Timeline::Key::time);
@@ -915,6 +1130,11 @@ namespace aether::editor
 			if (hoveredRow == kEvents)
 			{
 				AddEvent(time);
+			}
+			else if (IsClips(hoveredRow))
+			{
+				m_choosingRow = hoveredRow;
+				m_choosingTime = time;
 			}
 			else
 			{
@@ -945,9 +1165,9 @@ namespace aether::editor
 					}
 					m_picks.push_back(*under);
 				}
-				m_drag = Drag::Keys;
+				m_drag = grip;
 				m_dragFrom = m_timeline;
-				m_dragPicks = m_picks;
+				m_dragPicks = grip == Drag::Keys ? m_picks : std::vector{*under};
 				m_dragTime = under->time;
 			}
 			else
@@ -963,11 +1183,31 @@ namespace aether::editor
 		}
 		if (m_drag == Drag::Keys && !m_dragPicks.empty() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f))
 		{
-			MovePicked(Snap(m_dragTime + (io.MousePos.x - m_dragStart.x) / m_pixelsPerSecond) - m_dragTime);
+			const float wanted = m_dragTime + (io.MousePos.x - m_dragStart.x) / m_pixelsPerSecond;
+			float time = Snap(wanted);
+			if (m_dragPicks.size() == 1 && IsClips(m_dragPicks.front().row))
+			{
+				// Either end of a clip can meet something.
+				const auto& clips = m_dragFrom.clipTracks[static_cast<std::size_t>(ClipRow(m_dragPicks.front().row))].clips;
+				const float seconds = std::ranges::find(clips, m_dragTime, &Timeline::Clip::time)->seconds;
+				const auto start = Magnet(wanted);
+				const auto end = Magnet(wanted + seconds);
+				time = start ? *start : end ? *end - seconds : time;
+			}
+			MovePicked(time - m_dragTime);
+		}
+		if ((m_drag == Drag::ClipStart || m_drag == Drag::ClipEnd) && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f))
+		{
+			const float wanted = ToTime(io.MousePos.x);
+			TrimClip(m_drag, Magnet(wanted).value_or(Snap(wanted)));
+		}
+		if ((under && grip != Drag::Keys && m_drag == Drag::None) || m_drag == Drag::ClipStart || m_drag == Drag::ClipEnd)
+		{
+			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 		}
 
 		drawList->PushClipRect(min, max, true);
-		for (std::int32_t row = kEvents; row < rows; ++row)
+		for (std::int32_t row = ClipRow(static_cast<std::int32_t>(m_timeline.clipTracks.size()) - 1); row < rows; ++row)
 		{
 			const float y = centre(row);
 			const float half = (rowHeight - kRowGap) * 0.5f;
@@ -1018,6 +1258,21 @@ namespace aether::editor
 			drawList->AddText(ImVec2(x, centre(kEvents) - ImGui::GetFontSize() * 0.5f), chrome::U32(chrome::kText), event.name.c_str());
 			drawList->PopClipRect();
 		}
+		for (std::size_t track = 0; track < m_timeline.clipTracks.size(); ++track)
+		{
+			const std::int32_t row = ClipRow(static_cast<std::int32_t>(track));
+			const float half = (rowHeight - kRowGap) * 0.5f;
+			const auto& clips = m_timeline.clipTracks[track].clips;
+			for (std::size_t index = 0; index < clips.size(); ++index)
+			{
+				const Timeline::Clip& clip = clips[index];
+				if (m_drag == Drag::Box && !IsPicked(row, clip.time) && box.Overlaps(ImRect(ToX(clip.time), centre(row) - half, ToX(clip.End()), centre(row) + half)))
+				{
+					m_picks.push_back({.row = row, .time = clip.time});
+				}
+				DrawClip(row, index, centre(row) - half, centre(row) + half, under && *under == Pick{.row = row, .time = clip.time});
+			}
+		}
 		for (std::int32_t row = 0; row < rows; ++row)
 		{
 			const auto& keys = m_timeline.tracks[static_cast<std::size_t>(row)].keys;
@@ -1040,11 +1295,13 @@ namespace aether::editor
 
 		if (under && m_drag == Drag::None && !ImGui::IsPopupOpen("##laneMenu"))
 		{
-			ImGui::SetTooltip("%.2f s", under->time);
+			const std::int32_t clip = IsClips(under->row) ? ClipsOf(under->row).FindClip(under->time) : -1;
+			ImGui::SetTooltip("%s%.2f s", clip >= 0 ? (ClipsOf(under->row).clips[static_cast<std::size_t>(clip)].name + "  ").c_str() : "", under->time);
 		}
 		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
 			m_contextRow = hoveredRow;
+			m_contextPick = under;
 			m_contextTime = Snap(ToTime(io.MousePos.x));
 			if (under && !IsPicked(under->row, under->time))
 			{
@@ -1052,9 +1309,30 @@ namespace aether::editor
 			}
 		}
 		const bool menu = viewportui::BeginContextMenu("##laneMenu");
+		if (menu && IsClips(m_contextRow) && ClipRow(m_contextRow) < std::ssize(m_timeline.clipTracks))
+		{
+			const std::int32_t index = m_contextPick ? ClipsOf(m_contextRow).FindClip(m_contextPick->time) : -1;
+			if (index >= 0)
+			{
+				const Timeline::Clip clip = ClipsOf(m_contextRow).clips[static_cast<std::size_t>(index)];
+				if (viewportui::MenuRow(ICON_FA_SCISSORS, "Split here", {.enabled = m_contextTime >= clip.time + kShortestClip && m_contextTime <= clip.End() - kShortestClip}))
+				{
+					SplitClip(*m_contextPick, m_contextTime);
+				}
+				if (viewportui::MenuRow(ICON_FA_BELL, "Add event to this animation here", {.enabled = !m_live && ClipLength(m_contextRow, clip) > 0.0f}))
+				{
+					AddClipEvent(context, m_contextRow, clip, m_contextTime);
+				}
+			}
+			else if (viewportui::MenuRow(ICON_FA_PLUS, "Add animation here", {.enabled = m_user.IsValid()}))
+			{
+				m_choosingRow = m_contextRow;
+				m_choosingTime = m_contextTime;
+			}
+		}
 		if (menu)
 		{
-			if (viewportui::MenuRow(ICON_FA_PLUS, m_contextRow == kEvents ? "Add event here" : "Add key here", {.enabled = m_contextRow < rows}))
+			if (!IsClips(m_contextRow) && viewportui::MenuRow(ICON_FA_PLUS, m_contextRow == kEvents ? "Add event here" : "Add key here", {.enabled = m_contextRow < rows}))
 			{
 				if (m_contextRow == kEvents)
 				{
@@ -1111,6 +1389,7 @@ namespace aether::editor
 			ImGui::Unindent(10.0f);
 			ImGui::BeginChild("##fields", ImVec2(300.0f, ImGui::GetFontSize() * 22.0f));
 			const std::string wanted = spriteui::Lower(m_addFilter);
+			DrawClipChoices(child, AnimatorsOf(*m_world, entity), m_time, wanted);
 			for (const reflect::ComponentType& component: reflect::ComponentTypes())
 			{
 				if (!component.has || !component.has(*m_world, entity))
@@ -1151,8 +1430,179 @@ namespace aether::editor
 		viewportui::EndMenu(menu);
 	}
 
-	void TimelinePanel::DrawSidebar()
+	void TimelinePanel::DrawClipDetails(app::LayerContext& context, const Pick& pick)
 	{
+		Timeline::ClipTrack& track = ClipsOf(pick.row);
+		const auto index = static_cast<std::size_t>(track.FindClip(pick.time));
+		Timeline::Clip& clip = track.clips[index];
+		const float length = ClipLength(pick.row, clip);
+		if (iw::SectionHeader(ICON_FA_PERSON_RUNNING "  Animation", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			const auto& animators = m_characters[static_cast<std::size_t>(ClipRow(pick.row))];
+			iw::PropLabel("Plays");
+			if (ImGui::BeginCombo("##clip", ShortClipName(clip.name).c_str()))
+			{
+				if (!animators.empty())
+				{
+					const ClipSource source(*animators.front().smc, animators.front().entity, nullptr);
+					for (std::uint32_t other = 0; other < source.ClipCount(); ++other)
+					{
+						ImGui::PushID(static_cast<int>(other));
+						if (ImGui::Selectable(ShortClipName(source.ClipName(other)).c_str(), source.ClipName(other) == clip.name))
+						{
+							clip.name = source.ClipName(other);
+							m_showing = true;
+						}
+						ImGui::PopID();
+					}
+				}
+				ImGui::EndCombo();
+			}
+			iw::PropLabel("From");
+			ImGui::DragFloat("##from", &clip.from, 0.005f, 0.0f, length > 0.0f ? length : 3600.0f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::SetItemTooltip("Where in the animation it starts. Dragging the clip's left end trims that too.");
+			iw::PropLabel("Length");
+			ImGui::DragFloat("##seconds", &clip.seconds, 0.005f, kShortestClip, std::max(kShortestClip, m_timeline.seconds - clip.time), "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::SetItemTooltip("Longer than the animation repeats it");
+			iw::PropLabel("Speed");
+			float speed = clip.speed;
+			if (ImGui::DragFloat("##speed", &speed, 0.01f, 0.05f, 10.0f, "%.2f x", ImGuiSliderFlags_AlwaysClamp))
+			{
+				// The same piece of the animation, in more or less time.
+				clip.seconds = std::clamp(Tidy(clip.seconds * clip.speed / speed), kShortestClip, std::max(kShortestClip, m_timeline.seconds - clip.time));
+				clip.speed = speed;
+			}
+			ImGui::BeginDisabled(length <= 0.0f);
+			if (chrome::OutlineButton(ICON_FA_EXPAND "  Whole animation"))
+			{
+				clip.from = 0.0f;
+				clip.seconds = std::max(kShortestClip, Tidy(length / clip.speed));
+				m_timeline.seconds = std::max(m_timeline.seconds, clip.End());
+			}
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip("All of it once");
+		}
+		if (iw::SectionHeader(ICON_FA_WAVE_SQUARE "  Blending", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			const auto fades = track.Fades(index);
+			const auto fade = [&](const char* label, const char* id, float& value, const float effective)
+			{
+				// A neighbour decides it where they overlap or touch.
+				const bool decided = effective != value;
+				float shown = effective;
+				iw::PropLabel(label);
+				ImGui::BeginDisabled(decided);
+				if (ImGui::DragFloat(id, &shown, 0.005f, 0.0f, clip.seconds, "%.2f s", ImGuiSliderFlags_AlwaysClamp))
+				{
+					value = shown;
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				{
+					ImGui::SetTooltip("%s", decided ? "Set by the clip next to it: overlap the two to blend them" : "From or to whatever the character does without this timeline");
+				}
+			};
+			fade("Fade in", "##fadeIn", clip.fadeIn, fades.first);
+			fade("Fade out", "##fadeOut", clip.fadeOut, fades.second);
+		}
+		const Timeline::Clip shown = clip;
+		DrawClipEvents(context, pick.row, shown);
+		if (iw::DangerButton(ICON_FA_TRASH "  Delete###deleteClip"))
+		{
+			DeletePicked();
+		}
+	}
+
+	void TimelinePanel::DrawClipEvents(app::LayerContext& context, const std::int32_t row, const Timeline::Clip& clip)
+	{
+		if (!iw::SectionHeader(ICON_FA_BELL "  Events of the animation", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		ImGui::SetItemTooltip("They come every time the character plays this animation, here or anywhere else.\nThey are saved with the scene, in its Animation Events.");
+		const Entity owner = EventsOwner(row);
+		const auto* component = owner.IsValid() ? m_world->TryGet<AnimationEventsComponent>(owner) : nullptr;
+		const std::vector<AnimationEvent> events = component != nullptr ? component->events : std::vector<AnimationEvent>{};
+		const float length = ClipLength(row, clip);
+		const float edge = ImGui::GetFrameHeight();
+		ImGui::BeginDisabled(m_live);
+		for (std::size_t index = 0; index < events.size(); ++index)
+		{
+			if (events[index].clip != clip.name)
+			{
+				continue;
+			}
+			const auto number = static_cast<std::int32_t>(index);
+			const bool editing = m_editedEvent == number;
+			AnimationEvent event = editing ? m_eventDraft : events[index];
+			ImGui::PushID(number);
+			ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
+			ImGui::DragFloat("##time", &event.time, 0.005f, 0.0f, length > 0.0f ? length : 3600.0f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+			bool active = ImGui::IsItemActive();
+			ImGui::SetItemTooltip("Seconds into the animation");
+			ImGui::SameLine(0.0f, 4.0f);
+			ImGui::SetNextItemWidth(std::max(40.0f, ImGui::GetContentRegionAvail().x - edge - 4.0f));
+			ImGui::InputText("##name", &event.name);
+			active = active || ImGui::IsItemActive();
+			ImGui::SetItemTooltip("Scripts read it with TryPopAnimationEvent");
+			ImGui::SameLine(0.0f, 4.0f);
+			const bool remove = chrome::GhostIconButton(ICON_FA_XMARK, "##removeEvent", ImVec2(edge, edge));
+			ImGui::PopID();
+			if (remove)
+			{
+				auto fewer = events;
+				fewer.erase(fewer.begin() + number);
+				m_editedEvent = -1;
+				SetAnimationEvents(context.services, *m_world, owner, std::move(fewer));
+				break;
+			}
+			if (active)
+			{
+				m_editedEvent = number;
+				m_eventDraft = event;
+			}
+			else if (editing)
+			{
+				m_editedEvent = -1;
+				if (!event.name.empty() && (event.name != events[index].name || event.time != events[index].time))
+				{
+					auto changed = events;
+					changed[index] = event;
+					SetAnimationEvents(context.services, *m_world, owner, std::move(changed));
+					break;
+				}
+			}
+		}
+		const bool inside = m_time >= clip.time && m_time <= clip.End();
+		ImGui::BeginDisabled(!inside || length <= 0.0f);
+		if (chrome::OutlineButton(ICON_FA_PLUS "  Add at the playhead"))
+		{
+			AddClipEvent(context, row, clip, m_time);
+		}
+		ImGui::EndDisabled();
+		if (!inside && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			ImGui::SetTooltip("Move the playhead onto this clip first");
+		}
+		ImGui::EndDisabled();
+	}
+
+	void TimelinePanel::DrawSidebar(app::LayerContext& context)
+	{
+		if (m_picks.size() == 1 && IsClips(m_picks.front().row) && ClipRow(m_picks.front().row) < std::ssize(m_timeline.clipTracks) && ClipsOf(m_picks.front().row).FindClip(m_picks.front().time) >= 0)
+		{
+			DrawClipDetails(context, m_picks.front());
+			return;
+		}
+		if (m_picks.size() > 1 && std::ranges::any_of(m_picks, IsClips, &Pick::row))
+		{
+			ImGui::TextDisabled("%d picked", static_cast<int>(m_picks.size()));
+			if (iw::DangerButton(ICON_FA_TRASH "  Delete###deleteAll"))
+			{
+				DeletePicked();
+			}
+			return;
+		}
 		Timeline::Key* key = m_picks.empty() ? nullptr : FindPicked(m_picks.front());
 		if (m_picks.size() == 1 && m_picks.front().row == kEvents)
 		{
@@ -1179,7 +1629,7 @@ namespace aether::editor
 		if (key == nullptr)
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, chrome::kMuted);
-			ImGui::TextWrapped("%s", m_timeline.tracks.empty() ? "Press Record, move the playhead and change something, or pick a field with Animate." : "Pick a key to edit it. Double-click a row to add one. Ctrl+wheel zooms.");
+			ImGui::TextWrapped("%s", m_timeline.tracks.empty() && m_timeline.clipTracks.empty() ? "Press Record, move the playhead and change something, or pick an animation or a field with Animate." : "Pick a key or clip to edit it. Double-click a row to add one. Drag a clip's ends to trim it. Ctrl+wheel zooms.");
 			ImGui::PopStyleColor();
 			return;
 		}
@@ -1344,6 +1794,13 @@ namespace aether::editor
 			{
 				m_picks.push_back({.row = kEvents, .time = event.time});
 			}
+			for (std::size_t track = 0; track < m_timeline.clipTracks.size(); ++track)
+			{
+				for (const Timeline::Clip& clip: m_timeline.clipTracks[track].clips)
+				{
+					m_picks.push_back({.row = ClipRow(static_cast<std::int32_t>(track)), .time = clip.time});
+				}
+			}
 			for (std::size_t row = 0; row < m_timeline.tracks.size(); ++row)
 			{
 				for (const Timeline::Key& key: m_timeline.tracks[row].keys)
@@ -1373,11 +1830,19 @@ namespace aether::editor
 	// From where the drag began, so that keys passed over on the way come back.
 	void TimelinePanel::MovePicked(float delta)
 	{
-		const auto [first, last] = std::ranges::minmax(m_dragPicks, {}, &Pick::time);
-		delta = std::clamp(delta, -first.time, m_dragFrom.seconds - last.time);
 		m_timeline.tracks = m_dragFrom.tracks;
+		m_timeline.clipTracks = m_dragFrom.clipTracks;
 		m_timeline.events = m_dragFrom.events;
 		m_picks = m_dragPicks;
+		float first = m_dragFrom.seconds;
+		float last = 0.0f;
+		for (const Pick& pick: m_dragPicks)
+		{
+			first = std::min(first, pick.time);
+			const std::int32_t clip = IsClips(pick.row) ? ClipsOf(pick.row).FindClip(pick.time) : -1;
+			last = std::max(last, clip >= 0 ? ClipsOf(pick.row).clips[static_cast<std::size_t>(clip)].End() : pick.time);
+		}
+		delta = std::max(std::min(delta, m_dragFrom.seconds - last), -first);
 		for (std::size_t row = 0; row < m_timeline.tracks.size(); ++row)
 		{
 			auto& keys = m_timeline.tracks[row].keys;
@@ -1403,8 +1868,168 @@ namespace aether::editor
 		std::ranges::stable_sort(m_timeline.events, {}, &Timeline::Event::time);
 		for (Pick& pick: m_picks)
 		{
-			pick.time += delta;
+			if (!IsClips(pick.row))
+			{
+				pick.time += delta;
+			}
 		}
+		// All out before any goes back in, so that they do not get in each other's way.
+		std::vector<std::pair<Pick*, Timeline::Clip>> moved;
+		for (Pick& pick: m_picks)
+		{
+			if (const std::int32_t index = IsClips(pick.row) ? ClipsOf(pick.row).FindClip(pick.time) : -1; index >= 0)
+			{
+				auto& clips = ClipsOf(pick.row).clips;
+				moved.emplace_back(&pick, std::move(clips[static_cast<std::size_t>(index)]));
+				clips.erase(clips.begin() + index);
+			}
+		}
+		for (auto& [pick, clip]: moved)
+		{
+			clip.time = Tidy(clip.time + delta);
+			pick->time = ClipsOf(pick->row).Add(std::move(clip));
+		}
+	}
+
+	void TimelinePanel::TrimClip(const Drag side, float time)
+	{
+		const Pick& pick = m_dragPicks.front();
+		Timeline::ClipTrack& track = ClipsOf(pick.row);
+		track = m_dragFrom.clipTracks[static_cast<std::size_t>(ClipRow(pick.row))];
+		const std::int32_t index = track.FindClip(pick.time);
+		Timeline::Clip clip = std::move(track.clips[static_cast<std::size_t>(index)]);
+		track.clips.erase(track.clips.begin() + index);
+		const float end = clip.End();
+		if (side == Drag::ClipEnd)
+		{
+			clip.seconds = Tidy(std::max(time - clip.time, kShortestClip));
+		}
+		else
+		{
+			// Not past where the animation itself starts.
+			time = std::max(std::min(time, end - kShortestClip), std::max(0.0f, clip.time - clip.from / clip.speed));
+			clip.from = std::max(0.0f, Tidy(clip.from + (time - clip.time) * clip.speed));
+			clip.seconds = Tidy(end - time);
+			clip.time = Tidy(time);
+		}
+		m_picks = {{.row = pick.row, .time = track.Add(std::move(clip))}};
+	}
+
+	void TimelinePanel::SplitClip(const Pick& pick, const float time)
+	{
+		Timeline::ClipTrack& track = ClipsOf(pick.row);
+		Timeline::Clip& first = track.clips[static_cast<std::size_t>(track.FindClip(pick.time))];
+		Timeline::Clip second = first;
+		second.time = time;
+		second.seconds = first.End() - time;
+		second.from = first.from + (time - first.time) * first.speed;
+		if (const float length = ClipLength(pick.row, first); length > 0.0f)
+		{
+			second.from = std::fmod(second.from, length);
+		}
+		second.from = Tidy(second.from);
+		first.seconds = time - first.time;
+		m_picks = {{.row = pick.row, .time = track.Add(std::move(second))}};
+	}
+
+	void TimelinePanel::AddClip(const std::string& child, std::string name, const float length, const float time)
+	{
+		Timeline::Clip clip{.name = std::move(name), .time = time, .seconds = std::max(kShortestClip, Tidy(length > 0.0f ? length : 1.0f))};
+		m_timeline.seconds = std::max(m_timeline.seconds, clip.End());
+		auto track = std::ranges::find(m_timeline.clipTracks, child, &Timeline::ClipTrack::child);
+		if (track == m_timeline.clipTracks.end())
+		{
+			track = m_timeline.clipTracks.insert(track, {.child = child});
+		}
+		const float start = track->Add(std::move(clip));
+		m_picks = {{.row = ClipRow(static_cast<std::int32_t>(track - m_timeline.clipTracks.begin())), .time = start}};
+		m_showing = true;
+		FindUser();
+	}
+
+	float TimelinePanel::ClipLength(const std::int32_t row, const Timeline::Clip& clip) const
+	{
+		const auto index = static_cast<std::size_t>(ClipRow(row));
+		if (index >= m_characters.size() || m_characters[index].empty())
+		{
+			return 0.0f;
+		}
+		const Animator& animator = m_characters[index].front();
+		const ClipSource source(*animator.smc, animator.entity, nullptr);
+		return source.Duration(source.FindClip(clip.name));
+	}
+
+	Entity TimelinePanel::EventsOwner(const std::int32_t row) const
+	{
+		const auto index = static_cast<std::size_t>(ClipRow(row));
+		if (index >= m_characters.size() || m_characters[index].empty())
+		{
+			return {};
+		}
+		const Entity character = app::scene::FindTimelineChild(*m_world, m_user, m_timeline.clipTracks[index].child);
+		if (!m_world->Has<AnimationEventsComponent>(character))
+		{
+			for (const Animator& animator: m_characters[index])
+			{
+				if (m_world->Has<AnimationEventsComponent>(animator.entity))
+				{
+					return animator.entity;
+				}
+			}
+		}
+		return character;
+	}
+
+	void TimelinePanel::AddClipEvent(app::LayerContext& context, const std::int32_t row, const Timeline::Clip& clip, const float time)
+	{
+		const Entity owner = EventsOwner(row);
+		if (!owner.IsValid())
+		{
+			return;
+		}
+		const float moment = clip.from + (time - clip.time) * clip.speed;
+		const auto* component = m_world->TryGet<AnimationEventsComponent>(owner);
+		auto events = component != nullptr ? component->events : std::vector<AnimationEvent>{};
+		events.push_back({.clip = clip.name, .time = Tidy(std::fmod(moment, ClipLength(row, clip))), .name = "event"});
+		SetAnimationEvents(context.services, *m_world, owner, std::move(events));
+		m_picks = {{.row = row, .time = clip.time}};
+	}
+
+	std::optional<float> TimelinePanel::Magnet(const float time) const
+	{
+		if (ImGui::GetIO().KeyAlt || m_dragPicks.empty())
+		{
+			return std::nullopt;
+		}
+		std::optional<float> nearest;
+		float reach = kGrab / m_pixelsPerSecond;
+		const auto look = [&](const float candidate)
+		{
+			if (const float away = std::abs(candidate - time); away <= reach)
+			{
+				reach = away;
+				nearest = candidate;
+			}
+		};
+		const Pick& own = m_dragPicks.front();
+		look(m_time);
+		std::ranges::for_each(m_dragFrom.events, look, &Timeline::Event::time);
+		for (std::size_t track = 0; track < m_dragFrom.clipTracks.size(); ++track)
+		{
+			for (const Timeline::Clip& clip: m_dragFrom.clipTracks[track].clips)
+			{
+				if (own != Pick{.row = ClipRow(static_cast<std::int32_t>(track)), .time = clip.time})
+				{
+					look(clip.time);
+					look(clip.End());
+				}
+				else if (const float length = ClipLength(own.row, clip); length > 0.0f && m_drag == Drag::ClipEnd)
+				{
+					look(Tidy(clip.time + (length - clip.from) / clip.speed)); // where the animation ends
+				}
+			}
+		}
+		return nearest && *nearest <= m_timeline.seconds ? nearest : std::nullopt;
 	}
 
 	void TimelinePanel::DeletePicked()
@@ -1414,6 +2039,11 @@ namespace aether::editor
 			std::erase_if(m_timeline.tracks[row].keys, [&](const Timeline::Key& key) { return IsPicked(static_cast<std::int32_t>(row), key.time); });
 		}
 		std::erase_if(m_timeline.events, [&](const Timeline::Event& event) { return IsPicked(kEvents, event.time); });
+		for (std::size_t track = 0; track < m_timeline.clipTracks.size(); ++track)
+		{
+			std::erase_if(m_timeline.clipTracks[track].clips, [&](const Timeline::Clip& clip) { return IsPicked(ClipRow(static_cast<std::int32_t>(track)), clip.time); });
+		}
+		std::erase_if(m_timeline.clipTracks, [](const Timeline::ClipTrack& track) { return track.clips.empty(); });
 		std::erase_if(m_timeline.tracks, [](const Timeline::Track& track) { return track.keys.empty(); });
 		m_picks.clear();
 		FindUser();
@@ -1435,6 +2065,11 @@ namespace aether::editor
 				copied.track.keys = {*key};
 				m_copied.push_back(std::move(copied));
 			}
+			else if (const std::int32_t index = IsClips(pick.row) ? ClipsOf(pick.row).FindClip(pick.time) : -1; index >= 0)
+			{
+				const Timeline::ClipTrack& track = ClipsOf(pick.row);
+				m_copied.push_back({.clip = {.child = track.child, .clips = {track.clips[static_cast<std::size_t>(index)]}}, .time = pick.time - first});
+			}
 			else if (const auto event = std::ranges::find(m_timeline.events, pick.time, &Timeline::Event::time); pick.row == kEvents && event != m_timeline.events.end())
 			{
 				m_copied.push_back({.event = event->name, .time = pick.time - first});
@@ -1455,6 +2090,20 @@ namespace aether::editor
 			if (time > m_timeline.seconds)
 			{
 				m_timeline.seconds = time;
+			}
+			if (!copied.clip.clips.empty())
+			{
+				Timeline::Clip clip = copied.clip.clips.front();
+				clip.time = time;
+				m_timeline.seconds = std::max(m_timeline.seconds, clip.End());
+				auto track = std::ranges::find(m_timeline.clipTracks, copied.clip.child, &Timeline::ClipTrack::child);
+				if (track == m_timeline.clipTracks.end())
+				{
+					track = m_timeline.clipTracks.insert(track, {.child = copied.clip.child});
+				}
+				const float start = track->Add(std::move(clip));
+				m_picks.push_back({.row = ClipRow(static_cast<std::int32_t>(track - m_timeline.clipTracks.begin())), .time = start});
+				continue;
 			}
 			if (copied.track.component.empty())
 			{

@@ -102,6 +102,18 @@ namespace aether
 		return m_catalog != nullptr ? m_catalog->ClipName(m_animator, clip) : std::string_view{};
 	}
 
+	std::uint32_t ClipSource::FindClip(std::string_view name) const
+	{
+		for (std::uint32_t clip = 0; clip < ClipCount(); ++clip)
+		{
+			if (ClipName(clip) == name)
+			{
+				return clip;
+			}
+		}
+		return kNoClip;
+	}
+
 	float ClipSource::Duration(std::uint32_t clip) const
 	{
 #if !defined(AETHERCORE_WEB_RUNTIME)

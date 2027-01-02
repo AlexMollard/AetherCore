@@ -74,11 +74,14 @@ namespace aether
 	class ClipSource
 	{
 	public:
+		static constexpr std::uint32_t kNoClip = UINT32_MAX;
+
 		ClipSource(const SkinnedMeshComponent& smc, Entity animator, const ClipCatalog* catalog);
 
 		[[nodiscard]] bool HasClips() const { return m_db != nullptr || ClipCount() != 0; }
 		[[nodiscard]] std::uint32_t ClipCount() const;
 		[[nodiscard]] std::string_view ClipName(std::uint32_t clip) const;
+		[[nodiscard]] std::uint32_t FindClip(std::string_view name) const; // kNoClip without one
 		[[nodiscard]] float Duration(std::uint32_t clip) const; // 0 when out of range
 		[[nodiscard]] std::uint32_t NodeCount() const;
 		[[nodiscard]] std::int32_t NodeParent(std::uint32_t node) const; // -1 at the root

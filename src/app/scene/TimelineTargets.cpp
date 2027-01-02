@@ -4,6 +4,7 @@
 #include <cmath>
 #include <ranges>
 
+#include "animation/ClipCatalog.hpp"
 #include "scene/Components.hpp"
 #include "scene/TransformEdit.hpp"
 #include "scene/TransformUtils.hpp"
@@ -90,9 +91,9 @@ namespace aether::app::scene
 
 	TimelineTarget FindTimelineTarget(const World& world, Entity root, const Timeline::Track& track)
 	{
-		const Entity entity = track.child.empty() ? root : FindChild(world, root, track.child);
+		const Entity entity = FindTimelineChild(world, root, track.child);
 		const auto* component = reflect::FindComponentType(track.component);
-		if (!Alive(world, entity) || component == nullptr || !component->has(world, entity))
+		if (!entity.IsValid() || component == nullptr || !component->has(world, entity))
 		{
 			return {};
 		}
@@ -165,6 +166,64 @@ namespace aether::app::scene
 	bool SameTimelineValue(const reflect::FieldValue& a, const reflect::FieldValue& b)
 	{
 		return a.num == b.num && a.boolean == b.boolean && a.enumValue == b.enumValue && a.vec == b.vec;
+	}
+
+	Entity FindTimelineChild(const World& world, Entity root, std::string_view child)
+	{
+		const Entity entity = child.empty() ? root : FindChild(world, root, child);
+		return Alive(world, entity) ? entity : Entity{};
+	}
+
+	std::vector<Animator> TimelineAnimators(World& world, Entity root, const Timeline::ClipTrack& track)
+	{
+		const Entity entity = FindTimelineChild(world, root, track.child);
+		return entity.IsValid() ? AnimatorsOf(world, entity) : std::vector<Animator>{};
+	}
+
+	void PoseTimelineClips(World& world, Entity root, const Timeline& timeline, float time, float moved, float dt, const ClipCatalog* catalog)
+	{
+		for (const Timeline::ClipTrack& track: timeline.clipTracks)
+		{
+			const auto poses = track.Sample(time);
+			if (poses.empty())
+			{
+				continue;
+			}
+			for (const Animator& animator: TimelineAnimators(world, root, track))
+			{
+				const ClipSource source(*animator.smc, animator.entity, catalog);
+				for (const Timeline::ClipTrack::Pose& pose: poses)
+				{
+					const Timeline::Clip& clip = track.clips[pose.clip];
+					const std::uint32_t index = source.FindClip(clip.name);
+					if (index == ClipSource::kNoClip)
+					{
+						continue;
+					}
+					// AnimationSystem moves the clock on, so it starts where the last frame left it.
+					// shortcut: a clip's last part of a frame is skipped, matters once an event sits right at its end
+					const float step = (time - std::clamp(time - moved, clip.time, clip.End())) * clip.speed;
+					const float duration = source.Duration(index);
+					const bool repeats = duration > 0.0f && clip.from + clip.seconds * clip.speed > duration + Timeline::kSameTime;
+					const float start = pose.time - step;
+					animator.smc->blends.push_back({.clipIndex = index,
+					        .time = repeats ? std::fmod(start, duration) : start,
+					        .weight = pose.weight,
+					        .targetWeight = pose.weight,
+					        .speed = dt > 0.0f ? step / dt : 0.0f,
+					        .layer = AnimationBlend::kTimeline,
+					        .looping = repeats});
+				}
+			}
+		}
+	}
+
+	void ClearTimelineClips(World& world)
+	{
+		for (const auto entity: world.View<SkinnedMeshComponent>())
+		{
+			std::erase_if(world.Get<SkinnedMeshComponent>(World::FromEntt(entity)).blends, [](const AnimationBlend& blend) { return blend.layer == AnimationBlend::kTimeline; });
+		}
 	}
 
 	void TimelineWriter::Bind(const World& world, Entity root, const Timeline& timeline)

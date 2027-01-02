@@ -21,6 +21,8 @@ namespace aether
 	{
 		// `layer` of the clips a crossfade is fading out. Script layers are 0 and up.
 		static constexpr std::int32_t kBaseFade = -1;
+		// Clips a timeline shows, over everything else. Put there anew by every timeline update.
+		static constexpr std::int32_t kTimeline = INT32_MAX;
 
 		std::uint32_t clipIndex = 0;
 		float time = 0.0f;

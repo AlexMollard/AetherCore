@@ -280,7 +280,9 @@ namespace aether::app::web
 		auto physics = std::make_unique<Physics2DSystem>();
 		physics->SetTileAssets(&m_tiles);
 		world.RegisterSystem(std::move(physics));
-		world.RegisterSystem(std::make_unique<TimelineSystem>());
+		auto timeline = std::make_unique<TimelineSystem>();
+		timeline->SetClipCatalog(m_models.Clips());
+		world.RegisterSystem(std::move(timeline));
 		auto script = std::make_unique<WebScriptSystem>();
 		m_script_system = script.get();
 		world.RegisterSystem(std::move(script));

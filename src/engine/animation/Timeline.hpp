@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -61,8 +63,46 @@ namespace aether
 			[[nodiscard]] bool operator==(const Event&) const = default;
 		};
 
+		// A piece of an imported animation, played over whatever the character does otherwise.
+		struct Clip
+		{
+			std::string name;
+			float time = 0.0f; // where it starts on the timeline
+			float seconds = 1.0f; // longer than the animation repeats it
+			float from = 0.0f; // where it starts in the animation
+			float speed = 1.0f;
+			// Only next to a gap. Clips that overlap blend over the overlap, and touching ones cut.
+			float fadeIn = 0.2f;
+			float fadeOut = 0.2f;
+
+			[[nodiscard]] float End() const { return time + seconds; }
+			[[nodiscard]] bool operator==(const Clip&) const = default;
+		};
+
+		struct ClipTrack
+		{
+			struct Pose
+			{
+				std::size_t clip = 0;
+				float time = 0.0f; // in the animation, not wrapped to its length
+				float weight = 1.0f; // over the ones before it
+			};
+
+			std::string child;
+			std::vector<Clip> clips; // by time, never empty
+
+			[[nodiscard]] std::vector<Pose> Sample(float time) const;
+			// How long a clip takes to come in and to leave, with its neighbours counted in.
+			[[nodiscard]] std::pair<float, float> Fades(std::size_t index) const;
+			[[nodiscard]] std::int32_t FindClip(float time) const; // the one starting there, or -1
+			// Returns where it starts: a little later if that moment is taken.
+			float Add(Clip clip);
+			[[nodiscard]] bool operator==(const ClipTrack&) const = default;
+		};
+
 		float seconds = 1.0f;
 		std::vector<Track> tracks;
+		std::vector<ClipTrack> clipTracks; // one per child
 		std::vector<Event> events; // by time
 
 		[[nodiscard]] bool operator==(const Timeline&) const = default;

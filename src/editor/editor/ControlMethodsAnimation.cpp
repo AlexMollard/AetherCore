@@ -35,7 +35,7 @@ namespace aether::editor
 		}
 
 		// The tracks that find nothing to animate on `root` and its children.
-		json MissingTracks(const World& world, Entity root, const Timeline& timeline)
+		json MissingTracks(World& world, Entity root, const Timeline& timeline)
 		{
 			json missing = json::array();
 			for (const Timeline::Track& track: timeline.tracks)
@@ -43,6 +43,17 @@ namespace aether::editor
 				if (app::scene::FindTimelineTarget(world, root, track).component == nullptr)
 				{
 					missing.push_back(json{{"child", track.child}, {"component", track.component}, {"field", track.field}});
+				}
+			}
+			for (const Timeline::ClipTrack& track: timeline.clipTracks)
+			{
+				const auto animators = app::scene::TimelineAnimators(world, root, track);
+				for (const Timeline::Clip& clip: track.clips)
+				{
+					if (animators.empty() || ClipSource(*animators.front().smc, animators.front().entity, nullptr).FindClip(clip.name) == ClipSource::kNoClip)
+					{
+						missing.push_back(json{{"child", track.child}, {"clip", clip.name}});
+					}
 				}
 			}
 			return missing;
@@ -167,7 +178,7 @@ namespace aether::editor
 
 		methods.push_back({"animation.timeline",
 		        "get_timeline",
-		        "The timeline of an entity with a Timeline component: its path and text, where it is (time, playing), and the tracks that find nothing to animate. Start, stop or move it in a running game with set_component on the Timeline component's playing, time and speed.",
+		        "The timeline of an entity with a Timeline component: its path and text, where it is (time, playing), and the tracks and clips that find nothing to animate. Start, stop or move it in a running game with set_component on the Timeline component's playing, time and speed.",
 		        false,
 		        Obj({{"id", IntProp()}}, {"id"}),
 		        [](const json& p, MethodContext& ctx) -> json
@@ -189,9 +200,10 @@ namespace aether::editor
 
 		methods.push_back({"animation.timeline_set",
 		        "set_timeline",
-		        "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, for doors, lamps, pickups and camera moves. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; "
+		        "Write a timeline file (.timeline.toml), replacing it whole: keyframes for any number, switch, vector or colour field of an entity and its children, and imported animations of the characters among them, for doors, lamps, pickups, camera moves and cutscenes. Updates whatever uses it, also in a running game and in the Timeline window. Nothing is written when it is not valid. The text: [timeline] version = 1, seconds = 2; "
 		        "[[track]] child ('Hinge/Door' by entity names, omit for the entity itself), component and field (names from list_component_types; a Transform's position, euler and scale are relative to the parent), keys = [{ time = 0, value = [0, 90, 0], ease = 'smooth' }] with value a number, or 1 and 0 for a switch, and ease how it moves on to the next key: 'linear', 'smooth', "
-		        "'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
+		        "'ease-in', 'ease-out', 'overshoot', 'hold' or [x1, y1, x2, y2] as in CSS; "
+		        "[[clip_track]] child (the character, omit for the entity itself), clips = [{ clip = 'Walk', time = 0, seconds = 2, from = 0, speed = 1, fade_in = 0.2, fade_out = 0.2 }] with clip a name from get_animation, time its start here, seconds its length here (longer than the animation repeats it) and from its start in the animation; clips that overlap blend, and they play over the character's animation graph; [[event]] time, name, read by scripts with Animation.TryPopEvent. With id, that entity gets the file (its Timeline component is added if missing), and tracks that find nothing on it are listed.",
 		        true,
 		        Obj({{"path", json{{"type", "string"}, {"description", "such as project://animations/door.timeline.toml"}}}, {"toml", StrProp()}, {"id", IntProp()}}, {"path", "toml"}),
 		        [](const json& p, MethodContext& ctx) -> json
@@ -221,7 +233,7 @@ namespace aether::editor
 			        {
 				        return json{{"error", written.error().ToString()}};
 			        }
-			        json result{{"path", path}, {"seconds", timeline->seconds}, {"tracks", timeline->tracks.size()}, {"events", timeline->events.size()}};
+			        json result{{"path", path}, {"seconds", timeline->seconds}, {"tracks", timeline->tracks.size()}, {"clipTracks", timeline->clipTracks.size()}, {"events", timeline->events.size()}};
 			        if (world != nullptr)
 			        {
 				        AssignTimeline(ctx.services, *world, entity, path);

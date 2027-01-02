@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include "animation/Timeline.hpp"
+#include "scene/Components.hpp"
 #include "scene/Entity.hpp"
 #include "scene/TimelineTargets.hpp"
 #include "scene/reflection/Reflection.hpp"
@@ -23,6 +24,8 @@ namespace aether::editor
 	// Gives `entity` the timeline, with a Timeline component if it has none, as one undo step.
 	// False when it cannot have one.
 	bool AssignTimeline(ServiceContainer& services, World& world, Entity entity, const std::string& path);
+	// The same for the events of its animations, in its Animation Events component.
+	bool SetAnimationEvents(ServiceContainer& services, World& world, Entity entity, std::vector<AnimationEvent> events);
 
 	// Shows a moment of a timeline in the edited scene without it becoming part of the scene: what
 	// was there comes back with Restore, and scene captures see that meanwhile.
