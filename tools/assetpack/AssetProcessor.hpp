@@ -84,7 +84,7 @@ namespace aether::assetpipeline
 		std::string error;
 	};
 
-	inline ProcessAssetResult ProcessAsset(const std::vector<std::byte>& raw, const fs::path& diskPath, const std::string& virtualPath, const fs::path& sourceDir, bool webTarget = false)
+	inline ProcessAssetResult ProcessAsset(const std::vector<std::byte>& raw, const fs::path& diskPath, const std::string& virtualPath, const fs::path& sourceDir, bool webTarget = false, const std::atomic_bool* cancel = nullptr)
 	{
 		const std::string ext = LowerExtension(diskPath);
 
@@ -97,8 +97,8 @@ namespace aether::assetpipeline
 			}
 			else
 			{
-				auto color = TextureProcessor::ToDDS(raw, diskPath, true);
-				auto linear = TextureProcessor::ToDDS(raw, diskPath, false);
+				auto color = TextureProcessor::ToDDS(raw, diskPath, true, TextureProcessor::BC7Quality::Normal, cancel);
+				auto linear = TextureProcessor::ToDDS(raw, diskPath, false, TextureProcessor::BC7Quality::Normal, cancel);
 				if (!color.empty() && !linear.empty())
 				{
 					auto variant = Utf8Path(virtualPath);
@@ -253,7 +253,8 @@ namespace aether::assetpipeline
 		return true;
 	}
 
-	inline PakFileResult ProcessBytes(std::vector<std::byte> rawData, const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false)
+	// Setting cancel, when given, makes an image being cooked fail soon after.
+	inline PakFileResult ProcessBytes(std::vector<std::byte> rawData, const std::string& virtualPath, const fs::path& diskPath, const fs::path& sourceDir, int compressionLevel, bool webTarget = false, const std::atomic_bool* cancel = nullptr)
 	{
 		PakFileResult result;
 		result.virtualPath = virtualPath;
@@ -261,7 +262,7 @@ namespace aether::assetpipeline
 
 		const ZstdCCtxPtr cctx((compressionLevel > 0) ? ZSTD_createCCtx() : nullptr);
 
-		auto procResult = ProcessAsset(rawData, diskPath, virtualPath, sourceDir, webTarget);
+		auto procResult = ProcessAsset(rawData, diskPath, virtualPath, sourceDir, webTarget, cancel);
 		if (!procResult.error.empty())
 		{
 			result.errorMsg = procResult.error;

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstddef>
 #include <filesystem>
 #include <span>
@@ -16,7 +17,8 @@ namespace aether::assetpipeline
 			Ultra = 2,
 		};
 
-		[[nodiscard]] ByteBuffer ToDDS(std::span<const std::byte> imageData, const std::filesystem::path& sourcePath, bool srgb, BC7Quality quality = BC7Quality::Normal);
+		// Returns nothing for an image it cannot read, or soon after cancel, when given, becomes true.
+		[[nodiscard]] ByteBuffer ToDDS(std::span<const std::byte> imageData, const std::filesystem::path& sourcePath, bool srgb, BC7Quality quality = BC7Quality::Normal, const std::atomic_bool* cancel = nullptr);
 		[[nodiscard]] ByteBuffer ToRGBA8(std::span<const std::byte> imageData);
 	} // namespace TextureProcessor
 } // namespace aether::assetpipeline

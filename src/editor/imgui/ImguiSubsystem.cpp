@@ -551,7 +551,14 @@ namespace aether
 
 		const VkDescriptorSet descriptorSet = ImGui_ImplVulkan_AddTexture(static_cast<VkImageView>(gpu::ResourceRegistry::DisplayView(imageView)), ToVk(layout));
 
-		return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(descriptorSet));
+		const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(descriptorSet));
+		m_registeredViews[id] = imageView;
+		return id;
+	}
+
+	bool ImguiSubsystem::IsViewRegistered(gpu::ImageView imageView) const
+	{
+		return std::ranges::any_of(m_registeredViews, [imageView](const auto& entry) { return entry.second == imageView; });
 	}
 
 	void ImguiSubsystem::UnregisterTexture(ImTextureID textureId)
@@ -579,6 +586,7 @@ namespace aether
 		for (const auto& pending: m_pendingTextureReleases)
 		{
 			ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(pending.textureId)));
+			m_registeredViews.erase(pending.textureId);
 		}
 		m_pendingTextureReleases.clear();
 	}
@@ -596,6 +604,7 @@ namespace aether
 			if (it->retireFrame <= m_frameIndex)
 			{
 				ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(it->textureId)));
+				m_registeredViews.erase(it->textureId);
 				it = m_pendingTextureReleases.erase(it);
 			}
 			else

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -686,7 +687,38 @@ namespace aether
 			if (io::FileSystem::Exists(variant)) { resolved = variant; }
 		}
 		AE_TRY(data, io::FileSystem::ReadFile(resolved));
+		UseCookedSource(resolved, colorSpace, *data);
 		return LoadFromFileData(*data, resolved, device, uploadQueue, uploadPool, colorSpace);
+	}
+
+	namespace
+	{
+		std::mutex s_cookedSourceMutex;
+		std::shared_ptr<const Texture::CookedSource> s_cookedSource;
+	} // namespace
+
+	void Texture::SetCookedSource(CookedSource source)
+	{
+		auto next = source ? std::make_shared<const CookedSource>(std::move(source)) : nullptr;
+		const std::scoped_lock lock(s_cookedSourceMutex);
+		s_cookedSource = std::move(next);
+	}
+
+	void Texture::UseCookedSource(std::string_view path, TextureColorSpace colorSpace, std::vector<std::byte>& data)
+	{
+		std::shared_ptr<const CookedSource> source;
+		{
+			const std::scoped_lock lock(s_cookedSourceMutex);
+			source = s_cookedSource;
+		}
+		if (source == nullptr || path.ends_with(".texture"))
+		{
+			return;
+		}
+		if (auto cooked = (*source)(path, colorSpace, data))
+		{
+			data = std::move(*cooked);
+		}
 	}
 
 	Expected<Texture> Texture::LoadFromDiskPath(const std::filesystem::path& path, gpu::Device device, gpu::Queue uploadQueue, gpu::CommandPool uploadPool, TextureColorSpace colorSpace)

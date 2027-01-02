@@ -52,6 +52,18 @@ namespace aether
 			return m_slot;
 		}
 
+#if !defined(AETHERCORE_WEB_RUNTIME)
+		[[nodiscard]] gpu::ImageView GetView() const
+		{
+			return m_texture.IsValid() ? m_texture.GetView() : nullptr;
+		}
+
+		bool SwapImage(TextureResource& other)
+		{
+			return m_texture.SwapImage(other.m_texture);
+		}
+#endif
+
 	private:
 #if !defined(AETHERCORE_WEB_RUNTIME)
 		Texture m_texture;

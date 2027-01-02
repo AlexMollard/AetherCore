@@ -262,6 +262,10 @@ namespace aether::gpu
 		static void ReleaseBindlessSampledSlot(std::uint32_t slot);
 		static bool BindSampledToSlot(TextureHandle handle, std::uint32_t slot, ImageAspect aspectMask = ImageAspect::Color, ImageLayout descriptorLayout = ImageLayout::ShaderReadOnly);
 
+		// Exchanges what two textures show while each keeps its handle and slot, so everything that
+		// cached a slot sees the other image. The GPU must be idle; views taken earlier go with the image.
+		static bool SwapTextureImages(TextureHandle a, TextureHandle b);
+
 		[[nodiscard]] static std::vector<DebugTextureInfo> ListDebugTextures();
 		// The view to draw a texture with straight onto the window, which does not encode colours:
 		// an sRGB texture comes back with its stored bytes unconverted, anything else as it is.

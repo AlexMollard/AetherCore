@@ -54,7 +54,7 @@ namespace aether::assetpipeline
 
 		namespace
 		{
-			std::vector<std::byte> CompressBlocks(const uint8_t* pixels, int width, int height, int channels, BCnFmt fmt, const bc7enc_compress_block_params& bc7Params)
+			std::vector<std::byte> CompressBlocks(const uint8_t* pixels, int width, int height, int channels, BCnFmt fmt, const bc7enc_compress_block_params& bc7Params, const std::atomic_bool* cancel)
 			{
 				const int blockW = (width + 3) / 4;
 				const int blockH = (height + 3) / 4;
@@ -67,6 +67,10 @@ namespace aether::assetpipeline
 
 				for (int by = 0; by < blockH; ++by)
 				{
+					if (cancel != nullptr && *cancel)
+					{
+						return {};
+					}
 					for (int bx = 0; bx < blockW; ++bx)
 					{
 						GatherBlock(pixels, width, height, channels, bx, by, block);
@@ -173,7 +177,7 @@ namespace aether::assetpipeline
 			        });
 		}
 
-		ByteBuffer ToDDS(std::span<const std::byte> imageData, const std::filesystem::path& sourcePath, bool srgb, BC7Quality quality)
+		ByteBuffer ToDDS(std::span<const std::byte> imageData, const std::filesystem::path& sourcePath, bool srgb, BC7Quality quality, const std::atomic_bool* cancel)
 		{
 			InitEncoders();
 
@@ -215,7 +219,11 @@ namespace aether::assetpipeline
 				{
 					DilateTransparentRgb(level.data(), mipW, mipH, srcChannels);
 				}
-				auto blocks = CompressBlocks(level.data(), mipW, mipH, srcChannels, fmt, bc7Params);
+				auto blocks = CompressBlocks(level.data(), mipW, mipH, srcChannels, fmt, bc7Params, cancel);
+				if (cancel != nullptr && *cancel)
+				{
+					return {};
+				}
 				mips.push_back({mipW, mipH, std::move(blocks)});
 
 				if (mipW == 1 && mipH == 1)

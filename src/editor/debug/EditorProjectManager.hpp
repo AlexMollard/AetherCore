@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "debug/ProjectLauncherWindow.hpp"
 #include "editor/EditorProjectActions.hpp"
 #include "editor/EditorProjectContext.hpp"
+#include "editor/ProjectTextures.hpp"
 #include "material/Texture.hpp"
 #include "scene/ModelBakeHook.hpp"
 #include "utils/TomlConfig.hpp"
@@ -46,6 +48,7 @@ namespace aether::editor
 
 		void RefreshServices();
 		void UpdateScriptBuild();
+		void UpdateTextures();
 
 		// screenshot service. The capture itself is fulfilled by the render thread.
 		void CaptureProjectPreview();
@@ -79,6 +82,7 @@ namespace aether::editor
 		std::function<void(const app::EditorProjectContext&)> m_projectOpened;
 		app::scene::ModelBakeHook m_bakeHook;
 		ServiceContainer* m_services = nullptr;
+		std::unique_ptr<ProjectTextures> m_textures;
 		std::vector<app::EditorProjectContext> m_recentProjects;
 		std::vector<app::EditorProjectContext> m_nearbyProjects;
 		app::ProjectPreviews m_previews;

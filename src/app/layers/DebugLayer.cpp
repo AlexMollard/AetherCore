@@ -773,6 +773,7 @@ namespace aether::editor
 		m_autosave.Tick(context);
 
 		m_projects.UpdateScriptBuild();
+		m_projects.UpdateTextures();
 
 		if (!m_projects.IsProjectLoaded())
 		{

@@ -70,6 +70,7 @@ namespace aether::assets
 				}
 			}
 			AE_TRY(data, Read(dataPath, reserve));
+			Texture::UseCookedSource(dataPath, colorSpace, *data);
 			std::size_t decodedSize = data->size();
 			if (data->size() <= static_cast<std::size_t>(std::numeric_limits<int>::max()))
 			{

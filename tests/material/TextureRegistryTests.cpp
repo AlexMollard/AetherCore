@@ -46,6 +46,16 @@ TEST_CASE("TryGetPath returns the resolved path for live handles only") {
     CHECK(!reg.TryGetPath(TextureHandle::Broken(), path));
 }
 
+TEST_CASE("Reloading a texture waits while something shows its view") {
+    FakeTextureSink sink(8);
+    TextureRegistry reg(sink);
+    REQUIRE(reg.Acquire("brick.png").IsValid());
+
+    CHECK_FALSE(reg.Reload("brick.texture", [](gpu::ImageView) { return true; }));
+    CHECK(reg.Reload("other.texture", [](gpu::ImageView) { return true; }));
+    CHECK(sink.loadCount == 1);
+}
+
 TEST_CASE("Distinct paths get distinct entries and slots") {
     FakeTextureSink sink(8);
     TextureRegistry reg(sink);

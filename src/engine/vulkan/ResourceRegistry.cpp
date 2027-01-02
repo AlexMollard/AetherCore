@@ -964,6 +964,39 @@ namespace aether
 		return {};
 	}
 
+	Expected<void> ResourceRegistry::SwapTextureImages(const gpu::TextureHandle a, const gpu::TextureHandle b)
+	{
+		TextureEntry* first = ResolveMutable(a);
+		TextureEntry* second = ResolveMutable(b);
+		if (first == nullptr || second == nullptr || !first->hasBindlessSampled || !second->hasBindlessSampled)
+		{
+			AE_UNEXPECTED(AetherError::Vulkan(0, "SwapTextureImages: both textures need a bindless slot"));
+		}
+		const auto swapImages = [&]
+		{
+			std::swap(*first, *second);
+			std::swap(first->bindlessSampledSlot, second->bindlessSampledSlot);
+			std::swap(first->ownsBindlessSlot, second->ownsBindlessSlot);
+		};
+		const auto write = [this](const TextureEntry& entry)
+		{
+			return m_bindlessManager->WriteSampledImage(entry.bindlessSampledSlot, &entry.viewCreateInfo, entry.view, gpu::ImageLayout::ShaderReadOnly);
+		};
+		swapImages();
+		auto written = write(*first);
+		if (written)
+		{
+			written = write(*second);
+		}
+		if (!written)
+		{
+			swapImages();
+			(void) write(*first);
+			(void) write(*second);
+		}
+		return written;
+	}
+
 	std::uint32_t ResourceRegistry::GetBindlessSampledSlot(gpu::TextureHandle handle) const
 	{
 		const TextureEntry* entry = Resolve(handle);
@@ -1859,6 +1892,17 @@ namespace aether::gpu
 		if (!result)
 		{
 			AE_WARN(LogCategory::Vulkan, "ResourceRegistry::BindSampledToSlot failed: {}", result.error());
+			return false;
+		}
+		return true;
+	}
+
+	bool ResourceRegistry::SwapTextureImages(const TextureHandle a, const TextureHandle b)
+	{
+		const std::lock_guard lock(BufferMutex());
+		if (const auto result = s_reg->SwapTextureImages(a, b); !result)
+		{
+			AE_WARN(LogCategory::Vulkan, "ResourceRegistry::SwapTextureImages failed: {}", result.error());
 			return false;
 		}
 		return true;

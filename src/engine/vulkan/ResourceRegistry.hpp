@@ -202,6 +202,8 @@ namespace aether
 		// that cached it keeps working while the image underneath is free to move.
 		Expected<void> BindSampledToSlot(gpu::TextureHandle handle, std::uint32_t slot, gpu::ImageAspect aspectMask, gpu::ImageLayout descriptorLayout);
 
+		[[nodiscard]] Expected<void> SwapTextureImages(gpu::TextureHandle a, gpu::TextureHandle b);
+
 		[[nodiscard]] std::vector<gpu::DebugTextureInfo> ListDebugTextures() const;
 		[[nodiscard]] gpu::ImageView DisplayView(gpu::ImageView view) noexcept;
 		[[nodiscard]] std::vector<gpu::DebugBufferInfo> ListDebugBuffers() const;

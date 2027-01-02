@@ -154,6 +154,7 @@ namespace aether::editor
 
 	void EditorProjectManager::Detach()
 	{
+		m_textures.reset();
 		if (m_services != nullptr)
 		{
 			m_services->Unregister<app::ProjectShaderRecompileHook>();
@@ -354,6 +355,14 @@ namespace aether::editor
 		m_scriptBuildPending = true;
 	}
 
+	void EditorProjectManager::UpdateTextures()
+	{
+		if (m_textures != nullptr && m_services != nullptr)
+		{
+			m_textures->Update(*m_services);
+		}
+	}
+
 	void EditorProjectManager::UpdateScriptBuild()
 	{
 		if (m_previewCaptureCountdown > 0 && --m_previewCaptureCountdown == 0)
@@ -470,6 +479,8 @@ namespace aether::editor
 		m_currentProject = *std::move(projectResult);
 		m_currentProject.loaded = true;
 		io::FileSystem::Mount("project", m_currentProject.root);
+		m_textures.reset(); // the old one first, or it would unhook the new one
+		m_textures = std::make_unique<ProjectTextures>(m_currentProject.root);
 		// Refresh the per-project VS solution so opening AetherGame.slnx resolves
 		// engine types in the IDE (non-fatal).
 		if (std::string solutionError; m_currentProject.language == app::GameplayLanguage::CSharp && !EnsureGameSolution(m_currentProject.root, solutionError))

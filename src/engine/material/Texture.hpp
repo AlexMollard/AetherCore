@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@
 #include "gpu/GpuEnums.hpp"
 #include "gpu/GpuHandles.hpp"
 #include "gpu/GpuTypes.hpp"
+#include "gpu/ResourceRegistry.hpp"
 #include "gpu/UploadContext.hpp"
 #include "material/TextureHandle.hpp"
 #include "utils/Expected.hpp"
@@ -78,7 +80,19 @@ namespace aether
 		// missing-texture marker) so they can never themselves fail to load.
 		[[nodiscard]] static Expected<Texture> CreateSolidColor(std::array<std::uint8_t, 4> rgba, gpu::Device device, gpu::Queue uploadQueue, gpu::CommandPool uploadPool);
 
+		// Given an image file's path, intended use and bytes, returns the compressed texture to load in
+		// its place, or nothing to load the image as it is. Called from loading threads too.
+		using CookedSource = std::function<std::optional<std::vector<std::byte>>(std::string_view path, TextureColorSpace colorSpace, std::span<const std::byte> image)>;
+		static void SetCookedSource(CookedSource source);
+		static void UseCookedSource(std::string_view path, TextureColorSpace colorSpace, std::vector<std::byte>& data);
+
 		void Destroy();
+
+		// See gpu::ResourceRegistry::SwapTextureImages.
+		bool SwapImage(Texture& other)
+		{
+			return gpu::ResourceRegistry::SwapTextureImages(m_handle, other.m_handle);
+		}
 
 		[[nodiscard]] bool IsValid() const
 		{

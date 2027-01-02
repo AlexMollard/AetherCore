@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include <imgui.h>
@@ -76,6 +77,8 @@ namespace aether
 
 		[[nodiscard]] ImTextureID RegisterTexture(gpu::ImageView imageView, gpu::ImageLayout layout);
 		void UnregisterTexture(ImTextureID textureId);
+		// Whether a registration made from this view is still alive, so its image must not go away.
+		[[nodiscard]] bool IsViewRegistered(gpu::ImageView imageView) const;
 
 		// Keep resources referenced by this producer frame alive through its snapshot.
 		void RetainFrameResource(std::shared_ptr<const void> resource) { m_frameResources.push_back(std::move(resource)); }
@@ -126,6 +129,7 @@ namespace aether
 		std::vector<std::byte> m_iconFontDataRegular;
 
 		std::vector<PendingTextureRelease> m_pendingTextureReleases;
+		std::unordered_map<ImTextureID, gpu::ImageView> m_registeredViews;
 		std::vector<std::shared_ptr<const void>> m_frameResources;
 		std::unique_ptr<ImguiViewportRenderer> m_viewportRenderer;
 		std::vector<std::byte> m_imageShader; // SPIR-V; the ImGui backend keeps a pointer to it.

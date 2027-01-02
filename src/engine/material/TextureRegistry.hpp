@@ -86,6 +86,13 @@ namespace aether
 			return m_whiteHandle.IsValid() ? m_whiteHandle : m_defaultHandle;
 		}
 
+#if !defined(AETHERCORE_WEB_RUNTIME)
+		// Loads a live texture's file again; its handles and slots stay valid. The GPU must be idle.
+		// Returns false, having changed nothing, while isViewInUse claims its current view.
+		// Textures published by asset streaming are left alone: their memory is already budgeted.
+		bool Reload(std::string_view resolvedPath, const std::function<bool(gpu::ImageView)>& isViewInUse);
+#endif
+
 	private:
 		struct Entry
 		{

@@ -347,6 +347,36 @@ namespace aether
 		return true;
 	}
 
+#if !defined(AETHERCORE_WEB_RUNTIME)
+	bool TextureRegistry::Reload(std::string_view resolvedPath, const std::function<bool(gpu::ImageView)>& isViewInUse)
+	{
+		const std::scoped_lock lock(m_mutex);
+		std::vector<Entry*> matches;
+		for (Entry& entry: m_entries)
+		{
+			if (entry.alive && entry.resolvedPath == resolvedPath && !entry.onTextureRetired && !entry.onTextureBeginRetire)
+			{
+				if (isViewInUse(entry.texture.GetView()))
+				{
+					return false;
+				}
+				matches.push_back(&entry);
+			}
+		}
+		for (Entry* entry: matches)
+		{
+			auto loaded = m_sink.Load(entry->resolvedPath, entry->colorSpace);
+			if (!loaded)
+			{
+				AE_WARN(LogCategory::Asset, "TextureRegistry: reload failed '{}': {}", entry->resolvedPath, loaded.error());
+				continue;
+			}
+			(void) entry->texture.SwapImage(*loaded);
+		}
+		return true;
+	}
+#endif
+
 	bool TextureRegistry::TryGetPathSize(TextureHandle handle, std::size_t& outBytes) const
 	{
 		const std::scoped_lock lock(m_mutex);
