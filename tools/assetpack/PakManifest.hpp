@@ -15,7 +15,7 @@ namespace aether::assetpipeline
 {
 	namespace fs = std::filesystem;
 
-	inline constexpr int kManifestVersion = 8;
+	inline constexpr int kManifestVersion = 9;
 
 	// Names everything besides the sources that decides a pak's bytes, so changing any of it repacks.
 	inline std::string ManifestHeaderLine(std::string_view target, int compressionLevel)

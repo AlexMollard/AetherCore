@@ -5,6 +5,7 @@
 #include "CookCache.hpp"
 #include "PakLog.hpp"
 #include "PakManifest.hpp"
+#include "TextureUsage.hpp"
 #include "ThreadPool.hpp"
 
 #include <algorithm>
@@ -365,6 +366,78 @@ namespace aether::assetpipeline
 		items.resize(uniqueCount);
 		std::ranges::sort(items, {}, &PackItem::virtualPath);
 
+		// An image cooks to a colour and a data version. Ship only the one the game reads, under the name
+		// the engine falls back to: either version can be sampled either way, so an unforeseen use still works.
+		std::size_t droppedCopies = 0;
+		uint64_t droppedBytes = 0;
+		if (!webTarget)
+		{
+			constexpr std::string_view kColorSuffix = ".texture";
+			constexpr std::string_view kDataSuffix = ".linear.texture";
+			TextureUsage usage(m_sourceDir);
+			std::unordered_map<std::string_view, PackItem*> byPath;
+			for (PackItem& item: items)
+			{
+				byPath.emplace(item.folded, &item);
+				if (item.folded.ends_with(kDataSuffix))
+				{
+					usage.AddImage(std::string_view(item.folded).substr(0, item.folded.size() - kDataSuffix.size()));
+				}
+			}
+			for (const PackItem& item: items)
+			{
+				const bool material = item.folded.ends_with(".material");
+				if (!material && !item.folded.ends_with(".toml"))
+				{
+					continue;
+				}
+				std::vector<std::byte> raw;
+				std::span<const std::byte> bytes = item.data;
+				if ((item.flags & PAK_FLAG_ZSTD) != 0u)
+				{
+					raw.resize(static_cast<std::size_t>(item.rawSize));
+					if (ZSTD_isError(ZSTD_decompress(raw.data(), raw.size(), item.data.data(), item.data.size())) != 0u)
+					{
+						return fail("cannot read back '" + item.virtualPath + "'");
+					}
+					bytes = raw;
+				}
+				if (material)
+				{
+					usage.AddMaterial(item.virtualPath, bytes);
+				}
+				else
+				{
+					usage.AddToml(item.virtualPath, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+				}
+			}
+			for (PackItem& item: items)
+			{
+				if (item.sourcePriority != 1 || !item.folded.ends_with(kDataSuffix))
+				{
+					continue;
+				}
+				const std::string stem = item.folded.substr(0, item.folded.size() - kDataSuffix.size());
+				const auto color = byPath.find(stem + std::string(kColorSuffix));
+				const auto uses = usage.Of(stem);
+				if (color == byPath.end() || color->second->sourcePriority != 1 || !uses || (uses->color && uses->data))
+				{
+					continue;
+				}
+				++droppedCopies;
+				droppedBytes += uses->data ? color->second->data.size() : item.data.size();
+				if (uses->data)
+				{
+					color->second->data = std::move(item.data);
+					color->second->flags = item.flags;
+					color->second->rawSize = item.rawSize;
+					color->second->contentHash = item.contentHash;
+				}
+				item.virtualPath.clear();
+			}
+			std::erase_if(items, [](const PackItem& item) { return item.virtualPath.empty(); });
+		}
+
 		{
 			std::ostringstream manifest;
 			manifest << "format=AetherPakManifest\n";
@@ -547,6 +620,10 @@ namespace aether::assetpipeline
 		if (sharedBytes > 0)
 		{
 			std::cout << "  Shared:   " << FormatSize(sharedBytes) << " of repeated data stored once\n";
+		}
+		if (droppedCopies > 0)
+		{
+			std::cout << "  Left out: " << FormatSize(droppedBytes) << " in " << droppedCopies << " image version(s) the game does not read\n";
 		}
 		if (reused > 0)
 		{
