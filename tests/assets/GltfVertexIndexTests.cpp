@@ -1,8 +1,11 @@
 #include <doctest/doctest.h>
 #include <BinaryFormats.hpp>
 
+#include <array>
 #include <cstring>
 #include <functional>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
@@ -78,6 +81,39 @@ TEST_CASE("Native and prepared vertex indexing preserve original geometry identi
 	CHECK(assets::GltfAsset::PrimitiveKey(named->primitives[0]) == "logical:part0"); CHECK(assets::GltfAsset::PrimitiveKey(named->primitives[1]) == "logical:part1");
 	CHECK(named->primitives[0].vertices.size() == 3); CHECK(named->primitives[1].vertices.size() == 3);
 	CHECK(assets::GltfAsset::GeometryPrimitiveKey(named->primitives[0]) == keys[0]); CHECK(named->primitives[0].sphereRadius == 1);
+}
+
+TEST_CASE("Vertex indexing merges exactly the corners that match in every attribute and face shape")
+{
+	using namespace aether;
+	std::mt19937 random(7);
+	assets::GltfAsset asset;
+	auto& primitive = asset.primitives.emplace_back();
+	primitive.vertices.resize(400);
+	primitive.morphTargets.resize(2);
+	for (auto& target : primitive.morphTargets) { target.vertices.resize(primitive.vertices.size()); }
+	for (std::size_t vertex = 0; vertex < primitive.vertices.size(); ++vertex)
+	{
+		primitive.vertices[vertex].position.x = static_cast<float>(random() % 20);
+		for (auto& target : primitive.morphTargets) { target.vertices[vertex].position.y = static_cast<float>(random() % 2); }
+	}
+	for (int corner = 0; corner < 900; ++corner) { primitive.indices.push_back(random() % 300); }
+	for (int corner = 0; corner < 300; ++corner) { primitive.lodIndices.push_back(primitive.indices[random() % 900]); }
+	const auto original = primitive;
+	using Key = std::array<float, 3>;
+	const auto key = [](const assets::GltfPrimitive& source, std::uint32_t index)
+	{
+		return Key{source.vertices[index].position.x, source.morphTargets[0].vertices[index].position.y, source.morphTargets[1].vertices[index].position.y};
+	};
+	std::set<Key> distinct;
+	for (const auto index : original.indices) { distinct.insert(key(original, index)); }
+
+	REQUIRE(asset.OptimizeVertexStorage().has_value());
+
+	CHECK(primitive.vertices.size() == distinct.size());
+	for (const auto& target : primitive.morphTargets) { CHECK(target.vertices.size() == distinct.size()); }
+	for (std::size_t corner = 0; corner < original.indices.size(); ++corner) { REQUIRE(key(primitive, primitive.indices[corner]) == key(original, original.indices[corner])); }
+	for (std::size_t corner = 0; corner < original.lodIndices.size(); ++corner) { REQUIRE(key(primitive, primitive.lodIndices[corner]) == key(original, original.lodIndices[corner])); }
 }
 
 TEST_CASE("Runtime vertex indexing preserves every full-attribute seam and rejects invalid prepared indices")

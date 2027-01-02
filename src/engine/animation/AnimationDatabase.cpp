@@ -515,6 +515,12 @@ namespace aether
 		}
 
 		primitiveMorphMetas.reserve(asset.primitives.size());
+		std::size_t morphDeltaCount = 0;
+		for (const auto& primitive: asset.primitives)
+		{
+			morphDeltaCount += primitive.morphTargets.size() * primitive.vertices.size();
+		}
+		morphDeltas.reserve(morphDeltaCount);
 		for (const auto& primitive: asset.primitives)
 		{
 			PrimitiveMorphMeta meta{
@@ -529,7 +535,6 @@ namespace aether
 				{
 					AE_UNEXPECTED(AetherError::Asset("Morph target vertex count does not match primitive"));
 				}
-				morphDeltas.reserve(morphDeltas.size() + target.vertices.size());
 				for (const auto& delta: target.vertices)
 				{
 					morphDeltas.push_back({

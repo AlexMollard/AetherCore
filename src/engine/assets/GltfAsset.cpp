@@ -29,6 +29,9 @@
 #include "utils/Profiler.hpp"
 #include "utils/StringUtils.hpp"
 
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
 namespace aether::assets
 {
 	namespace
@@ -1205,7 +1208,7 @@ namespace aether::assets
 
 			AE_VERBOSE(LogCategory::Engine, "Mesh loaded: {} nodes, {} skins, {} materials, {} animations", asset.nodes.size(), asset.skins.size(), asset.materials.size(), asset.animations.size());
 
-			if (auto optimized = asset.OptimizeVertexStorage([&](std::size_t bytes) { return budget.Add(bytes); }); !optimized)
+			if (auto optimized = asset.OptimizeVertexStorage([&](std::size_t bytes) { return budget.Add(bytes); }, hdr.version >= 7); !optimized)
 			{
 				return std::unexpected(optimized.error());
 			}
@@ -1297,7 +1300,7 @@ namespace aether::assets
 		return key;
 	}
 
-	Expected<void> GltfAsset::OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve)
+	Expected<void> GltfAsset::OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve, bool weldedByPacker)
 	{
 		for (auto& primitive : primitives)
 		{
@@ -1311,7 +1314,8 @@ namespace aether::assets
 				if (reserve && !reserve(64)) { return std::unexpected(AetherError::Asset("Streaming decode reservation rejected")); }
 				primitive.legacyGeometryKey = GeometryPrimitiveKey(primitive);
 			}
-			if (primitive.indices.empty()) { continue; }
+			// The packer leaves morphed vertices unwelded.
+			if (primitive.indices.empty() || (weldedByPacker && primitive.morphTargets.empty())) { continue; }
 			const std::size_t originalCount = primitive.vertices.size();
 			if (originalCount > std::numeric_limits<std::uint32_t>::max()) { return std::unexpected(AetherError::Asset("Model vertex indexing exceeds size limit")); }
 			const std::size_t maximumUnique = std::min(originalCount, primitive.indices.size() + primitive.lodIndices.size());
@@ -1329,29 +1333,26 @@ namespace aether::assets
 			{
 				constexpr auto unused = std::numeric_limits<std::uint32_t>::max();
 				std::vector<std::uint32_t> table(capacity, unused), remap(originalCount, unused);
+				for (const auto& target: primitive.morphTargets)
+				{
+					if (target.vertices.size() != primitive.vertices.size())
+					{
+						return std::unexpected(AetherError::Asset("Model morph target vertex count does not match primitive"));
+					}
+				}
 				for (auto& index : indexLists | std::views::join)
 				{
-					const auto& vertex = primitive.vertices[index];
-					for (const auto& target: primitive.morphTargets)
+					// Triangles and detail levels share vertices: look each one up once.
+					if (remap[index] != unused)
 					{
-						if (target.vertices.size() != primitive.vertices.size())
-						{
-							return std::unexpected(AetherError::Asset("Model morph target vertex count does not match primitive"));
-						}
+						index = remap[index];
+						continue;
 					}
+					const auto& vertex = primitive.vertices[index];
 					// MeshVertex's offset/size assertions cover every byte: there is no
 					// padding. Both decoders initialize every attribute, including opacity.
-					std::uint64_t hash = 14695981039346656037ull;
-					const auto hashBytes = [&hash](const void* pointer, std::size_t size)
-					{
-						const auto* bytes = static_cast<const unsigned char*>(pointer);
-						for (std::size_t i = 0; i < size; ++i)
-						{
-							hash = (hash ^ bytes[i]) * 1099511628211ull;
-						}
-					};
-					hashBytes(&vertex, sizeof(MeshVertex));
-					for (const auto& target: primitive.morphTargets) { hashBytes(&target.vertices[index], sizeof(GltfMorphDelta)); }
+					std::uint64_t hash = XXH3_64bits(&vertex, sizeof(MeshVertex));
+					for (const auto& target: primitive.morphTargets) { hash = XXH3_64bits_withSeed(&target.vertices[index], sizeof(GltfMorphDelta), hash); }
 					std::size_t slot = static_cast<std::size_t>(hash) & (capacity - 1);
 					const auto equivalent = [&](std::uint32_t other)
 					{
@@ -1364,11 +1365,13 @@ namespace aether::assets
 					};
 					while (table[slot] != unused && !equivalent(table[slot])) { slot = (slot + 1) & (capacity - 1); }
 					if (table[slot] == unused) { table[slot] = index; }
-					index = table[slot]; remap[index] = 0;
+					remap[index] = table[slot];
+					index = table[slot];
 				}
 				for (std::size_t index = 0; index < originalCount; ++index)
 				{
-					if (remap[index] == unused) { continue; }
+					// Only a vertex that stands for itself is kept; duplicates name the one they match.
+					if (remap[index] != index) { continue; }
 					remap[index] = count;
 					if (index != count)
 					{

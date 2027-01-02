@@ -261,6 +261,6 @@ namespace aether::assets
 
 		// Preserve source identities before reducing duplicate CPU/GPU vertex storage.
 		// The callback admits indexing workspace and replacement allocations before use.
-		[[nodiscard]] Expected<void> OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve = {});
+		[[nodiscard]] Expected<void> OptimizeVertexStorage(const std::function<bool(std::size_t)>& reserve = {}, bool weldedByPacker = false);
 	};
 } // namespace aether::assets
