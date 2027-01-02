@@ -302,8 +302,8 @@ namespace aether::editor
 				context.warnings.push_back("This is a " + plan.configName + " build, for testing. Publish from a Release build of the engine to hand the game out.");
 			}
 
-			// Native dependencies sit beside the executable. Aftermath is dev-only and
-			// editor-gated, so it is skipped rather than staged and pruned later.
+			// Native dependencies sit beside the executable. The ones only the editor side uses
+			// are skipped rather than staged and pruned later.
 			std::error_code ec;
 			for (const auto& entry: std::filesystem::directory_iterator(plan.bundleDir, ec))
 			{
@@ -320,7 +320,7 @@ namespace aether::editor
 				{
 					continue;
 				}
-				if (IsAftermathRuntimeFile(entry.path()))
+				if (IsEditorOnlyRuntimeFile(entry.path()))
 				{
 					continue;
 				}
@@ -328,6 +328,10 @@ namespace aether::editor
 				{
 					return Failed("Could not stage a runtime library: " + error, std::string(kEngineBugRemediation));
 				}
+			}
+			if (auto issue = StageRuntimeLibraries(plan.outputDir / plan.runtimeExeName))
+			{
+				return Failed(std::move(issue->message), std::move(issue->remediation));
 			}
 
 			const std::filesystem::path bundleData = plan.bundleDir / "data";

@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -14,6 +15,13 @@
 #include "AssetPipeline.hpp"
 #include "io/PakBackend.hpp"
 #include <fstream>
+
+#ifdef _WIN32
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	include <Windows.h>
+#endif
 
 using namespace aether;
 
@@ -88,6 +96,9 @@ namespace
 			{
 				Write(rel, std::string_view(rel) == "data/config/EngineSettings.toml" ? "[app]\nstartupScene = \"main\"\nautoplay = true\n" : "x");
 			}
+#ifdef _WIN32
+			CopySystemFile("where.exe", "AetherGame.exe"); // a real program that needs only Windows
+#endif
 			Write(std::string("dotnet/host/fxr/10.0.0/") + kFixtureHostFxr, "runtime fixture");
 			Write(std::string("dotnet/shared/Microsoft.NETCore.App/10.0.0/") + kFixtureCoreClr, "runtime fixture");
 			Write(std::string("dotnet/shared/Microsoft.NETCore.App/10.0.0/") + kFixtureHostPolicy, "runtime fixture");
@@ -105,6 +116,15 @@ namespace
 			REQUIRE(io::file_util::CreateDirectories(path.parent_path()).has_value());
 			REQUIRE(io::file_util::WriteText(path, contents).has_value());
 		}
+
+#ifdef _WIN32
+		void CopySystemFile(const char* name, const char* rel) const
+		{
+			wchar_t system[MAX_PATH]{};
+			REQUIRE(GetSystemDirectoryW(system, MAX_PATH) != 0);
+			REQUIRE(std::filesystem::copy_file(std::filesystem::path(system) / name, root / rel, std::filesystem::copy_options::overwrite_existing));
+		}
+#endif
 
 		void Remove(const std::string& rel) const
 		{
@@ -318,6 +338,17 @@ TEST_CASE("VerifyPublishedPackage rejects the Aftermath DLL")
 	CHECK(issue->message.find("Aftermath") != std::string::npos);
 }
 
+TEST_CASE("VerifyPublishedPackage rejects the Launcher's update DLL")
+{
+	const FakePackage package("velopack");
+	package.Write("velopack_libc.dll", "binary");
+
+	const auto issue = editor::VerifyPublishedPackage(package.root, "AetherGame.exe");
+
+	REQUIRE(issue.has_value());
+	CHECK(issue->message.find("velopack_libc.dll") != std::string::npos);
+}
+
 TEST_CASE("VerifyPublishedPackage rejects the editor executable")
 {
 	const FakePackage package("editor");
@@ -346,6 +377,49 @@ TEST_CASE("VerifyPublishedPackage accepts a debug CRT DLL")
 		CHECK(issue->message.find("ucrtbased") == std::string::npos);
 	}
 }
+
+#ifdef _WIN32
+TEST_CASE("A published game gets the Visual C++ runtime it needs, and verification names it when missing")
+{
+	const FakePackage package("runtime_libraries");
+	// Stands in for the game: it imports msvcp140.dll, which imports vcruntime140.dll.
+	package.CopySystemFile("msvcp140_atomic_wait.dll", "AetherGame.exe");
+	const auto game = package.root / "AetherGame.exe";
+
+	auto issue = editor::VerifyPublishedPackage(package.root, "AetherGame.exe");
+	REQUIRE(issue.has_value());
+	CHECK(issue->message.find("MSVCP140.dll") != std::string::npos);
+	CHECK(issue->message.find("KERNEL32") == std::string::npos);
+	CHECK(issue->message.find("api-ms-") == std::string::npos);
+
+	REQUIRE_FALSE(editor::StageRuntimeLibraries(game).has_value());
+	CHECK(io::file_util::Exists(package.root / "MSVCP140.dll"));
+	CHECK(io::file_util::Exists(package.root / "VCRUNTIME140.dll"));
+	CHECK_FALSE(io::file_util::Exists(package.root / "KERNEL32.dll"));
+	REQUIRE(editor::MissingRuntimeLibraries(game).has_value());
+	CHECK(editor::MissingRuntimeLibraries(game)->empty());
+
+	// An unreadable DLL or game is a failure, never "nothing missing".
+	package.Write("VCRUNTIME140.dll", "not a library");
+	issue = editor::VerifyPublishedPackage(package.root, "AetherGame.exe");
+	REQUIRE(issue.has_value());
+	CHECK(issue->message.find("VCRUNTIME140.dll") != std::string::npos);
+	package.Write("AetherGame.exe", "not a program");
+	CHECK(editor::StageRuntimeLibraries(game).has_value());
+}
+
+TEST_CASE("Verification finds a library that is needed only through another library")
+{
+	const FakePackage package("indirect_library");
+	// where.exe imports version.dll; a stand-in beside it brings in the Visual C++ runtime.
+	package.CopySystemFile("msvcp140.dll", "VERSION.dll");
+
+	const auto missing = editor::MissingRuntimeLibraries(package.root / "AetherGame.exe");
+
+	REQUIRE(missing.has_value());
+	CHECK(std::ranges::find(*missing, "VCRUNTIME140.dll") != missing->end());
+}
+#endif
 
 TEST_CASE("A start check reports an error that repeats every frame once")
 {

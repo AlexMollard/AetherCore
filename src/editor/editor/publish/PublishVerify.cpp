@@ -18,6 +18,16 @@
 #include "utils/LogCategory.hpp"
 #include "utils/Logger.hpp"
 
+#ifdef _WIN32
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	include <Windows.h>
+#endif
+
 namespace aether::editor
 {
 	namespace
@@ -54,6 +64,50 @@ namespace aether::editor
 			        "data/scripts/managed/AetherGame.deps.json",
 			};
 		}
+
+#ifdef _WIN32
+		std::filesystem::path SystemDirectory()
+		{
+			wchar_t directory[MAX_PATH]{};
+			const UINT written = GetSystemDirectoryW(directory, MAX_PATH);
+			return written < MAX_PATH ? std::filesystem::path(directory) : std::filesystem::path{};
+		}
+
+		// The Visual C++ runtime installs into System32 too, but it does not come with Windows.
+		// The "1" keeps out Windows' own msvcp60.dll and msvcp_win.dll.
+		bool IsVisualCppRuntime(const std::string& lowerName)
+		{
+			return lowerName == "ucrtbased.dll" || std::ranges::any_of(std::initializer_list<std::string_view>{"concrt1", "msvcp1", "vccorlib1", "vcomp1", "vcruntime1"}, [&](const std::string_view prefix) { return lowerName.starts_with(prefix); });
+		}
+
+		// Load-time imports only: a delay-loaded DLL is not needed to start.
+		std::optional<std::vector<std::string>> ImportedLibraries(const std::filesystem::path& binary)
+		{
+			auto path = std::filesystem::absolute(binary);
+			const HMODULE module = LoadLibraryExW(path.make_preferred().c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+			if (module == nullptr)
+			{
+				return std::nullopt;
+			}
+			// Windows marks a module mapped this way in the low bits of its handle.
+			const auto* base = reinterpret_cast<const std::byte*>(reinterpret_cast<std::uintptr_t>(module) & ~std::uintptr_t{3});
+			const auto* headers = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+			std::optional<std::vector<std::string>> names;
+			if (headers->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+			{
+				names.emplace();
+				if (const DWORD imports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress; imports != 0)
+				{
+					for (const auto* entry = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + imports); entry->Name != 0; ++entry)
+					{
+						names->emplace_back(reinterpret_cast<const char*>(base + entry->Name));
+					}
+				}
+			}
+			FreeLibrary(module);
+			return names;
+		}
+#endif
 
 		std::optional<PublishIssue> VerifyShaders(const std::filesystem::path& enginePak)
 		{
@@ -254,6 +308,74 @@ namespace aether::editor
 		return std::nullopt;
 	}
 
+	std::expected<std::vector<std::string>, PublishIssue> MissingRuntimeLibraries(const std::filesystem::path& executable)
+	{
+		std::vector<std::string> missing;
+#ifdef _WIN32
+		const auto system = SystemDirectory();
+		std::vector<std::filesystem::path> binaries{executable};
+		std::vector<std::string> seen;
+		for (std::size_t i = 0; i < binaries.size(); ++i)
+		{
+			const auto imports = ImportedLibraries(binaries[i]);
+			if (!imports)
+			{
+				return std::unexpected(PublishIssue{.message = "Could not read which DLLs " + binaries[i].filename().generic_string() + " needs; it is not a working 64-bit Windows program.", .remediation = "Rebuild the editor, then publish again."});
+			}
+			for (const std::string& name: *imports)
+			{
+				const std::string lower = LowerAscii(name);
+				if (std::ranges::find(seen, lower) != seen.end())
+				{
+					continue;
+				}
+				seen.push_back(lower);
+				if (const auto beside = executable.parent_path() / name; io::file_util::Exists(beside))
+				{
+					binaries.push_back(beside);
+				}
+				else if (!lower.starts_with("api-ms-") && !lower.starts_with("ext-ms-") && (IsVisualCppRuntime(lower) || !io::file_util::Exists(system / name)))
+				{
+					missing.push_back(name);
+				}
+			}
+		}
+#else
+		static_cast<void>(executable);
+#endif
+		return missing;
+	}
+
+	std::optional<PublishIssue> StageRuntimeLibraries(const std::filesystem::path& executable)
+	{
+#ifdef _WIN32
+		// A copied DLL can need others, so look again until nothing is missing.
+		for (;;)
+		{
+			const auto missing = MissingRuntimeLibraries(executable);
+			if (!missing)
+			{
+				return missing.error();
+			}
+			if (missing->empty())
+			{
+				return std::nullopt;
+			}
+			for (const std::string& name: *missing)
+			{
+				std::error_code ec;
+				if (!std::filesystem::copy_file(SystemDirectory() / name, executable.parent_path() / name, ec))
+				{
+					return PublishIssue{.message = "The game needs " + name + ", which could not be copied from Windows' System32 folder: " + ec.message(), .remediation = "Install the latest Visual C++ Redistributable (x64) from Microsoft, then publish again."};
+				}
+			}
+		}
+#else
+		static_cast<void>(executable);
+		return std::nullopt;
+#endif
+	}
+
 	bool IsPrunablePublishedFile(const std::filesystem::path& path)
 	{
 		// The C# compiler. The editor ships it so that a machine with no .NET SDK can build
@@ -275,9 +397,10 @@ namespace aether::editor
 		return ext == ".cs" || ext == ".csproj" || ext == ".vcxproj" || ext == ".rs" || ext == ".rlib" || ext == ".rmeta" || name == "cargo.toml" || name == "cargo.lock";
 	}
 
-	bool IsAftermathRuntimeFile(const std::filesystem::path& path)
+	bool IsEditorOnlyRuntimeFile(const std::filesystem::path& path)
 	{
-		return LowerAscii(path.stem().generic_string()).starts_with("gfsdk_aftermath");
+		const std::string name = LowerAscii(path.filename().generic_string());
+		return name.starts_with("gfsdk_aftermath") || name.starts_with("velopack_libc");
 	}
 
 	bool IsPakSidecarFile(const std::filesystem::path& path)
@@ -363,14 +486,29 @@ namespace aether::editor
 			{
 				return PublishIssue{.message = "The published build contains a dev/source file: " + path.filename().generic_string() + ".", .remediation = "This is an engine bug - the prune step should have removed it. Report it."};
 			}
-			if (IsAftermathRuntimeFile(path))
+			if (IsEditorOnlyRuntimeFile(path))
 			{
-				return PublishIssue{.message = "The published build contains NVIDIA Aftermath (" + path.filename().generic_string() + "), which is dev-only.", .remediation = "This is an engine bug - staging must skip it. Report it."};
+				return PublishIssue{.message = "The published build contains " + path.filename().generic_string() + ", which games do not use.", .remediation = "This is an engine bug - staging must skip it. Report it."};
 			}
 			if (IsPakSidecarFile(path))
 			{
 				return PublishIssue{.message = "The published build contains a packer sidecar: " + path.filename().generic_string() + ".", .remediation = "This is an engine bug - the prune step should have removed it. Report it."};
 			}
+		}
+
+		const auto missingLibraries = MissingRuntimeLibraries(packageDir / std::filesystem::path(runtimeExeName));
+		if (!missingLibraries)
+		{
+			return missingLibraries.error();
+		}
+		if (!missingLibraries->empty())
+		{
+			std::string names;
+			for (const std::string& name: *missingLibraries)
+			{
+				names += (names.empty() ? "" : ", ") + name;
+			}
+			return PublishIssue{.message = "The published build is missing DLLs the game needs to start: " + names + ".", .remediation = "Publish again; if it persists, install the latest Visual C++ Redistributable (x64) from Microsoft."};
 		}
 
 		if (auto issue = VerifyShaders(packageDir / "data" / "engine.pak"))
