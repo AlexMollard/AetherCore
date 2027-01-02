@@ -3,7 +3,7 @@
   "target": "web",
   "profile": "webgpu-3d-v1",
   "language": "rust",
-  "engineRevision": "e98dfcc24eb7959fb58d7561275c2c4232881341",
+  "engineRevision": "e38890ad7bc8d80ee14daf506150043850b24b04",
   "project": {
     "id": "FoxShowcase",
     "name": "Sunset Sanctuary",
@@ -38,18 +38,18 @@
     },
     {
       "path": "AetherGame.data",
-      "sizeBytes": 442976,
-      "sha256": "a8408e2b574b851abafcd84476c58e674b5a2be8e95a89b16cf5a357470bd042"
+      "sizeBytes": 463988,
+      "sha256": "8215c19d8f3a101c61a672c0c12d87fc1f87283ac6a917f80d8ce927eaf14593"
     },
     {
       "path": "AetherGame.js",
       "sizeBytes": 214714,
-      "sha256": "d242f6b0da7468589b6643e22c637b03820c5c615dcd2dafc85f17896a5caf44"
+      "sha256": "a6f601772ca94abd5d842fc0a0dd1600d322810ea9467e085b80fa1ccaafa6d2"
     },
     {
       "path": "AetherGame.wasm",
-      "sizeBytes": 5578472,
-      "sha256": "aa478bc6512a3d78b4c11a14ace77d4759b1593553dd49f72f249d3ecda778dc"
+      "sizeBytes": 5598305,
+      "sha256": "4384bb8d2f75da1d99f70331d222f032cc09cd8b67488adba133f7073702c9fc"
     },
     {
       "path": "audio-worklet.js",
@@ -58,8 +58,8 @@
     },
     {
       "path": "DISTRIBUTION.md",
-      "sizeBytes": 901,
-      "sha256": "d511f7e99acde8083d3bbcf99eafe21330cd9ef92f05340c393b67ae75631174"
+      "sizeBytes": 1504,
+      "sha256": "4d4c638cb84d1364c2737a546746bdddb8aeb32fca9a8473c1bab4b2fb3e715a"
     },
     {
       "path": "engine.pak",
@@ -68,8 +68,8 @@
     },
     {
       "path": "game.pak",
-      "sizeBytes": 37846296,
-      "sha256": "b50802d5676731f9abed8796afae5666bd19dd934cb4b5b433f47e18e0d97aae"
+      "sizeBytes": 12940331,
+      "sha256": "7ee16d5165768a3bfa84224d4bcf5746170a152bcbbbdfeb5d06cdc2cb3e79f3"
     },
     {
       "path": "index.html",
@@ -88,8 +88,8 @@
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
-      "sizeBytes": 56602,
-      "sha256": "05d289d5c65ab2f33af8334b537fae4b37d921aa606d198e2ca59e194b642dbf"
+      "sizeBytes": 57823,
+      "sha256": "71c33b2f9c4cd2f0e4bb1d92f9df54761d7e1b1b800537a32b968c63f24b5ceb"
     }
   ],
   "adapterRequirements": {
@@ -165,9 +165,9 @@
   },
   "gameplayInputs": {
     "Cargo.toml": "9db80c76dc6c1e19a4bacfe382f58132358723feb37295dd369ad15a92c4d0d9",
-    "src/interactions.rs": "d5e411b2b09df33833db29aeb78a1d49bf4bfb0e126fed77c2a031bdac768a55",
-    "src/lib.rs": "cabca98879ebf88451274c37626c15e552e278283b435107989412c9e1458c7b",
-    "src/player.rs": "1646e9d0a99b423eb04fca7b41fb56ebbc54a8aa662bd4dfc1f25dfda68fa760",
-    "src/wildlife.rs": "364b40adf29b97a43a6d2227b9fb815d699818813bcf3a2d91aeb6a3144e11b8"
+    "src/interactions.rs": "2a6a885e1fd37aa6211ef52ee47f67e804ca79bbb9135c3ca9f9fd254ddc006b",
+    "src/lib.rs": "318f3c9d542d44c8aa1d635003f4d75598b33cb6d488771d96e032ab057a45f7",
+    "src/player.rs": "d1b2c4d79045550178eed482dfe405c32b0a3193e3e08694dcfeb2265dfbc7b5",
+    "src/wildlife.rs": "61b451352007d6ba044d33190f31f8f2948e0770fdb123bf70a314e5f040bc92"
   }
 }
