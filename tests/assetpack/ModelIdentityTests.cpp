@@ -9,6 +9,9 @@
 #include <fstream>
 #include <string>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 #include "MeshProcessor.hpp"
 #include "BakeAll.hpp"
@@ -17,6 +20,7 @@
 #include "PakWriter.hpp"
 #include "assets/ExternalAnimation.hpp"
 #include "assets/GltfAsset.hpp"
+#include "assets/ModelPose.hpp"
 #include "io/FileUtil.hpp"
 #include "io/FileSystem.hpp"
 #include "io/MemoryPak.hpp"
@@ -292,6 +296,81 @@ TEST_CASE("A clip that turns a bone called root does not turn the loader's own r
 	const auto& bones = model->skins[0].joints;
 	CHECK(std::find(bones.begin(), bones.end(), node) != bones.end());
 	CHECK(model->nodes[node].name == "root");
+}
+
+TEST_CASE("A turned and scaled armature keeps its place above the root joint")
+{
+	using namespace aether;
+	// Armature > Hips > Head, with the triangle skinned to Hips. Exporters leave the mesh in the
+	// armature's space (the bind matrices ignore it) or in the scene's (the bind matrices undo it).
+	struct Case
+	{
+		glm::vec3 scale;
+		bool meshInArmatureSpace;
+	};
+	for (const auto& [scale, meshInArmatureSpace]: {Case{{100, 100, 100}, true}, Case{{0.01f, 0.01f, 0.01f}, false}, Case{{-2, 2, 2}, true}})
+	{
+		CAPTURE(scale.x);
+		const glm::quat turn(0.70710678f, -0.70710678f, 0.0f, 0.0f);
+		const glm::mat4 armature = glm::translate(glm::mat4(1.0f), {5, 0, 0}) * glm::mat4_cast(turn) * glm::scale(glm::mat4(1.0f), scale);
+		const glm::mat4 hips = glm::translate(glm::mat4(1.0f), {0, 0, 1});
+		const glm::mat4 head = glm::translate(glm::mat4(1.0f), {0, 0, 2});
+		const glm::mat4 bindSpace = meshInArmatureSpace ? glm::mat4(1.0f) : armature;
+		const std::array<glm::mat4, 2> inverseBinds{glm::inverse(bindSpace * hips), glm::inverse(bindSpace * hips * head)};
+
+		ModelBakeFixture fixture;
+		std::array<std::byte, 48 + 12 + sizeof(inverseBinds)> skin{};
+		const std::array<float, 12> weights{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+		std::memcpy(skin.data(), weights.data(), sizeof(weights)); // the joint indices after it stay 0
+		std::memcpy(skin.data() + 60, inverseBinds.data(), sizeof(inverseBinds));
+		std::ofstream(fixture.root / "assets/models/skin.bin", std::ios::binary).write(reinterpret_cast<const char*>(skin.data()), skin.size());
+		auto& document = fixture.document;
+		document["buffers"].push_back({{"uri", "skin.bin"}, {"byteLength", skin.size()}});
+		document["bufferViews"].push_back({{"buffer", 1}, {"byteOffset", 0}, {"byteLength", 48}});
+		document["bufferViews"].push_back({{"buffer", 1}, {"byteOffset", 48}, {"byteLength", 12}});
+		document["bufferViews"].push_back({{"buffer", 1}, {"byteOffset", 60}, {"byteLength", sizeof(inverseBinds)}});
+		document["accessors"].push_back({{"bufferView", 4}, {"componentType", 5126}, {"count", 3}, {"type", "VEC4"}});
+		document["accessors"].push_back({{"bufferView", 5}, {"componentType", 5121}, {"count", 3}, {"type", "VEC4"}});
+		document["accessors"].push_back({{"bufferView", 6}, {"componentType", 5126}, {"count", 2}, {"type", "MAT4"}});
+		document["meshes"][0]["primitives"][0]["attributes"]["WEIGHTS_0"] = 4;
+		document["meshes"][0]["primitives"][0]["attributes"]["JOINTS_0"] = 5;
+		auto& nodes = document["nodes"];
+		nodes[0]["skin"] = 0;
+		nodes.push_back({{"name", "Armature"}, {"translation", {5, 0, 0}}, {"rotation", {turn.x, turn.y, turn.z, turn.w}}, {"scale", {scale.x, scale.y, scale.z}}, {"children", {2}}});
+		nodes.push_back({{"name", "Hips"}, {"translation", {0, 0, 1}}, {"children", {3}}});
+		nodes.push_back({{"name", "Head"}, {"translation", {0, 0, 2}}});
+		document["scenes"][0]["nodes"] = {0, 1};
+		document["skins"] = {{{"joints", {2, 3}}, {"inverseBindMatrices", 6}}};
+		document["animations"][0]["channels"][0]["target"]["node"] = 2;
+		fixture.WriteModel("first");
+		REQUIRE(assetpipeline::BakeAllModels(fixture.root).baked == 1);
+		const auto mesh = ReadBakeBytes(fixture.root / "assets/models/first.mesh");
+		REQUIRE(fixture.LoadMesh(mesh));
+		const auto model = assets::GltfAsset::LoadFromMemory(mesh, "model_bake_fixture://assets/models/first.mesh");
+		REQUIRE(model.has_value());
+		REQUIRE(model->skins.size() == 1);
+		REQUIRE(model->skins[0].joints.size() == 2);
+		REQUIRE(model->primitives.size() == 1);
+		const auto joint = [&](std::string_view name) { return static_cast<std::size_t>(std::ranges::find(model->nodes, name, &assets::GltfNode::name) - model->nodes.begin()); };
+		REQUIRE(joint("Head") < model->nodes.size());
+		CHECK(model->nodes[joint("Hips")].parentIndex == 0); // still what locking the root acts on
+
+		const float tolerance = 1e-4f * std::max(1.0f, std::abs(scale.x));
+		const auto isNear = [&](const glm::vec3& a, const glm::vec3& b) { return glm::distance(a, b) < tolerance; };
+		const auto check = [&](const Expected<assets::ModelPose>& pose, const glm::mat4& hipsLocal)
+		{
+			REQUIRE(pose.has_value());
+			CHECK(isNear(glm::vec3(pose->nodeWorld[joint("Head")][3]), glm::vec3((armature * hipsLocal * head)[3])));
+			for (const auto& vertex: model->primitives[0].vertices)
+			{
+				const glm::vec3 posed(pose->skins[0][vertex.jointIndices.x] * glm::vec4(vertex.position, 1.0f));
+				const auto& corners = std::array<glm::vec3, 3>{glm::vec3{0}, {1, 0, 0}, {0, 1, 0}};
+				CHECK(std::ranges::any_of(corners, [&](const glm::vec3& corner) { return isNear(posed, glm::vec3(armature * hipsLocal * inverseBinds[0] * glm::vec4(corner, 1.0f))); }));
+			}
+		};
+		check(assets::EvaluateModelPose(*model), hips);
+		check(assets::EvaluateModelPose(*model, 0u, 1.0f, false), hips * glm::mat4_cast(glm::quat(0.7071068f, 0.0f, 0.0f, 0.7071068f)));
+	}
 }
 
 TEST_CASE("Model bake cache repairs every missing companion and header-valid mesh truncation")

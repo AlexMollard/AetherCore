@@ -206,6 +206,7 @@ TEST_CASE("A VRM 1.0 character imports its bones, springs, constraints and toon 
 	CHECK(constraints[1].source == bone("twist"));
 	CHECK(constraints[1].axis[1] == 1.0f);
 	CHECK(constraints[1].weight == 0.5f);
+	CHECK(skel.Read<glm::mat4>() == glm::mat4(1.0f)); // no armature above the root joint
 	CHECK(skel.Remaining() == 0);
 
 	REQUIRE(result.materialFiles.size() == 2);

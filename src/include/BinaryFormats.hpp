@@ -16,9 +16,10 @@ inline constexpr uint32_t kMaxMeshChunks = 256; // per submesh
 #pragma pack(push, 1)
 
 inline constexpr char SKEL_MAGIC[4] = {'S', 'K', 'E', 'L'};
-// v3 appends spring bones and node constraints; a skeleton without any is still written as v1.
+// v3 appends spring bones and node constraints, v4 then the transform of the armature above the root
+// joints (a column-major float[16]); a skeleton that needs neither is still written as v1.
 // (2 was an earlier spring layout that never shipped.)
-inline constexpr uint32_t SKEL_VERSION = 3;
+inline constexpr uint32_t SKEL_VERSION = 4;
 
 struct SkelHeaderDisk
 {
@@ -313,7 +314,7 @@ static_assert(sizeof(MaterialHeaderDisk) == 64);
 
 inline bool CheckMagic(const SkelHeaderDisk& h)
 {
-	return h.magic[0] == 'S' && h.magic[1] == 'K' && h.magic[2] == 'E' && h.magic[3] == 'L' && (h.version == 1 || h.version == SKEL_VERSION);
+	return h.magic[0] == 'S' && h.magic[1] == 'K' && h.magic[2] == 'E' && h.magic[3] == 'L' && (h.version == 1 || h.version == 3 || h.version == SKEL_VERSION);
 }
 
 inline bool CheckMagic(const MeshHeaderDisk& h)

@@ -217,8 +217,12 @@ namespace aether::assets
 			outS.x = glm::length(col0);
 			outS.y = glm::length(col1);
 			outS.z = glm::length(col2);
+			if (glm::determinant(glm::mat3(mat)) < 0.0f)
+			{
+				outS.x = -outS.x; // a quaternion cannot mirror
+			}
 
-			if (outS.x > 0.0001f)
+			if (std::abs(outS.x) > 0.0001f)
 			{
 				col0 /= outS.x;
 			}
@@ -368,6 +372,27 @@ namespace aether::assets
 				{
 					AE_WARN(LogCategory::Engine, "Invalid spring bones or constraints in skeleton: {}", skelPath);
 					return false;
+				}
+				if (hdr.version >= 4)
+				{
+					glm::mat4 armature{};
+					const bool isRead = reader.TryRead(armature);
+					const float determinant = glm::determinant(armature);
+					if (!isRead || !std::isfinite(determinant) || determinant == 0.0f || !glm::all(glm::lessThan(glm::abs(armature[3]), glm::vec4(std::numeric_limits<float>::infinity()))))
+					{
+						AE_WARN(LogCategory::Engine, "Invalid armature transform in skeleton: {}", skelPath);
+						return false;
+					}
+					// The model's own root node stands in for the armature, so a root joint is still its child.
+					DecomposeTransform(armature, asset.nodes[0].translation, asset.nodes[0].rotation, asset.nodes[0].scale);
+					for (uint32_t i = 0; i < hdr.boneCount; ++i)
+					{
+						if (bones[i].parentIndex < 0)
+						{
+							GltfNode& rootJoint = asset.nodes[boneNodeOffset + i];
+							DecomposeTransform(glm::inverse(armature) * boneWorld[i], rootJoint.translation, rootJoint.rotation, rootJoint.scale);
+						}
+					}
 				}
 				for (const auto& c: colliders)
 				{

@@ -287,9 +287,9 @@ namespace aether::assetpipeline
 				const float I = a * e - b * d;
 				const float det = a * A + b * B + c * C;
 				const float invDet = 1.f / det;
-				out.x = (A * in.x + D * in.y + G * in.z) * invDet;
-				out.y = (B * in.x + E * in.y + H * in.z) * invDet;
-				out.z = (C * in.x + F * in.y + I * in.z) * invDet;
+				out.x = (A * in.x + B * in.y + C * in.z) * invDet;
+				out.y = (D * in.x + E * in.y + F * in.z) * invDet;
+				out.z = (G * in.x + H * in.y + I * in.z) * invDet;
 			}
 
 			struct Bounds
@@ -363,7 +363,106 @@ namespace aether::assetpipeline
 				return XXH3_64bits_digest(&state);
 			}
 
-			std::vector<BoneInfo> CollectBones(const cgltf_data& data)
+			bool IsNear(const glm::mat4& a, const glm::mat4& b)
+			{
+				for (int column = 0; column < 4; ++column)
+				{
+					if (!glm::all(glm::lessThanEqual(glm::abs(a[column] - b[column]), glm::vec4(1e-4f))))
+					{
+						return false;
+					}
+				}
+				return true;
+			}
+
+			bool IsInvertible(const glm::mat4& matrix)
+			{
+				const float determinant = std::abs(glm::determinant(matrix));
+				return std::isfinite(determinant) && determinant > 1e-20f;
+			}
+
+			// Exporters often turn or scale the armature node above the root joint (Z-up, centimetres) and
+			// leave the mesh in the armature's own space. Such a mesh is baked where it stands in the scene.
+			struct ArmatureInfo
+			{
+				glm::mat4 transform{1.0f};
+				std::unordered_map<const cgltf_skin*, glm::mat4> meshToModel; // only skins under a moved armature
+			};
+
+			glm::mat4 InverseBind(const cgltf_skin& skin, cgltf_size joint)
+			{
+				glm::mat4 inverseBind(1.0f);
+				if (skin.inverse_bind_matrices && joint < skin.inverse_bind_matrices->count)
+				{
+					cgltf_accessor_read_float(skin.inverse_bind_matrices, joint, glm::value_ptr(inverseBind), 16);
+				}
+				return inverseBind;
+			}
+
+			ArmatureInfo FindArmature(const cgltf_data& data)
+			{
+				ArmatureInfo out;
+				std::unordered_map<const cgltf_node*, const cgltf_skin*> owners; // the first skin to list each joint
+				for (cgltf_size si = 0; si < data.skins_count; ++si)
+				{
+					const cgltf_skin& skin = data.skins[si];
+					const std::span joints(skin.joints, skin.joints_count);
+					const auto shared = std::ranges::find_if(joints, [&](const cgltf_node* joint) { return owners.contains(joint); });
+					// Skins that share joints share those joints' bind matrices, so they move together.
+					const cgltf_skin* owner = shared != joints.end() ? owners.at(*shared) : nullptr;
+					for (const cgltf_node* joint: joints)
+					{
+						owners.try_emplace(joint, owner != nullptr ? owner : &skin);
+					}
+					if (owner != nullptr)
+					{
+						if (const auto moved = out.meshToModel.find(owner); moved != out.meshToModel.end())
+						{
+							const glm::mat4 meshToModel = moved->second;
+							out.meshToModel.emplace(&skin, meshToModel);
+						}
+						continue;
+					}
+
+					cgltf_size root = 0;
+					for (const cgltf_node* node = joints.empty() ? nullptr : joints[0]; node != nullptr; node = node->parent)
+					{
+						if (const auto it = std::ranges::find(joints, node); it != joints.end())
+						{
+							root = static_cast<cgltf_size>(it - joints.begin());
+						}
+					}
+					glm::mat4 armature(1.0f);
+					if (!joints.empty() && joints[root]->parent != nullptr)
+					{
+						cgltf_node_transform_world(joints[root]->parent, glm::value_ptr(armature));
+					}
+					if (si > 0 && !IsNear(armature, out.transform))
+					{
+						std::cerr << "  MeshProcessor: WARNING - the model has armatures with different transforms; animated root joints use the first one's\n";
+					}
+					if (IsNear(armature, glm::mat4(1.0f)))
+					{
+						continue;
+					}
+					glm::mat4 rootWorld;
+					cgltf_node_transform_world(joints[root], glm::value_ptr(rootWorld));
+					const glm::mat4 meshToModel = rootWorld * InverseBind(skin, root);
+					if (!IsInvertible(armature) || !IsInvertible(meshToModel))
+					{
+						std::cerr << "  MeshProcessor: WARNING - ignored an armature transform that flattens the model\n";
+						continue;
+					}
+					if (si == 0)
+					{
+						out.transform = armature;
+					}
+					out.meshToModel.emplace(&skin, meshToModel);
+				}
+				return out;
+			}
+
+			std::vector<BoneInfo> CollectBones(const cgltf_data& data, const ArmatureInfo& armature)
 			{
 				std::vector<BoneInfo> bones;
 				std::vector<bool> seen(data.nodes_count, false);
@@ -371,6 +470,7 @@ namespace aether::assetpipeline
 				for (cgltf_size si = 0; si < data.skins_count; ++si)
 				{
 					const cgltf_skin& skin = data.skins[si];
+					const auto moved = armature.meshToModel.find(&skin);
 					for (cgltf_size ji = 0; ji < skin.joints_count; ++ji)
 					{
 						const int32_t nodeIdx = ToIndex(skin.joints[ji], data);
@@ -385,14 +485,12 @@ namespace aether::assetpipeline
 						info.originalIndex = nodeIdx;
 						info.parentIndex = (data.nodes[static_cast<std::size_t>(nodeIdx)].parent) ? ToIndex(data.nodes[static_cast<std::size_t>(nodeIdx)].parent, data) : -1;
 
-						if (skin.inverse_bind_matrices && ji < skin.inverse_bind_matrices->count)
+						glm::mat4 inverseBind = InverseBind(skin, ji);
+						if (moved != armature.meshToModel.end())
 						{
-							cgltf_accessor_read_float(skin.inverse_bind_matrices, ji, info.ibm.data(), 16);
+							inverseBind = inverseBind * glm::inverse(moved->second);
 						}
-						else
-						{
-							info.ibm = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-						}
+						std::memcpy(info.ibm.data(), glm::value_ptr(inverseBind), sizeof(float) * 16);
 
 						bones.push_back(std::move(info));
 					}
@@ -700,6 +798,7 @@ namespace aether::assetpipeline
 			{
 				std::vector<BoneInfo> bones;
 				std::vector<uint32_t> remapTable;
+				ArmatureInfo armature;
 				std::vector<std::byte> skelData;
 				std::string skelHashStr;
 				uint64_t skelHash = 0;
@@ -1092,7 +1191,8 @@ namespace aether::assetpipeline
 			SkeletonResult ProcessSkeleton(cgltf_data* data, const std::string& sourcePath, const nlohmann::json& json)
 			{
 				SkeletonResult out;
-				std::vector<BoneInfo> bones = CollectBones(*data);
+				out.armature = FindArmature(*data);
+				std::vector<BoneInfo> bones = CollectBones(*data, out.armature);
 				if (bones.empty() && data->animations_count > 0)
 				{
 					bones = CollectSynthesizedBones(*data);
@@ -1119,7 +1219,8 @@ namespace aether::assetpipeline
 				const std::string skelName = Stem(sourcePath);
 				const SecondaryMotion motion = ReadSecondaryMotion(json, *data, out.remapTable);
 				SkelHeaderDisk hdr;
-				hdr.version = motion.IsEmpty() ? 1 : SKEL_VERSION;
+				const bool isPlain = motion.IsEmpty() && out.armature.transform == glm::mat4(1.0f);
+				hdr.version = isPlain ? 1 : SKEL_VERSION;
 				hdr.boneCount = static_cast<uint32_t>(out.bones.size());
 				hdr.nameLen = static_cast<uint16_t>(skelName.size());
 				hdr.skeletonHash = out.skelHash;
@@ -1138,7 +1239,7 @@ namespace aether::assetpipeline
 					Append(out.skelData, remappedParent);
 					AppendBytes(out.skelData, bone.ibm.data(), sizeof(float) * 16);
 				}
-				if (!motion.IsEmpty())
+				if (!isPlain)
 				{
 					const auto append = [&out](const auto& records)
 					{
@@ -1148,6 +1249,7 @@ namespace aether::assetpipeline
 					append(motion.colliders);
 					append(motion.springs);
 					append(motion.constraints);
+					AppendBytes(out.skelData, glm::value_ptr(out.armature.transform), sizeof(float) * 16);
 				}
 
 				out.valid = true;
@@ -1889,8 +1991,8 @@ namespace aether::assetpipeline
 						continue;
 					}
 
-					float worldMat[16];
-					cgltf_node_transform_world(&node, worldMat);
+					glm::mat4 nodeToModel;
+					cgltf_node_transform_world(&node, glm::value_ptr(nodeToModel));
 
 					// A mesh without joints of its own follows the nearest bone at or above its node.
 					uint32_t carrier = UINT32_MAX;
@@ -1910,16 +2012,13 @@ namespace aether::assetpipeline
 							// Skinning applies the bone's bind matrix, which need not match where its node sits.
 							glm::mat4 boneWorld;
 							cgltf_node_transform_world(bone, glm::value_ptr(boneWorld));
-							const glm::mat4 bound = glm::inverse(glm::make_mat4(skeleton.bones[carrier].ibm.data())) * glm::inverse(boneWorld) * glm::make_mat4(worldMat);
-							std::memcpy(worldMat, glm::value_ptr(bound), sizeof(worldMat));
+							nodeToModel = glm::inverse(glm::make_mat4(skeleton.bones[carrier].ibm.data())) * glm::inverse(boneWorld) * nodeToModel;
 						}
 						else if (bone == nullptr && node.skin == nullptr)
 						{
 							std::cerr << "  MeshProcessor: WARNING - mesh '" << SafeStr(node.name) << "' is not attached to the model's skeleton and will follow its first bone; parent it to a joint\n";
 						}
 					}
-					const glm::mat3 linear(glm::make_mat4(worldMat));
-					const bool mirrored = glm::determinant(linear) < 0.0f;
 
 					for (cgltf_size pi = 0; pi < node.mesh->primitives_count; ++pi)
 					{
@@ -1959,6 +2058,12 @@ namespace aether::assetpipeline
 						{
 							std::cerr << "  MeshProcessor: WARNING - skinned primitive on '" << SafeStr(node.name) << "' has no resolvable skin; joint indices will remain sentinel.\n";
 						}
+						const auto movedSkin = skeleton.armature.meshToModel.find(resolvedSkin);
+						const bool isMoved = !isSkinned || movedSkin != skeleton.armature.meshToModel.end();
+						const glm::mat4 toModel = isSkinned && isMoved ? movedSkin->second : nodeToModel;
+						const float* const worldMat = glm::value_ptr(toModel);
+						const glm::mat3 linear(toModel);
+						const bool mirrored = glm::determinant(linear) < 0.0f;
 
 						std::vector<DiskMeshVertex> verts(vertCount);
 						for (uint32_t v = 0; v < vertCount; ++v)
@@ -1971,7 +2076,7 @@ namespace aether::assetpipeline
 						{
 							DiskMeshVertex& dst = verts[v];
 
-							if (isSkinned)
+							if (!isMoved)
 							{
 								cgltf_accessor_read_float(posAcc, v, dst.position, 3);
 							}
@@ -1989,7 +2094,7 @@ namespace aether::assetpipeline
 							if (normAcc)
 							{
 								cgltf_accessor_read_float(normAcc, v, dst.normal, 3);
-								if (!isSkinned)
+								if (isMoved)
 								{
 									const Vec3 normIn{dst.normal[0], dst.normal[1], dst.normal[2]};
 									Vec3 normOut;
@@ -2003,7 +2108,7 @@ namespace aether::assetpipeline
 							if (tanAcc)
 							{
 								cgltf_accessor_read_float(tanAcc, v, dst.tangent, 4);
-								if (!isSkinned)
+								if (isMoved)
 								{
 									const glm::vec3 tangent = linear * glm::make_vec3(dst.tangent);
 									std::memcpy(dst.tangent, glm::value_ptr(tangent), sizeof(float) * 3);
@@ -2147,7 +2252,7 @@ namespace aether::assetpipeline
 								{
 									cgltf_accessor_read_float(positionTarget, v, value, 3);
 									Vec3 delta{value[0], value[1], value[2]};
-									if (!isSkinned)
+									if (isMoved)
 									{
 										Vec3 world{
 										        worldMat[0] * delta.x + worldMat[4] * delta.y + worldMat[8] * delta.z,
@@ -2165,7 +2270,7 @@ namespace aether::assetpipeline
 								{
 									cgltf_accessor_read_float(normalTarget, v, value, 3);
 									Vec3 delta{value[0], value[1], value[2]};
-									if (!isSkinned)
+									if (isMoved)
 									{
 										Vec3 world;
 										Mat3InverseTransposeMulVec3(worldMat, delta, world);
@@ -2180,7 +2285,7 @@ namespace aether::assetpipeline
 								{
 									cgltf_accessor_read_float(tangentTarget, v, value, 3);
 									const Vec3 delta{value[0], value[1], value[2]};
-									if (isSkinned)
+									if (!isMoved)
 									{
 										deltas[v].tangent[0] = delta.x;
 										deltas[v].tangent[1] = delta.y;
@@ -2208,7 +2313,7 @@ namespace aether::assetpipeline
 							subMesh.morphDeltas.push_back(std::move(deltas));
 						}
 
-						if (mirrored && !isSkinned)
+						if (mirrored && isMoved)
 						{
 							for (std::size_t k = 0; k + 2 < indices.size(); k += 3)
 							{

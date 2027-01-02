@@ -215,6 +215,18 @@ TEST_CASE("A mirrored glTF node keeps its surface facing outwards")
 	CHECK(mesh.vertices[0].tangent[3] == 1.0f);
 }
 
+TEST_CASE("Authored normals turn with their glTF node")
+{
+	Model model;
+	model.document["meshes"][0]["primitives"][0]["attributes"]["NORMAL"] = model.Add<float>({0, 0, 1, 0, 0, 1, 0, 0, 1}, 5126, "VEC3");
+	// A quarter turn around X tips the face from +Z to -Y; the uneven scale must not tilt it.
+	model.document["nodes"][0]["rotation"] = {0.70710678, 0, 0, 0.70710678};
+	model.document["nodes"][0]["scale"] = {1, 3, 2};
+	const Mesh mesh = Read(model.Process());
+	CheckNear(mesh.Facing(), {0, -1, 0});
+	CheckNear(glm::normalize(glm::make_vec3(mesh.vertices[0].normal)), {0, -1, 0});
+}
+
 TEST_CASE("A rigid mesh on a skinned glTF character follows the joint it hangs from")
 {
 	// Armature (scaled) > Hips > Helper > Hand > Sword. Only Hips and Hand are joints.
