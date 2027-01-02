@@ -26,6 +26,7 @@
 #include "utils/BinaryReader.hpp"
 #include "utils/Expected.hpp"
 #include "utils/Logger.hpp"
+#include "utils/ParallelFor.hpp"
 #include "utils/Profiler.hpp"
 #include "utils/StringUtils.hpp"
 
@@ -1208,6 +1209,15 @@ namespace aether::assets
 
 			AE_VERBOSE(LogCategory::Engine, "Mesh loaded: {} nodes, {} skins, {} materials, {} animations", asset.nodes.size(), asset.skins.size(), asset.materials.size(), asset.animations.size());
 
+			// Streaming works within a budget beside a running game, so it stays on its one thread.
+			constexpr std::uint32_t kManyVertices = 50'000;
+			if (budget.reserve == nullptr && hdr.vertexCount >= kManyVertices)
+			{
+				utils::ParallelFor(asset.primitives.size(), [&](std::size_t i)
+				{
+					asset.primitives[i].legacyGeometryKey = GltfAsset::GeometryPrimitiveKey(asset.primitives[i]);
+				});
+			}
 			if (auto optimized = asset.OptimizeVertexStorage([&](std::size_t bytes) { return budget.Add(bytes); }, hdr.version >= 7); !optimized)
 			{
 				return std::unexpected(optimized.error());

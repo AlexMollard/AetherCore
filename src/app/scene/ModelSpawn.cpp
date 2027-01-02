@@ -1,6 +1,9 @@
 #include "scene/ModelSpawn.hpp"
 
 #include <algorithm>
+#include <array>
+#include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "assets/AssetDatabase.hpp"
@@ -18,6 +21,7 @@
 #include "scene/World.hpp"
 #include "scripting/SceneContext.hpp"
 #include "utils/Logger.hpp"
+#include "utils/ParallelFor.hpp"
 
 namespace aether::app::scene
 {
@@ -25,7 +29,7 @@ namespace aether::app::scene
 	// the LoadedModel for `path`, loading it on first use and RELOADING when the file's
 	// FileSystem::ContentStamp changed (re-extract / re-bake). Superseded entries stay
 	// alive in ctx.loadedModels so live MeshComponent.mesh pointers never dangle.
-	LoadedModel* LoadCachedModel(AssetManager& assets, scripting::SceneContext& ctx, const std::string& path)
+	LoadedModel* LoadCachedModel(AssetManager& assets, scripting::SceneContext& ctx, const std::string& path, const assets::GltfAsset* read)
 	{
 		if (auto* streamed = assets.GetStreaming().FindModel(path))
 			return streamed;
@@ -52,7 +56,7 @@ namespace aether::app::scene
 			// content is appended and the stale entry stays alive, so live
 			// MeshComponent.mesh pointers into it never dangle.
 		}
-		auto result = assets.LoadModel(path);
+		auto result = read != nullptr ? assets.LoadModel(path, *read) : assets.LoadModel(path);
 		if (!result)
 		{
 			AE_WARN(LogCategory::App, "ModelSpawn: failed to load '{}': {}", path, result.error());
@@ -62,6 +66,43 @@ namespace aether::app::scene
 		ctx.loadedModelMap[resolved] = ctx.loadedModels.size() - 1;
 		ctx.loadedModelStamps[resolved] = stamp;
 		return &ctx.loadedModels.back();
+	}
+
+	void PreloadModels(AssetManager& assets, scripting::SceneContext& ctx, std::span<const std::string> paths)
+	{
+		std::vector<std::string> missing;
+		std::unordered_set<std::string> seen;
+		for (const std::string& path: paths)
+		{
+			const std::string resolved = io::FileSystem::ResolveAssetPath(path);
+			if (!resolved.empty() && seen.insert(resolved).second && !ctx.loadedModelMap.contains(resolved) && assets.GetStreaming().FindModel(path) == nullptr)
+			{
+				missing.push_back(path);
+			}
+		}
+
+		// Bounds how many models are in memory at once before their upload.
+		constexpr std::size_t kBatch = 16;
+		for (std::size_t begin = 0; begin < missing.size(); begin += kBatch)
+		{
+			std::array<std::optional<assets::GltfAsset>, kBatch> read;
+			const std::size_t count = std::min(kBatch, missing.size() - begin);
+			utils::ParallelFor(count, [&](std::size_t i)
+			{
+				if (auto asset = assets::GltfAsset::LoadFromVfsPath(missing[begin + i]))
+				{
+					read[i] = std::move(*asset);
+				}
+			});
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				if (read[i])
+				{
+					(void) LoadCachedModel(assets, ctx, missing[begin + i], &*read[i]);
+					read[i].reset();
+				}
+			}
+		}
 	}
 
 	namespace

@@ -23,6 +23,8 @@ namespace aether
 
 		[[nodiscard]] std::string ResolvePath(std::string_view path) const override;
 		[[nodiscard]] Expected<TextureResource> Load(std::string_view resolvedPath, TextureColorSpace colorSpace) override;
+		[[nodiscard]] Expected<Texture::Prepared> Prepare(std::string_view resolvedPath, TextureColorSpace colorSpace) const override;
+		[[nodiscard]] Expected<TextureResource> LoadPrepared(const Texture::Prepared& prepared, std::string_view resolvedPath, TextureColorSpace colorSpace) override;
 		[[nodiscard]] Expected<PreparedTextureUpload> BeginPreparedUpload(const Texture::Prepared& prepared, std::string_view path, TextureColorSpace colorSpace, std::function<void()> onStagingRetired, std::function<void()> onGpuFailureRetired) override;
 		[[nodiscard]] bool IsPreparedUploadComplete(const PreparedTextureUpload& upload) const override;
 		void WaitPreparedUpload(const PreparedTextureUpload& upload) override;

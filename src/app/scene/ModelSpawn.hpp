@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -14,6 +15,10 @@ namespace aether
 	class Mesh;
 	class World;
 	struct LoadedModel;
+	namespace assets
+	{
+		struct GltfAsset;
+	}
 } // namespace aether
 
 namespace aether::app::scripting
@@ -28,8 +33,13 @@ namespace aether::app::scene
 	// Shared in-process model cache behind every script/serde model-load path: returns the
 	// LoadedModel for `path`, loading it on first use and RELOADING when the file's
 	// FileSystem::ContentStamp changed (re-extract / re-bake). Superseded entries stay
-	// alive in ctx.loadedModels so live MeshComponent.mesh pointers never dangle.
-	LoadedModel* LoadCachedModel(AssetManager& assets, scripting::SceneContext& ctx, const std::string& path);
+	// alive in ctx.loadedModels so live MeshComponent.mesh pointers never dangle. `read` is the
+	// model's file, where the caller has read it already.
+	LoadedModel* LoadCachedModel(AssetManager& assets, scripting::SceneContext& ctx, const std::string& path, const assets::GltfAsset* read = nullptr);
+
+	// Puts a scene's models in that cache, reading their files on several threads. Those that
+	// fail are left for LoadCachedModel to report.
+	void PreloadModels(AssetManager& assets, scripting::SceneContext& ctx, std::span<const std::string> paths);
 
 	bool AssignModelToEntity(World& world, AssetManager& assets, scripting::SceneContext& ctx, Entity root, const std::string& path);
 

@@ -86,6 +86,8 @@ namespace aether
 		[[nodiscard]] static Expected<ModelUploadSizes> PreparedModelUploadSizes(const assets::GltfAsset& source);
 
 		[[nodiscard]] Expected<LoadedModel> LoadModel(std::string_view path);
+		// The same for a model file that is already read.
+		[[nodiscard]] Expected<LoadedModel> LoadModel(std::string_view path, const assets::GltfAsset& source);
 
 		struct PreparedModelUpload;
 		struct ModelUploadProgress

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -13,6 +14,12 @@
 
 namespace aether
 {
+	struct TextureRequest
+	{
+		std::string path;
+		TextureColorSpace colorSpace = TextureColorSpace::Srgb;
+	};
+
 	// Thread-safe: all public methods lock m_mutex. ResourceRegistry /
 	class TextureRegistry
 	{
@@ -48,6 +55,11 @@ namespace aether
 		static void RetirePrepared(TextureResource texture, std::function<void()> onTextureRetired, std::function<void()> onTextureBeginRetire = {});
 
 #if !defined(AETHERCORE_WEB_RUNTIME)
+		// Acquires many textures, reading and decoding the new ones on several threads and uploading
+		// them on this one. Returns a reference to each that loaded, in no set order; those that did
+		// not are left for Acquire to report.
+		[[nodiscard]] std::vector<TextureHandle> AcquireAll(std::span<const TextureRequest> requests);
+
 		[[nodiscard]] Expected<PreparedTextureUploadSizes> GetPreparedUploadSizes(const Texture::Prepared& prepared, TextureColorSpace colorSpace) const;
 		[[nodiscard]] Expected<PreparedTextureUpload> BeginPreparedUpload(const Texture::Prepared& prepared, std::string_view path, TextureColorSpace colorSpace, std::function<void()> onStagingRetired = {}, std::function<void()> onGpuFailureRetired = {});
 		[[nodiscard]] bool IsPreparedUploadComplete(const PreparedTextureUpload& upload) const;

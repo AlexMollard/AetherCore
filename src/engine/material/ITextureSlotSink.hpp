@@ -101,6 +101,15 @@ namespace aether
 		[[nodiscard]] virtual Expected<TextureResource> Load(std::string_view resolvedPath, TextureColorSpace colorSpace) = 0;
 
 #if !defined(AETHERCORE_WEB_RUNTIME)
+		// Load in two halves: Prepare reads and decodes, on any thread; LoadPrepared uploads.
+		[[nodiscard]] virtual Expected<Texture::Prepared> Prepare(std::string_view, TextureColorSpace) const
+		{
+			AE_UNEXPECTED(AetherError::Engine("Texture preparation is unavailable"));
+		}
+		[[nodiscard]] virtual Expected<TextureResource> LoadPrepared(const Texture::Prepared&, std::string_view, TextureColorSpace)
+		{
+			AE_UNEXPECTED(AetherError::Engine("Prepared texture loading is unavailable"));
+		}
 		[[nodiscard]] virtual Expected<PreparedTextureUploadSizes> GetPreparedUploadSizes(const Texture::Prepared& prepared, TextureColorSpace colorSpace) const
 		{
 			PreparedTextureUploadSizes sizes;

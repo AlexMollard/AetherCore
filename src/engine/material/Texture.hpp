@@ -62,6 +62,8 @@ namespace aether
 			bool dds = false;
 		};
 
+		// The reading half of LoadFromFile, for any thread; Upload is the other.
+		[[nodiscard]] static Expected<Prepared> Prepare(std::string_view path, TextureColorSpace colorSpace);
 		[[nodiscard]] static Expected<Prepared> Decode(std::span<const std::byte> data, std::string_view debugPath);
 		[[nodiscard]] static Expected<Texture> Upload(const Prepared& prepared, std::string_view debugPath, gpu::Device device, gpu::Queue uploadQueue, gpu::CommandPool uploadPool, TextureColorSpace colorSpace = TextureColorSpace::Srgb);
 		[[nodiscard]] static Expected<std::uint64_t> PreparedUploadBytes(const Prepared& prepared, std::string_view debugPath, TextureColorSpace colorSpace);

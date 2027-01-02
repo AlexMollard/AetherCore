@@ -46,6 +46,27 @@ TEST_CASE("TryGetPath returns the resolved path for live handles only") {
     CHECK(!reg.TryGetPath(TextureHandle::Broken(), path));
 }
 
+TEST_CASE("AcquireAll loads each new texture once and matches what Acquire finds") {
+    FakeTextureSink sink(64);
+    TextureRegistry reg(sink);
+    const TextureHandle brick = reg.Acquire("brick.png");
+
+    std::vector<TextureRequest> requests{{"brick.png"}, {"missing.png"}, {"moss.png"}, {"moss.texture"}, {"moss.png", TextureColorSpace::Linear}};
+    for (int i = 0; i < 40; ++i) { requests.push_back({"tile" + std::to_string(i) + ".png"}); }
+    const auto held = reg.AcquireAll(requests);
+
+    CHECK(held.size() == 43);
+    CHECK(sink.loadCount == 43);
+    CHECK(reg.Acquire("moss.png") != reg.Acquire("moss.png", TextureColorSpace::Linear));
+    CHECK(reg.ResolveSlot(reg.Acquire("tile39.png")) != reg.ResolveSlot(reg.DefaultHandle()));
+    CHECK(sink.loadCount == 43);
+
+    for (const TextureHandle handle : held) { reg.Release(handle); }
+    CHECK(reg.ResolveSlot(brick) != reg.ResolveSlot(reg.DefaultHandle()));
+    CHECK(reg.Acquire("tile0.png").IsValid());
+    CHECK(sink.loadCount == 44);
+}
+
 TEST_CASE("Reloading a texture waits while something shows its view") {
     FakeTextureSink sink(8);
     TextureRegistry reg(sink);

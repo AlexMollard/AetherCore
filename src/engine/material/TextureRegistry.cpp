@@ -3,9 +3,14 @@
 #include "gpu/ResourceRegistry.hpp"
 #endif
 
+#include <algorithm>
+#include <array>
+#include <optional>
+
 #include "io/FileSystem.hpp"
 #include "utils/Hash.hpp"
 #include "utils/Logger.hpp"
+#include "utils/ParallelFor.hpp"
 
 namespace aether
 {
@@ -146,6 +151,70 @@ namespace aether
 	}
 
 #if !defined(AETHERCORE_WEB_RUNTIME)
+	std::vector<TextureHandle> TextureRegistry::AcquireAll(std::span<const TextureRequest> requests)
+	{
+		struct Missing
+		{
+			const TextureRequest* request;
+			std::string resolved;
+		};
+		std::vector<TextureHandle> acquired;
+		std::vector<Missing> missing;
+		for (const TextureRequest& request: requests)
+		{
+			if (const TextureHandle existing = FindAndAcquire(request.path, request.colorSpace); existing.IsValid())
+			{
+				acquired.push_back(existing);
+				continue;
+			}
+			const std::string source = io::FileSystem::ResolveAssetPath(request.path.starts_with("uid://") ? request.path : io::FileSystem::AssetReference(request.path));
+			if (source.empty())
+			{
+				continue;
+			}
+			std::string resolved = m_sink.ResolvePath(source);
+			if (std::ranges::none_of(missing, [&](const Missing& other) { return other.resolved == resolved && other.request->colorSpace == request.colorSpace; }))
+			{
+				missing.push_back({&request, std::move(resolved)});
+			}
+		}
+
+		// Bounds how many unpacked textures wait in memory for their upload.
+		constexpr std::size_t kBatch = 16;
+		for (std::size_t begin = 0; begin < missing.size(); begin += kBatch)
+		{
+			std::array<std::optional<Texture::Prepared>, kBatch> prepared;
+			const std::size_t count = std::min(kBatch, missing.size() - begin);
+			utils::ParallelFor(count, [&](std::size_t i)
+			{
+				const Missing& texture = missing[begin + i];
+				if (auto result = m_sink.Prepare(texture.resolved, texture.request->colorSpace))
+				{
+					prepared[i] = std::move(*result);
+				}
+			});
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				if (!prepared[i])
+				{
+					continue;
+				}
+				const Missing& texture = missing[begin + i];
+				auto loaded = m_sink.LoadPrepared(*prepared[i], texture.resolved, texture.request->colorSpace);
+				prepared[i].reset();
+				if (!loaded)
+				{
+					continue;
+				}
+				if (const TextureHandle handle = PublishPrepared(texture.request->path, texture.request->colorSpace, std::move(*loaded)); handle != TextureHandle::Broken())
+				{
+					acquired.push_back(handle);
+				}
+			}
+		}
+		return acquired;
+	}
+
 	Expected<PreparedTextureUploadSizes> TextureRegistry::GetPreparedUploadSizes(const Texture::Prepared& prepared, TextureColorSpace colorSpace) const
 	{
 		return m_sink.GetPreparedUploadSizes(prepared, colorSpace);

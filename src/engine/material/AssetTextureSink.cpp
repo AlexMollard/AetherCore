@@ -24,6 +24,17 @@ namespace aether
 		return TextureResource{std::move(*tex)};
 	}
 
+	Expected<Texture::Prepared> AssetTextureSink::Prepare(std::string_view resolvedPath, TextureColorSpace colorSpace) const
+	{
+		return Texture::Prepare(resolvedPath, colorSpace);
+	}
+
+	Expected<TextureResource> AssetTextureSink::LoadPrepared(const Texture::Prepared& prepared, std::string_view resolvedPath, TextureColorSpace colorSpace)
+	{
+		AE_TRY(tex, Texture::Upload(prepared, resolvedPath, m_context->GetDevice().device, m_context->GetGraphicsQueue(), m_upload->GetCommandPool(), colorSpace));
+		return TextureResource{std::move(*tex)};
+	}
+
 	Expected<PreparedTextureUpload> AssetTextureSink::BeginPreparedUpload(const Texture::Prepared& prepared, std::string_view path, TextureColorSpace colorSpace, std::function<void()> onStagingRetired, std::function<void()> onGpuFailureRetired)
 	{
 		auto sizes = GetPreparedUploadSizes(prepared, colorSpace);

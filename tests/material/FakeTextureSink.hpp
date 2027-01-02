@@ -36,6 +36,20 @@ public:
 		return aether::TextureResource{m_nextSlot++};
 	}
 
+	aether::Expected<aether::Texture::Prepared> Prepare(std::string_view resolvedPath, aether::TextureColorSpace) const override
+	{
+		if (resolvedPath.starts_with("missing"))
+		{
+			return std::unexpected(aether::AetherError::Engine("FakeTextureSink: no such file"));
+		}
+		return aether::Texture::Prepared{.width = 1, .height = 1};
+	}
+
+	aether::Expected<aether::TextureResource> LoadPrepared(const aether::Texture::Prepared&, std::string_view resolvedPath, aether::TextureColorSpace colorSpace) override
+	{
+		return Load(resolvedPath, colorSpace);
+	}
+
 	std::uint32_t Capacity() const override
 	{
 		return m_capacity;

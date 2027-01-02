@@ -257,13 +257,42 @@ namespace aether
 		AE_PROFILE_ZONE();
 		AE_VERBOSE(LogCategory::Engine, "Loading model: {}", path);
 		AE_TRY(source, assets::GltfAsset::LoadFromVfsPath(path));
+		return LoadModel(path, *source);
+	}
+
+	Expected<LoadedModel> AssetManager::LoadModel(std::string_view path, const assets::GltfAsset& source)
+	{
+		AE_PROFILE_ZONE();
 		LoadedModel loaded;
 
-		AE_VERBOSE(LogCategory::Engine, "Model parsed: {} nodes, {} primitives, {} skins, {} materials, {} animations", source->nodes.size(), source->primitives.size(), source->skins.size(), source->materials.size(), source->animations.size());
+		AE_VERBOSE(LogCategory::Engine, "Model parsed: {} nodes, {} primitives, {} skins, {} materials, {} animations", source.nodes.size(), source.primitives.size(), source.skins.size(), source.materials.size(), source.animations.size());
 
 		const std::vector<TextureHandle> imageHandles;
 
-		(void) FinaliseModelLoad(loaded, *source, imageHandles, path);
+		// Held until the materials below hold their own references.
+		std::vector<TextureRequest> requests;
+		for (const auto& primitive: source.primitives)
+		{
+			if (primitive.vertices.empty() || primitive.materialIndex < 0 || static_cast<std::size_t>(primitive.materialIndex) >= source.materials.size())
+			{
+				continue;
+			}
+			const assets::GltfMaterial& material = source.materials[static_cast<std::size_t>(primitive.materialIndex)];
+			for (const auto& [texturePath, colorSpace]: {std::pair{&material.albedoPath, TextureColorSpace::Srgb}, std::pair{&material.normalPath, TextureColorSpace::Linear}, std::pair{&material.metallicRoughnessPath, TextureColorSpace::Linear}, std::pair{&material.occlusionPath, TextureColorSpace::Linear}, std::pair{&material.emissivePath, TextureColorSpace::Srgb}})
+			{
+				if (!texturePath->empty() && std::ranges::none_of(requests, [&](const TextureRequest& request) { return request.colorSpace == colorSpace && request.path == *texturePath; }))
+				{
+					requests.push_back({*texturePath, colorSpace});
+				}
+			}
+		}
+		const std::vector<TextureHandle> textures = m_textureRegistry->AcquireAll(requests);
+
+		(void) FinaliseModelLoad(loaded, source, imageHandles, path);
+		for (const TextureHandle texture: textures)
+		{
+			m_textureRegistry->Release(texture);
+		}
 		return std::move(loaded);
 	}
 

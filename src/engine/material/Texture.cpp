@@ -675,20 +675,38 @@ namespace aether
 		return io::FileSystem::Exists(texturePath) ? texturePath : pathStr;
 	}
 
+	namespace
+	{
+		std::string ColorSpaceVariant(std::string_view path, TextureColorSpace colorSpace)
+		{
+			std::string resolved = Texture::ResolveTexturePath(path);
+			if (colorSpace == TextureColorSpace::Linear && resolved.ends_with(".texture"))
+			{
+				const std::string variant = resolved.substr(0, resolved.size() - 8) + ".linear.texture";
+				if (io::FileSystem::Exists(variant)) { resolved = variant; }
+			}
+			return resolved;
+		}
+	} // namespace
+
 	Expected<Texture> Texture::LoadFromFile(std::string_view path, gpu::Device device, gpu::Queue uploadQueue, gpu::CommandPool uploadPool, TextureColorSpace colorSpace)
 	{
 		AE_PROFILE_ZONE();
 		AE_PROFILE_SET_ZONE_NAME(path.data());
 
-		std::string resolved = ResolveTexturePath(path);
-		if (colorSpace == TextureColorSpace::Linear && resolved.ends_with(".texture"))
-		{
-			const std::string variant = resolved.substr(0, resolved.size() - 8) + ".linear.texture";
-			if (io::FileSystem::Exists(variant)) { resolved = variant; }
-		}
+		const std::string resolved = ColorSpaceVariant(path, colorSpace);
 		AE_TRY(data, io::FileSystem::ReadFile(resolved));
 		UseCookedSource(resolved, colorSpace, *data);
 		return LoadFromFileData(*data, resolved, device, uploadQueue, uploadPool, colorSpace);
+	}
+
+	Expected<Texture::Prepared> Texture::Prepare(std::string_view path, TextureColorSpace colorSpace)
+	{
+		AE_PROFILE_ZONE();
+		const std::string resolved = ColorSpaceVariant(path, colorSpace);
+		AE_TRY(data, io::FileSystem::ReadFile(resolved));
+		UseCookedSource(resolved, colorSpace, *data);
+		return Decode(*data, resolved);
 	}
 
 	namespace

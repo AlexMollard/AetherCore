@@ -26,6 +26,7 @@
 #include "rendering/Renderer.hpp"
 #include "scene/GrassRuntime.hpp"
 #include "scene/Hierarchy.hpp"
+#include "scene/ModelSpawn.hpp"
 #include "scene/TagSlots.hpp"
 #include "scene/TransformEdit.hpp"
 #include "scene/TransformUtils.hpp"
@@ -437,6 +438,20 @@ namespace aether::app::scene
 				deps.renderer->SetClouds(env.cloudCoverage, env.cloudSpeed);
 				deps.renderer->SetObjectLights(env.objectAmbient, env.objectLight0Direction, env.objectLight0Color,
 				                               env.objectLight1Direction, env.objectLight1Color);
+			}
+
+			// The editor bakes a changed model just before reading it, so it reads them one by one.
+			if (!regionBatch && deps.assets != nullptr && deps.sceneContext != nullptr && !deps.sceneContext->streamedModelActivation && !deps.ensureModelBaked)
+			{
+				std::vector<std::string> models;
+				for (const EntityRecord& rec: scene.entities)
+				{
+					if (rec.mesh && rec.mesh->kind == MeshSourceComponent::Kind::Model)
+					{
+						models.push_back(rec.mesh->path);
+					}
+				}
+				PreloadModels(*deps.assets, *deps.sceneContext, models);
 			}
 
 			std::size_t behaviorCount = 0;
