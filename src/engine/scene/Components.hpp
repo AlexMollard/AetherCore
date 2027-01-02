@@ -117,9 +117,10 @@ namespace aether
 		bool blended = false;
 		// Skydome surface (MaterialAsset::sky): drawn before everything else, in primitive order.
 		bool sky = false;
-		// Scenery foliage soft edge (MaterialSystem softCutout): drawn a second time with this
-		// pipeline in the blended group, after `pipeline` has drawn the hard cutout with depth.
+		// Draws the mesh a second time, once `pipeline` has drawn everything opaque with depth: the
+		// soft fringe of scenery foliage, which blends, or an anime outline, which does not.
 		const GraphicsPipeline* edgePipeline = nullptr;
+		bool edgeBlended = false;
 	};
 
 	struct MeshSourceComponent

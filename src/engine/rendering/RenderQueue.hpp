@@ -48,6 +48,9 @@ namespace aether
 		// needs the comparison and the square root would not change it.
 		bool blended = false;
 		float viewDepthSq = 0.0f;
+		// An outline around a mesh drawn earlier. Opaque, so it goes between the opaque and the
+		// blended draws and batches like the former, but the depth prepass leaves it out.
+		bool ink = false;
 		// Sky draws go before everything, opaque and blended alike, ordered by skyOrder (the
 		// primitive index): every sky layer sits at the same infinite depth, so the layers
 		// composite in draw order, and scenery drawn later covers them by depth.
@@ -58,7 +61,7 @@ namespace aether
 	// The order draws go out in, as indices into `draws`. Equal draws keep the order they came in.
 	struct DrawSortKey
 	{
-		std::uint32_t group = 0; // sky, opaque, blended
+		std::uint32_t group = 0; // sky, opaque, ink, blended
 		std::uint32_t order = 0; // sky layer, or blended depth
 		std::uintptr_t pipeline = 0;
 		std::uintptr_t mesh = 0;
@@ -230,7 +233,7 @@ namespace aether
 			std::uint32_t meshGeneration = 0;
 			std::uint32_t outputStart = 0;
 			std::uint32_t drawCount = 0;
-			bool blended = false;
+			bool skipPrepass = false;
 		};
 
 		struct PreparedFrame

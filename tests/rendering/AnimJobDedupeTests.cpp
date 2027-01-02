@@ -253,7 +253,7 @@ TEST_CASE("Skinning buffers grow to powers of two and never shrink")
 	CHECK(GrowSkinningCapacity({}, {.joints = UINT32_MAX}).joints == UINT32_MAX);
 }
 
-TEST_CASE("Draws go out sky first, then opaque by pipeline and mesh, then blended from far to near")
+TEST_CASE("Draws go out sky first, then opaque and ink by pipeline and mesh, then blended from far to near")
 {
 	const auto pipeline = [](std::uintptr_t id) { return reinterpret_cast<const GraphicsPipeline*>(id); };
 	const auto mesh = [](std::uintptr_t id) { return reinterpret_cast<const Mesh*>(id); };
@@ -267,6 +267,11 @@ TEST_CASE("Draws go out sky first, then opaque by pipeline and mesh, then blende
 		{.pipeline = pipeline(1), .mesh = mesh(1), .viewDepthSq = 2.0f},
 		{.pipeline = pipeline(4), .mesh = mesh(1), .sky = true, .skyOrder = 0},
 		{.pipeline = pipeline(1), .mesh = mesh(1), .blended = true, .viewDepthSq = 0.0f},
+		// Two people of two meshes each: their outlines pair up by mesh, whoever is nearer.
+		{.pipeline = pipeline(0), .mesh = mesh(5), .viewDepthSq = 9.0f, .ink = true},
+		{.pipeline = pipeline(0), .mesh = mesh(6), .viewDepthSq = 8.0f, .ink = true},
+		{.pipeline = pipeline(0), .mesh = mesh(5), .viewDepthSq = 3.0f, .ink = true},
+		{.pipeline = pipeline(0), .mesh = mesh(6), .viewDepthSq = 2.0f, .ink = true},
 	};
 	std::vector<DrawSortKey> keys;
 	SortDraws(draws, keys);
@@ -275,7 +280,7 @@ TEST_CASE("Draws go out sky first, then opaque by pipeline and mesh, then blende
 	{
 		order.push_back(key.index);
 	}
-	CHECK(order == std::vector<std::uint32_t>{7, 3, 4, 6, 2, 1, 5, 0, 8});
+	CHECK(order == std::vector<std::uint32_t>{7, 3, 4, 6, 2, 1, 9, 11, 10, 12, 5, 0, 8});
 }
 
 TEST_CASE("Dedupe table survives growth and clears between frames")

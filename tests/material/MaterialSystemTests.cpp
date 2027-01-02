@@ -104,6 +104,7 @@ TEST_CASE("Soft-cutout scenery foliage writes depth as a cutout and blends only 
     CHECK_FALSE(p.blended);
     CHECK(p.pipeline == cache.Acquire(cutout));
     CHECK(p.edgePipeline == cache.Acquire(edge));
+    CHECK(p.edgeBlended);
 
     // Transparent surfaces still blend in one draw and never write depth.
     Entity water = world.Create();
@@ -145,6 +146,7 @@ TEST_CASE("Anime materials acquire an NPR surface and front-culled outline pipel
     CHECK(component.pipeline == cache.Acquire(surface));
     CHECK(component.edgePipeline == cache.Acquire(outline));
     CHECK_FALSE(component.blended);
+    CHECK_FALSE(component.edgeBlended); // ink is opaque: sorting it by depth would undo its batches
 
     asset.anime->outlineWidth = 0.0f;
     MaterialSystem::AssignMaterial(world, entity, registry, cache, asset);

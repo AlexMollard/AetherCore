@@ -99,7 +99,7 @@ namespace aether
 			outline.cullMode = gpu::CullMode::Front;
 			edgePipeline = pipelineCache.Acquire(outline);
 		}
-		r.emplace_or_replace<PipelineComponent>(e, PipelineComponent{.pipeline = pipeline, .blended = asset.alphaBlend, .sky = asset.sky, .edgePipeline = edgePipeline});
+		r.emplace_or_replace<PipelineComponent>(e, PipelineComponent{.pipeline = pipeline, .blended = asset.alphaBlend, .sky = asset.sky, .edgePipeline = edgePipeline, .edgeBlended = softCutout});
 	}
 
 	namespace

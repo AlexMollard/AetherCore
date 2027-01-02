@@ -129,6 +129,7 @@ namespace aether
 			        .draw = {.pipeline = pipelineComp.pipeline, .mesh = meshComp.mesh, .modelMatrix = transformComp.localToWorld, .meshGeneration = meshComp.mesh->GetGeneration(), .blended = pipelineComp.blended, .sky = pipelineComp.sky},
 			        .entity = World::FromEntt(enttEntity),
 			        .edgePipeline = pipelineComp.edgePipeline,
+			        .edgeBlended = pipelineComp.edgeBlended,
 			};
 			DrawCommand& draw = item.draw;
 			if (const auto* renderer = registry.try_get<MeshRendererComponent>(enttEntity))
@@ -215,15 +216,16 @@ namespace aether
 					// A chunk keeps the whole mesh's depth, so sorting leaves them side by side in one batch.
 					const glm::vec3 delta = glm::vec3(source.worldBoundingSphere) - eyeWorldPos;
 					draw.viewDepthSq = glm::dot(delta, delta);
+					// Depth alone comes out the same in any order, so shadows batch these too.
+					draw.blended = source.blended && !shadowPass;
 					// The second look at the same surface: scenery foliage's soft fringe or an anime
-					// outline (MaterialSystem). Colour only, so shadows skip it.
-					// ponytail: the depth prepass draws this copy too (it flushes every draw); the depth is the
-					// same, so the cost is only the extra geometry there.
+					// outline (MaterialSystem). Colour only, so shadows and the depth prepass skip it.
 					if (item.edgePipeline != nullptr && !shadowPass)
 					{
 						DrawCommand edge = draw;
 						edge.pipeline = item.edgePipeline;
-						edge.blended = true;
+						edge.blended = item.edgeBlended;
+						edge.ink = !item.edgeBlended;
 						out.push_back(edge);
 					}
 				};

@@ -21,6 +21,7 @@ namespace aether
 			DrawCommand draw; // without what depends on the eye: lod and viewDepthSq
 			Entity entity;
 			const GraphicsPipeline* edgePipeline = nullptr;
+			bool edgeBlended = false;
 			bool castsShadow = true;
 			bool deformable = false;
 		};

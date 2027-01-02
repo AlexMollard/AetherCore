@@ -47,7 +47,7 @@ namespace aether
 				// depth, so anything opaque submitted after it would pass the depth test
 				// and paint straight over it - the blend would be undone by the very
 				// surface it was meant to show through.
-				key.group = draw.blended ? 2u : 1u;
+				key.group = draw.blended ? 3u : draw.ink ? 2u : 1u;
 				// Transparent surfaces composite in the order they are drawn, so two of
 				// them overlapping only reads correctly if the far one goes down first.
 				// Opaque geometry does not need this - the depth test resolves it however
@@ -419,7 +419,7 @@ namespace aether
 			        .meshGeneration = meshGeneration,
 			        .outputStart = batchOutputStart,
 			        .drawCount = batchDrawCount,
-			        .blended = first.blended,
+			        .skipPrepass = first.blended || first.ink,
 			});
 
 			++batchIdx;
@@ -549,7 +549,7 @@ namespace aether
 
 		for (const auto& batch: prepared.batchRenderInfos)
 		{
-			const GraphicsPipeline* activePipeline = scenePrepass ? SelectScenePrepassPipeline(batch.pipeline, overridePipeline, batch.blended) : overridePipeline != nullptr ? overridePipeline : batch.pipeline;
+			const GraphicsPipeline* activePipeline = scenePrepass ? SelectScenePrepassPipeline(batch.pipeline, overridePipeline, batch.skipPrepass) : overridePipeline != nullptr ? overridePipeline : batch.pipeline;
 			if (scenePrepass && activePipeline == nullptr)
 			{
 				continue;
