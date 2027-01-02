@@ -197,6 +197,15 @@ def _run_tree(args: list[str], timeout: float) -> tuple[int, str]:
         return code, output.read().decode('utf-8-sig', errors='replace')
 
 
+def _kenney_import(arguments: dict, build_args) -> dict:
+    """Run an import into projects/<project>, refusing a name that is not a folder there."""
+    project = arguments.get("project", "")
+    root = REPO / "projects" / project
+    if not project or Path(project).name != project or not (root / "ProjectSettings.toml").is_file():
+        return {"error": f"no project named '{project}' in {REPO / 'projects'}"}
+    return _kenney([*build_args(str(root)), str(KENNEY_CACHE_DIR)])
+
+
 def _kenney(args: list[str]) -> dict:
     """Invoke `AssetPacker kenney <args>`; return a result dict ({"result": ...} on
     success, {"error": ...} on failure). Every invocation prints exactly one line of
@@ -206,8 +215,8 @@ def _kenney(args: list[str]) -> dict:
     if not Path(assetpacker).exists():
         return _missing_binary("AssetPacker")
     try:
-        # Generous: a cold pack download can take a few seconds.
-        proc = subprocess.run([assetpacker, "kenney", *args], capture_output=True, text=True, timeout=180)
+        # Generous: a download may take up to three minutes, and a whole pack is then baked.
+        proc = subprocess.run([assetpacker, "kenney", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"error": f"AssetPacker failed to run: {exc}"}
     try:
@@ -748,35 +757,23 @@ def _call_tool(name: str, arguments: dict) -> dict:
     if name == "kenney_list_models":
         return _kenney(["list-models", str(KENNEY_MANIFEST), arguments.get("slug", ""), str(KENNEY_CACHE_DIR)])
     if name == "kenney_import":
-        project_root = REPO / "projects" / arguments.get("project", "")
-        args = [
+        return _kenney_import(arguments, lambda root: [
             "import", str(KENNEY_MANIFEST), arguments.get("slug", ""), arguments.get("zipMemberPath", ""),
-            str(project_root), arguments.get("category", ""), arguments.get("propName", ""),
+            root, arguments.get("category", ""), arguments.get("propName", ""),
             arguments.get("displayName", ""), str(arguments.get("mass", 0)),
-        ]
-        if not arguments.get("registerInCatalog", True):
-            args.append("--no-catalog")
-        args.append(str(KENNEY_CACHE_DIR))
-        return _kenney(args)
+            *([] if arguments.get("registerInCatalog", True) else ["--no-catalog"]),
+        ])
     if name == "kenney_import_pack":
-        project_root = REPO / "projects" / arguments.get("project", "")
-        args = ["import-pack", str(KENNEY_MANIFEST), arguments.get("slug", ""), str(project_root)]
-        if arguments.get("category"):
-            args.append(f"--category={arguments['category']}")
-        if arguments.get("filter"):
-            args.append(f"--filter={arguments['filter']}")
-        if arguments.get("mass") is not None:
-            args.append(f"--mass={arguments['mass']}")
+        options = [f"--{key}={arguments[key]}" for key in ("category", "filter", "mass") if arguments.get(key) not in (None, "")]
         if not arguments.get("registerInCatalog", True):
-            args.append("--no-catalog")
-        args.append(str(KENNEY_CACHE_DIR))
-        return _kenney(args)
+            options.append("--no-catalog")
+        return _kenney_import(arguments, lambda root: [
+            "import-pack", str(KENNEY_MANIFEST), arguments.get("slug", ""), root, *options,
+        ])
     if name == "kenney_import_font":
-        project_root = REPO / "projects" / arguments.get("project", "")
-        return _kenney([
+        return _kenney_import(arguments, lambda root: [
             "import-font", str(KENNEY_MANIFEST), arguments.get("slug", ""), arguments.get("ttfZipMemberPath", ""),
-            arguments.get("charMapZipMemberPath") or "-", str(project_root), arguments.get("fontName", ""),
-            str(KENNEY_CACHE_DIR),
+            arguments.get("charMapZipMemberPath") or "-", root, arguments.get("fontName", ""),
         ])
     return _engine_call(name, arguments)
 

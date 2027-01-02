@@ -6,7 +6,6 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
-#include <sstream>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -170,6 +169,32 @@ namespace
 		std::cerr << "       AssetPacker kenney import-font <manifest.toml> <slug> <ttfZipMemberPath> <charMapZipMemberPath|-> <projectRoot> <fontName> [cacheDir]\n";
 	}
 
+	bool ParseMass(const std::string& text, float& mass)
+	{
+		try
+		{
+			std::size_t used = 0;
+			mass = std::stof(text, &used);
+			return used == text.size();
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+	}
+
+	// MeshProcessor/MaterialImporter print human-readable progress straight to stdout (e.g.
+	// "+ auto-generated .material for 'x'") - fine for AssetPacker's normal pack command run in
+	// a terminal, but the kenney contract is exactly one JSON line there, so it goes to stderr.
+	struct StdoutToStderr
+	{
+		std::streambuf* const previous = std::cout.rdbuf(std::cerr.rdbuf());
+		StdoutToStderr() = default;
+		~StdoutToStderr() { std::cout.rdbuf(previous); }
+		StdoutToStderr(const StdoutToStderr&) = delete;
+		StdoutToStderr& operator=(const StdoutToStderr&) = delete;
+	};
+
 	// One JSON object (or array) per invocation on stdout, via nlohmann::json - the
 	// established convention for structured data in this codebase (the Editor's own
 	// ControlServer methods and undo commands all speak nlohmann::json; a hand-rolled
@@ -289,11 +314,7 @@ namespace
 			request.category = argv[argOffset + 4];
 			request.propName = argv[argOffset + 5];
 			request.displayName = argv[argOffset + 6];
-			try
-			{
-				request.mass = std::stof(argv[argOffset + 7]);
-			}
-			catch (const std::exception&)
+			if (!ParseMass(argv[argOffset + 7], request.mass))
 			{
 				std::cout << nlohmann::json{{"ok", false}, {"error", "invalid mass '" + std::string(argv[argOffset + 7]) + "'"}}.dump() << "\n";
 				return 1;
@@ -312,19 +333,11 @@ namespace
 				}
 			}
 
-			// MeshProcessor/MaterialImporter print human-readable progress straight to
-			// stdout (e.g. "+ auto-generated .material for 'x'") - fine for AssetPacker's
-			// normal pack command run in a terminal, but this subcommand's contract is
-			// exactly one JSON line on stdout. Capture and relay it to stderr instead of
-			// discarding it, so a failure still has that context on hand.
-			std::ostringstream suppressed;
-			std::streambuf* const prevStdout = std::cout.rdbuf(suppressed.rdbuf());
-			const kenney::ImportResult result = kenney::ImportModel(request);
-			std::cout.rdbuf(prevStdout);
-			if (!suppressed.str().empty())
+			const kenney::ImportResult result = [&]
 			{
-				std::cerr << suppressed.str();
-			}
+				const StdoutToStderr redirect;
+				return kenney::ImportModel(request);
+			}();
 			if (!result.ok)
 			{
 				std::cout << nlohmann::json{{"ok", false}, {"error", result.error}}.dump() << "\n";
@@ -393,11 +406,7 @@ namespace
 				}
 				else if (arg.rfind("--mass=", 0) == 0)
 				{
-					try
-					{
-						request.mass = std::stof(arg.substr(std::strlen("--mass=")));
-					}
-					catch (const std::exception&)
+					if (!ParseMass(arg.substr(std::strlen("--mass=")), request.mass))
 					{
 						std::cout << nlohmann::json{{"ok", false}, {"error", "invalid --mass value in '" + arg + "'"}}.dump() << "\n";
 						return 1;
@@ -409,14 +418,11 @@ namespace
 				}
 			}
 
-			std::ostringstream suppressed;
-			std::streambuf* const prevStdout = std::cout.rdbuf(suppressed.rdbuf());
-			const kenney::BulkImportResult result = kenney::ImportModels(request);
-			std::cout.rdbuf(prevStdout);
-			if (!suppressed.str().empty())
+			const kenney::BulkImportResult result = [&]
 			{
-				std::cerr << suppressed.str();
-			}
+				const StdoutToStderr redirect;
+				return kenney::ImportModels(request);
+			}();
 			if (!result.ok)
 			{
 				std::cout << nlohmann::json{{"ok", false}, {"error", result.error}}.dump() << "\n";

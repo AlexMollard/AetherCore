@@ -11,9 +11,11 @@ list(REMOVE_ITEM ASSETPIPELINE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/StbImageImpl.cpp"
 )
 
+# Engine code the packer needs too, built once here because the packer does not link Engine.
 add_library(AssetIdentity STATIC
     "${CMAKE_SOURCE_DIR}/src/engine/assets/AssetCatalog.cpp"
-    "${CMAKE_SOURCE_DIR}/src/engine/assets/AssetCatalogMigration.cpp")
+    "${CMAKE_SOURCE_DIR}/src/engine/assets/AssetCatalogMigration.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/io/ProcessArguments.cpp")
 target_include_directories(AssetIdentity PUBLIC "${CMAKE_SOURCE_DIR}/src/engine")
 target_include_directories(AssetIdentity PRIVATE "${CMAKE_SOURCE_DIR}/src/include")
 target_link_libraries(AssetIdentity PRIVATE nlohmann_json::nlohmann_json)

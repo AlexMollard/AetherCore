@@ -28,4 +28,7 @@ namespace aether::assetpipeline
 	// absent candidates), importer/format versions and every generated output's complete bytes.
 	// Legacy/header-only caches without receipts are deliberately rebuilt once.
 	[[nodiscard]] bool HasCurrentModelBake(const std::filesystem::path& modelDiskPath, const std::filesystem::path& projectRoot);
+
+	// Replaces a project file in one step, so a failure leaves the old one whole.
+	[[nodiscard]] bool WriteProjectFile(const std::filesystem::path& path, const ByteBuffer& bytes, const std::filesystem::path& projectRoot, std::string& error);
 } // namespace aether::assetpipeline

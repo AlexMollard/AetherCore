@@ -2,12 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
-#include <cstdio>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <iostream>
 #include <sstream>
 #include <span>
 #include <utility>
@@ -16,13 +17,10 @@
 #include <cgltf.h>
 #include <toml++/toml.hpp>
 
-#ifndef _WIN32
-#	include <sys/wait.h>
-#endif
-
 #include "BakeOutputs.hpp"
 #include "FontProcessor.hpp"
 #include "MeshProcessor.hpp"
+#include "io/Process.hpp"
 
 namespace aether::assetpipeline::kenney
 {
@@ -51,54 +49,75 @@ namespace aether::assetpipeline::kenney
 			return out;
 		}
 
-		std::string QuoteArg(const std::string& s)
-		{
-			return "\"" + s + "\"";
-		}
-
-		int NormalizeExitCode(int status)
+		// Git for Windows puts a GNU tar on PATH, and GNU tar cannot read zips.
+		fs::path SystemTool(const std::string& name)
 		{
 #ifdef _WIN32
-			return status;
+			const char* const root = std::getenv("SystemRoot");
+			return fs::path(root != nullptr ? root : "C:\\Windows") / "System32" / (name + ".exe");
 #else
-			if (status == -1)
-			{
-				return -1;
-			}
-			return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+			return name == "tar" ? "bsdtar" : name;
 #endif
 		}
 
-		// Runs `command` and captures stdout as raw bytes. Neither `curl` nor `tar` need
-		// stdin, and both report failures on their exit code (which is all callers here act
-		// on) plus stderr text that lands in the terminal directly - not worth capturing.
-		int RunCapture(const std::string& command, std::string& output)
+		// A folder only one import uses, so the editor and the command line can import at once.
+		struct WorkDir
 		{
-#ifdef _WIN32
-			FILE* pipe = _popen(command.c_str(), "rb");
-#else
-			FILE* pipe = popen(command.c_str(), "r");
-#endif
-			if (pipe == nullptr)
+			fs::path path;
+
+			explicit WorkDir(const fs::path& cacheDir)
 			{
-				return -1;
+				static std::atomic<std::uint64_t> sequence{0};
+				path = cacheDir / ("_work-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-" + std::to_string(sequence.fetch_add(1)));
+				std::error_code ec;
+				fs::create_directories(path, ec);
 			}
-			std::array<char, 4096> buf{};
-			std::size_t n = 0;
-			while ((n = std::fread(buf.data(), 1, buf.size(), pipe)) > 0)
+			~WorkDir()
 			{
-				output.append(buf.data(), n);
+				std::error_code ec;
+				fs::remove_all(path, ec);
 			}
-#ifdef _WIN32
-			return NormalizeExitCode(_pclose(pipe));
-#else
-			return NormalizeExitCode(pclose(pipe));
-#endif
+			WorkDir(const WorkDir&) = delete;
+			WorkDir& operator=(const WorkDir&) = delete;
+		};
+
+		// These names become file names and appear in C# and Markdown, so only plain ones are allowed.
+		bool IsPlainName(std::string_view name)
+		{
+			constexpr std::string_view kPunctuation = " _-.&+()";
+			const auto isEdge = [](char c) { return c == '.' || c == ' '; };
+			return !name.empty() && !isEdge(name.front()) && !isEdge(name.back()) && std::ranges::all_of(name, [&](char c)
+			               { return static_cast<unsigned char>(c) >= 0x80 || std::isalnum(static_cast<unsigned char>(c)) != 0 || kPunctuation.find(c) != std::string_view::npos; });
 		}
 
-		int RunSilent(const std::string& command)
+		bool IsPlainFolder(std::string_view folder)
 		{
-			return NormalizeExitCode(std::system(command.c_str()));
+			for (std::size_t slash = folder.find('/'); slash != std::string_view::npos; slash = folder.find('/'))
+			{
+				if (!IsPlainName(folder.substr(0, slash)))
+				{
+					return false;
+				}
+				folder.remove_prefix(slash + 1);
+			}
+			return IsPlainName(folder);
+		}
+
+		// True for a normalised '/' path that cannot leave the folder it is joined to.
+		bool StaysInside(const std::string& path)
+		{
+			return !path.empty() && path.front() != '/' && path.front() != '-' && path != ".." && !path.starts_with("../") && path.find_first_of("\\:") == std::string::npos;
+		}
+
+		bool IsProject(const fs::path& root, std::string& error)
+		{
+			std::error_code ec;
+			if (fs::is_regular_file(root / "ProjectSettings.toml", ec))
+			{
+				return true;
+			}
+			error = "'" + PathUtf8(root) + "' is not an AetherCore project (it has no ProjectSettings.toml)";
+			return false;
 		}
 
 		std::string ReadFileText(const fs::path& path)
@@ -113,41 +132,66 @@ namespace aether::assetpipeline::kenney
 			return ss.str();
 		}
 
-		bool ReadFileBytes(const fs::path& path, std::vector<std::byte>& out)
+		// Puts `from` at `to`, or accepts the file already there when it is the same one. Two packs can
+		// share a name, so a different file is an error: other props may depend on it.
+		bool PlaceFile(const fs::path& from, const fs::path& to, const fs::path& projectRoot, bool& alreadyPresent, std::string& error)
 		{
-			std::ifstream in(path, std::ios::binary | std::ios::ate);
-			if (!in)
+			ByteBuffer bytes;
+			if (!ReadWholeFile(from, bytes))
 			{
+				error = "cannot read '" + PathUtf8(from) + "'";
 				return false;
 			}
-			const auto size = in.tellg();
-			if (size < 0)
+			std::error_code ec;
+			alreadyPresent = fs::exists(to, ec);
+			if (!alreadyPresent)
 			{
+				return WriteProjectFile(to, bytes, projectRoot, error);
+			}
+			ByteBuffer existing;
+			if (!ReadWholeFile(to, existing) || existing != bytes)
+			{
+				error = "'" + PathUtf8(to) + "' already exists and is a different file - import under another name or category, or move it first";
 				return false;
 			}
-			out.resize(static_cast<std::size_t>(size));
-			in.seekg(0);
-			in.read(reinterpret_cast<char*>(out.data()), size);
-			return static_cast<bool>(in);
+			return true;
 		}
 
-
-		bool FilesIdentical(const fs::path& a, const fs::path& b)
+		bool ReadProjectText(const fs::path& path, std::string& text, std::string& error)
 		{
-			std::error_code ec;
-			const auto sizeA = fs::file_size(a, ec);
-			if (ec)
+			ByteBuffer bytes;
+			if (!ReadWholeFile(path, bytes))
 			{
+				error = "cannot read '" + PathUtf8(path) + "'";
 				return false;
 			}
-			const auto sizeB = fs::file_size(b, ec);
-			if (ec || sizeA != sizeB)
+			text.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+			return true;
+		}
+
+		bool WriteProjectText(const fs::path& path, const std::string& text, const fs::path& projectRoot, std::string& error)
+		{
+			const auto* const bytes = reinterpret_cast<const std::byte*>(text.data());
+			return WriteProjectFile(path, ByteBuffer(bytes, bytes + text.size()), projectRoot, error);
+		}
+
+		// Gives added lines the line endings the file already uses.
+		std::string MatchLineEndings(const std::string& added, const std::string& text)
+		{
+			if (text.find("\r\n") == std::string::npos)
 			{
-				return false;
+				return added;
 			}
-			std::ifstream fa(a, std::ios::binary);
-			std::ifstream fb(b, std::ios::binary);
-			return std::equal(std::istreambuf_iterator<char>(fa), std::istreambuf_iterator<char>(), std::istreambuf_iterator<char>(fb));
+			std::string out;
+			for (const char c: added)
+			{
+				if (c == '\n')
+				{
+					out += '\r';
+				}
+				out += c;
+			}
+			return out;
 		}
 
 		std::string ToLower(std::string s)
@@ -229,10 +273,16 @@ namespace aether::assetpipeline::kenney
 	CacheResult EnsurePackCached(const PackInfo& pack, const fs::path& cacheDir)
 	{
 		CacheResult result;
+		const std::string zipName = pack.slug + "-" + pack.version + ".zip";
+		if (!IsPlainName(zipName))
+		{
+			result.error = "pack '" + pack.slug + "' version '" + pack.version + "' cannot be used as a file name";
+			return result;
+		}
 		std::error_code ec;
 		fs::create_directories(cacheDir, ec);
 
-		const fs::path zipPath = cacheDir / (pack.slug + "-" + pack.version + ".zip");
+		const fs::path zipPath = cacheDir / Utf8Path(zipName);
 		result.zipPath = zipPath;
 
 		if (fs::exists(zipPath, ec) && fs::file_size(zipPath, ec) > 0)
@@ -242,16 +292,13 @@ namespace aether::assetpipeline::kenney
 			return result;
 		}
 
-		const fs::path tmpPath(zipPath.generic_string() + ".part");
-		std::error_code rmEc;
-		fs::remove(tmpPath, rmEc);
-
-		const std::string command = "curl -sL --fail --max-time 180 -o " + QuoteArg(tmpPath.generic_string()) + " " + QuoteArg(pack.zipUrl);
-		const int rc = RunSilent(command);
+		const WorkDir work(cacheDir);
+		const fs::path tmpPath = work.path / "pack.zip";
+		const std::array<std::string, 11> arguments{"-sL", "--fail", "--max-time", "170", "--proto", "=https", "-o", PathUtf8(tmpPath), "--url", pack.zipUrl, "--no-progress-meter"};
+		const int rc = io::RunProcessArguments(SystemTool("curl"), arguments, {}, work.path / "curl.log");
 		if (rc != 0)
 		{
-			fs::remove(tmpPath, rmEc);
-			result.error = "curl failed (exit " + std::to_string(rc) + ") downloading " + pack.zipUrl + " - is `curl` on PATH and is there a network connection?";
+			result.error = "curl failed (exit " + std::to_string(rc) + ") downloading " + pack.zipUrl + " - is there a network connection?";
 			return result;
 		}
 
@@ -259,7 +306,6 @@ namespace aether::assetpipeline::kenney
 		const auto size = fs::file_size(tmpPath, sizeEc);
 		if (sizeEc || size == 0)
 		{
-			fs::remove(tmpPath, rmEc);
 			result.error = "downloaded file is empty: " + pack.zipUrl;
 			return result;
 		}
@@ -274,7 +320,6 @@ namespace aether::assetpipeline::kenney
 			check.read(magic, 2);
 			if (!(magic[0] == 'P' && magic[1] == 'K'))
 			{
-				fs::remove(tmpPath, rmEc);
 				result.error = "downloaded file is not a zip archive (unexpected content) for " + pack.zipUrl + " - the manifest entry for '" + pack.slug + "' likely needs refreshing (see kenney_packs.toml's header comment)";
 				return result;
 			}
@@ -282,7 +327,7 @@ namespace aether::assetpipeline::kenney
 
 		std::error_code renameEc;
 		fs::rename(tmpPath, zipPath, renameEc);
-		if (renameEc)
+		if (renameEc && !fs::exists(zipPath, ec)) // another import may have placed the same pack first
 		{
 			result.error = "downloaded pack but could not place it at " + zipPath.generic_string() + ": " + renameEc.message();
 			return result;
@@ -298,16 +343,18 @@ namespace aether::assetpipeline::kenney
 	std::vector<PackEntry> ListPackModels(const fs::path& zipPath, const std::string& subDir, std::string& error, const std::vector<std::string>& extensions)
 	{
 		std::vector<PackEntry> entries;
-		std::string output;
-		const int rc = RunCapture("tar -tf " + QuoteArg(zipPath.generic_string()), output);
+		const WorkDir work(zipPath.parent_path());
+		const fs::path listing = work.path / "listing.txt";
+		const std::array<std::string, 2> arguments{"-tf", PathUtf8(zipPath)};
+		const int rc = io::RunProcessArguments(SystemTool("tar"), arguments, {}, listing);
 		if (rc != 0)
 		{
-			error = "tar -tf failed (exit " + std::to_string(rc) + ") listing " + zipPath.generic_string() + " - is `tar` on PATH?";
+			error = "tar failed (exit " + std::to_string(rc) + ") listing " + PathUtf8(zipPath) + ": " + ReadFileText(listing);
 			return entries;
 		}
 
 		const std::string prefix = subDir + "/";
-		std::istringstream lines(output);
+		std::istringstream lines(ReadFileText(listing));
 		std::string line;
 		while (std::getline(lines, line))
 		{
@@ -342,22 +389,24 @@ namespace aether::assetpipeline::kenney
 		// Extracts one member into a scratch directory (tar preserves the member's own
 		// internal path under it, e.g. extracting "Models/GLB format/x.glb" into `scratch`
 		// produces `scratch/Models/GLB format/x.glb`) and returns that path, or empty on
-		// failure. Scratch is fully owned by this call - cleared first, so a previous call's
-		// leftovers can never be mistaken for this one's output.
+		// failure.
 		fs::path ExtractMember(const fs::path& zipPath, const std::string& memberPath, const fs::path& scratch, std::string& error)
 		{
-			std::error_code ec;
-			fs::remove_all(scratch, ec);
-			fs::create_directories(scratch, ec);
-
-			const std::string command = "tar -xf " + QuoteArg(zipPath.generic_string()) + " -C " + QuoteArg(scratch.generic_string()) + " " + QuoteArg(memberPath);
-			if (RunSilent(command) != 0)
+			if (!StaysInside(memberPath) || PathUtf8(Utf8Path(memberPath).lexically_normal()) != memberPath)
 			{
-				error = "tar failed extracting '" + memberPath + "' from " + zipPath.generic_string();
+				error = "'" + memberPath + "' is not a path inside a pack";
 				return {};
 			}
-			fs::path extracted = scratch / fs::path(memberPath);
-			if (!fs::exists(extracted, ec))
+			const fs::path log = scratch / "tar.log";
+			const std::array<std::string, 5> arguments{"-xf", PathUtf8(zipPath), "-C", PathUtf8(scratch), memberPath};
+			if (io::RunProcessArguments(SystemTool("tar"), arguments, {}, log) != 0)
+			{
+				error = "tar failed extracting '" + memberPath + "' from " + PathUtf8(zipPath) + ": " + ReadFileText(log);
+				return {};
+			}
+			fs::path extracted = scratch / Utf8Path(memberPath);
+			std::error_code ec;
+			if (!fs::is_regular_file(extracted, ec))
 			{
 				error = "tar reported success but '" + memberPath + "' is not present in the extracted output";
 				return {};
@@ -416,7 +465,8 @@ namespace aether::assetpipeline::kenney
 				{
 					continue;
 				}
-				const std::string uri(img.uri);
+				std::string uri(img.uri);
+				uri.resize(cgltf_decode_uri(uri.data()));
 				if (uri.rfind("data:", 0) == 0)
 				{
 					continue; // embedded base64 image - nothing external to copy
@@ -645,13 +695,23 @@ namespace aether::assetpipeline::kenney
 		// Appends `bulletLine` under the pack's existing "## Kenney <em-dash> <name>" section
 		// in CREDITS.md if one exists (inserted after that section's last `  - ` bullet), or
 		// creates a new section at the end of the file otherwise. Returns {appended,
-		// alreadyPresent}; never duplicates a bullet that is already present verbatim.
-		std::pair<bool, bool> AppendCreditsLine(const fs::path& creditsPath, const PackInfo& pack, const std::string& bulletLine)
+		// alreadyPresent}; never duplicates a bullet that is already present verbatim. Neither
+		// is set when the file could not be read or written, and `error` says why.
+		std::pair<bool, bool> AppendCreditsLine(const fs::path& creditsPath, const fs::path& projectRoot, const PackInfo& pack, const std::string& bulletLine, std::string& error)
 		{
-			std::string text = ReadFileText(creditsPath);
+			std::string text;
+			std::error_code ec;
+			if (fs::exists(creditsPath, ec) && !ReadProjectText(creditsPath, text, error))
+			{
+				return {false, false};
+			}
 			if (text.find(bulletLine) != std::string::npos)
 			{
 				return {false, true};
+			}
+			if (!text.empty() && text.back() != '\n')
+			{
+				text += MatchLineEndings("\n", text);
 			}
 
 			// Search on name only (no version): robust to a pack bumping its version later -
@@ -659,32 +719,36 @@ namespace aether::assetpipeline::kenney
 			// version. The version is still recorded, just in the heading text created
 			// below, not in what this call searches for.
 			const std::string heading = "## Kenney " + std::string(kEmDash) + " " + pack.name;
-			const std::size_t headingPos = text.find(heading);
+			std::size_t headingPos = text.find(heading);
+			while (headingPos != std::string::npos)
+			{
+				// "Space Kit" must not match "Space Kit Extra".
+				const std::string_view rest = std::string_view(text).substr(headingPos + heading.size());
+				if ((headingPos == 0 || text[headingPos - 1] == '\n') && (rest.starts_with(" (") || rest.starts_with("\r") || rest.starts_with("\n")))
+				{
+					break;
+				}
+				headingPos = text.find(heading, headingPos + 1);
+			}
 
 			if (headingPos == std::string::npos)
 			{
-				if (!text.empty() && text.back() != '\n')
-				{
-					text += "\n";
-				}
-				text += "\n" + heading + (pack.version.empty() ? "" : " (v" + pack.version + ")") + "\n";
-				text += "- Source: " + pack.pageUrl + "\n";
-				text += "- Author: " + pack.author + "\n";
-				text += "- Licence: " + pack.license + " (" + pack.licenseUrl + ")\n";
+				std::string section = "\n" + heading + (pack.version.empty() ? "" : " (v" + pack.version + ")") + "\n";
+				section += "- Source: " + pack.pageUrl + "\n";
+				section += "- Author: " + pack.author + "\n";
+				section += "- Licence: " + pack.license + " (" + pack.licenseUrl + ")\n";
 				// modelDir names one shared folder every model in the pack was copied from -
 				// meaningless for a non-model pack (e.g. Input Prompts' fonts each come from
 				// their own per-family folder), so it is only mentioned when set.
-				text += (pack.modelDir.empty() ? std::string("- Files used:") : "- Files used (copied from `" + pack.modelDir + "/`):") + "\n";
-				text += "  " + bulletLine + "\n";
+				section += (pack.modelDir.empty() ? std::string("- Files used:") : "- Files used (copied from `" + pack.modelDir + "/`):") + "\n";
+				section += "  " + bulletLine + "\n";
+				text += MatchLineEndings(section, text);
 			}
 			else
 			{
 				// Find this section's end: the next "## " heading at column 0, or EOF.
 				std::size_t sectionEnd = text.find("\n## ", headingPos);
-				if (sectionEnd == std::string::npos)
-				{
-					sectionEnd = text.size();
-				}
+				sectionEnd = sectionEnd == std::string::npos ? text.size() : sectionEnd + 1;
 				// Within the section, insert after the LAST "  - `" bullet line so the new
 				// entry lands with its siblings instead of before them.
 				std::size_t insertAt = std::string::npos;
@@ -705,15 +769,11 @@ namespace aether::assetpipeline::kenney
 				}
 				else
 				{
-					const std::size_t lineEnd = text.find('\n', insertAt + 1);
-					insertAt = lineEnd == std::string::npos ? text.size() : lineEnd;
+					insertAt = text.find('\n', insertAt + 1) + 1; // the text always ends in a newline here
 				}
-				text.insert(insertAt, "\n  " + bulletLine);
+				text.insert(insertAt, MatchLineEndings("  " + bulletLine + "\n", text));
 			}
-
-			std::ofstream out(creditsPath, std::ios::binary | std::ios::trunc);
-			out << text;
-			return {true, false};
+			return {WriteProjectText(creditsPath, text, projectRoot, error), false};
 		}
 	} // namespace
 
@@ -738,24 +798,101 @@ namespace aether::assetpipeline::kenney
 		// or write here.
 		std::string BuildCatalogEntry(const ImportRequest& request, const std::string& modelPathVfs)
 		{
+			std::string name;
+			for (const char c: request.displayName)
+			{
+				if (c == '"' || c == '\\')
+				{
+					name += '\\';
+				}
+				name += c;
+			}
 			std::ostringstream ss;
-			ss << "        new(\"" << request.displayName << "\", IsSphere: false, Size: 1f, Mass: " << FormatFloat(request.mass) << ", Color: default,\n";
+			ss << "        new(\"" << name << "\", IsSphere: false, Size: 1f, Mass: " << FormatFloat(request.mass) << ", Color: default,\n";
 			ss << "            ModelPath: \"" << modelPathVfs << "\"\n";
 			ss << "        ),\n";
 			return ss.str();
+		}
+
+		struct Initializer
+		{
+			std::size_t open = std::string::npos;
+			std::size_t close = std::string::npos;
+			std::size_t lastItem = std::string::npos; // last character of code between them
+		};
+
+		// Finds the `{ ... }` or `[ ... ]` that follows `from`, ignoring brackets in strings and comments.
+		// shortcut: raw and interpolated strings with quotes inside are not understood, parse with Roslyn if a catalogue needs them.
+		std::optional<Initializer> FindInitializer(const std::string& text, std::size_t from)
+		{
+			Initializer found;
+			int depth = 0;
+			bool first = true;
+			for (std::size_t i = from; i < text.size(); ++i)
+			{
+				const char c = text[i];
+				if (std::isspace(static_cast<unsigned char>(c)) != 0)
+				{
+					continue;
+				}
+				const bool lineComment = text.compare(i, 2, "//") == 0;
+				if (lineComment || text.compare(i, 2, "/*") == 0)
+				{
+					i = lineComment ? text.find('\n', i) : text.find("*/", i + 2);
+					if (i == std::string::npos)
+					{
+						break;
+					}
+					i += lineComment ? 0 : 1;
+					continue;
+				}
+				if (c == '"' || c == '\'')
+				{
+					const bool verbatim = i > 0 && text[i - 1] == '@';
+					for (++i; i < text.size() && text[i] != c; ++i)
+					{
+						i += !verbatim && text[i] == '\\' ? 1 : 0;
+					}
+				}
+				else if (c == ';' && depth == 0)
+				{
+					break;
+				}
+				else if (c == '{' || (c == '[' && (depth > 0 || first)))
+				{
+					if (depth++ == 0)
+					{
+						found.open = i;
+						first = false;
+						continue;
+					}
+				}
+				else if ((c == '}' || c == ']') && depth > 0 && --depth == 0)
+				{
+					found.close = i;
+					return found;
+				}
+				first = false;
+				if (depth > 0)
+				{
+					found.lastItem = i;
+				}
+			}
+			return std::nullopt;
 		}
 
 		// Inserts `entryText` just before the closing "};" of `Catalog`'s array initializer,
 		// under a one-time section comment this tool owns. Returns {appended, alreadyPresent}
 		// keyed on the entry's own ModelPath string, so a second import of the same model is
 		// a no-op instead of a duplicate catalogue row.
-		std::pair<bool, bool> AppendCatalogEntry(const fs::path& catalogPath, const std::string& modelPathVfs, const std::string& entryText)
+		std::pair<bool, bool> AppendCatalogEntry(const fs::path& catalogPath, const fs::path& projectRoot, const std::string& modelPathVfs, const std::string& entryText, std::string& error)
 		{
-			std::string text = ReadFileText(catalogPath);
-			if (text.empty())
+			std::string text;
+			if (!ReadProjectText(catalogPath, text, error))
 			{
 				return {false, false};
 			}
+			error = "no 'PropDef[] Catalog' in '" + PathUtf8(catalogPath) + "'";
 			const std::string modelPathNeedle = "\"" + modelPathVfs + "\"";
 			if (text.find(modelPathNeedle) != std::string::npos)
 			{
@@ -768,32 +905,15 @@ namespace aether::assetpipeline::kenney
 			{
 				return {false, false};
 			}
-			const std::size_t openBrace = text.find('{', declPos);
-			if (openBrace == std::string::npos)
+			auto items = FindInitializer(text, declPos + declNeedle.size());
+			if (!items)
 			{
 				return {false, false};
 			}
-			int depth = 0;
-			std::size_t closeBrace = std::string::npos;
-			for (std::size_t i = openBrace; i < text.size(); ++i)
+			if (items->lastItem != std::string::npos && text[items->lastItem] != ',')
 			{
-				if (text[i] == '{')
-				{
-					++depth;
-				}
-				else if (text[i] == '}')
-				{
-					--depth;
-					if (depth == 0)
-					{
-						closeBrace = i;
-						break;
-					}
-				}
-			}
-			if (closeBrace == std::string::npos)
-			{
-				return {false, false};
+				text.insert(items->lastItem + 1, ",");
+				++items->close;
 			}
 
 			const std::string sectionComment = "// " + Repeat(kBoxDash, 2) + " Kenney import (native, via the AssetPacker `kenney` tool / MCP / Editor Kenney Browser) " + Repeat(kBoxDash, 2);
@@ -807,11 +927,11 @@ namespace aether::assetpipeline::kenney
 			// Insert at the START of the closing brace's own line (not right before the
 			// brace) so that line's original indent stays attached to "};" instead of being
 			// orphaned onto a blank line above it.
-			const std::size_t closeLineStart = text.rfind('\n', closeBrace);
-			text.insert(closeLineStart == std::string::npos ? 0 : closeLineStart + 1, insertion);
-			std::ofstream out(catalogPath, std::ios::binary | std::ios::trunc);
-			out << text;
-			return {true, false};
+			const std::size_t lineStart = text.rfind('\n', items->close) + 1;
+			const bool ownLine = lineStart > items->open && text.find_first_not_of(" \t", lineStart) == items->close;
+			text.insert(ownLine ? lineStart : items->close, MatchLineEndings((ownLine ? "" : "\n") + insertion, text));
+			error.clear();
+			return {WriteProjectText(catalogPath, text, projectRoot, error), false};
 		}
 	} // namespace
 
@@ -826,6 +946,30 @@ namespace aether::assetpipeline::kenney
 			result.error = "category, propName and displayName are all required";
 			return result;
 		}
+		if (!IsPlainFolder(request.category) || !IsPlainName(request.propName))
+		{
+			result.error = "category '" + request.category + "' and name '" + request.propName + "' may only use letters, digits, spaces and _-.&+()";
+			return result;
+		}
+		if (std::ranges::any_of(request.displayName, [](char c) { return std::iscntrl(static_cast<unsigned char>(c)) != 0; }))
+		{
+			result.error = "the display name must be a single line";
+			return result;
+		}
+		if (!std::isfinite(request.mass) || request.mass < 0.0f)
+		{
+			result.error = "mass must be zero or more";
+			return result;
+		}
+		if (!IsModelSource(Utf8Path(request.zipMemberPath)))
+		{
+			result.error = "'" + request.zipMemberPath + "' is not a .glb or .gltf model";
+			return result;
+		}
+		if (!IsProject(request.projectRoot, result.error))
+		{
+			return result;
+		}
 
 		const CacheResult cache = EnsurePackCached(request.pack, request.cacheDir);
 		if (!cache.ok)
@@ -835,38 +979,15 @@ namespace aether::assetpipeline::kenney
 		}
 
 		const std::string modelRel = "assets/models/" + request.category + "/" + request.propName + ".glb";
-		const fs::path modelDiskPath = request.projectRoot / fs::path(modelRel);
+		const fs::path modelDiskPath = request.projectRoot / Utf8Path(modelRel);
 		result.modelPath = modelDiskPath;
 
-		std::error_code ec;
-		if (fs::exists(modelDiskPath, ec))
-		{
-			result.modelAlreadyPresent = true;
-		}
-		else
-		{
-			const fs::path scratch = request.cacheDir / "_extract";
-			std::string extractError;
-			const fs::path extracted = ExtractMember(cache.zipPath, request.zipMemberPath, scratch, extractError);
-			if (extracted.empty())
-			{
-				result.error = extractError;
-				return result;
-			}
-			fs::create_directories(modelDiskPath.parent_path(), ec);
-			fs::copy_file(extracted, modelDiskPath, fs::copy_options::overwrite_existing, ec);
-			if (ec)
-			{
-				result.error = "could not place model at " + modelDiskPath.generic_string() + ": " + ec.message();
-				return result;
-			}
-		}
-
+		// Everything is extracted and checked before the project is touched.
+		const WorkDir work(request.cacheDir);
+		const fs::path extractedModel = ExtractMember(cache.zipPath, request.zipMemberPath, work.path, result.error);
 		ParsedGlb glb;
-		std::string parseError;
-		if (!ParseGlbFile(modelDiskPath, glb, parseError))
+		if (extractedModel.empty() || !ParseGlbFile(extractedModel, glb, result.error))
 		{
-			result.error = parseError;
 			return result;
 		}
 
@@ -874,67 +995,77 @@ namespace aether::assetpipeline::kenney
 		// never the whole pack, and never overwriting a same-named texture that already
 		// exists with DIFFERENT content (a silent overwrite would change the look of every
 		// other already-imported model sharing that atlas).
-		const std::string zipModelParent = fs::path(request.zipMemberPath).parent_path().generic_string();
+		const fs::path zipModelParent = Utf8Path(request.zipMemberPath).parent_path();
+		std::vector<std::pair<fs::path, fs::path>> textures;
 		for (const std::string& uri: CollectImageUris(*glb.data))
 		{
-			const std::string textureZipMember = zipModelParent.empty() ? uri : zipModelParent + "/" + uri;
-			const fs::path textureDiskPath = request.projectRoot / fs::path("assets/models/" + request.category + "/" + uri).lexically_normal();
-
-			if (fs::exists(textureDiskPath, ec))
+			const std::string textureRel = PathUtf8(Utf8Path("assets/models/" + request.category + "/" + uri).lexically_normal());
+			if (!StaysInside(textureRel) || !textureRel.starts_with("assets/models/"))
 			{
-				const fs::path scratch = request.cacheDir / "_extract_tex_check";
-				std::string extractError;
-				const fs::path extracted = ExtractMember(cache.zipPath, textureZipMember, scratch, extractError);
-				if (extracted.empty())
-				{
-					result.error = extractError;
-					return result;
-				}
-				if (!FilesIdentical(extracted, textureDiskPath))
-				{
-					result.error = "'" + textureDiskPath.generic_string() + "' already exists with DIFFERENT content than this pack's copy of '" + uri + "' - refusing to overwrite a shared texture other imported props may depend on; resolve by hand";
-					return result;
-				}
-				if (result.texturePath.empty())
-				{
-					result.texturePath = textureDiskPath;
-					result.textureAlreadyPresent = true;
-				}
-				continue;
-			}
-
-			const fs::path scratch = request.cacheDir / "_extract_tex";
-			std::string extractError;
-			const fs::path extracted = ExtractMember(cache.zipPath, textureZipMember, scratch, extractError);
-			if (extracted.empty())
-			{
-				result.error = extractError;
+				result.error = "the model's texture path '" + uri + "' leads outside assets/models";
 				return result;
 			}
-			fs::create_directories(textureDiskPath.parent_path(), ec);
-			fs::copy_file(extracted, textureDiskPath, fs::copy_options::overwrite_existing, ec);
-			if (ec)
+			const fs::path extracted = ExtractMember(cache.zipPath, PathUtf8((zipModelParent / Utf8Path(uri)).lexically_normal()), work.path, result.error);
+			if (extracted.empty())
 			{
-				result.error = "could not place texture at " + textureDiskPath.generic_string() + ": " + ec.message();
+				return result;
+			}
+			textures.emplace_back(extracted, request.projectRoot / Utf8Path(textureRel));
+		}
+
+		// Undoes this call's own files unless the import gets as far as a finished bake.
+		struct Placed
+		{
+			std::vector<fs::path> files;
+			~Placed()
+			{
+				for (const auto& file: files)
+				{
+					std::error_code ignored;
+					fs::remove(file, ignored);
+				}
+			}
+		} placed;
+		const auto place = [&](const fs::path& from, const fs::path& to, bool& alreadyPresent)
+		{
+			if (!PlaceFile(from, to, request.projectRoot, alreadyPresent, result.error))
+			{
+				return false;
+			}
+			if (!alreadyPresent)
+			{
+				placed.files.push_back(to);
+			}
+			return true;
+		};
+		for (const auto& [from, to]: textures)
+		{
+			bool alreadyPresent = false;
+			if (!place(from, to, alreadyPresent))
+			{
 				return result;
 			}
 			if (result.texturePath.empty())
 			{
-				result.texturePath = textureDiskPath;
+				result.texturePath = to;
+				result.textureAlreadyPresent = alreadyPresent;
 			}
+		}
+		if (!place(extractedModel, modelDiskPath, result.modelAlreadyPresent))
+		{
+			return result;
 		}
 
 		// Bake: same MeshProcessor the editor's drag-drop path (EnsureModelBaked) and the
 		// standalone `AssetPacker bake` CLI subcommand both use, through the one shared
 		// output writer (BakeOutputs.hpp) rather than a third copy of the tracked-write
 		// discipline.
-		const fs::path meshOutPath = modelDiskPath.parent_path() / (request.propName + ".mesh");
-		if (!fs::exists(meshOutPath, ec))
+		if (!HasCurrentModelBake(modelDiskPath, request.projectRoot))
 		{
-			std::vector<std::byte> raw;
-			if (!ReadFileBytes(modelDiskPath, raw))
+			ByteBuffer raw;
+			if (!ReadWholeFile(modelDiskPath, raw))
 			{
-				result.error = "cannot read '" + modelDiskPath.generic_string() + "' for baking";
+				result.error = "cannot read '" + PathUtf8(modelDiskPath) + "' for baking";
 				return result;
 			}
 			const auto baked = MeshProcessor::Process(std::span<const std::byte>(raw.data(), raw.size()), modelDiskPath, modelRel, request.projectRoot);
@@ -960,6 +1091,7 @@ namespace aether::assetpipeline::kenney
 			}
 			result.bakedNow = true;
 		}
+		placed.files.clear();
 
 		result.nativeSize = ComputeNativeSize(*glb.data);
 
@@ -967,9 +1099,15 @@ namespace aether::assetpipeline::kenney
 		const std::string destRel = request.category + "/" + request.propName + ".glb";
 		result.creditsLine = "- `" + sourceFileName + "` -> `" + destRel + "`";
 		const fs::path creditsPath = request.projectRoot / fs::path(request.creditsRelPath);
-		const auto [creditsAppended, creditsAlready] = AppendCreditsLine(creditsPath, request.pack, result.creditsLine);
+		std::string creditsError;
+		const auto [creditsAppended, creditsAlready] = AppendCreditsLine(creditsPath, request.projectRoot, request.pack, result.creditsLine, creditsError);
 		result.creditsAppended = creditsAppended;
 		result.creditsAlreadyPresent = creditsAlready;
+		if (!creditsAppended && !creditsAlready)
+		{
+			result.error = "the model was imported but not credited: " + creditsError + " - import it again once that is fixed";
+			return result;
+		}
 
 		if (!request.registerInCatalog)
 		{
@@ -981,12 +1119,13 @@ namespace aether::assetpipeline::kenney
 			const std::string modelPathVfs = "project://" + modelRel;
 			result.catalogEntry = BuildCatalogEntry(request, modelPathVfs);
 			const fs::path catalogPath = request.projectRoot / fs::path(request.catalogRelPath);
-			const auto [catalogAppended, catalogAlready] = AppendCatalogEntry(catalogPath, modelPathVfs, result.catalogEntry);
+			std::string catalogError;
+			const auto [catalogAppended, catalogAlready] = AppendCatalogEntry(catalogPath, request.projectRoot, modelPathVfs, result.catalogEntry, catalogError);
 			result.catalogAppended = catalogAppended;
 			result.catalogAlreadyPresent = catalogAlready;
 			if (!catalogAppended && !catalogAlready)
 			{
-				result.warnings.push_back("could not locate 'PropDef[] Catalog' in " + catalogPath.generic_string() + " - catalogue entry NOT written, register it by hand:\n" + result.catalogEntry);
+				result.warnings.push_back(catalogError + " - catalogue entry NOT written, register it by hand:\n" + result.catalogEntry);
 			}
 		}
 
@@ -1003,6 +1142,21 @@ namespace aether::assetpipeline::kenney
 			result.error = "fontName is required";
 			return result;
 		}
+		if (!IsPlainName(request.fontName))
+		{
+			result.error = "font name '" + request.fontName + "' may only use letters, digits, spaces and _-.&+()";
+			return result;
+		}
+		const std::string sourceExt = LowerExtension(Utf8Path(request.zipMemberPath));
+		if (sourceExt != ".ttf" && sourceExt != ".otf")
+		{
+			result.error = "'" + request.zipMemberPath + "' is not a .ttf or .otf font";
+			return result;
+		}
+		if (!IsProject(request.projectRoot, result.error))
+		{
+			return result;
+		}
 
 		const CacheResult cache = EnsurePackCached(request.pack, request.cacheDir);
 		if (!cache.ok)
@@ -1012,31 +1166,37 @@ namespace aether::assetpipeline::kenney
 		}
 
 		const fs::path fontsDir = request.projectRoot / "assets" / "fonts";
-		const std::string sourceExt = ToLower(fs::path(request.zipMemberPath).extension().generic_string());
-		result.fontPath = fontsDir / (request.fontName + sourceExt);
+		result.fontPath = fontsDir / Utf8Path(request.fontName + sourceExt);
+		result.curvesPath = fontsDir / Utf8Path(request.fontName + ".fontcurves");
 
-		std::error_code ec;
-		if (fs::exists(result.fontPath, ec))
+		// Baked next to the extracted font first, so a font that cannot be baked leaves the project
+		// alone. Same baker `AssetPacker bake-font` calls (FontProcessor.hpp).
+		const WorkDir work(request.cacheDir);
+		const fs::path extractedFont = ExtractMember(cache.zipPath, request.zipMemberPath, work.path, result.error);
+		if (extractedFont.empty())
 		{
-			result.fontAlreadyPresent = true;
+			return result;
 		}
-		else
+		const FontProcessor::BakeResult baked = FontProcessor::BakeFont(extractedFont, work.path, {.outputStem = request.fontName});
+		ByteBuffer curves;
+		if (!baked.success || !ReadWholeFile(work.path / result.curvesPath.filename(), curves))
 		{
-			const fs::path scratch = request.cacheDir / "_extract_font";
-			std::string extractError;
-			const fs::path extracted = ExtractMember(cache.zipPath, request.zipMemberPath, scratch, extractError);
-			if (extracted.empty())
+			result.error = "font bake failed for '" + request.zipMemberPath + "': " + baked.error;
+			return result;
+		}
+		result.glyphCount = baked.glyphCount;
+		if (!PlaceFile(extractedFont, result.fontPath, request.projectRoot, result.fontAlreadyPresent, result.error))
+		{
+			return result;
+		}
+		ByteBuffer existingCurves;
+		if (!ReadWholeFile(result.curvesPath, existingCurves) || existingCurves != curves)
+		{
+			if (!WriteProjectFile(result.curvesPath, curves, request.projectRoot, result.error))
 			{
-				result.error = extractError;
 				return result;
 			}
-			fs::create_directories(fontsDir, ec);
-			fs::copy_file(extracted, result.fontPath, fs::copy_options::overwrite_existing, ec);
-			if (ec)
-			{
-				result.error = "could not place font at " + result.fontPath.generic_string() + ": " + ec.message();
-				return result;
-			}
+			result.bakedNow = true;
 		}
 
 		// The glyph-name -> codepoint reference text is not consumed by the engine at all -
@@ -1044,50 +1204,29 @@ namespace aether::assetpipeline::kenney
 		// Best-effort: its absence never fails the import.
 		if (!request.charMapZipMemberPath.empty())
 		{
-			result.charMapPath = fontsDir / (request.fontName + ".charmap.txt");
-			if (!fs::exists(result.charMapPath, ec))
+			result.charMapPath = fontsDir / Utf8Path(request.fontName + ".charmap.txt");
+			bool alreadyPresent = false;
+			std::string mapError;
+			const fs::path extracted = ExtractMember(cache.zipPath, request.charMapZipMemberPath, work.path, mapError);
+			if (extracted.empty() || !PlaceFile(extracted, result.charMapPath, request.projectRoot, alreadyPresent, mapError))
 			{
-				const fs::path scratch = request.cacheDir / "_extract_font_map";
-				std::string extractError;
-				const fs::path extracted = ExtractMember(cache.zipPath, request.charMapZipMemberPath, scratch, extractError);
-				if (extracted.empty())
-				{
-					result.warnings.push_back("could not extract glyph map '" + request.charMapZipMemberPath + "': " + extractError);
-					result.charMapPath.clear();
-				}
-				else
-				{
-					fs::copy_file(extracted, result.charMapPath, fs::copy_options::overwrite_existing, ec);
-					if (ec)
-					{
-						result.warnings.push_back("could not place glyph map at " + result.charMapPath.generic_string() + ": " + ec.message());
-						result.charMapPath.clear();
-					}
-				}
+				result.warnings.push_back("no glyph map was added: " + mapError);
+				result.charMapPath.clear();
 			}
-		}
-
-		// Same baker `AssetPacker bake-font` calls (FontProcessor.hpp) - not a subprocess to
-		// that CLI, a direct call to the library function it and this share.
-		result.curvesPath = fontsDir / (request.fontName + ".fontcurves");
-		if (!fs::exists(result.curvesPath, ec))
-		{
-			const FontProcessor::BakeResult baked = FontProcessor::BakeFont(result.fontPath, fontsDir);
-			if (!baked.success)
-			{
-				result.error = "font bake failed for '" + result.fontPath.generic_string() + "': " + baked.error;
-				return result;
-			}
-			result.bakedNow = true;
-			result.glyphCount = baked.glyphCount;
 		}
 
 		const std::string sourceFileName = fs::path(request.zipMemberPath).filename().generic_string();
 		result.creditsLine = "- `" + sourceFileName + "` -> `assets/fonts/" + request.fontName + sourceExt + "`" + (result.charMapPath.empty() ? std::string() : " (+ glyph map `" + request.fontName + ".charmap.txt`)");
 		const fs::path creditsPath = request.projectRoot / fs::path(request.creditsRelPath);
-		const auto [creditsAppended, creditsAlready] = AppendCreditsLine(creditsPath, request.pack, result.creditsLine);
+		std::string creditsError;
+		const auto [creditsAppended, creditsAlready] = AppendCreditsLine(creditsPath, request.projectRoot, request.pack, result.creditsLine, creditsError);
 		result.creditsAppended = creditsAppended;
 		result.creditsAlreadyPresent = creditsAlready;
+		if (!creditsAppended && !creditsAlready)
+		{
+			result.error = "the font was imported but not credited: " + creditsError + " - import it again once that is fixed";
+			return result;
+		}
 
 		result.ok = true;
 		return result;
@@ -1129,12 +1268,21 @@ namespace aether::assetpipeline::kenney
 		}
 
 		const std::string lowerFilter = ToLower(request.filter);
-		std::vector<PackEntry> selected;
+		// Names are settled over the whole pack, so a model gets the same one whatever the filter is.
+		// Compared without case because Windows file names are.
+		std::vector<std::pair<PackEntry, std::string>> selected;
+		std::unordered_set<std::string> usedPropNames;
 		for (const PackEntry& e: entries)
 		{
+			const std::string base = SuggestPropName(e.fileName);
+			std::string propName = base;
+			for (int suffix = 2; !usedPropNames.insert(ToLower(propName)).second; ++suffix)
+			{
+				propName = base + std::to_string(suffix);
+			}
 			if (lowerFilter.empty() || ToLower(e.fileName).find(lowerFilter) != std::string::npos)
 			{
-				selected.push_back(e);
+				selected.emplace_back(e, std::move(propName));
 			}
 		}
 		result.matched = static_cast<int>(selected.size());
@@ -1146,10 +1294,9 @@ namespace aether::assetpipeline::kenney
 			request.progress->Update(0, result.matched, "");
 		}
 
-		std::unordered_set<std::string> usedPropNames;
 		std::unordered_set<std::string> seenWarnings;
 		int processed = 0;
-		for (const PackEntry& entry: selected)
+		for (const auto& [entry, propName]: selected)
 		{
 			if (request.cancel != nullptr && request.cancel->load())
 			{
@@ -1159,13 +1306,6 @@ namespace aether::assetpipeline::kenney
 			if (request.progress != nullptr)
 			{
 				request.progress->Update(processed, result.matched, entry.fileName);
-			}
-
-			const std::string base = SuggestPropName(entry.fileName);
-			std::string propName = base;
-			for (int suffix = 2; !usedPropNames.insert(propName).second; ++suffix)
-			{
-				propName = base + std::to_string(suffix);
 			}
 
 			ImportRequest item;

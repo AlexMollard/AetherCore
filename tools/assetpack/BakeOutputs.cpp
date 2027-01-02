@@ -478,4 +478,9 @@ namespace aether::assetpipeline
 		}
 		return result;
 	}
+
+	bool WriteProjectFile(const fs::path& path, const ByteBuffer& bytes, const fs::path& projectRoot, std::string& error)
+	{
+		return WriteBytes(path, bytes, projectRoot, error);
+	}
 } // namespace aether::assetpipeline

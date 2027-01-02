@@ -26,7 +26,8 @@ list(FILTER ENGINE_SOURCES EXCLUDE REGEX "[/\\\\]platform[/\\\\]web[/\\\\]")
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "[/\\\\]webgpu[/\\\\]")
 list(REMOVE_ITEM ENGINE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/AssetCatalog.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/AssetCatalogMigration.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/AssetCatalogMigration.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/io/ProcessArguments.cpp")
 file(GLOB_RECURSE ENGINE_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 target_sources(Engine
